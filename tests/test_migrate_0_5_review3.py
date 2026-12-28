@@ -612,7 +612,7 @@ class TestAMovedStoreThatStillHasTheMovesOwnFolder:
         clear()
         assert not migrate_0_5.to_move(store) and store_module.FolderStore(store).verify() == []
         again = CliRunner().invoke(main, ["store", "migrate"])
-        assert again.exit_code == 0 and "nothing to move" in again.output
+        assert again.exit_code == 0 and "Nothing to move" in again.output
 
     def test_a_folder_somebody_made_in_it_is_nothing_for_the_command_to_do(self, store, monkeypatch):
         """No file the move wrote: it stays, and the command does not say each time that it removes what it leaves."""
@@ -621,7 +621,7 @@ class TestAMovedStoreThatStillHasTheMovesOwnFolder:
         (own / "somebody's" / "note.txt").write_bytes(b"kept")
         assert not migrate_0_5.temporaries_left(store) and not migrate_0_5.to_move(store)
         result = CliRunner().invoke(main, ["store", "migrate"])
-        assert result.exit_code == 0 and "nothing to move" in result.output and (own / "somebody's" / "note.txt").read_bytes() == b"kept"
+        assert result.exit_code == 0 and "Nothing to move" in result.output and (own / "somebody's" / "note.txt").read_bytes() == b"kept"
 
     @needs_symlinks
     def test_a_link_where_the_folder_was_is_nothing_of_the_moves(self, store, monkeypatch, work):
@@ -727,11 +727,11 @@ class TestAStoreOf05WithASignOfAMoveAndNoJournalOfThisMachine:
         before = facts_by_folder(store)
         assert len(before) == 3 and all(at_place for _, _, at_place, _, _ in before.values())
         said = CliRunner().invoke(main, ["store", "migrate", "--dry-run"]).output
-        assert "  2 file(s) arrived for a snapshot that is moved already, and go aside" in said
+        assert "  2 files arrived for a snapshot that is moved already, and go aside" in said
         result = CliRunner().invoke(main, ["store", "migrate"], input="y\n")
         assert result.exit_code == 0, result.output
         last = result.output[result.output.index("has this version's layout"):]
-        assert "  2 file(s) arrived for a snapshot that is moved already, and went aside" in last
+        assert "  2 files arrived for a snapshot that is moved already, and went aside" in last
         held = {hashlib.sha256(path.read_bytes()).hexdigest() for path in store.rglob("*") if path.is_file()}
         assert {hashlib.sha256(data).hexdigest() for data in (A, B)} <= held
         assert (store / ASIDE / "pipelines (2)" / "acme+p" / s1 / "_data" / "a.parquet").read_bytes() == A
@@ -771,13 +771,13 @@ class TestWhatWentWithAJournalThatIsGone:
         last = result.output[result.output.index("has this version's layout"):].splitlines()
         renamed = sum(1 for path in (store / "snapshots").rglob("*.parquet")) + sum(1 for path in (store / "increments").rglob("*.parquet"))
         assert renamed > 0
-        assert not any(" 0 file(s)" in line for line in last), last
+        assert not any(" 0 files" in line for line in last), last
         # What the folders say is said; what went with the journal is said to have gone with it, with where the old folder is
-        assert last[0].endswith("has this version's layout: 3 pipeline(s), 10 snapshot(s).")
-        assert "  7 snapshot(s) became complete (5 of them made by a pin), 3 became increments on the newest of their pipeline." in last
+        assert last[0].endswith("has this version's layout: 3 pipelines, 10 snapshots.")
+        assert "  7 snapshots became complete (5 of them made by a pin), 3 became increments on the newest of their pipeline." in last
         assert last[-2] == (
             "  How many files the move renamed, copied and put aside went with its journal, which is gone. The old folder is under "
-            "_chartbook/left-by-0.5/: it may be removed once the move has been checked. 2 file(s) are missing, and one may be in that folder "
+            "_chartbook/left-by-0.5/: it may be removed once the move has been checked. 2 files are missing, and one may be in that folder "
             "(in a second copy of its snapshot's folder, as a sync names one: `<name> 2`): look there first."
         )
         assert last[-1] == "In a synced folder, let the sync finish before another machine uses the store."

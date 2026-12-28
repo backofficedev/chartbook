@@ -205,7 +205,7 @@ class TestIdentity:
             resolve_pipeline_ref(keys, "crsp_treasury")
 
     def test_resolve_missing_raises_with_available(self):
-        with pytest.raises(KeyError, match="Available pipelines"):
+        with pytest.raises(KeyError, match="It has: ftsfr/cip"):
             resolve_pipeline_ref(["ftsfr/cip"], "nope")
 
 
@@ -439,7 +439,7 @@ class TestLoadManifestValidationErrors:
 
     def test_validate_missing_chartbook_toml(self, invalid_project_missing_file):
         """Test validate_manifest_file raises for missing file."""
-        with pytest.raises(FileNotFoundError, match="No chartbook.toml"):
+        with pytest.raises(FileNotFoundError, match="No chartbook.toml in "):
             validate_manifest_file(invalid_project_missing_file)
 
     def test_load_manifest_invalid_project_type(self, invalid_project_invalid_type):
@@ -449,7 +449,7 @@ class TestLoadManifestValidationErrors:
 
     def test_load_manifest_v1_format_rejected(self, invalid_project_v1_format):
         """v1-format files raise a friendly migration error."""
-        with pytest.raises(V1FormatError, match="chartbook upgrade --write"):
+        with pytest.raises(V1FormatError, match="chartbook upgrade"):
             load_manifest(invalid_project_v1_format)
 
     def test_load_manifest_type_conflict(self, invalid_project_type_conflict):
@@ -595,7 +595,7 @@ class TestLegacyMembersReadForMigration:
             tomli_w.dump({"config": {"type": "pipeline"}}, f)
         catalog = self._make_catalog(tmp_path, {"members": ["../repos/*"]})
 
-        with pytest.raises(ValueError, match=r"(?s)v1.*chartbook upgrade --write"):
+        with pytest.raises(ValueError, match=r"(?s)v1.*upgrade it: `chartbook upgrade --project-dir "):
             _migration_entries(catalog)
 
     def test_glob_matching_nothing_warns(self, tmp_path):

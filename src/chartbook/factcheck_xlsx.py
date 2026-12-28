@@ -209,7 +209,7 @@ def _collect_audit_context(base_dir: Path) -> tuple[Optional[str], dict[str, Any
                     "content_hash": (item.get("content_hash") or "")[:19],
                     "reviews": _format_reviews(own),
                     "upstream": ", ".join(c.get("asset_id", "") for c in cone if c.get("asset_id")) or "—",
-                    "licenses": "OK" if not lic_issues else f"{len(lic_issues)} issue(s)",
+                    "licenses": "OK" if not lic_issues else f"{len(lic_issues)} {'issue' if len(lic_issues) == 1 else 'issues'}",
                 }
             )
         for cone_item in item.get("cone_assets") or []:

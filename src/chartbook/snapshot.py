@@ -103,7 +103,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
-from chartbook import formats, hashing, jsonfile
+from chartbook import _say, formats, hashing, jsonfile
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -2297,11 +2297,10 @@ def repositories_under(taken: "Snapshot", store: Store, records: Optional[list] 
 
 
 def said_of_claiming(one: dict) -> str:
-    """One repository of :func:`claiming` in a few words: how many snapshots, the newest, and that it has no remote where it has none."""
+    """One repository of :func:`claiming` in a few words: how many snapshots, the newest, with its time."""
     newest = one["newest"]
-    count = "1 snapshot" if one["count"] == 1 else f"{one['count']} snapshots, the newest"
-    remote = "" if one["repository"] else "a repository with no remote: "
-    return f"{remote}{count} of {newest.commit[:7]}, made {newest.made_at[:10]} {newest.made_at[11:16]} UTC"
+    count = "1 snapshot," if one["count"] == 1 else f"{one['count']} snapshots, newest"
+    return f"{count} {newest.commit[:7]}, {newest.made_at[:10]} {newest.made_at[11:16]} UTC"
 
 
 def find(store: Store, commit: str, subdirectory: str = "") -> list[Snapshot]:
@@ -2437,7 +2436,7 @@ def unreadable_newer(
                         return and_also(error, "It may be the one asked for" if holding else "An older one is not read in its place")
                     return (
                         f"{'a' if holding else 'the newest'} snapshot of {pipeline_id} in the store, {name}, cannot be read "
-                        f"({str(error).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "
+                        f"({' '.join(str(error).split()).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "
                         f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
                     )
     return ""
@@ -3537,6 +3536,17 @@ def _write(snapshot: Snapshot, store: Store) -> Path:
     )
 
 
+def _in_one_line(lines: list) -> str:
+    """What is said on several lines, as sentences in one: a command that has a line of its own is in backticks after the words that lead to it."""
+    said = ""
+    for line in (one.strip() for one in lines):
+        if said.endswith(":"):
+            said += f" `{line}`."
+        else:
+            said += (" " if said else "") + (line if line.endswith((":", ".")) else f"{line}.")
+    return said
+
+
 def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None, displays: Optional[list] = None) -> list[str]:
     """What stands between a pipeline's pins and its full lineage, one line each with what to run; empty if nothing.
 
@@ -3600,7 +3610,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None,
             # Pins the store does not have, with no build of yours to stand in: one gap for the dependency
             if problem.dependency not in said:
                 said.add(problem.dependency)
-                gaps.append(f"{problem.dependency}: " + ". ".join(line.strip().rstrip(".") for line in once) + ".")
+                gaps.append(f"{problem.dependency}: {_in_one_line(once)}")
             continue
         if problem.kind == "differs":
             said.add(problem.dependency)  # a build of yours that does not match the pin: said here, whole
@@ -4648,7 +4658,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
         problems.append(f"✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock")
     if req_outputs and report.unlocked:
         joined = ", ".join(name for _, name in report.unlocked)
-        problems.append(f"unlocked output(s) required by [policy.locks] require_outputs = true: {joined}")
+        problems.append(f"{_say.count(len(report.unlocked), 'output')} not locked, and [policy.locks] has require_outputs = true: {joined}")
     if problems:
         summary = "\n  ".join(problems[:10])
         more = f"\n  and {len(problems) - 10} more" if len(problems) > 10 else ""
@@ -6726,7 +6736,7 @@ def materialize(
         several = len(getattr(store, "entries", ())) > 1
         raise (StoreNotReadyError if all(isinstance(h, str) for h in missing) else SnapshotError)(
             f"{'The stores' if several else 'The store'} {store} {'do' if several else 'does'} not have "
-            f"{len(missing)} object(s) the snapshot of {taken.pipeline} at "
+            f"{_say.count(len(missing), 'object')} the snapshot of {taken.pipeline} at "
             f"{taken.commit[:7]} names, {missing[0]} first; in a store a sync service keeps, the sync may "
             f"not have finished. `chartbook store verify` says more."
         )

@@ -399,7 +399,7 @@ class TestInAPipeline:
         (folder / "paper.tex").write_text(r"\cbcheck{.42\sym{***}}{table/t2\#ols/beta}" + "\n", encoding="utf-8", newline="\n")
         said = CliRunner().invoke(main, ["claims", "check-tex", str(folder / "paper.tex"), "--project-dir", str(folder)])
         assert said.exit_code == 0, said.output
-        assert "warning:" in said.output and "p-value is 0.5" in said.output
+        assert "Warning:" in said.output and "p-value is 0.5" in said.output
         as_json = CliRunner().invoke(main, ["claims", "check-tex", str(folder / "paper.tex"), "--json", "--project-dir", str(folder)])
         assert "p-value is 0.5" in answer(as_json)["citations"][0]["warnings"][0]
 

@@ -109,13 +109,14 @@ AS_THE_USER_NAMED_IT = {"sitefiles._plain_path", "snapshot.record_name", "snapsh
 #: What cleans, joins or shortens text and makes no name of a file: what it makes, or where it is tested
 NO_NAME = {
     "catalog_config.route": "which store a write goes to", "claims._plain_key": "a key to suggest, in a sentence",
+    "sharing.export": "a time as a record holds it, to find a snapshot by",
     "errors._where_declared": "words of a sentence", "resolve.locate_in_catalog": "a name to look for, beside the one given",
     "create_data_glimpses.heading_anchors": "the places in one report: test_each_heading_of_a_report_has_a_place_of_its_own",
     "diagnostics._build_page_link": "the address of a page: test_the_diagnostics_lead_to_the_pages",
     "identity._sanitize_component": "an ID made of a folder's name, which names many folders alike: one ID is one pipeline, and `run` says so where it is two",
     "identity._sanitize_component_pre_07": "as _sanitize_component, before 0.7.0",
     "manifest.chart_page_too_long": "how long a chart's page name is: test_what_a_manifest_takes_has_a_page_of_its_own",
-    "rowhash._hash_in": "a time in a sentence", "standins.said": "a time in a sentence", "writers/react._number": "a time",
+    "_say.folded": "the lines of a sentence", "rowhash._hash_in": "a time in a sentence", "standins.said": "a time in a sentence", "writers/react._number": "a time",
     "writers/stored._code_lines": "code on a page",
     "sitefiles.write_pasted_pictures": "a picture's own name, under the number of its place and by _plain_path",
     "sitefiles.refuse_pages_that_would_collide": "the refusal itself",

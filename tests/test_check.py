@@ -1,5 +1,6 @@
 """Tests for ``chartbook run --check`` and the checks behind it."""
 
+import re
 import warnings
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -448,7 +449,7 @@ class TestCheckSiblings:
         result = _invoke("--project-dir", pipeline_project, "--policy", lenient_policy)
         assert result.exit_code == 0, result.output
         assert (
-            "warning: chartbook.toml: [dataframes.dataframe_0] path: _data/transcripts_2026.parquet may be one file of a set"
+            "Warning: chartbook.toml: [dataframes.dataframe_0] path: _data/transcripts_2026.parquet may be one file of a set"
         ) in result.stderr
 
 
@@ -664,7 +665,7 @@ class TestCheckCommand:
     def test_healthy_project_exits_zero(self, pipeline_project, lenient_policy):
         result = _invoke("--project-dir", pipeline_project, "--policy", lenient_policy)
         assert result.exit_code == 0, result.output
-        assert "OK (1 pipeline(s), 1 dataframes, 1 charts, 0 notebooks)" in result.output
+        assert "chartbook.toml: OK (1 dataframe, 1 chart)" in result.output
 
     def test_uses_current_directory_by_default(
         self, pipeline_project, lenient_policy, monkeypatch
@@ -679,10 +680,11 @@ class TestCheckCommand:
         """A pipeline made as the docs show, with no [policy] anywhere, passes."""
         result = _invoke("--project-dir", pipeline_project)
         assert result.exit_code == 0, result.output
-        assert "warning: chartbook.toml: [project] repo_url: recommended, but missing or empty" in result.stderr
+        assert " recommended fields are empty, which is no problem:" in result.stderr
+        assert re.search(r"^  \[project\] .*\brepo_url\b", result.stderr, re.M), result.stderr
         assert "required by" not in result.output
-        assert "problem(s) found" not in result.output
-        assert "OK (1 pipeline(s)" in result.stdout
+        assert "1 problem" not in result.output
+        assert "OK (1 dataframe, " in result.stdout
 
     def test_pipeline_policy_makes_missing_fields_fail(self, pipeline_project):
         def edit(config):
@@ -694,7 +696,7 @@ class TestCheckCommand:
         assert (
             "chartbook.toml: [project] repo_url: required by the pipeline's policy"
         ) in result.output
-        assert "problem(s) found in 1 file(s)" in result.output
+        assert "\n1 problem in " in result.output
 
     def test_an_output_that_is_not_built_is_listed_and_is_no_problem(self, pipeline_project, lenient_policy):
         """What a build writes: a checkout that has not been built is no mistake, and `chartbook run` fails where its build did not write one."""
@@ -702,8 +704,8 @@ class TestCheckCommand:
         result = _invoke("--project-dir", pipeline_project, "--policy", lenient_policy)
         assert result.exit_code == 0, result.output
         assert "[charts.chart_0_0] path: not built yet: " in result.output
-        assert "file not found" not in result.output and "problem(s) found" not in result.output
-        assert result.output.splitlines()[-1].endswith("; 1 output is not built yet)")
+        assert "file not found" not in result.output and "1 problem" not in result.output
+        assert result.stdout.splitlines()[-1].endswith("; 1 output is not built yet)")
 
     def test_a_problem_and_an_output_not_built_are_told_apart(self, pipeline_project, lenient_policy):
         (pipeline_project / "_output" / "charts" / "chart_0_0.html").unlink()
@@ -712,7 +714,7 @@ class TestCheckCommand:
         assert result.exit_code == 1
         assert "[project] readme: file not found" in result.output
         assert "[charts.chart_0_0] path: not built yet: " in result.output
-        assert "1 problem(s) found in 1 file(s). 1 output is not built yet, which is no problem." in result.output
+        assert "\n1 problem in " in result.output and "chartbook.toml. 1 output is not built yet, which is no problem.\n" in result.output
 
     def test_expired_license_exits_nonzero(self, pipeline_project, lenient_policy):
         expired = date.today() - timedelta(days=3)
@@ -744,7 +746,7 @@ class TestCheckCommand:
         check itself, failed on the default fields when the catalog sets no policy."""
         result = _invoke("--project-dir", pipeline_project, "--policy", catalog_project)
         assert result.exit_code == 0, result.output
-        assert "[project] repo_url: recommended, but missing or empty" in result.stderr
+        assert re.search(r"^  \[project\] .*\brepo_url\b", result.stderr, re.M), result.stderr
         assert "required by" not in result.output
 
     def test_catalog_with_no_policy_only_warns(self, catalog_project):
@@ -768,7 +770,7 @@ class TestCheckCommand:
         _edit_toml(pipeline_project, edit)
         result = _invoke("--project-dir", pipeline_project)
         assert result.exit_code == 0, result.output
-        assert "[project] repo_url: recommended, but missing or empty" in result.stderr
+        assert re.search(r"^  \[project\] .*\brepo_url\b", result.stderr, re.M), result.stderr
 
     def test_policy_option_overrides_and_is_named(self, pipeline_project, tmp_path):
         policy = tmp_path / "strict.toml"
@@ -833,7 +835,7 @@ class TestCheckCommand:
         _edit_toml(pipeline_project, edit)
         result = _invoke("--project-dir", pipeline_project, "--policy", lenient_policy)
         assert result.exit_code == 0, result.output
-        assert "warning: " in result.output
+        assert "Warning: " in result.output
         assert "unknown key 'maintaner'" in result.output
 
     def test_a_project_that_has_not_been_built_passes(
@@ -846,12 +848,11 @@ class TestCheckCommand:
         result = _invoke("--project-dir", project, "--policy", lenient_policy)
         # Nothing built is not a mistake in the manifest: each output is listed, and none is a problem
         assert result.exit_code == 0, result.output
-        assert "[dataframes.dataframe_0] path: not built yet:" in result.output
-        assert "[charts.chart_0_0] path: not built yet:" in result.output
+        assert "path: not built yet:" not in result.output  # one line for a folder where nothing is, as a fresh clone
         assert "file not found" not in result.output
         assert " outputs are not built yet)" in result.output
         # It has no build script, so `chartbook run` would build nothing, and the way on says so
-        assert "Nothing is built yet: build its outputs (it has no build script for `chartbook run` to run)." in result.output
+        assert "Nothing is built yet, and there is no build script for `chartbook run` to run." in result.output
         assert "--skip-outputs" not in result.output
 
     def test_a_pipeline_with_a_build_script_that_has_built_nothing_is_told_to_run_it(
@@ -872,7 +873,7 @@ class TestCheckCommand:
         # Checked from another folder: the command it names says which pipeline (audit 24)
         from chartbook.missing import _quoted
 
-        assert f"Nothing is built yet: `chartbook run --project-dir {_quoted(project)}` builds it." in result.output
+        assert f"Nothing is built yet. To build it:\n  chartbook run --project-dir {_quoted(project)}\n" in result.output
 
     def test_a_catalog_is_told_a_file_is_not_found(self, catalog_project, lenient_policy):
         result = _invoke("--project-dir", catalog_project)
@@ -997,7 +998,7 @@ class TestCheckCommand:
         _edit_toml(pipeline_project, lambda c: c.update(notes={"methods": {"name": "Methods"}}))
         result = _invoke("--project-dir", pipeline_project)
         assert result.exit_code == 1
-        assert "[notes.methods] has no 'path'. Say where the note's markdown file is" in result.output
+        assert "[notes.methods] has no 'path'.\nSay where the note's markdown file is: " in result.output
         assert "Error: 'path'" not in result.output
 
     def test_a_policy_file_that_is_not_toml_is_named(self, pipeline_project, tmp_path):

@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Union
 
 from chartbook import jsonfile
+from chartbook._say import short
 from chartbook.index import INDEX_FILE, published, published_view
 
 #: Fields whose change means the asset's data moved; the glimpse, dates and preview a page shows count for a record with no content hash (:func:`_timeless`).
@@ -368,9 +369,11 @@ def _timeless(record: dict) -> dict:
 
 
 def _short(value) -> str:
-    """A value for a line of text: a hash cut to 19 characters, a number as is, a list whole."""
-    if isinstance(value, str) and ":" in value and len(value) > 24:
-        return value[:19] + "…"
+    """A value for a line of text: a hash by its first letters, the dates of a table as ``… to …``, a number as is, a list whole."""
+    if isinstance(value, str) and value.startswith("sha256:"):
+        return short(value)
+    if isinstance(value, dict) and value.keys() == {"first", "last"}:
+        return f"{value['first']} to {value['last']}"
     if value is None:
         return "(none)"
     if isinstance(value, (int, float)):

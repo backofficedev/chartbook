@@ -872,7 +872,7 @@ def _parse_item(key: Any, entry: Any, where: str, depth: int) -> Any:
             unknown = sorted(set(entry) - TYPED_VALUE_KEYS)
             if unknown:
                 raise ValueError(
-                    f"{where}: unknown key(s) {unknown} beside 'value'. Allowed: {sorted(TYPED_VALUE_KEYS)}. "
+                    f"{where}: unknown {'key' if len(unknown) == 1 else 'keys'} {unknown} beside 'value'. Allowed: {sorted(TYPED_VALUE_KEYS)}. "
                     f"If 'value' is the name of a regressor, wrap it: value = {{ value = ... }}."
                 )
             return _parse_leaf_value(entry, where)
@@ -883,7 +883,7 @@ def _parse_item(key: Any, entry: Any, where: str, depth: int) -> Any:
             unknown = sorted(set(entry) - TYPED_VECTOR_KEYS)
             if unknown:
                 raise ValueError(
-                    f"{where}: unknown key(s) {unknown} beside 'values'. Allowed: {sorted(TYPED_VECTOR_KEYS)}."
+                    f"{where}: unknown {'key' if len(unknown) == 1 else 'keys'} {unknown} beside 'values'. Allowed: {sorted(TYPED_VECTOR_KEYS)}."
                 )
             return _parse_leaf_vector(entry, where)
         return _parse_group(entry, where, depth + 1)
@@ -2741,7 +2741,7 @@ def check_tex_files(
                     index=idx,
                     hit=hit,
                     ok=False,
-                    message=f"unknown query parameter(s) {', '.join(bad_q)} in \\cbcheck ref {hit.raw_ref!r}",
+                    message=f"unknown query {'parameter' if len(bad_q) == 1 else 'parameters'} {', '.join(bad_q)} in \\cbcheck ref {hit.raw_ref!r}",
                 )
             )
             continue

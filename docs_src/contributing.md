@@ -110,10 +110,21 @@ It is read by somebody at a terminal who wants to go on with something else.
 
 - What the command was asked for goes to standard output. What it has to say about it, as a note, a warning or progress, goes to standard error.
 - Say the outcome first, and one idea a line. Fit 80 columns where you can.
+- Leave out what nobody would miss: what was already so, what the person typed themselves, how ChartBook did it.
 - A command to type is alone on its line, and works as it is typed. Do not make the reader choose between two where ChartBook can see which one is theirs.
 - An error is what is wrong, in one sentence, and then what to do. Details belong in the docs, or behind an option.
+- A warning is for what the person can do something about, and is said once. Many of one kind are one warning, with a list.
 - At most one notice that nobody asked for, at the end of a command. A reminder that is said calls `_newer.not_now()`, and the notice of a later version waits for another command.
 - Colour is for a terminal, never with `NO_COLOR` or `TERM=dumb`, and never the only sign of anything.
+
+`chartbook._say` makes these: `error`, `warning` and `note`; `to_type` for a command to copy; `rows` for a list whose columns line up; `good` and `bad` for the word an outcome begins with; and `count`, `when`, `size`, `short` and `near` for a number of things, a time, a size, a hash and a path. Use them, and a new command looks like the others:
+
+```python
+click.echo(f"{_say.good('Exported')} {_say.count(3, 'snapshot')}, {_say.size(12_900)}")
+_say.to_type("To take it in, where it arrives:", "chartbook store import snapshots")
+```
+
+`tests/test_every_command_reads_well.py` runs every command and its commonest refusals, and holds these rules. A new command needs a line in its table, with how many lines it may print. Raise a number there only when each line is worth reading.
 
 What is said of versions has one form, from `chartbook._installs.install_line`, which knows how this ChartBook was installed:
 

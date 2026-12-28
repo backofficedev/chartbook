@@ -747,7 +747,7 @@ class TestVerifyCommand:
     def test_a_store_that_is_not_there_yet(self, here):
         result = self._verify()
         assert result.exit_code == 0, result.output
-        assert result.output.strip() == f"{here.root}: OK (0 object(s))"
+        assert result.output.strip() == f"{here.root}: OK (0 objects)"
         assert not here.root.exists()
 
     def test_an_intact_store(self, here, rates, partitioned):
@@ -755,7 +755,7 @@ class TestVerifyCommand:
         here.put(partitioned)
         result = self._verify()
         assert result.exit_code == 0, result.output
-        assert result.output.strip() == f"{here.root}: OK (2 object(s))"
+        assert result.output.strip() == f"{here.root}: OK (2 objects)"
 
     def test_a_changed_object_fails(self, here, rates, partitioned):
         here.put(rates, links=("hardlink",))
@@ -765,7 +765,7 @@ class TestVerifyCommand:
         assert result.exit_code == 1
         first = result.output.splitlines()[0]
         assert first.startswith(f"{HELLO}: its content is no longer what its name says")
-        assert f"1 of 2 object(s) in {here.root} are not what their names say." in (
+        assert f"1 of 2 objects in {here.root} is not what its name says." in (
             result.output
         )
 

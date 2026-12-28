@@ -39,6 +39,7 @@ _ANSWERS_A_QUESTION = ("--yes", "--force", "--force-write", "--update", "--catal
 
 #: The ``code`` of an error, by the exceptions behind it. Every code, with what it says, is in chartbook._answer_shapes.CODES
 _CODES = {
+    "question": ("_AskedError",),
     "not_trusted": ("NotTrustedError", "RepositoryNotTrusted", "VerifierTrustError"),
     "store_unavailable": ("StoreNotAvailableError", "StoreUnreachableError"),
     "not_found": (
@@ -377,6 +378,8 @@ def _nobody_is_asked() -> Iterator[None]:
 def _kind(error: Optional[BaseException]) -> Optional[str]:
     """The code of what stopped the command: of the exception, or of what it was raised about."""
     met: list = []
+    if type(error).__name__ == "_Refused":  # the same error, said another way: what it was raised about is as near behind it as before
+        error = error.__context__
     while error is not None and error not in met:
         names = {one.__name__ for one in type(error).__mro__}
         found = next((code for code, of in _CODES.items() if names.intersection(of)), None)

@@ -75,7 +75,7 @@ class TestDiff:
         assert changes[("Pipeline", "acme/rates")].words == ["assets changed"]
         text = indexdiff.format_diff(found)
         assert "Added 2:\n  Chart acme/rates:chart/curve\n  Dataframe acme/rates:spreads" in text
-        assert "Changed 2:\n  Dataframe acme/rates:rates: data changed\n    content_hash: sha256:" in text
+        assert "Changed 2:\n  Dataframe acme/rates:rates: data changed\n    content_hash: " in text
         assert "    row_count: 1 -> 2" in text and "  Pipeline acme/rates: assets changed" in text
         # ...and the other way round, the additions are removals
         back = indexdiff.diff(second, first)

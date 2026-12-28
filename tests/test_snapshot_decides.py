@@ -23,7 +23,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import config, data, hashing, lock, snapshot
+from chartbook import _say, config, data, hashing, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import _format_bytes, _when, main
 from chartbook.refs import AssetRef
@@ -34,7 +34,8 @@ from tests.increments import with_increments
 #: One of the design page's units, in bytes: a pipeline "of size 100" is a hundred files of this size
 UNIT = 8
 COMMIT = "a" * 40
-PIN_LINE = "A pipeline that depends on this one gets it with `chartbook lock inputs --update`."
+PIN_LINE = "In a pipeline that depends on it, move to it with:"
+PIN_LINES = [PIN_LINE, "  chartbook lock inputs --update"]
 
 posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
 
@@ -649,6 +650,17 @@ def _made(result) -> list:
     return lines[first:]
 
 
+def _made_said(record, rest: str = "", where: str = "") -> list:
+    """The two lines that say a snapshot of the 2 assets and 5 files of ``acme/rates`` was made: *rest* is when what an increment builds on was."""
+    size = _format_bytes(sum(_own(record).values()))
+    how = f"2 of 5 files new, {size} (the rest is in the one made {_when(rest)})" if rest else f"5 files, {size}"
+    return [f"Snapshot made: acme/rates at {snapshot.read(record.path).commit[:7]}{where}", f"  2 assets; {how}"]
+
+
+def _nothing_new(made_at: str, folder: Path) -> str:
+    return f"No new snapshot: nothing has changed since the one made {_when(made_at)}, of {_git(folder, 'rev-parse', 'HEAD')[:7]}."
+
+
 class TestThroughMake:
     """The same rule where `snapshot.make` asks it, of a pipeline with its documents and its index."""
 
@@ -772,7 +784,7 @@ class TestComplete:
         assert result.exit_code == 0, result.output
         newest = _records(store.root)[-1]
         assert not newest.increment and len(_records(store.root)) == 2
-        assert _made(result) == [f"Snapshot made: 5 files, {_format_bytes(sum(_own(newest).values()))}.", f"  {newest.folder}"]
+        assert _made(result) == [*_made_said(newest), f"  {newest.folder}"]
 
     @posix
     def test_chartbook_run_snapshot_complete_and_without_it_the_rule(self, rates, store):
@@ -782,14 +794,14 @@ class TestComplete:
         ruled = run()
         assert ruled.exit_code == 0, ruled.output
         assert [record.increment for record in _records(store.root)] == [False, True]
-        assert "Snapshot made, kept as an increment: 2 of 5 files" in ruled.output
+        assert "  2 assets; 2 of 5 files new" in ruled.output
         _chart(rates, "three")
         asked = run("--complete")
         assert asked.exit_code == 0, asked.output
         newest = max(_records(store.root), key=lambda record: record.made_at)
         assert not newest.increment and snapshot.read(newest.path).built_by_run
         lines = asked.stdout.splitlines()
-        at = lines.index(f"Snapshot made: 5 files, {_format_bytes(sum(_own(newest).values()))}.")
+        at = lines.index(_made_said(newest)[1])
         assert lines[at + 1] == f"  {newest.folder}" and PIN_LINE not in lines
 
     def test_a_plain_run_takes_no_complete(self, rates, store):
@@ -819,7 +831,7 @@ class TestNothingChanged:
         assert _recorded(store.root) == before
         result = _snapshot()
         assert result.exit_code == 0 and _made(result) == [
-            f"No new snapshot: the same bytes and the same pins as the one made {_when(_at(1))}."
+            _nothing_new(_at(1), rates)
         ]
         assert _recorded(store.root) == before
 
@@ -834,7 +846,7 @@ class TestNothingChanged:
         newest = max(records, key=lambda record: record.made_at)
         assert len(records) == 3 and not newest.increment and newest.folder.parent.parent.name == "snapshots"
         assert snapshot.read(newest.path).content() == second.snapshot.content()
-        assert _made(result) == [f"Snapshot made: 5 files, {_format_bytes(sum(_own(newest).values()))}.", f"  {newest.folder}"]
+        assert _made(result) == [*_made_said(newest), f"  {newest.folder}"]
         # Never completed in its place: every recorded folder is as it was
         after = _recorded(store.root)
         assert {path: seen for path, seen in after.items() if path in before} == before
@@ -842,7 +854,7 @@ class TestNothingChanged:
         # And now there is a complete one of these files: asked again, no new one, and where it is
         again = _snapshot("--complete")
         assert _made(again) == [
-            f"No new snapshot: the same bytes and the same pins as the one made {_when(newest.made_at)}.", f"  {newest.folder}",
+            _nothing_new(newest.made_at, rates), f"  {newest.folder}",
         ]
         assert len(_records(store.root)) == 3
 
@@ -1076,14 +1088,14 @@ class TestAFileThatFitsUnderSnapshotsByOneCharacter:
         _commit(rates, "A chart with a long name")
         self._at_the_limit(store, monkeypatch, "acme+rates", long_name)
         first = _snapshot()
-        assert first.exit_code == 0 and "Snapshot made: 5 files" in first.output, first.output
+        assert first.exit_code == 0 and "  2 assets; 5 files, " in first.output, first.output
         # The chart is drawn again, and the table is the same file
         (rates / long_name).write_text("<p>two</p>\n", encoding="utf-8", newline="\n")
         second = _snapshot()
         assert second.exit_code == 0, second.output
         newest = max(_records(store.root), key=lambda record: record.made_at)
         assert len(_records(store.root)) == 2 and not newest.increment
-        assert _made(second) == [f"Snapshot made: 5 files, {_format_bytes(sum(_own(newest).values()))}.", PIN_LINE]
+        assert _made(second) == [*_made_said(newest), *PIN_LINES]
         assert FolderStore(store.root).verify() == [] and _unrecorded_folders(store.root) == [] and _left_in_tmp(store.root) == []
 
     def test_written_complete_for_a_name_of_chartbooks_own_that_does_not_fit_it_leaves_no_folder_under_increments(self, store, work, monkeypatch):
@@ -1204,27 +1216,22 @@ class TestWhatAPersonSees:
     """The lines `chartbook snapshot` ends with, each as the design page's scenario has it."""
 
     def test_the_first_then_an_increment_then_the_complete_one_they_add_up_to(self, rates, store):
-        commit = _git(rates, "rev-parse", "HEAD")
         first = _snapshot()
         assert first.exit_code == 0, first.output
         (one,) = _records(store.root)
-        size = sum(_own(one).values())
         # 1. The first snapshot of a pipeline is complete
         assert first.stdout.splitlines() == [
-            f"acme/rates at {commit[:7]}: 2 asset(s) in the store",
-            f"Snapshot made: 5 files, {_format_bytes(size)}.",
-            PIN_LINE,
-            f"There was no store at {store.root}, so a new one was made there.",
+            *_made_said(one),
+            f"There was no store at {_say.near(store.root)}, so a new one was made there.",
+            *PIN_LINES,
         ]
         # 2. A later one, where little changed, is kept as an increment: the chart was drawn again
         _chart(rates, "two")
         second = _snapshot()
         (two,) = [record for record in _records(store.root) if record.increment]
         assert second.stdout.splitlines() == [
-            f"acme/rates at {commit[:7]}: 2 asset(s) in the store",
-            f"Snapshot made, kept as an increment: 2 of 5 files, {_format_bytes(sum(_own(two).values()))}. "
-            f"The rest is in the snapshot made {_when(one.made_at)}.",
-            PIN_LINE,
+            *_made_said(two, rest=one.made_at),
+            *PIN_LINES,
         ]
         # 3. The increments have added up, so the next one is complete
         _chart(rates, "three")
@@ -1232,37 +1239,35 @@ class TestWhatAPersonSees:
         three = max(_records(store.root), key=lambda record: record.made_at)
         assert not three.increment
         assert third.stdout.splitlines() == [
-            f"acme/rates at {commit[:7]}: 2 asset(s) in the store",
-            f"Snapshot made: 5 files, {_format_bytes(sum(_own(three).values()))}. "
-            f"The increments since the last complete one had added up to its size.",
-            PIN_LINE,
+            *_made_said(three),
+            *PIN_LINES,
         ]
 
     def test_one_where_every_file_differs_is_not_said_to_have_added_up(self, rates, store):
-        """The page: "One where every file differs is complete: the increment would be the whole of it." After one small increment, such a snapshot's line is scenario 1's, not scenario 3's."""
+        """The page: "One where every file differs is complete: the increment would be the whole of it." After one small increment, such a snapshot's lines are those of the first."""
         assert _snapshot().exit_code == 0
         # A word more in the README, committed: a small increment
         (rates / "README.md").write_text("# acme/rates\n\nA word more.\n", encoding="utf-8", newline="\n")
         _commit(rates, "a word")
         small = _snapshot()
-        assert _made(small)[0].startswith("Snapshot made, kept as an increment: 2 of 5 files, "), small.output
+        assert _made(small)[1].startswith("  2 assets; 2 of 5 files new, "), small.output
         # And then every file is another: the table, the chart, both documents (and the index, as always)
         _everything_differs(rates, "again")
         result = _snapshot()
         newest = max(_records(store.root), key=lambda record: record.made_at)
         base = min(_records(store.root), key=lambda record: record.made_at)
         assert not newest.increment and not set(_listed(newest).values()) & set(_listed(base).values())  # nothing of it is in the one before
-        assert _made(result) == [f"Snapshot made: 5 files, {_format_bytes(sum(_own(newest).values()))}.", PIN_LINE]
+        said = _made(result)
+        assert said[:2] == _made_said(newest) and said[-2:] == PIN_LINES
+        assert re.fullmatch(r"  Since the one of [0-9a-f]{7}, made .* UTC:", said[2]), said
 
     def test_asked_for_complete_it_says_where_the_folder_is(self, rates, store):
-        commit = _git(rates, "rev-parse", "HEAD")
         result = _snapshot("--complete")
         (one,) = _records(store.root)
         assert result.stdout.splitlines() == [
-            f"acme/rates at {commit[:7]}: 2 asset(s) in the store",
-            f"Snapshot made: 5 files, {_format_bytes(sum(_own(one).values()))}.",
+            *_made_said(one),
             f"  {store.root / 'snapshots' / 'acme+rates' / one.folder.name}",
-            f"There was no store at {store.root}, so a new one was made there.",
+            f"There was no store at {_say.near(store.root)}, so a new one was made there.",
         ]
 
     def test_a_store_that_keeps_it_the_other_way_is_named(self, catalog, rates):
@@ -1274,11 +1279,9 @@ class TestWhatAPersonSees:
         (mine,) = [record for record in _records(catalog / "mine") if record.increment]
         (team,) = _records(catalog / "team")
         assert _made(result) == [
-            f"Snapshot made, kept as an increment: 2 of 5 files, {_format_bytes(sum(_own(mine).values()))}. "
-            f"The rest is in the snapshot made {_when(_at(0))}.",
-            PIN_LINE,
-            f"Store team keeps it complete: 5 files, {_format_bytes(sum(_own(team).values()))}.",
-            "Stores: mine, team",
+            *_made_said(mine, rest=_at(0), where=", in store mine, team"),
+            f"  Store team keeps it complete: 5 files, {_format_bytes(sum(_own(team).values()))}",
+            *PIN_LINES,
         ]
         # And the other way about: complete here once the increments add up, an increment there
         _chart(rates, "three")
@@ -1286,12 +1289,10 @@ class TestWhatAPersonSees:
         newest = max(_records(catalog / "mine"), key=lambda record: record.made_at)
         (theirs,) = [record for record in _records(catalog / "team") if record.increment]
         assert _made(result) == [
-            f"Snapshot made: 5 files, {_format_bytes(sum(_own(newest).values()))}. "
-            f"The increments since the last complete one had added up to its size.",
-            PIN_LINE,
-            f"Store team keeps it as an increment: 2 of 5 files, {_format_bytes(sum(_own(theirs).values()))}. "
-            f"The rest is in the snapshot made {_when(team.made_at)}.",
-            "Stores: mine, team",
+            *_made_said(newest, where=", in store mine, team"),
+            f"  Store team keeps it as an increment: 2 of 5 files new, {_format_bytes(sum(_own(theirs).values()))} "
+            f"(the rest is in the one made {_when(team.made_at)})",
+            *PIN_LINES,
         ]
 
     @posix
@@ -1311,7 +1312,7 @@ class TestWhatAPersonSees:
         result = CliRunner().invoke(main, ["run", "--upstream", "--project-dir", str(reader)])
         assert result.exit_code == 0, result.output
         (one,) = _records(store.root)
-        assert f"Snapshot made: 5 files, {_format_bytes(sum(_own(one).values()))}, for what depends on it in this run to pin." in result.stdout.splitlines()
+        assert "\n".join(_made_said(one)) in result.stdout
         assert PIN_LINE not in result.output
 
     def test_one_file_is_one_file(self):
@@ -1319,7 +1320,7 @@ class TestWhatAPersonSees:
 
         assert _kept_said(snapshot.Kept(1, 2048, own_files=1, own_bytes=2048)) == ("complete", "1 file, 2.0 KB", "")
         assert _kept_said(snapshot.Kept(3, 4096, "2026-01-01T000000Z_aaaaaaaaaaaa", _at(0), 0, 0, 0)) == (
-            "as an increment", "0 of 3 files, 0 bytes", " The rest is in the snapshot made 2026-01-01 00:00 UTC.",
+            "as an increment", "0 of 3 files new, 0 bytes", " (the rest is in the one made 2026-01-01 00:00 UTC)",
         )
 
     def test_no_blank_date_is_printed_where_the_time_of_what_it_builds_on_is_not_known(self):
@@ -1327,7 +1328,7 @@ class TestWhatAPersonSees:
         from chartbook.cli import _kept_said
 
         assert _kept_said(snapshot.Kept(3, 4096, "2026-01-01T000000Z_aaaaaaaaaaaa", "", 1, 1024, 1024)) == (
-            "as an increment", "1 of 3 files, 1.0 KB", " The rest is in the snapshot it builds on.",
+            "as an increment", "1 of 3 files new, 1.0 KB", " (the rest is in the one it builds on)",
         )
 
 
@@ -1485,7 +1486,7 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
         _lose(made[0].kept.folder / "_data" / "history.parquet")
         pin = lambda *arguments: CliRunner().invoke(main, ["lock", "inputs", *arguments, "--project-dir", str(reader)])  # noqa: E731
         told = pin()
-        assert told.exit_code == 1 and "acme/rates:history" in told.output
+        assert told.exit_code == 1 and "  lost: history (" in told.output
         assert "chartbook lock inputs --update` moves to the newest one" not in told.output
         assert pin("--update").exit_code == 1  # and nothing moves: the newest lacks it too
         # Its owner builds the table anew and makes a snapshot: nothing is built on one with a hole, so it is complete, and whole
@@ -1677,7 +1678,7 @@ class TestWhatThePagesSay:
         (record,) = _records(work / ".chartbook" / "store")
         lines = asked.output.splitlines()
         at = lines.index(f"  {work / '.chartbook' / 'store' / 'snapshots' / 'acme+rates' / record.folder.name}")
-        assert lines[at - 1].startswith("Snapshot made: ") and not any("~" in line for line in lines[:at + 1])
+        assert lines[at - 2].startswith("Snapshot made: ") and not any("~" in line for line in lines[:at + 1])
         printed = "  /Users/x/.chartbook/store/snapshots/acme+rates/2026-11-20T101500Z_9b1e22d7a0c4\n"
         assert printed in _page("docs_src", "design", "snapshots-and-increments.md") and printed in _page("docs_src", "changelog.md")
         assert "  ~/.chartbook/store/snapshots/acme+rates/2026-11-20T101500Z" not in _page("docs_src", "design", "snapshots-and-increments.md")
@@ -1696,7 +1697,7 @@ class TestWhatThePagesSay:
         laid_out_as_0_5(store.root)
         listed = CliRunner().invoke(main, ["store", "ls"])
         assert listed.exit_code == 0, listed.output
-        kinds = [line.split()[5] for line in listed.output.splitlines() if line.startswith("  2026-")]  # after its folder, its time and its commit
+        kinds = re.findall(r"^  [0-9a-f]{7} .* UTC +(\w+)", listed.output, re.M)  # after its commit and its time
         assert sorted(kinds) == ["complete", "increment"] and not re.search(r"standalone|shared", listed.output)
 
     def test_a_file_an_increment_keeps_in_the_complete_one_may_be_handed_out_under_the_name_it_has_there(self, steady, work, store):
@@ -1735,10 +1736,11 @@ def _damage(path: Path) -> None:
 
 
 def _folder_named(result) -> Path:
-    """The folder `chartbook snapshot --complete` names: the line, two spaces in, that follows what it says of the snapshot."""
+    """The folder `chartbook snapshot --complete` names: the line, two spaces in, that is a path."""
     lines = _made(result)
-    assert len(lines) > 1 and lines[1].startswith("  ") and lines[1].strip(), result.output
-    return Path(lines[1].strip())
+    named = [line[2:] for line in lines[1:] if line.startswith("  ") and Path(line[2:]).is_absolute()]
+    assert len(named) == 1, result.output
+    return Path(named[0])
 
 
 class TestCompleteNamesAFolderThatHasBeenRead:
@@ -1766,11 +1768,11 @@ class TestCompleteNamesAFolderThatHasBeenRead:
 
         monkeypatch.setattr(store_module, "what_is_wrong_in", reading)
         plain = _snapshot()
-        assert plain.exit_code == 0 and _made(plain) == [f"No new snapshot: the same bytes and the same pins as the one made {_when(_at(0))}."]
+        assert plain.exit_code == 0 and _made(plain) == [_nothing_new(_at(0), steady)]
         assert read == []  # not asked for complete: no file of the store is read
         asked = _snapshot("--complete")
         assert asked.exit_code == 0 and _made(asked) == [
-            f"No new snapshot: the same bytes and the same pins as the one made {_when(_at(0))}.", f"  {first.kept.folder}",
+            _nothing_new(_at(0), steady), f"  {first.kept.folder}",
         ]
         assert set(read) == first.snapshot.hashes()  # every asset of it, its index and its documents
         assert _recorded(store.root) == before and len(_records(store.root)) == 1
@@ -1799,7 +1801,7 @@ class TestCompleteNamesAFolderThatHasBeenRead:
         first = snapshot.make(steady, store=FolderStore(store.root), made_at=_at(0))
         _damage(first.kept.folder / "_data" / "history.parquet")
         _drawn(steady, 1)
-        assert "kept as an increment" in _snapshot().output
+        assert " files new, " in _snapshot().output
         assert CliRunner().invoke(main, ["store", "verify"]).exit_code == 1
         made = _snapshot("--complete")
         assert made.exit_code == 0, made.output
@@ -1980,38 +1982,40 @@ class TestTheHelpersOfTheClosingLine:
     def test_a_snapshot_said_in_one_form_does_not_pass_for_another(self):
         from tests import snapshot_lines
 
-        increment = "Snapshot made, kept as an increment: 2 of 5 files, 409.6 KB. The rest is in the snapshot made 2026-11-16 09:15 UTC.\n" + PIN_LINE
-        added = "Snapshot made: 5 files, 23.0 MB. The increments since the last complete one had added up to its size.\n" + PIN_LINE
-        complete = "Snapshot made: 5 files, 23.0 MB.\n" + PIN_LINE
-        forms = {snapshot_lines.INCREMENT: increment, snapshot_lines.ADDED_UP: added, snapshot_lines.COMPLETE: complete}
+        first, after = "Snapshot made: acme/rates at 4f2a91c\n", "\n".join(["", *PIN_LINES])
+        increment = first + "  2 assets; 2 of 5 files new, 409.6 KB (the rest is in the one made 2026-11-16 09:15 UTC)" + after
+        complete = first + "  2 assets; 5 files, 23.0 MB" + after
+        forms = {snapshot_lines.INCREMENT: increment, snapshot_lines.COMPLETE: complete}
         for form, said in forms.items():
             assert [other for other in forms if snapshot_lines.said_made(said, other)] == [form]
 
+    REST = " (the rest is in the one made 2026-11-16 09:15 UTC)"
+
     @pytest.mark.parametrize("line,form", [
-        ("Snapshot made, kept as an increment: 9 of 5 files, 409.6 KB. The rest is in the snapshot made 2026-11-16 09:15 UTC.", "increment"),
-        ("Snapshot made, kept as an increment: 5 of 5 files, 409.6 KB. The rest is in the snapshot made 2026-11-16 09:15 UTC.", "increment"),
-        ("Snapshot made, kept as an increment: 1 of 1 file, 409.6 KB. The rest is in the snapshot made 2026-11-16 09:15 UTC.", "increment"),
-        ("Snapshot made: 1 files, 23.0 MB.", "complete"),
-        ("Snapshot made: 0 files, 0 bytes.", "complete"),
-        ("Snapshot made: 1 files, 23.0 MB. The increments since the last complete one had added up to its size.", "added up"),
-        ("Snapshot made: 1 files, 23.0 MB, for what depends on it in this run to pin.", "complete"),
+        ("  2 assets; 9 of 5 files new, 409.6 KB" + REST, "increment"),
+        ("  2 assets; 5 of 5 files new, 409.6 KB" + REST, "increment"),
+        ("  1 asset; 1 of 1 file new, 409.6 KB" + REST, "increment"),
+        ("  2 assets; 1 files, 23.0 MB", "complete"),
+        ("  2 assets; 0 files, 0 bytes", "complete"),
+        ("  1 assets; 5 files, 23.0 MB", "complete"),
     ])
     def test_a_count_that_cannot_be_does_not_pass(self, line, form):
         from tests import snapshot_lines
 
-        assert not snapshot_lines.said_made(line + "\n" + PIN_LINE, form)
-        assert not snapshot_lines.said_made_for_this_run(line, form)
+        said = "\n".join(["Snapshot made: acme/rates at 4f2a91c", line, *PIN_LINES])
+        assert not snapshot_lines.said_made(said, form)
+        assert not snapshot_lines.said_made_for_this_run(said, form)
 
     @pytest.mark.parametrize("line,form", [
-        ("Snapshot made, kept as an increment: 0 of 1 file, 0 bytes. The rest is in the snapshot made 2026-11-16 09:15 UTC.", "increment"),
-        ("Snapshot made, kept as an increment: 4 of 5 files, 409.6 KB. The rest is in the snapshot made 2026-11-16 09:15 UTC.", "increment"),
-        ("Snapshot made: 1 file, 12 bytes.", "complete"),
-        ("Snapshot made: 12 files, 1.2 GB.", "complete"),
+        ("  1 asset; 0 of 1 file new, 0 bytes" + REST, "increment"),
+        ("  2 assets; 4 of 5 files new, 409.6 KB" + REST, "increment"),
+        ("  1 asset; 1 file, 12 bytes", "complete"),
+        ("  2 assets; 12 files, 1.2 GB", "complete"),
     ])
     def test_a_count_that_can_be_passes(self, line, form):
         from tests import snapshot_lines
 
-        assert snapshot_lines.said_made(line + "\n" + PIN_LINE, form)
+        assert snapshot_lines.said_made("\n".join(["Snapshot made: acme/rates at 4f2a91c", line, *PIN_LINES]), form)
 
 
 class TestGcAndVerifyWhereWhatTheIncrementsBuildOnHasGone:

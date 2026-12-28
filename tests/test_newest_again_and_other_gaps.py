@@ -10,6 +10,7 @@
 - ``chartbook audit`` named who reviewed a claim, and not that they rejected it.
 """
 
+import re
 import warnings
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from chartbook import check, config, lock, sitefiles, snapshot
 from chartbook.audit import _format_review_tags, evaluate_review_policies
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
+from chartbook.missing import _quoted
 from chartbook.store import FolderStore, default_store
 from tests.test_lock_by_kind import _git
 
@@ -132,7 +134,9 @@ class TestTheNewestAgain:
         _snapshot(up)
         _git(up, "switch", "-q", "feat")
         said = _said(_snapshot(up))
-        assert "No new snapshot" in said and f"The newest snapshot is of {now[:7]}, a later commit" in said and "--allow-empty" in said
+        assert "No new snapshot" in said and f"The newest snapshot is of {now[:7]}, a later commit" in said
+        # From another folder, each command names this one
+        assert f"git -C {_quoted(up)} commit --allow-empty chartbook run --snapshot --project-dir {_quoted(up)}" in said
         # With a commit of its own, snapshotted before main's: another line of work, and still not main's
         (up / "x.csv").write_text("a\n5\n", encoding="utf-8")
         _commit(up)
@@ -689,9 +693,9 @@ class TestSmallThings:
             "charts": {"fig": {"path": "./fig.png", "depends_on": ["dataframe/x"]}}, "dataframes": {"x": {"path": "./x.csv", "docs": "d"}},
         })
         _commit(up)
-        for asset, line in (("chart/fig", "paper.tex:1: \\cbchart{fig}"), ("dataframe/x", "paper.tex:1: \\cbchart{fig}"), ("table/t", "paper.tex:2: \\cbval{table/t}{a}")):
+        for asset, line in (("chart/fig", "paper.tex:1   \\cbchart{fig}"), ("dataframe/x", "paper.tex:1   \\cbchart{fig}"), ("table/t", "paper.tex:2   \\cbval{table/t}{a}")):
             said = CliRunner().invoke(main, ["audit", "--impact", asset, "--project-dir", str(up)]).output
-            assert "LaTeX citations (1):" in said and line in said, said
+            assert re.search(r"1 citation in the paper depends? on ", said) and line in said, said
 
     def test_publish_does_not_count_what_is_in_a_database(self):
         from chartbook.publish import in_a_source, staged_asset_summary
@@ -734,6 +738,6 @@ class TestSmallThings:
         assert "Run `chartbook lock inputs` first" in _said(early.output)
         lock.pin(down)
         said = _said(CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/X", "--project-dir", str(down)]).output)
-        assert "is not an asset chartbook.lock pins from" in said and "did you mean" in said and "No downstream" not in said
+        assert "is not an asset chartbook.lock pins from" in said and "did you mean" in said and "Nothing depends on" not in said
         fine = CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/x", "--project-dir", str(down)])
         assert fine.exit_code == 0, fine.output

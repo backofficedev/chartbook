@@ -153,13 +153,17 @@ class TestRepoUrlDefault:
     ):
         runner = CliRunner()
         before = runner.invoke(main, ["run", "--check", "--project-dir", str(pipeline_project)])
-        assert "[project] repo_url" in before.output
+        def asked(result):
+            """The fields of [project] it says are empty."""
+            return " ".join(line for line in result.output.splitlines() if line.startswith("  [project] "))
+
+        assert "repo_url" in asked(before)
 
         _commit_all(pipeline_project)
         _git(pipeline_project, "remote", "add", "origin", "git@github.com:octo/rates.git")
         clear_git_remote_cache()
         after = runner.invoke(main, ["run", "--check", "--project-dir", str(pipeline_project)])
-        assert "[project] repo_url" not in after.output
+        assert "contributors" in asked(after) and "repo_url" not in asked(after)
 
 
 @needs_git

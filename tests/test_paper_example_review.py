@@ -95,9 +95,9 @@ def test_8_impact_shows_a_pipeline_by_its_id(pipeline):
         ],
     )
     shown = audit.format_impact_report(report)
-    assert f"- Pipeline {pipeline} (via" in shown, shown
+    assert f"\n  {pipeline}\n" in shown, shown
     assert "dataframe/" not in shown, shown
-    assert f"- Table {pipeline}:table/rmse_by_horizon" in shown, shown
+    assert f"\n  {pipeline}:table/rmse_by_horizon" in shown, shown
 
 
 # 9 ---------------------------------------------------------------------------------------------
@@ -205,7 +205,7 @@ def test_13_the_ok_line_of_run_check_says_what_of_a_paper_it_checked(tmp_path, m
     monkeypatch.chdir(folder)
     result = CliRunner().invoke(main, ["run", "--check"])
     assert result.exit_code == 0, result.output
-    assert "1 claims, 2 \\cbcheck citations)" in result.stdout, result.stdout
+    assert "1 claim, 2 \\cbcheck citations)" in result.stdout, result.stdout
     # And the review rules, where there are some
     manifest = {"project": {"tex_files": ["paper.tex"]}, "policy": {"reviews": [{"kinds": ["claim"]}]}}
     assert cli._papers_checked(manifest, folder) == ", 2 \\cbcheck citations, 1 review rule"

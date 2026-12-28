@@ -218,16 +218,17 @@ class TestFrozen:
         from click.testing import CliRunner
 
         from chartbook.cli import main
+        from chartbook.run import in_its_folder
 
         monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(downstream)])
         assert result.exit_code == 1 and "does not exist" in result.output
-        assert "Nothing written" in result.output and not (downstream / lock.LOCK_FILE).exists()
+        assert f"To put it right, and then commit the lockfile:\n  chartbook lock inputs{in_its_folder(downstream)}\n" in result.output and not (downstream / lock.LOCK_FILE).exists()
         _train(rates)
         pin_from_snapshots(downstream, store)
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(downstream)])
         assert result.exit_code == 0, result.output
-        assert "4 pin(s) of 1 dependency, all in the store. Nothing written." in result.output
+        assert "4 pins of 1 dependency, all in the store." in result.output
 
     def test_a_full_disk_is_still_an_error_and_leaves_no_half_written_note(self, downstream, rates, store, monkeypatch):
         """Found by a reviewer: every OSError was read as "read-only"."""
@@ -1077,7 +1078,7 @@ class TestCommands:
         (taken,) = snapshot.all_snapshots(here)
         assert result.output.splitlines() == [
             "acme/rates: 3 pinned, 1 not built",
-            "  not built: acme/rates:model/ar1 (./_models/ar1)",
+            "  not built: model/ar1 (./_models/ar1)",
             f"  From its snapshot at {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC.",
             "Wrote chartbook.lock.",
         ]
@@ -1090,14 +1091,11 @@ class TestCommands:
         _replace(rates / "_data" / "treasury.parquet", b"new numbers")
         result = self._run("lock", "inputs")
         assert result.exit_code == 0, result.output
-        assert "acme/rates: 2 already pinned, 1 changed upstream since it was pinned, 1 not built" in (
+        assert "acme/rates: 2 already pinned, 1 changed upstream (treasury), 1 not built" in (
             result.output
         )
-        assert "  changed upstream: acme/rates:treasury" in result.output
         assert "chartbook.lock is unchanged." in result.output
-        assert "1 pinned asset(s) have changed upstream. `chartbook lock inputs --update` moves the pins." in (
-            result.output
-        )
+        assert result.output.endswith("To move the pins to what is newest:\n  chartbook lock inputs --update\n")
 
     def test_update_shows_what_moved(self, here, rates, downstream):
         self._run("lock", "inputs")
@@ -1106,8 +1104,8 @@ class TestCommands:
         result = self._run("lock", "inputs", "--update", "rates")
         assert result.exit_code == 0, result.output
         assert "acme/rates: 1 moved, 2 already pinned, 1 not built" in result.output
-        # Found by a new user: 64 digits a line, where the docs show the start of each
-        assert f"  acme/rates:treasury\n    {HELLO[:19]}… -> {now[:19]}…" in result.output
+        # Found by a new user: 64 digits a line, where seven letters of each do
+        assert f"  treasury: {HELLO[7:14]} -> {now[7:14]}\n" in result.output
         assert now not in result.output and HELLO not in result.output
         assert "Wrote chartbook.lock." in result.output
         # The lockfile keeps the whole hash
@@ -1123,7 +1121,7 @@ class TestCommands:
         result = self._run("lock", "inputs")
         assert result.exit_code == 1
         assert "acme/rates: cannot be pinned: there is no folder at" in result.output
-        assert "1 thing(s) could not be pinned." in result.output
+        assert "1 pin could not be made." in result.output
 
     def test_no_dependencies(self, here, downstream):
         _write_manifest(downstream, {"project": {"id": "downstream"}})
@@ -1180,7 +1178,7 @@ class TestCommands:
         assert garbage.has(HELLO)
 
         result = self._run("store", "gc", input="y\n")
-        assert "Moved 1 snapshot, 33 bytes. To put it back: chartbook store gc --undo" in result.output
+        assert "Moved 1 snapshot, 33 bytes. To put it back:\n  chartbook store gc --undo\n" in result.output
         assert not garbage.has(HELLO)
 
     def test_gc_with_no_answer_removes_nothing(self, garbage):
@@ -1192,7 +1190,7 @@ class TestCommands:
         result = self._run("store", "gc", "--yes")
         assert result.exit_code == 0, result.output
         assert "[y/N]" not in result.output
-        assert "Moved 1 snapshot, 33 bytes. To put it back: chartbook store gc --undo" in result.output
+        assert "Moved 1 snapshot, 33 bytes. To put it back:\n  chartbook store gc --undo\n" in result.output
         assert not garbage.has(HELLO)
         assert "Nothing can go." in self._run("store", "gc").output
 

@@ -45,8 +45,8 @@ posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POS
 
 
 def _closing(pipeline: str = "acme/demo", where: str = "") -> list:
-    """The last two lines of a run that built and was not asked for a snapshot."""
-    return [f"{pipeline}: built.", f"  For other pipelines and the catalog: commit, then `chartbook snapshot{where}`."]
+    """The last three lines of a run that built and was not asked for a snapshot."""
+    return [f"Built {pipeline}.", "For other pipelines to read it, commit, then:", f"  chartbook snapshot{where}"]
 
 
 @pytest.fixture
@@ -148,19 +148,19 @@ def _ran(directory: Path) -> int:
     return len(log.read_text(encoding="utf-8").split()) if log.exists() else 0
 
 
-def _after_the_run(result, pipelines: int = 1) -> list:
-    """What a run said once it was over: the lines after ``Ran build``."""
+def _after_the_run(result, pipeline: str = "acme/demo") -> list:
+    """What a run said once it was over: the lines from ``Built …`` on."""
     said = result.output.splitlines()
-    return said[said.index(f"Ran build in {pipelines} pipeline(s).") + 1:]
+    return said[said.index(f"Built {pipeline}."):]
 
 
 class TestARunMakesNoSnapshot:
-    """It builds, and says in its last two lines what makes the build available to other pipelines and the catalog. The same lines, whatever state the folder is in."""
+    """It builds, and says in its last three lines what makes the build available to other pipelines and the catalog. The same lines, whatever state the folder is in."""
 
     def test_of_committed_work(self, demo, store):
         result = _run()
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == ["acme/demo: build", "Ran build in 1 pipeline(s).", *_closing()]
+        assert result.output.splitlines() == ["acme/demo: build", *_closing()]
         assert "\n".join(_closing()) in result.stdout and result.stderr == ""  # no failure, and not said as one
         assert all(len(line) <= 80 for line in _closing())  # each fits a terminal of eighty
         assert _snapshots(store) == [] and _ran(demo) == 1
@@ -190,7 +190,7 @@ class TestARunMakesNoSnapshot:
         _write(demo, {**DEMO, "project": {"id": "acme/demo", "lock_outputs": False, "name": "Demo"}})
         result = _run()
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == ["acme/demo: build", "Ran build in 1 pipeline(s).", *_closing()]
+        assert result.output.splitlines() == ["acme/demo: build", *_closing()]
         assert _snapshots(store) == []
 
     def test_in_a_folder_in_no_repository(self, work, store, monkeypatch):
@@ -198,8 +198,10 @@ class TestARunMakesNoSnapshot:
         result = _run()
         assert result.exit_code == 0, result.output
         assert _after_the_run(result) == [
-            "acme/demo: built.",
-            "  For other pipelines and the catalog: put this folder in git, commit, `chartbook run` once more, then `chartbook snapshot`.",
+            "Built acme/demo.",
+            "For other pipelines to read it, put this folder in git, commit, then:",
+            "  chartbook run",
+            "  chartbook snapshot",
         ]
 
     def test_in_a_repository_with_no_commit_yet(self, work, store, monkeypatch):
@@ -244,14 +246,14 @@ class TestARunMakesNoSnapshot:
     def test_only_a_build_is_followed_by_the_line(self, demo, store):
         result = _run("test")
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == ["acme/demo: test", "Ran test in 1 pipeline(s)."]
+        assert result.output.splitlines() == ["acme/demo: test", "Ran test in acme/demo."]
         assert _snapshots(store) == []
 
     def test_frozen_is_told_nothing_of_snapshots(self, demo, store):
         """For CI, and for a store one may only read: a snapshot is not what comes next there."""
         result = _run("--frozen")
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == [] and "snapshot" not in result.output.lower()
+        assert _after_the_run(result) == ["Built acme/demo."] and "snapshot" not in result.output.lower()
         assert _snapshots(store) == [] and _ran(demo) == 1
         # The function says what was built all the same: it is the command that does not say it
         assert [step.id for step in run.run(demo, frozen=True, echo=lambda line: None).to_snapshot] == ["acme/demo"]
@@ -277,8 +279,7 @@ class TestARunMakesNoSnapshot:
         """Typed as the line gives it, from the folder the run was typed in. (Split here as a POSIX shell splits it.)"""
         directory = _committed(_folder(work / "my demo"))
         monkeypatch.chdir(work)
-        line = _after_the_run(_run("--project-dir", str(directory)))[-1]
-        words = shlex.split(line[line.index("`") + 1:line.rindex("`")])
+        words = shlex.split(_after_the_run(_run("--project-dir", str(directory)))[-1])
         assert words[:2] == ["chartbook", "snapshot"]
         made = CliRunner().invoke(main, [*words[1:], "--no-gc-reminder"])
         assert made.exit_code == 0 and said_made(made.output, COMPLETE)
@@ -303,7 +304,7 @@ class TestARunMakesNoSnapshot:
         monkeypatch.chdir(top)
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result, pipelines=2) == _closing()
+        assert _after_the_run(result) == ["Built acme/demo.", "Ran build in acme/ref.", *_closing()[1:]]
         assert [taken.pipeline for taken in _snapshots(store)] == []
 
     def test_with_upstream_what_it_reads_is_snapshotted_and_it_is_not(self, demo, store, upstream):
@@ -312,7 +313,7 @@ class TestARunMakesNoSnapshot:
         result = _run("--upstream")
         assert result.exit_code == 0, result.output
         assert said_made_for_this_run(result.output, COMPLETE) and PIN_UPDATE not in result.output  # the first of acme/up: complete
-        assert result.output.splitlines()[-2:] == _closing()  # last of all, after what is said of the catalog
+        assert result.output.splitlines()[-2:] == _closing()[1:]  # last of all, after what is said of the catalog
         assert [(taken.pipeline, taken.built_by_run) for taken in _snapshots(store)] == [("acme/up", True)]
 
     def test_pins_that_do_not_account_for_what_it_read_stop_a_snapshot_and_not_a_build(self, demo, store, upstream):
@@ -333,7 +334,7 @@ class TestARunMakesNoSnapshot:
 class TestAPipelineThatDeclaresNothing:
     """There is nothing of it for a snapshot to take, so it is told nothing of snapshots, whatever state its folder is in."""
 
-    QUIET = ["acme/empty: build", "Ran build in 1 pipeline(s)."]
+    QUIET = ["acme/empty: build", "Ran build in acme/empty."]
 
     @pytest.fixture
     def empty(self, work, store, monkeypatch):
@@ -370,9 +371,9 @@ class TestAPipelineThatDeclaresNothing:
         result = _run()
         assert result.exit_code == 1
         assert (
-            "Error: acme/tables: its build did not write 1 thing chartbook.toml declares: source local (./_data/never.duckdb). "
-            "Nothing after it was run."
-        ) in result.output.splitlines()
+            "Error: acme/tables: its build did not write 1 thing chartbook.toml declares.\n"
+            "  source local (./_data/never.duckdb)\n"
+        ) in result.output
         assert "built." not in result.output and "chartbook snapshot" not in result.output and _snapshots(store) == []
 
     def test_which_sources_files_a_build_is_asked_for(self, work, store, monkeypatch):
@@ -416,7 +417,7 @@ class TestAPipelineThatDeclaresNothing:
         assert run.unwritten(directory) == []
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == _closing("acme/tables")
+        assert _after_the_run(result, "acme/tables") == _closing("acme/tables")
         typed = _snapshot()
         assert typed.exit_code == 1 and _snapshots(store) == []
         said = typed.output.splitlines()
@@ -439,9 +440,8 @@ class TestASnapshotIsTyped:
         commit = _git(demo, "rev-parse", "HEAD")
         result = _snapshot()
         assert result.exit_code == 0, result.output
-        # First what is in the store, then the two lines that say a snapshot was made
-        assert result.output.splitlines()[0] == f"acme/demo at {commit[:7]}: 1 asset(s) in the store"
-        assert made_at(result.output.splitlines(), COMPLETE) == 1  # a pipeline's first: complete
+        assert result.output.splitlines()[0] == f"Snapshot made: acme/demo at {commit[:7]}"
+        assert made_at(result.output.splitlines(), COMPLETE) == 0  # a pipeline's first: complete
         (taken,) = _snapshots(store)
         assert taken.commit == commit and taken.assets["out"]["content_hash"]
         # Nothing was built again, and its record says that ChartBook ran the build: the snapshot was held
@@ -453,7 +453,7 @@ class TestASnapshotIsTyped:
         assert _run().exit_code == 0
         again = _snapshot()
         assert again.exit_code == 0, again.output
-        assert again.output.splitlines()[1].startswith("No new snapshot: the same bytes and the same pins as the one made ")
+        assert again.output.splitlines()[0].startswith("No new snapshot: nothing has changed since the one made ")
         assert len(_snapshots(store)) == 1 and _ran(demo) == 2
 
     def test_not_of_work_that_is_not_committed(self, demo, store):
@@ -474,8 +474,10 @@ class TestASnapshotIsTyped:
         result = _snapshot()
         assert result.exit_code == 1
         assert result.output.splitlines() == [
-            "Error: acme/demo has built nothing it declares, so there is nothing to take a snapshot of. Build it first: `chartbook run`.",
-            "  not built: acme/demo:out (./out.csv)",
+            "Error: acme/demo has built nothing it declares, so there is nothing to take a snapshot of.",
+            "Build it first:",
+            "  chartbook run",
+            "  not built: out (./out.csv)",
         ]
 
     def test_typed_from_another_folder_the_command_it_names_says_which_pipeline(self, demo, work, store, monkeypatch):
@@ -483,10 +485,7 @@ class TestASnapshotIsTyped:
         monkeypatch.chdir(work)
         result = _snapshot("--project-dir", str(demo))
         assert result.exit_code == 1
-        assert result.output.splitlines()[0] == (
-            "Error: acme/demo has built nothing it declares, so there is nothing to take a snapshot of. "
-            f"Build it first: `chartbook run --project-dir {missing._quoted(demo)}`."
-        )
+        assert result.output.splitlines()[1:3] == ["Build it first:", f"  chartbook run --project-dir {missing._quoted(demo)}"]
 
     def test_the_lockfile_a_run_wrote_is_one_more_file_to_commit(self, demo, store, upstream):
         """A snapshot is labelled with a commit, and whoever builds that commit again reads what its lockfile pins."""
@@ -551,7 +550,7 @@ class TestASnapshotIsTyped:
         })
         monkeypatch.chdir(_committed(directory))
         said = _snapshot().output.splitlines()
-        assert said[1:] == [*(f"  not built: acme/many:t{number:02} (./_data/t{number:02}.csv)" for number in range(10)), "  and 2 more"]
+        assert said[3:] == [*(f"  not built: t{number:02} (./_data/t{number:02}.csv)" for number in range(10)), "  and 2 more"]
 
     def test_a_folder_named_in_another_letter_case_is_taken_by_the_name_the_disk_has(self, demo, store, work, monkeypatch):
         """Found by review: a run named so handed over `chartbook snapshot --project-dir …/DEMO`, which answered in
@@ -568,7 +567,7 @@ class TestASnapshotIsTyped:
         assert taken.pipeline == "acme/demo" and taken.subdirectory == ""
         # Typed by its real name, it is that snapshot: no second one
         again = _snapshot("--project-dir", str(demo))
-        assert again.exit_code == 0 and again.output.splitlines()[1].startswith("No new snapshot: "), again.output
+        assert again.exit_code == 0 and again.output.splitlines()[0].startswith("No new snapshot: "), again.output
         # The run that is asked for a snapshot is not refused either: it builds
         strict = _run("--snapshot", "--no-gc-reminder", "--project-dir", str(other))
         assert strict.exit_code == 0 and _ran(demo) == 2 and "named otherwise" not in strict.output, strict.output
@@ -595,7 +594,7 @@ class TestASnapshotIsTyped:
         assert taken.subdirectory == "pipes/a"
         # Named as the disk names it, it is that snapshot: no second one
         again = _snapshot("--project-dir", str(a))
-        assert again.exit_code == 0 and again.output.splitlines()[1].startswith("No new snapshot: "), again.output
+        assert again.exit_code == 0 and again.output.splitlines()[0].startswith("No new snapshot: "), again.output
         # The run that is asked for a snapshot is not refused either: it builds
         strict = _run("--snapshot", "--no-gc-reminder", "--project-dir", str(other))
         assert strict.exit_code == 0 and _ran(a) == 2 and "named otherwise" not in strict.output, strict.output
@@ -644,8 +643,8 @@ class TestRunSnapshot:
         commit = _git(demo, "rev-parse", "HEAD")
         # The build, what is in the store, the two lines that say a snapshot was made, and then that the build ran
         lines = result.output.splitlines()
-        assert lines[:2] == ["acme/demo: build", f"acme/demo at {commit[:7]}: 1 asset(s) in the store"]
-        assert made_at(lines, COMPLETE) == 2 and lines[4].startswith("There was no store at") and lines[5] == "Ran build in 1 pipeline(s)."
+        assert lines[:2] == ["acme/demo: build", f"Snapshot made: acme/demo at {commit[:7]}"]
+        assert made_at(lines, COMPLETE) == 1 and lines[3].startswith("There was no store at") and "Ran build in acme/demo." in lines
         assert not any(line in result.output for line in _closing())  # it has its snapshot
         (taken,) = _snapshots(store)
         assert taken.commit == commit and taken.built_by_run and taken.assets["out"]["content_hash"]
@@ -710,7 +709,7 @@ class TestAFirstStoreThatIsOnlyRead:
     """A class's store listed ahead of one's own stops a snapshot of a pipeline the catalog sends nowhere. The snapshot says the way out, as a run's last line did while a run made one."""
 
     READ_ONLY = (
-        "Error: Store 'first' is read-only. This had to write it: a git dependency's first pin and a snapshot both put "
+        "Error: Store 'first' is read-only.\nThis had to write it: a git dependency's first pin and a snapshot both put "
         "files into the store. A snapshot is made only in a store that can be written."
     )
     # Not `run --frozen`, which builds and writes nothing: no way to a snapshot (found by a bug hunt)
@@ -721,11 +720,12 @@ class TestAFirstStoreThatIsOnlyRead:
         result = _snapshot()
         assert result.exit_code == 1
         assert result.output.splitlines() == [
-            self.READ_ONLY,
-            "  It is the catalog's first store, where a pipeline the catalog sends nowhere is written.",
+            *self.READ_ONLY.splitlines(),
+            "It is the catalog's first store, where a pipeline the catalog sends nowhere is written.",
             # "Add", and not what the line is to be: the store may be sent other pipelines already
-            f'  To send this one to second: add "acme/demo" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}.',
-            "  Or, for this one snapshot: `chartbook snapshot --store second`.",
+            f'To send this one to second: add "acme/demo" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}.',
+            "Or, for this one snapshot:",
+            "  chartbook snapshot --store second",
         ]
         # Typed from another folder, the command it names says which pipeline
         os.chdir(work)
@@ -733,9 +733,7 @@ class TestAFirstStoreThatIsOnlyRead:
             elsewhere = _snapshot("--project-dir", str(demo))
         finally:
             os.chdir(demo)
-        assert elsewhere.output.splitlines()[-1] == (
-            f"  Or, for this one snapshot: `chartbook snapshot --store second --project-dir {missing._quoted(demo)}`."
-        )
+        assert elsewhere.output.splitlines()[-1] == f"  chartbook snapshot --store second --project-dir {missing._quoted(demo)}"
         # The second of those, as it is given
         once = _snapshot("--store", "second")
         assert once.exit_code == 0 and said_made(once.output, COMPLETE), once.output
@@ -749,13 +747,13 @@ class TestAFirstStoreThatIsOnlyRead:
         again = _snapshot("--as-is")  # a table written by hand, and not by a run
         assert again.exit_code == 0, again.output
         # The second of the pipeline there, its table another and its documents the same: an increment
-        assert said_made(again.output, INCREMENT) and "Stores: second" in again.output.splitlines()
+        assert said_made(again.output, INCREMENT) and ", in store second\n" in again.output
         assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/demo", "acme/demo"]
 
     def test_a_store_it_is_sent_to_that_is_only_read_is_not_told_to_be_sent(self, stores, demo, work):
         stores(first={"url": str(work / "first"), "read_only": True, "pipelines": ["acme/demo"]}, second={"url": str(work / "second")})
         assert _run().exit_code == 0
-        assert _snapshot().output.splitlines() == [self.READ_ONLY]
+        assert _snapshot().output.splitlines() == self.READ_ONLY.splitlines()
 
     @pytest.mark.parametrize("others", [{}, {"second": True}])
     def test_with_no_store_that_can_be_written_there_is_nowhere_to_send_it(self, stores, demo, work, others):
@@ -764,7 +762,7 @@ class TestAFirstStoreThatIsOnlyRead:
             **{name: {"url": str(work / name), "read_only": True} for name in others},
         )
         assert _run().exit_code == 0
-        assert _snapshot().output.splitlines() == [self.READ_ONLY]
+        assert _snapshot().output.splitlines() == self.READ_ONLY.splitlines()
 
     def test_a_run_asked_for_a_snapshot_says_it_before_it_builds(self, stores, demo, work):
         """The list of what is not in a store has a whole class type `chartbook run --snapshot`, and an hour of building mends nothing."""
@@ -772,10 +770,10 @@ class TestAFirstStoreThatIsOnlyRead:
         result = _run("--snapshot", "--no-gc-reminder")
         assert result.exit_code == 1
         assert result.output.splitlines() == [
-            "Error: acme/demo cannot have a snapshot: Store 'first' is read-only, and it is the catalog's first, where a "
-            "pipeline the catalog sends nowhere is written.",
-            f'  To send this one to second: add "acme/demo" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}. '
-            f"Nothing was built.",
+            "Error: acme/demo cannot have a snapshot: Store 'first' is read-only.",
+            "It is the catalog's first store, where a pipeline the catalog sends nowhere is written.",
+            f'To send this one to second: add "acme/demo" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}.',
+            "Nothing was built.",
         ]
         assert _ran(demo) == 0
         # Done as it says, the run builds, and its snapshot is made, there
@@ -791,15 +789,15 @@ class TestAFirstStoreThatIsOnlyRead:
         stores(first={"url": str(work / "first"), "read_only": True, "pipelines": ["acme/demo"]}, second={"url": str(work / "second")})
         result = _run("--snapshot", "--no-gc-reminder")
         assert result.exit_code == 1 and _ran(demo) == 0
-        assert result.output.splitlines() == ["Error: acme/demo cannot have a snapshot: Store 'first' is read-only. Nothing was built."]
+        assert result.output.splitlines() == ["Error: acme/demo cannot have a snapshot: Store 'first' is read-only.", "Nothing was built."]
 
     def test_an_upstream_that_could_not_be_snapshotted_is_not_built_either(self, stores, demo, work, upstream):
         stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
         _depends_on_upstream(demo)
         result = _run("--upstream")
         assert result.exit_code == 1 and _ran(upstream) == 0 and _ran(demo) == 0
-        assert "Error: acme/up cannot have a snapshot: Store 'first' is read-only, and it is the catalog's first" in result.output
-        assert f'add "acme/up" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}. Nothing was built.' in result.output
+        assert "Error: acme/up cannot have a snapshot: Store 'first' is read-only.\n" in result.output
+        assert f'add "acme/up" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}.\nNothing was built.' in result.output
 
     def test_a_store_that_is_away_is_left_to_the_snapshot_as_it_was(self, stores, demo, work):
         """Only a store that may only be read is found before the build: one that is away may be back by its end."""
@@ -819,7 +817,7 @@ class TestAFirstStoreThatIsOnlyRead:
         stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
         assert _run().exit_code == 0
         refused = _snapshot("--store", "first")
-        assert refused.exit_code == 1 and len(refused.output.splitlines()) == 1 and "read-only" in refused.output
+        assert refused.exit_code == 1 and refused.output.splitlines() == self.READ_ONLY.splitlines() and "read-only" in refused.output
 
 
 class TestWhatWasDeclared:
@@ -838,8 +836,8 @@ class TestWhatWasDeclared:
         assert result.exit_code == 1
         assert result.output.splitlines() == [
             "acme/demo: build",
-            "Error: acme/demo: its build did not write 1 thing chartbook.toml declares: forgotten (./_data/forgotten.csv). "
-            "Nothing after it was run.",
+            "Error: acme/demo: its build did not write 1 thing chartbook.toml declares.",
+            "  forgotten (./_data/forgotten.csv)",
         ]
         # And nothing is said of a snapshot of a build that went wrong
         assert _snapshots(store) == [] and _ran(demo) == 1
@@ -857,8 +855,7 @@ class TestWhatWasDeclared:
         assert result.exit_code == 1
         assert result.output.splitlines() == [
             "acme/demo: build",
-            "Error: acme/demo: its build left no chartbook.toml, so what it was to write cannot be checked. "
-            "Nothing after it was run.",
+            "Error: acme/demo: its build left no chartbook.toml, so what it was to write cannot be checked.",
         ]
         assert _snapshots(store) == []
 
@@ -873,7 +870,6 @@ class TestWhatWasDeclared:
         result = _run()
         assert result.exit_code == 1
         assert "its build left chartbook.toml unreadable, so what it was to write cannot be checked" in result.output
-        assert "Nothing after it was run." in result.output
         assert "forgotten" not in result.output
         assert _snapshots(store) == []
 
@@ -882,14 +878,14 @@ class TestWhatWasDeclared:
         result = _run()
         assert result.exit_code == 1
         assert (
-            "its build did not write 2 things chartbook.toml declares: also (./_data/also.csv), forgotten (./_data/forgotten.csv)"
+            "its build did not write 2 things chartbook.toml declares.\n  also (./_data/also.csv)\n  forgotten (./_data/forgotten.csv)"
         ) in result.output
 
     def test_the_function_says_the_same(self, demo, store):
         self.forgetful(demo)
         report = run.run(demo, echo=lambda line: None)
         assert report.failed is not None and report.exit_code == 1 and report.to_snapshot == []
-        assert report.reason == "its build did not write 1 thing chartbook.toml declares: forgotten (./_data/forgotten.csv)"
+        assert report.reason == "its build did not write 1 thing chartbook.toml declares\n  forgotten (./_data/forgotten.csv)"
         assert run.unwritten(demo) == [("forgotten", "./_data/forgotten.csv")]
 
     def test_a_manifest_a_docs_build_would_refuse_is_asked_all_the_same(self, demo, store):
@@ -909,7 +905,7 @@ class TestWhatWasDeclared:
         """Found by review: `[[dataframes]]` was a traceback, before the build in a run and in `chartbook snapshot`. A run builds, as it did, and the snapshot says it."""
         directory = _folder(work / "arrays", {"project": {"id": "acme/arrays"}, "scripts": {"build": BUILD}, **sections})
         monkeypatch.chdir(_committed(directory))
-        why = f"acme/arrays cannot have a snapshot: chartbook.toml: {said} `chartbook run --check` says more."
+        why = f"acme/arrays cannot have a snapshot: chartbook.toml: {said}\n`chartbook run --check` says more."
         result = _run()
         # The checks after the build cannot run on it, and no snapshot can be made of it: the run fails (round 6, C12),
         # so `chartbook run && chartbook snapshot` stops here
@@ -920,7 +916,7 @@ class TestWhatWasDeclared:
         assert lines[1].startswith(unchecked) and said in lines[1]
         by_hand = CliRunner().invoke(main, ["snapshot", "--as-is"])
         assert by_hand.exit_code == 1 and isinstance(by_hand.exception, SystemExit)
-        assert by_hand.output.splitlines() == [f"Error: {why}"]
+        assert by_hand.output == f"Error: {why}\n"
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 1 and isinstance(strict.exception, SystemExit)
         assert any(line.startswith(unchecked) and said in line for line in strict.output.splitlines()), strict.output
@@ -936,7 +932,7 @@ class TestWhatWasDeclared:
         monkeypatch.chdir(_committed(directory))
         result = _run()
         assert result.exit_code == 1
-        assert "Error: acme/parts: its build did not write 1 thing chartbook.toml declares: parts (./_data/parts)." in result.output
+        assert "Error: acme/parts: its build did not write 1 thing chartbook.toml declares.\n  parts (./_data/parts)\n" in result.output
 
     def test_a_pattern_that_matches_nothing_is_not_written(self, demo):
         _write(demo, {**DEMO, "files": {"logs": {"path": "./_data/*.log", "docs": "d"}}})
@@ -984,7 +980,7 @@ class TestWhatWasDeclared:
         self.forgetful(demo)
         result = _run(*flags)
         assert result.exit_code == 1, result.output
-        assert "its build did not write 1 thing chartbook.toml declares: forgotten (./_data/forgotten.csv)" in result.output
+        assert "its build did not write 1 thing chartbook.toml declares.\n  forgotten (./_data/forgotten.csv)" in result.output
         assert "acme/demo: built." not in result.output and _snapshots(store) == [] and _ran(demo) == 1
 
     def test_an_upstream_that_forgot_an_output_stops_the_run(self, demo, store, work):
@@ -996,8 +992,8 @@ class TestWhatWasDeclared:
         result = _run("--upstream")
         assert result.exit_code == 1
         assert (
-            "Error: acme/up: its build did not write 1 thing chartbook.toml declares: forgotten (./forgotten.csv). "
-            "Nothing after it was run."
+            "Error: acme/up: its build did not write 1 thing chartbook.toml declares.\n"
+            "  forgotten (./forgotten.csv)\nNothing after it was run.\n"
         ) in result.output
         assert _snapshots(store) == [] and _ran(demo) == 0
 

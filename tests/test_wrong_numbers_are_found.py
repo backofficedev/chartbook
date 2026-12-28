@@ -403,8 +403,8 @@ class TestWhatIsSaid:
         monkeypatch.chdir(base)
         result = CliRunner().invoke(main, ["claims", "check-tex"])
         assert result.exit_code == 1 and "sections/gone.tex, which is not in the project" in result.output
-        assert "\\cbcheck{}{}" not in result.output and "citation(s) failed" not in result.output
-        assert "1 file(s) the paper reads in not found." in result.output
+        assert "\\cbcheck{}{}" not in result.output and " failed." not in result.output
+        assert "1 file that the paper reads in is not there." in result.output
 
 
 class TestTheEndOfAPaper:

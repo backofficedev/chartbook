@@ -235,8 +235,9 @@ class TestNotebooksInTheList:
         notebook_ids = {r["id"] for r in site["records"] if r["kind"] == "Notebook"}
         assert {i["notebook"] for i in items[1:]} <= notebook_ids
         assert "nb/inner.ipynb" in pipeline["site_notebooks"]
-        said = [line for line in result.output.splitlines() if "index_toc.md lists" in line]
-        assert len(said) == 1 and "nb/loose.ipynb" in said[0] and "chartbook.toml" in said[0]
+        lines = result.output.splitlines()
+        said = [number for number, line in enumerate(lines) if "index_toc.md lists" in line]
+        assert len(said) == 1 and "nb/loose.ipynb" in lines[said[0]] and "chartbook.toml" in lines[said[0] + 1], result.output
 
 
 class TestNotDrawn:

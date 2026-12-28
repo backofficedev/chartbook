@@ -38,24 +38,30 @@ For example:
 
 ```console
 $ chartbook ls dataframes --json | jq -c '.result.dataframes[] | [.id, .description]'
-["backofficedev/us_treasury_curve:dataframe/fed_yield_curve","Zero-coupon Treasury yields, daily"]
+["backofficedev/us_macro_indicators:dataframe/fred","Basic economic time series from FRED including GDP, Unemployment Rate, CPI, and Federal Funds Rate."]
+["backofficedev/us_treasury_curve:dataframe/fed_yield_curve","Zero-coupon Treasury yield curve from the Federal Reserve."]
+…
 
 $ chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
-# Fed yield curve
+# Fed Yield Curve
 
-Zero-coupon Treasury yields, daily
+Zero-coupon Treasury yield curve from the Federal Reserve.
 
 - ID: backofficedev/us_treasury_curve:fed_yield_curve
-- Rows: 122
-- Dates: 2026-01-01 to 2026-05-02, in column DATE
-- Snapshot: b3500e4, made 2026-12-24T04:32:49Z
+- Sources: Federal Reserve Board
+- Tags: Yield Curve, Treasury
+- Rows: 16,841
+- Dates: 1961-06-14 to 2025-12-31, in column Date
+- Snapshot: 18b51f3, made 2026-12-28T10:50:03Z
+…
 
 ## Columns
 
 | Column | Type |
 |---|---|
-| DATE | date |
-| SVENY10 | float64 |
+| SVENY01 | float64 |
+…
+| Date | datetime[us] |
 ```
 
 Every command answers in JSON with `--json`, in one form: {doc}`../reference/json`.

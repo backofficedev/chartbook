@@ -179,6 +179,14 @@ class EnvFileError(ValueError):
             super().__init__(f"{named} cannot be read ({reason}), so no value is read from it.")
 
 
+def _is_here(folder) -> bool:
+    """Whether a folder is the one the person is in, which a message then calls ``this folder``."""
+    try:
+        return Path(folder).resolve() == Path.cwd().resolve()
+    except (OSError, RuntimeError):
+        return False
+
+
 class ManifestNotFoundError(FileNotFoundError):
     """Raised when no chartbook.toml encloses the place a lookup started from.
 
@@ -191,13 +199,12 @@ class ManifestNotFoundError(FileNotFoundError):
 
     def __init__(self, start_dirs: list[Path]):
         self.start_dirs = list(start_dirs)
-        searched = " or ".join(str(d) for d in self.start_dirs)
+        here = len(self.start_dirs) == 1 and _is_here(self.start_dirs[0])
+        searched = "this folder" if here else " or ".join(str(d) for d in self.start_dirs)
         super().__init__(
-            f"No chartbook.toml found in {searched}, or in any parent "
-            f"directory. A name alone means an asset of the pipeline you are "
-            f"in: run from inside a pipeline, or say which one with project_dir "
-            f"(--project-dir on the command line). From anywhere, a dataframe "
-            f"in your store is 'pipeline:name', as in data.load('rates:yields')."
+            f"No chartbook.toml found in {searched}, or in a folder above it.\n"
+            f"Go to your project's folder, or name it with project_dir (--project-dir).\n"
+            f"From anywhere, name the pipeline too, as in 'rates:yields'."
         )
 
 
@@ -266,21 +273,21 @@ class AssetNotDeclaredError(LookupError):
             if close:
                 lines.append(f"Did you mean {close[0]!r}?")
             if name not in names:
-                lines += ["", "To register it, add a table to that file, for example:", ""]
+                lines.append("To declare it, add for example:")
                 # A dot in a bare key would make a table inside a table
                 key = name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else f'"{name}"'
-                lines.append(f"    [{table}.{key}]")
+                lines.append(f"  [{table}.{key}]")
                 if table == "claims":  # a claim without its statement does not load
-                    lines.append('    body = "..."')
+                    lines.append('  body = "..."')
                 path_key = "data_path" if table == "claims" else "path"
-                lines.append(f'    {path_key} = "{example_path or "..."}"')
+                lines.append(f'  {path_key} = "{example_path or "..."}"')
                 if table == "tables" and (example_path or "").endswith(".csv"):  # nor a CSV table without its key
-                    lines.append('    key_col = "..."')
+                    lines.append('  key_col = "..."')
 
         listing = "; ".join(
             f"{t}: {', '.join(names)}" for t, names in declared.items() if names
         )
-        lines += ["", f"Declared assets: {listing or '(none)'}"]
+        lines.append(f"Declared now: {listing}" if listing else "Nothing is declared yet.")
         super().__init__("\n".join(lines))
 
 
@@ -334,9 +341,7 @@ class DependencyNotDeclaredError(LookupError):
             key = other or pipeline
             where = f"../{key.rsplit('/', 1)[-1]}"
         lines = [
-            f"Reference {reference!r} names an asset of the pipeline "
-            f"{pipeline!r}, which is not declared in [dependencies] of "
-            f"{manifest_path}.",
+            f"{pipeline!r} is not declared in [dependencies] of {manifest_path}.",
         ]
         # A pipeline the catalog or the store has by this very name is meant: no other is suggested
         meant = found_at is not None or pipeline in known
@@ -354,25 +359,21 @@ class DependencyNotDeclaredError(LookupError):
         else:
             # What the lockfile pins or the store has a snapshot of is known with no declared key
             in_the_store = any(declared_key is None and (name == key or name.rsplit("/", 1)[-1] == key) for name, declared_key in known.items())
-            lines += [""]
+            from chartbook.run import in_its_folder
+
+            there = in_its_folder(Path(manifest_path).parent)
             if in_the_store:
-                lines += [
-                    "To read from another pipeline, declare it. Your store has snapshots of this one:",
-                    "",
-                    f"    $ chartbook add {key}",
-                    "",
-                    "(`chartbook run`, typed at a terminal, offers to.) Or say by hand where it is, then pin it:",
-                ]
+                lines += ["To declare it, and pin its newest snapshot in your store:", f"  chartbook add {key}{there}"]
             else:
-                lines += ["To read from another pipeline, say where it is, then pin it:"]
-            lines += [
-                "",
-                "    [dependencies]",
-                (f'    "{key}" = {{ id = "{key}" }}' if found_at and where is None else f'    "{key}" = {{ path = "{where}" }}'),
-                "",
-                "    $ chartbook lock inputs",
-            ]
-        lines += ["", f"Declared dependencies: {', '.join(self.declared) or '(none)'}"]
+                lines += [
+                    "To declare it, say where it is:",
+                    "  [dependencies]",
+                    (f'  "{key}" = {{ id = "{key}" }}' if found_at and where is None else f'  "{key}" = {{ path = "{where}" }}'),
+                    "Then pin it:",
+                    f"  chartbook lock inputs{there}",
+                ]
+        if self.declared:
+            lines.append(f"Declared now: {', '.join(self.declared)}")
         super().__init__("\n".join(lines))
 
 
@@ -506,7 +507,7 @@ class MissingSourceFilesError(Exception):
         :returns: A formatted string describing the error.
         :rtype: str
         """
-        return f"Found {len(self.missing_files)} missing source file(s) referenced in chartbook.toml"
+        return f"{len(self.missing_files)} of the files that chartbook.toml names {'is' if len(self.missing_files) == 1 else 'are'} not there"
 
     def format_cli_message(self) -> str:
         """Format a detailed, user-friendly message for CLI output.
@@ -521,13 +522,15 @@ class MissingSourceFilesError(Exception):
             "The following files were not found:",
         ]
 
-        for mf in self.missing_files:
+        for mf in self.missing_files[:10]:
             label, key = _where_declared(mf)
             lines.append(f"  - {label}: {click.style(str(mf.file_path), fg='cyan')}")
             lines.append(
                 f"    Referenced by: {click.style(key, fg='yellow')} "
                 f"in pipeline {click.style(mf.pipeline_id, fg='yellow')}"
             )
+        if len(self.missing_files) > 10:
+            lines.append(f"  and {len(self.missing_files) - 10:,} more")
 
         lines.append("")
         first, *rest = self.hint
@@ -575,7 +578,7 @@ class MissingSourceFilesError(Exception):
         for pipeline_id, files in by_pipeline.items():
             warnings.append(
                 f"Warning: Skipping pipeline '{pipeline_id}' due to "
-                f"{len(files)} missing file(s):"
+                f"{len(files)} missing file{'' if len(files) == 1 else 's'}:"
             )
             for mf in files:
                 warnings.append(f"  - {mf.file_type}: {mf.file_path}")
@@ -662,7 +665,7 @@ def no_manifest_said(directory) -> str:
     ``src/``).
     """
     directory = Path(directory)
-    said = f"No chartbook.toml in {directory}."
+    said = f"No chartbook.toml in {'this folder' if _is_here(directory) else directory}."
     try:
         if directory.is_file():
             if directory.name in ("chartbook.toml", "catalog.toml"):
@@ -683,7 +686,7 @@ def no_manifest_said(directory) -> str:
             return f"{said} The folders in it that hold a pipeline: {shown}. Run the command in one of them."
     except OSError:
         pass
-    return f"{said} Go to your project's folder, or name it with --project-dir; `chartbook init` begins a project."
+    return f"{said} Go to your project's folder, or name it with --project-dir. To begin a project: `chartbook init`"
 
 
 #: For each kind of missing file: what it is, in words, and the manifest table and key that name it.

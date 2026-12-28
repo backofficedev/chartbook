@@ -30,6 +30,7 @@ from chartbook._answer_shapes import CODES, FINDS, KEYS, OBJECTS, RESULTS, STATU
 from chartbook.cli import JSON_HELP, main
 from chartbook.snapshot import SCHEMA as SNAPSHOT
 from chartbook.store import FolderStore
+from tests.every_command import Line as Typed
 from tests.test_cli_speed import _cli_env
 from tests.test_every_command_is_fast import World, _command_of, _commands, _world
 
@@ -485,6 +486,24 @@ class TestAnErrorHasACode:
         assert self._error(["run", "nothing"]) == (1, "not_found")
         assert CliRunner().invoke(main, ["trust"]).exit_code == 0
         assert self._error(["run"]) == (3, "script_failed")
+
+    def test_of_a_name_that_is_nothing_in_the_project(self, computer, monkeypatch):
+        monkeypatch.chdir(computer.study)
+        for words in (["claims", "get", "claim/slope#other"], ["tables", "get", "table/fit#ols/gamma"]):
+            assert self._error(words) == (1, "not_found"), words
+
+    def test_a_pin_that_could_not_be_made_is_in_the_answer(self, computer):
+        """The command ends with 1, and what it found is a result, as a check's is: which pin, and why."""
+        for file in computer.team.rglob("part-0.parquet"):
+            file.chmod(0o644)
+            file.write_bytes(b"part of")
+        ended = computer.run(Typed("lock inputs --json"))
+        document = json.loads(ended.said[ended.said.find('{\n  "schema"'):])
+        assert ended.code == 1 and not document["ok"] and "error" not in document
+        assert {event["id"]: event["status"] for event in document["result"]["events"]}["acme/up:dataframe/parts"] == "unsynced"
+
+    def test_of_a_folder_with_no_project(self, in_an_empty_folder):
+        assert self._error(["create-data-glimpses"]) == (1, "not_found")
 
     def test_each_is_written_down(self):
         assert set(_answers._CODES) <= set(CODES)

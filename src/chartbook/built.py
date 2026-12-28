@@ -1260,45 +1260,41 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
     :param with_options: The other options that were typed, to be typed
         again with ``--as-is`` (`` --store mine``).
     """
-    typed = f"`chartbook snapshot {AS_IS}{with_options}{here}`."
-    built_by_hand = f"if you built its files from this commit another way: {typed}"
-    again = f"Build again: `chartbook run{here}`"
+    why = said_why(refusal, pipeline, here)
+    run, as_is = f"chartbook run{here}", f"chartbook snapshot {AS_IS}{with_options}{here}"
+    by_hand = ["If you built its files from this commit another way:", f"  {as_is}"]
     if refusal.why == "unreadable":
-        return [
-            f"{pipeline}: whether a run built its files cannot be told: {refusal.detail}.",
-            f"  Put that right, and `chartbook run{here}`. Or, {built_by_hand}",
-        ]
+        return [*why, "Put that right, then:", f"  {run}", *by_hand]
     if refusal.why == "not_committed":
-        return [
-            f"{pipeline} has no `build` script, and declares files that are not committed: {_named(refusal.outputs)}.",
-            f"  Commit them. Or, to take what is on disk as it is: {typed}",
-        ]
-    if refusal.why == "none":
-        return [
-            f"{pipeline} has not been built by `chartbook run` here, so there is nothing to hold its files against.",
-            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, {built_by_hand}",
-        ]
-    if refusal.why == "another":
-        return [
-            f"{pipeline} has not been built by `chartbook run` here: the note of a build of this folder is {refusal.detail}.",
-            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, {built_by_hand}",
-        ]
+        return [*why, "Commit them. Or, to take what is on disk as it is:", f"  {as_is}"]
+    if refusal.why in ("none", "another"):
+        return [*why, "To build it, which takes a moment where nothing is left to do:", f"  {run}", *by_hand]
     if refusal.why in ("links", "linked"):
-        what, to_do = linked_said(refusal, here)
-        return [f"{pipeline}: {'its last build here ' if refusal.why == 'links' else ''}{what}.", f"  {to_do} Then snapshot."]
+        return [*why, f"{linked_said(refusal, here)[1]} Then snapshot."]
+    if refusal.why == "began":
+        return [*why, "To build again:", f"  {run}"]
+    no_matter = [] if refusal.outputs else ["If that change does not bear on what was built (a README, say):", f"  {as_is}"]
+    return [*why, "To build again what your build finds out of date:", f"  {run}", *no_matter]
+
+
+def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
+    """What is wrong, of :func:`said`: a sentence, or two where both the source and what was built differ."""
+    if refusal.why == "unreadable":
+        return [f"{pipeline}: whether a run built its files cannot be told: {refusal.detail}."]
+    if refusal.why == "not_committed":
+        return [f"{pipeline} has no `build` script, and declares files that are not committed: {_named(refusal.outputs)}."]
+    if refusal.why == "none":
+        return [f"{pipeline} has not been built by `chartbook run` here."]
+    if refusal.why == "another":
+        return [f"{pipeline} has not been built by `chartbook run` here: the note of a build of this folder is {refusal.detail}."]
+    if refusal.why in ("links", "linked"):
+        return [f"{pipeline}: {'its last build here ' if refusal.why == 'links' else ''}{linked_said(refusal, here)[0]}."]
     if refusal.why == "began":
         began_at = f" (it began {_when(refusal.detail)})" if refusal.detail else ""
-        return [
-            f"{pipeline}: its last build here failed, was stopped, or is still running{began_at}.",
-            f"  {again}.",
-        ]
+        return [f"{pipeline}: its last build here failed, was stopped, or is still running{began_at}."]
     lines = []
     if refusal.source:
         lines.append(f"{pipeline}: these differ from what it was built from: {_named(refusal.source)}.")
     if refusal.outputs:
-        lines.append(
-            f"  And these differ from what its build left: {_named(refusal.outputs)}." if lines
-            else f"{pipeline}: these differ from what its build left: {_named(refusal.outputs)}."
-        )
-    no_matter = "" if refusal.outputs else f" Or, if that change does not bear on what was built (a README, say): {typed}"
-    return [*lines, f"  {again}, which rebuilds what your build finds out of date.{no_matter}"]
+        lines.append(f"{'And' if lines else pipeline + ':'} these differ from what its build left: {_named(refusal.outputs)}.")
+    return lines

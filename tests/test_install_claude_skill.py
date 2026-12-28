@@ -49,7 +49,7 @@ class TestInstalling:
         target = _skill_dir(claude_config_dir)
         assert {p.name for p in target.iterdir()} == EXPECTED_FILES  # no stamp file any more
         assert claude_skill.version_of(target) == __version__
-        assert f"Installed 3 skill file(s) to {claude_skill.shown(target)} (ChartBook {__version__})" in result.output
+        assert f"Installed the skill in {claude_skill.shown(target)} (ChartBook {__version__})" in result.output
 
     def test_default_falls_back_to_home(self, tmp_path, monkeypatch):
         """Without CLAUDE_CONFIG_DIR, the target is ~/.claude/skills/chartbook."""
@@ -72,7 +72,7 @@ class TestInstalling:
         assert runner.invoke(main, ["install", "claude-skill"]).exit_code == 0
         result = runner.invoke(main, ["install", "claude-skill"])
         assert result.exit_code == 0
-        assert f"already up to date in {claude_skill.shown(_skill_dir(claude_config_dir))} (ChartBook {__version__})" in result.output
+        assert f"The skill in {claude_skill.shown(_skill_dir(claude_config_dir))} is up to date (ChartBook {__version__})" in result.output
         assert "Installed" not in result.output
 
     def test_stale_old_layout_files_removed(self, claude_config_dir):
@@ -81,7 +81,7 @@ class TestInstalling:
         (target / "REFERENCE.md").write_text("old layout", encoding="utf-8", newline="\n")
         result = CliRunner().invoke(main, ["install", "claude-skill", "-f"])
         assert result.exit_code == 0
-        assert "removed stale REFERENCE.md" in result.output
+        assert "Removed what this version's skill does not have: REFERENCE.md" in result.output
         assert not (target / "REFERENCE.md").exists()
         assert (target / "SKILL.md").exists()
 
@@ -119,7 +119,7 @@ class TestInstalling:
         (target / ".DS_Store").write_bytes(b"\x00")
         result = runner.invoke(main, ["install", "claude-skill"])
         assert result.exit_code == 0
-        assert "already up to date" in result.output
+        assert "is up to date" in result.output
         assert (target / ".DS_Store").exists()
 
     def test_the_groups_help_says_where_it_installs(self):
@@ -176,7 +176,7 @@ class TestUpgrading:
         target = _skill_dir(claude_config_dir)
         (target / claude_skill.OLD_STAMP).write_text("0.1.1\n", encoding="utf-8", newline="\n")
         result = runner.invoke(main, ["install", "claude-skill"])
-        assert "already up to date" in result.output
+        assert "is up to date" in result.output
         assert not (target / claude_skill.OLD_STAMP).exists()
 
 
@@ -348,13 +348,13 @@ class TestSayingIt:
         monkeypatch.setattr(cli, "_stderr_is_a_terminal", lambda: terminal)
         result = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(pipeline_project)])
         lines = [line for line in result.output.splitlines() if "Claude Code skill" in line]
-        assert len(lines) == 1 and lines[0].startswith("warning: your Claude Code skill")
+        assert len(lines) == 1 and lines[0].startswith("Warning: your Claude Code skill")
         assert result.exit_code == 0, result.output  # it fails nothing
 
     def test_check_warns_before_a_manifest_that_stops_it(self, stale_user_copy, tmp_path):
         (tmp_path / "chartbook.toml").write_text("this = [not toml\n", encoding="utf-8", newline="\n")
         result = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(tmp_path)])
-        assert result.exit_code != 0 and "warning: your Claude Code skill" in result.output
+        assert result.exit_code != 0 and "Warning: your Claude Code skill" in result.output
 
     @pytest.mark.parametrize("words", [["--version"], ["--help"], []])
     def test_the_program_alone_says_nothing_of_it(self, stale_user_copy, monkeypatch, words):

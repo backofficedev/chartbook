@@ -2,7 +2,8 @@
 
 Run from the repository root: ``python docs_src/_screenshots/make_screenshots.py``. It builds the
 Quickstart's project (``docs_src/_examples/quickstart/``, the files the Quickstart page shows) in a
-temporary folder, renders its site, and photographs pages of it with a headless Chrome or Edge.
+temporary folder, runs and snapshots it as the page says, builds the catalog, and photographs pages
+of that catalog with a headless Chrome or Edge.
 The PNGs under ``docs_src/_static/screenshots/`` are what the pages show (``only-light`` /
 ``only-dark``); this script is how they are changed. Nothing imports it.
 
@@ -10,16 +11,21 @@ With ``--catalog DOCS``, it photographs the tutorial's catalog too: the site ``c
 build`` wrote after the tutorial's four pipelines (github.com/backofficedev/us-macro-indicators,
 us-treasury-curve, treasury-rate-forecasts, and us-rates-outlook) were cloned, built and snapshotted
 as the tutorial says; ``DOCS`` is that site's folder, ``~/.chartbook/docs`` for the default catalog.
+For ``tutorial-versions``, us-treasury-curve has two older snapshots there, of earlier commits (with
+an ``END_DATE`` some months before, the first one's data is shorter).
 
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
-is read or written: the store, the cache and trust are pointed at the temporary folder.
+is read or written: the home folder, the store, the cache and trust are pointed at the temporary folder.
 """
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -27,7 +33,10 @@ from PIL import Image, ImageDraw, ImageFont
 EXAMPLE = Path("docs_src/_examples/quickstart")
 OUT = Path("docs_src/_static/screenshots")
 
-#: Each screenshot: its name, the page (React hash route or relative file), the window's size, and how many pixels
+#: How long a page has to draw its charts, in seconds.
+WAIT = 8
+
+#: Each screenshot: its name, the page (React hash route), the window's size, and how many pixels
 #: of the top to cut.
 SHOTS = [
     ("quickstart-site", "#/", (1440, 900), 0),
@@ -41,7 +50,7 @@ CATALOG_SHOTS = [
     ("tutorial-catalog-home", "#/", (1440, 860), 0),
     ("tutorial-pipeline", "#/p/backofficedev--treasury_rate_forecasts", (1440, 900), 0),
     ("tutorial-model", "#/p/backofficedev--treasury_rate_forecasts/model/rate_forecast", (1440, 860), 0),
-    ("tutorial-versions", "#/p/backofficedev--us_treasury_curve?tab=versions", (1440, 900), 0),
+    ("tutorial-versions", "#/p/backofficedev--us_treasury_curve?tab=snapshots", (1440, 900), 0),
     ("tutorial-lineage", "#/lineage", (1440, 860), 0),
     ("guide-notebook", "#/p/backofficedev--us_treasury_curve/notebook/02_term_premium_analysis", (1440, 900), 0),
     ("guide-note", "#/p/backofficedev--us_rates_outlook/note/yield_outlook", (1440, 900), 0),
@@ -54,14 +63,14 @@ CATALOG_SHOTS = [
 #: Optional callout annotations: name -> list of (target_xy, box_xy, label).
 ANNOTATIONS: dict[str, list[tuple[tuple[int, int], tuple[int, int], str]]] = {
     "guide-dataframe": [
-        ((635, 558), (795, 540), "Copy-paste data.load() & versions"),
+        ((615, 512), (795, 540), "Copy-paste data.load() & versions"),
     ],
     "guide-note": [
-        ((665, 868), (725, 848), "Live table embedded via cb:"),
+        ((868, 806), (905, 790), "Live table embedded via cb:"),
     ],
     "guide-claim": [
-        ((430, 385), (710, 368), "Verified against TOML values"),
-        ((645, 665), (845, 648), "Exact stored precision"),
+        ((450, 360), (710, 368), "Verified against TOML values"),
+        ((625, 682), (845, 664), "Exact stored precision"),
     ],
 }
 
@@ -128,36 +137,86 @@ def browser() -> str:
 
 
 def build(root: Path) -> Path:
-    """The Quickstart's project, built as the page says, in a folder of *root*: its site's folder."""
+    """The Quickstart's project, built and snapshotted as the page says, in *root*: its catalog's site."""
     project = root / "my-pipeline"
     shutil.copytree(EXAMPLE, project, ignore=shutil.ignore_patterns("__pycache__", "_data", "_output", "docs"))
+    home = root / "home"
+    home.mkdir()
+    settings = root / "settings.toml"
+    settings.write_text("", encoding="utf-8", newline="\n")
     env = {
         **os.environ,
-        "CHARTBOOK_STORE": str(root / "home" / "store"),
-        "CHARTBOOK_CACHE": str(root / "home" / "cache"),
-        "CHARTBOOK_GIT_CACHE": str(root / "home" / "git"),
-        "CHARTBOOK_SYSTEM_SETTINGS": str(root / "home" / "system-settings.toml"),
-        # The Quickstart answers y when asked; this answers it without recording anything
-        "CHARTBOOK_TRUST": "all",
+        # A home of its own: the default catalog and its site are made there
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "CHARTBOOK_STORE": str(home / ".chartbook" / "store"),
+        "CHARTBOOK_CACHE": str(home / ".chartbook" / "cache"),
+        "CHARTBOOK_GIT_CACHE": str(home / ".chartbook" / "git"),
+        "CHARTBOOK_SYSTEM_SETTINGS": str(settings),
     }
-    subprocess.run(["git", "init", "--quiet"], cwd=project, check=True)
-    subprocess.run([sys.executable, "src/build_chart.py"], cwd=project, env=env, check=True)
-    chartbook = Path(sys.executable).with_name("chartbook.exe" if os.name == "nt" else "chartbook")
-    subprocess.run([str(chartbook), "docs", "build"], cwd=project, env=env, check=True)
-    return project / "docs"
+    env.pop("CHARTBOOK_TRUST", None)
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+    chartbook = str(Path(sys.executable).with_name("chartbook.exe" if os.name == "nt" else "chartbook"))
+    me = ["-c", "user.name=ChartBook", "-c", "user.email=docs@example.com"]
+    for command in (
+        ["git", "init", "--quiet", "--initial-branch", "main"],
+        # What the page answers y to
+        [chartbook, "trust", "."],
+        [chartbook, "run"],
+        ["git", "add", "-A"],
+        ["git", *me, "commit", "--quiet", "-m", "First pipeline"],
+        [chartbook, "snapshot"],
+        [chartbook, "catalog", "build"],
+    ):
+        subprocess.run(command, cwd=project, env=env, check=True)
+    return home / ".chartbook" / "docs"
 
 
-def photograph(chrome: str, site: Path, scratch: Path, shots=SHOTS) -> None:
+def served(site: Path) -> ThreadingHTTPServer:
+    """*site* on a port of this machine, its page finished loading only after WAIT seconds.
+
+    Chrome takes its picture when the page has loaded, and a chart in a frame of its own is drawn after
+    that. (``--virtual-time-budget`` does not wait for a frame, nor always for a thumbnail.)
+    """
+
+    class Handler(SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(site), **kwargs)
+
+        def do_GET(self):
+            if self.path == "/__wait":
+                time.sleep(WAIT)
+                self.send_response(204)
+                self.end_headers()
+            elif self.path == "/":
+                page = (site / "index.html").read_bytes().replace(b"</body>", b'<img hidden src="/__wait"></body>')
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+            else:
+                super().do_GET()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def photograph(chrome: str, site: Path, scratch: Path, shots) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
+    server = served(site)
     for name, page, (width, height), cut in shots:
         for mode in ("light", "dark"):
             raw = scratch / f"{name}-{mode}.png"
-            url = (site / "index.html").as_uri() + page if page.startswith("#") else (site / page).as_uri()
             command = [
-                chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=6000",
+                chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
                 f"--window-size={width},{height + cut}", f"--screenshot={raw}",
                 *(["--force-dark-mode"] if mode == "dark" else []),
-                url,
+                f"http://127.0.0.1:{server.server_port}/{page}",
             ]
             subprocess.run(command, check=True, capture_output=True)
             with Image.open(raw) as image:
@@ -165,6 +224,7 @@ def photograph(chrome: str, site: Path, scratch: Path, shots=SHOTS) -> None:
                 annotate(cropped, name, mode)
                 cropped.save(OUT / f"{name}-{mode}.png", optimize=True)
             print(OUT / f"{name}-{mode}.png")
+    server.shutdown()
 
 
 def main() -> None:

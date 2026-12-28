@@ -1215,7 +1215,7 @@ class TestARenderedProjectBuilds:
         result = _chartbook(project, "run")
         assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
         assert "scaffold_test: build" in result.stdout
-        assert "Ran build in 1 pipeline(s)." in result.stdout
+        assert "Built scaffold_test." in result.stdout
         # The template's own build does not render the site, so nothing warned
         assert "was called from this pipeline's own build script" not in result.stderr
         # doit ran what a first project needs, once each: not the tests, and
@@ -1260,8 +1260,7 @@ class TestARenderedProjectBuilds:
         )
         # With no [policy], a recommended field is a warning, not a failure
         assert result.exit_code == 0, result.output
-        assert result.output.count("recommended, but missing or empty") == 1, result.output
-        assert "[project] repo_url: recommended, but missing or empty" in result.output
+        assert "1 recommended field is empty, which is no problem:\n  [project]   repo_url\n" in result.output, result.output
 
 
 @pytest.mark.parametrize("context", [WITH_CHARTBOOK, FULL_CONTEXT], ids=["with_chartbook", "full"])
@@ -1372,7 +1371,7 @@ class TestTheQuestions:
     def test_next_steps_name_the_chartbook_commands(self, template_dir, temp_dir, capfd):
         generate_project(template_dir, temp_dir, WITH_CHARTBOOK)
         said = capfd.readouterr().out
-        steps = said[said.index("Next steps:"):]
+        steps = said[said.index("To begin:"):]
         for command in ("chartbook docs build", "chartbook run", "chartbook docs open", "chartbook run --check"):
             assert f"  {command}" in steps
         # The site comes first, before anything is installed
@@ -1380,7 +1379,7 @@ class TestTheQuestions:
 
     def test_with_uv_every_next_step_is_typed_with_uv_run(self, template_dir, temp_dir, capfd):
         generate_project(template_dir, temp_dir, {**WITH_CHARTBOOK, "environment_manager": "uv"})
-        steps = capfd.readouterr().out.split("Next steps:")[1]
+        steps = capfd.readouterr().out.split("To begin:")[1]
         typed = [line.strip() for line in steps.splitlines() if line.startswith("  ") and "chartbook" in line and not line.strip().startswith("cd ")]
         assert len(typed) == 4 and all(line.startswith("uv run chartbook ") for line in typed)
 
@@ -1394,7 +1393,7 @@ class TestTheQuestions:
 
     def test_without_chartbook_the_next_step_is_doit(self, template_dir, temp_dir, capfd):
         generate_project(template_dir, temp_dir, MINIMAL_CONTEXT)
-        steps = capfd.readouterr().out.split("Next steps:")[1]
+        steps = capfd.readouterr().out.split("To begin:")[1]
         assert "  doit" in steps
         assert "chartbook" not in steps
 

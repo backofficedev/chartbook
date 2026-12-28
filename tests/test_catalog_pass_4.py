@@ -26,12 +26,12 @@ def test_a_note_naming_no_claiming_repository_is_said():
     with pytest.raises(ValueError) as raised:
         selected_snapshots(FOUND, "acme/rem", repository="https://github.com/acme/rem-old")
     said = str(raised.value)
-    assert "no snapshot of 'acme/rem' in the stores is of that repository" in said
+    assert "'https://github.com/acme/rem-old' is of none of the projects that have this ID." in said
     assert "github.com/acme/rem" in said
 
 
 def test_a_first_commit_naming_none_is_said():
-    with pytest.raises(ValueError, match="is of that repository"):
+    with pytest.raises(ValueError, match="is of none of the projects that have this ID"):
         selected_snapshots(FOUND, "acme/rem", first_commit="c" * 40)
 
 
@@ -48,7 +48,7 @@ def test_the_first_line_says_the_whole_of_it():
     """`catalog open` shows the first line alone: it says what is wrong, and does not end in a colon."""
     with pytest.raises(ValueError) as raised:
         selected_snapshots(FOUND, "acme/rem", repository="https://github.com/acme/rem-old")
-    assert str(raised.value).splitlines()[0].endswith("is of that repository.")
+    assert str(raised.value).splitlines()[0].endswith("is of none of the projects that have this ID.")
 
 
 def test_read_whole_knows_a_store_that_is_away():
@@ -74,4 +74,4 @@ def test_ls_lists_assets_with_no_names_by_id_alone(tmp_path, monkeypatch):
     result = CliRunner().invoke(main, ["ls"])
     assert result.exit_code == 0, result.output
     assert "Unknown" not in result.output
-    assert "  [dataframe] acme/upstream:dataframe/dataframe_0\n" in result.output
+    assert "acme/upstream\n  dataframe/dataframe_0\n" in result.output

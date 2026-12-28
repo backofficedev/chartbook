@@ -26,6 +26,7 @@ from urllib.parse import quote
 import jinja2
 import polars as pl
 
+from chartbook import _say
 from chartbook.errors import ChartBookError
 from chartbook.provenance import panel, reverse
 from chartbook.utils import get_dataframe_glimpse
@@ -233,7 +234,7 @@ And {{listing.more}} more: `assets.index("file/{{files_id}}")` lists every one.
 ChartBook keeps these files as they are and does not read them. In this pipeline:
 
 ```python
-from chartbook import assets
+from chartbook import _say, assets
 
 paths = assets.files("file/{{files_id}}")      # every file, sorted
 table = assets.index("file/{{files_id}}")      # path, size_bytes, sha256{% if listing and listing.partition_keys %} and the folders' keys{% endif %}: a LazyFrame
@@ -2197,7 +2198,7 @@ class SphinxWriter:
                 lines += [f"## {_as_text(entry['name'])}", "", _code(entry.get("url", "")), ""]
                 lines += ["Read-only" if entry["read_only"] else "Writable", "Reachable" if entry["reachable"] else "Unreachable", ""]
                 for pipeline, count in entry.get("pipelines", {}).items():
-                    lines += [f"- {_as_text(pipeline)}: {count} snapshot(s)"]
+                    lines += [f"- {_as_text(pipeline)}: {_say.count(count, 'snapshot')}"]
                 lines += ["", "Routed: " + ", ".join(_as_text(p) for p in entry.get("routing", [])), ""]
                 if entry.get("newest"):
                     lines += ["Newest: " + _as_text(entry["newest"]), ""]

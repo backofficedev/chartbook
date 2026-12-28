@@ -173,7 +173,7 @@ class TestAFileThereBeforeAllOfItsBytes:
         forecast, first, second, held, whole = half
         updated = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
         assert updated.exit_code == 1
-        assert "not fully synced: acme/rates:treasury: nothing was moved" in updated.output
+        assert "not fully synced: treasury: nothing was moved" in updated.output
         frozen = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(forecast)])
         assert frozen.exit_code == 0  # still pinned to the first snapshot, which is whole
         held.write_bytes(whole)
@@ -202,7 +202,7 @@ class TestAFileThereBeforeAllOfItsBytes:
         (problem,) = lock.update(forecast).problems
         assert problem.status == "unsynced" and "nothing was moved" not in problem.detail
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
-        assert "acme/rates: 1 not fully synced\n" in result.output and "1 thing(s) could not be pinned" in result.output
+        assert "acme/rates: 1 not fully synced\n" in result.output and "1 pin could not be made" in result.output
 
 
 class TestTheSizesOfAnObject:
@@ -300,7 +300,7 @@ class TestAnObjectNotThereYet:
         default_store().delete(second.assets["treasury"]["content_hash"])  # not synced to B at all
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
         assert result.exit_code == 1
-        assert "lost: acme/rates:treasury: the snapshot at" in result.output
+        assert "lost: treasury: the snapshot at" in result.output
         assert "(None)" not in result.output
         assert "a sync that has not finished" in result.output
         assert "on the machine that put it in the store, see that its sync has sent everything" in result.output
@@ -483,9 +483,8 @@ class TestStoreInfo:
         work, machine, rates = drive
         result = CliRunner().invoke(main, ["store", "info"])
         assert result.exit_code == 0
-        assert f"Store: {work / 'Google Drive' / 'chartbook-store'}" in result.output
+        assert f"Your store: {work / 'Google Drive' / 'chartbook-store'}" in result.output
         assert "set by CHARTBOOK_STORE" in result.output
-        assert "Cache: " in result.output
 
     def test_from_each_layer(self, drive, monkeypatch, tmp_path):
         from chartbook import config
@@ -493,26 +492,26 @@ class TestStoreInfo:
         work, machine, rates = drive
         monkeypatch.delenv("CHARTBOOK_STORE")
         result = CliRunner().invoke(main, ["store", "info"])
-        assert f"Store: {config.get_global_config_dir() / 'store'}" in result.output
+        assert f"Your store: {Path('~/.chartbook/store')}" in result.output
         assert "the default" in result.output and "nothing is there yet" in result.output
         system = tmp_path / "system.toml"
         system.write_text(tomli_w.dumps({"store": {"url": str(work / "org-store")}}), encoding="utf-8", newline="\n")
         monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(system))
         result = CliRunner().invoke(main, ["store", "info"])
-        assert f"Store: {work / 'org-store'}" in result.output and f"in {system}, the organization's" in result.output
+        assert f"Your store: {work / 'org-store'}" in result.output and f"in {system}, the organization's" in result.output
         user = config.get_global_settings_path()
         user.parent.mkdir(parents=True, exist_ok=True)
         user.write_text(tomli_w.dumps({"store": {"url": str(work / "my-store")}}), encoding="utf-8", newline="\n")
         result = CliRunner().invoke(main, ["store", "info"])
-        assert f"Store: {work / 'my-store'}" in result.output and f"in {user}, your settings" in result.output
+        assert f"Your store: {work / 'my-store'}" in result.output and f"in {user}, your settings" in result.output
 
     def test_no_user_name_or_password_is_printed(self, monkeypatch):
         monkeypatch.setenv("CHARTBOOK_STORE", "s3://bucket/p?endpoint=https://user:s3cr3t@minio.example.org")
         result = CliRunner().invoke(main, ["store", "info"])
-        assert "Store: s3://bucket/p?endpoint=…" in result.output and "s3cr3t" not in result.output
+        assert "Your store: s3://bucket/p?endpoint=…" in result.output and "s3cr3t" not in result.output
         monkeypatch.setenv("CHARTBOOK_STORE", "https://user:tok@example.org/store")
         result = CliRunner().invoke(main, ["store", "info"])
-        assert "Store: https://example.org/store" in result.output and "tok@" not in result.output
+        assert "Your store: https://example.org/store" in result.output and "tok@" not in result.output
 
     def test_an_endpoint_with_a_password_is_refused_without_showing_it(self):
         pytest.importorskip("boto3")
@@ -553,16 +552,16 @@ class TestStoreInfo:
             monkeypatch.setitem(sys.modules, "boto3", boto3)
             result = CliRunner().invoke(main, ["store", "info"])
             assert result.exit_code == 1
-            assert "Store: s3://bkt/p" in result.output and "an S3 bucket, set by CHARTBOOK_STORE" in result.output
-            assert "a store in a bucket is not available in ChartBook 0.6" in result.output.replace("\n", " ")
-            assert "Cache:" not in result.output and "Traceback" not in result.output and "pip install" not in result.output
+            assert "Your store: s3://bkt/p" in result.output and "an S3 bucket, set by CHARTBOOK_STORE" in result.output
+            assert "is in a bucket, which is not available in ChartBook 0.6" in result.output.replace("\n", " ")
+            assert "Traceback" not in result.output and "pip install" not in result.output
 
 
     def test_a_kind_nothing_provides_is_said(self, monkeypatch):
         monkeypatch.setenv("CHARTBOOK_STORE", "gs://bkt/p")
         result = CliRunner().invoke(main, ["store", "info"])
         assert result.exit_code == 1
-        assert "Store: gs://bkt/p" in result.output and "a gs:// store, set by CHARTBOOK_STORE" in result.output
+        assert "Your store: gs://bkt/p" in result.output and "a gs:// store, set by CHARTBOOK_STORE" in result.output
         assert "nothing provides one" in result.output
 
 
@@ -791,7 +790,7 @@ class TestAMachineThatOnlyReads:
         before = sorted(p.name for p in roots.iterdir())
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(clone)])
         assert result.exit_code == 0
-        assert "all in the store. Nothing written." in result.output
+        assert "1 pin of 1 dependency, in the store.\n" in result.output
         assert sorted(p.name for p in roots.iterdir()) == before
 
     def test_check_writes_nothing_anywhere(self, reader):
@@ -831,9 +830,9 @@ class TestAMachineThatOnlyReads:
         assert not lock.lock_outputs(clone, as_is=True).refused
         result = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
         assert result.exit_code == 0, result.output
-        assert "Nothing written but the store's note that this project uses these pins." in result.output
+        assert "1 pin of 1 dependency, in the store.\n" in result.output
         again = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
-        assert "all in the store. Nothing written." in again.output  # the note names it all already
+        assert "1 pin of 1 dependency, in the store.\n" in again.output  # the note names it all already
         self._a_moves_on_and_clears(machine, rates, project)
         machine("b")
         assert lock.verify(clone).problems == []
@@ -1721,7 +1720,9 @@ class TestNoPasswordOfAStoreAtAPath:
     def test_in_store_infos_cache_line(self, monkeypatch):
         monkeypatch.setenv("CHARTBOOK_CACHE", "//alice:s3cr3tpw@fileserver/share/cache")
         result = CliRunner().invoke(main, ["store", "info"])
-        assert result.exit_code == 0 and "s3cr3tpw" not in result.output and os.path.normpath("fileserver/share/cache") in result.output
+        assert result.exit_code == 0 and "s3cr3tpw" not in result.output
+        answer = CliRunner().invoke(main, ["store", "info", "--json"]).output  # which gives the folder
+        assert "s3cr3tpw" not in answer and "fileserver" in answer
 
     def test_in_what_windows_makes_of_the_path(self):
         assert "s3cr3tpw" not in config.shown_store_url("\\\\alice:s3cr3tpw@fileserver\\share\\store")

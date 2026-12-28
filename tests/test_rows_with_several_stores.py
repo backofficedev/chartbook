@@ -120,14 +120,14 @@ def pinned(sit_at, rates, report):
 class TestTheAuthor:
     def test_the_snapshot_goes_to_the_store_that_lists_the_pipeline_and_records_its_rows(self, pinned):
         stores, made, _ = pinned
-        assert made.output.splitlines()[-1] == "Stores: second"
+        assert made.output.splitlines()[0].endswith(", in store second")
         assert snapshot.all_snapshots(stores["first"]) == []
         (taken,) = snapshot.all_snapshots(stores["second"])
         assert taken.assets["treasury"]["as_of"] == "2026-01-09" and taken.assets["treasury"]["row_count"] == 80
 
     def test_the_pin_copies_the_rows_and_names_the_store(self, pinned, report):
         _, _, pin = pinned
-        assert "acme/rates: 3 pinned. Its 1 chart is not pinned: each build draws it anew" in pin.output
+        assert "acme/rates: 3 pinned\n" in pin.output
         assert ", in store second." in pin.output
         assert lock.read_lock(report).assets["acme/rates:treasury"]["rows"]
 
@@ -136,16 +136,16 @@ class TestTheAuthor:
         assert standins.reads_here(Stores.configured())
         _yields(48).write_parquet(rates / "_data" / "treasury.parquet")
         made = _snapshot(rates)
-        assert "    acme/rates:treasury: 16 new rows, through 2026-01-17; earlier rows unchanged" in made.output.splitlines()
+        assert "    treasury: 16 new rows, through 2026-01-17; earlier rows unchanged" in made.output.splitlines()
         moved = _run("lock", "inputs", "--update")
         assert moved.exit_code == 0, moved.output
-        assert "    16 new rows, through 2026-01-17; earlier rows unchanged" in moved.output.splitlines()
+        assert "  treasury: 16 new rows, through 2026-01-17; earlier rows unchanged" in moved.output.splitlines()
 
     def test_a_value_the_source_revised_is_named_by_both(self, pinned, rates):
         _yields(48, revised=date(2025, 12, 14)).write_parquet(rates / "_data" / "treasury.parquet")
         told = "earlier rows changed: the rows of 2025-12-01 to 2025-12-31 differ; 16 new rows, through 2026-01-17"
-        assert f"    acme/rates:treasury: {told}" in _snapshot(rates).output.splitlines()
-        assert f"    {told}" in _run("lock", "inputs", "--update").output.splitlines()
+        assert f"    treasury: {told}" in _snapshot(rates).output.splitlines()
+        assert f"  treasury: {told}" in _run("lock", "inputs", "--update").output.splitlines()
 
 
 class TestAStudentWithACatalogOfTheirOwn:
@@ -155,7 +155,8 @@ class TestAStudentWithACatalogOfTheirOwn:
         sit_at("student")
         result = _run("lock", "inputs", "--check")
         assert result.exit_code == 1, result.output
-        first, *_ = result.output.splitlines()
+        assert result.output.startswith("Error: the pipeline cannot be built from its lockfile alone: 3 problems.\n")
+        first = result.output.splitlines()[1]
         assert first.startswith("acme/rates: 3 of its 3 pins are not in the store at ") and "no build of yours" in first
         assert str(work / "student-first") in first and str(work / "student-second") in first
 
@@ -168,7 +169,7 @@ class TestAStudentWithACatalogOfTheirOwn:
         assert result.output.splitlines() == [
             f"acme/rates: read from your own build of {standins.build_said(built)}",
             "  treasury: the pinned rows, through 2026-01-09; 16 newer rows",
-            "3 pin(s) of 1 dependency: 2 in the store, 1 met by your own build. Nothing written.",
+            "3 pins of 1 dependency: 2 in the store, 1 met by your own build.",
         ]
         before = (report / lock.LOCK_FILE).read_bytes()
         pin = _run("lock", "inputs")
@@ -205,11 +206,11 @@ class TestAStudentWithACatalogOfTheirOwn:
             "second": {"url": str(work / "student-second"), "pipelines": ["someone/else"]},
         })
         made = _rebuild(rates, _yields(48))
-        assert made.output.splitlines()[-1] == "Stores: first"
+        assert made.output.splitlines()[0].endswith(", in store first")
         assert len(snapshot.all_snapshots(stores["first"])) == 1 and snapshot.all_snapshots(stores["second"]) == []
         result = _run("lock", "inputs", "--check")
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1] == "3 pin(s) of 1 dependency: 2 in the store, 1 met by your own build. Nothing written."
+        assert result.output.splitlines()[-1] == "3 pins of 1 dependency: 2 in the store, 1 met by your own build."
 
     def test_what_was_compared_is_remembered_once_for_the_machine(self, pinned, sit_at, rates, work, monkeypatch):
         from chartbook import rowhash
@@ -239,6 +240,6 @@ class TestWhereAStoreOfTheCatalogHasThePinnedSnapshot:
         _rebuild(rates, _yields(48, revised=date(2025, 12, 14)))  # a build of theirs that would not meet the pin
         result = _run("lock", "inputs", "--check")
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == ["3 pin(s) of 1 dependency, all in the store. Nothing written."]
+        assert result.output.splitlines() == ["3 pins of 1 dependency, all in the store."]
         assert data.load("acme/rates:treasury").collect().height == 80
         assert Path(data.path("acme/rates:treasury")).is_relative_to(work / "author-second")

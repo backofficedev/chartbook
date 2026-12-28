@@ -29,6 +29,11 @@ export function activityWords(s: Said, changed: string[], oldest: boolean): stri
   return changeWords(s, oldest);
 }
 
+/** Where a dependency is pinned; nothing where no commit is known, as before the first `chartbook run`. */
+export function pinWords(location: { commit?: unknown } | undefined): string {
+  return typeof location?.commit === "string" && location.commit ? `pinned at ${location.commit.slice(0, 7)}` : "";
+}
+
 /**
  * A review's badge, in the words `chartbook audit` uses: current, stale (a review of another hash),
  * unbuilt, or unmatched (its asset is not here). The Sphinx site says the same (reviews_section).

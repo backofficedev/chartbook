@@ -157,8 +157,8 @@ class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
         assert result.exit_code == 1, result.output
         there = f" --project-dir {_quoted(kept.resolve())}"
         lines = result.output.splitlines()
-        assert f"  chartbook restore{there}  puts it back" in lines, result.output
-        assert f"  chartbook run --remake{there}  runs the build without it, which makes it again" in lines, result.output
+        assert f"  chartbook restore{there}" in lines, result.output
+        assert f"  chartbook run --remake{there}" in lines, result.output
         # ...and each does what it says, typed here
         put_back = CliRunner().invoke(main, ["restore", "--project-dir", str(kept)])
         assert put_back.exit_code == 0 and (kept / "_data" / "out.csv").is_file(), put_back.output
@@ -167,8 +167,8 @@ class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
         monkeypatch.chdir(kept)
         result = CliRunner().invoke(main, ["run"])
         assert result.exit_code == 1, result.output
-        assert "\n  chartbook restore           puts it back\n" in result.output
-        assert "\n  chartbook run --remake      runs the build without it, which makes it again\n" in result.output
+        assert "To put it back:\n  chartbook restore\n" in result.output
+        assert "\n  chartbook run --remake\n" in result.output
 
     def test_a_check_from_another_folder_names_the_pipeline_in_what_it_says_to_type(self, kept, monkeypatch):
         from chartbook.missing import _quoted
@@ -177,12 +177,12 @@ class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
         monkeypatch.delenv("CI", raising=False)
         monkeypatch.chdir(kept.parent)
         result = CliRunner().invoke(main, ["run", "--check", "--project-dir", "kept one"])
-        assert f"Nothing is built yet: `chartbook run --project-dir {_quoted(kept.resolve())}` builds it." in result.output, result.output
-        assert f"`chartbook trust` in {kept.resolve()} trusts it" in result.output, result.output
+        assert f"Nothing is built yet. To build it:\n  chartbook run --project-dir {_quoted(kept.resolve())}\n" in result.output, result.output
+        assert f"If it is yours:\n  chartbook trust {_quoted(kept.resolve())}\n" in result.output, result.output
         monkeypatch.chdir(kept)
         here = CliRunner().invoke(main, ["run", "--check"])
-        assert "Nothing is built yet: `chartbook run` builds it." in here.output, here.output
-        assert "`chartbook trust` here trusts it" in here.output, here.output
+        assert "Nothing is built yet. To build it:\n  chartbook run\n" in here.output, here.output
+        assert "If it is yours:\n  chartbook trust\n" in here.output, here.output
 
 
 BOM = b"\xef\xbb\xbf"
@@ -275,8 +275,8 @@ class TestAudit24AFileAsAnEditorSavedIt:
             result = CliRunner().invoke(main, arguments)
             said = [line for line in result.output.splitlines() if "is not UTF-8 text" in line]
             assert result.exit_code == 1 and len(said) == 1, (arguments, result.output)
-            assert str(folder / "chartbook.toml") in said[0] or str((folder / "chartbook.toml").resolve()) in said[0], (arguments, said)
-            assert "Save it as UTF-8" in said[0] and "Traceback" not in result.output, (arguments, result.output)
+            assert "chartbook.toml is not" in said[0], (arguments, said)
+            assert "Save it as UTF-8" in result.output and "Traceback" not in result.output, (arguments, result.output)
 
     def test_the_other_files_that_are_not_utf8_say_so_by_name(self, tmp_path):
         from chartbook import config, links, lock

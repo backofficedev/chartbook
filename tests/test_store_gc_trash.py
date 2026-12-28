@@ -12,6 +12,7 @@ good the runs older than :data:`chartbook.snapshot.TRASH_DAYS` days; and
 
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -130,8 +131,9 @@ class TestTheMove:
         folder = first.path.parent.parent
         result = _gc("--yes")
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("Moved 1 snapshot, ")
-        assert result.output.splitlines()[-1].endswith(". To put it back: chartbook store gc --undo")
+        moved, undo = result.output.splitlines()[-2:]
+        assert moved.startswith("Moved 1 snapshot, ") and moved.endswith(". To put it back:")
+        assert undo == "  chartbook store gc --undo"
         assert not folder.exists()
         # What reads that snapshot is told where it is, and not to build it again
         assert store.in_trash("acme/rates", first.commit) and store.in_trash("acme/rates", first.commit[:7])
@@ -180,7 +182,7 @@ class TestTheMove:
         assert not oldest.path.exists() and not old.path.exists() and len(_runs(store)) == 2
         first_undo = _gc("--undo")
         assert first_undo.exit_code == 0 and old.path.is_file() and not oldest.path.exists(), first_undo.output
-        assert "An earlier gc is in the trash too: `chartbook store gc --undo` again puts that one back." in first_undo.output
+        assert "There is an earlier gc in the trash too. To put that one back:\n  chartbook store gc --undo\n" in first_undo.output
         assert _tree(store.root) == middle
         second_undo = _gc("--undo")
         assert second_undo.exit_code == 0 and oldest.path.is_file(), second_undo.output
@@ -201,8 +203,9 @@ class TestTheMove:
         taken.write_text("made since\n", encoding="utf-8", newline="\n")
         refused = _gc("--undo")
         assert refused.exit_code == 1, refused.output
-        assert f"{taken} is taken again, by something made since. Nothing was put back." in refused.output
-        assert "and run `chartbook store gc --undo` again" in refused.output
+        said = " ".join(refused.output.split())
+        assert f"{taken} is taken again, by something made since. Nothing was put back." in said
+        assert "and run `chartbook store gc --undo` again" in said
         assert _in_run(run) == held and not first.path.exists()
         dry = _gc("--undo", "--dry-run")
         assert dry.exit_code == 1 and "is taken again" in dry.output
@@ -431,7 +434,7 @@ class TestThirtyDays:
         _two(rates, store)
         assert _gc("--yes").exit_code == 0
         said = CliRunner().invoke(main, ["store", "info"]).output
-        assert "Trash: 1 run(s) of `chartbook store gc`, " in said and "`chartbook store gc --undo` puts the last one back." in said
+        assert re.search(r"In the trash: .* for 30 days\. `chartbook store gc --undo` puts the last gc back\.", said), said
 
 
 class TestNothingReadsTheTrash:
@@ -455,7 +458,7 @@ class TestNothingReadsTheTrash:
         listed = CliRunner().invoke(main, ["store", "ls"])
         assert listed.exit_code == 0 and first.commit[:7] not in listed.output and second.commit[:7] in listed.output
         verified = CliRunner().invoke(main, ["store", "verify"])
-        assert verified.exit_code == 0 and TRASH_DIR not in verified.output and "OK (4 object(s))" in verified.output, verified.output
+        assert verified.exit_code == 0 and TRASH_DIR not in verified.output and "OK (4 objects)" in verified.output, verified.output
         again = _gc("--dry-run", "--keep-days", "0")
         assert again.exit_code == 0 and "Nothing can go." in again.output, again.output
         # A pin of the snapshot that went is refused, as of one that is not in the store

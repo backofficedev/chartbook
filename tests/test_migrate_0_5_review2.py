@@ -468,9 +468,9 @@ class TestAMissingFileIsToldByItsPipelineItsSnapshotAndItsPath:
         assert found.missing == [("acme+p", snapshot, "_data/b.parquet"), ("acme+q", snapshot, "_data/b.parquet")]
         assert [lacks[2:] for lacks in found.missing_in] == [(1, 2), (1, 2)]
         said = typed("store", "migrate", "--dry-run").output.splitlines()
-        assert said[1] == "  2 file(s) that a record names are missing or of another size, as before the move, in 2 snapshot(s):"
+        assert said[1] == "  2 files that a record names are missing or of another size, as before the move, in 2 snapshots:"
         assert said[2:5] == [
-            f"    acme+p/{snapshot}: 1 of 2 file(s)", f"    acme+q/{snapshot}: 1 of 2 file(s)",
+            f"    acme+p/{snapshot}: 1 of 2 files", f"    acme+q/{snapshot}: 1 of 2 files",
             "    under _data/ (2)",
         ]
 
@@ -482,7 +482,7 @@ class TestAMissingFileIsToldByItsPipelineItsSnapshotAndItsPath:
         last = result.output[result.output.index("has this version's layout"):]
         _clear()
         assert len(store_module.FolderStore(store).verify()) == 2  # `store verify` lists every one: two
-        assert "  2 file(s) that a record names are missing or of another size" in last and " 2 file(s) are missing, and one may be in that folder" in last, last[:900]
+        assert "  2 files that a record names are missing or of another size" in last and " 2 files are missing, and one may be in that folder" in last, last[:900]
 
     def test_the_folders_they_are_under_are_counted_over_every_pipeline(self, store):
         """The lines by snapshot are in the order of how many each lacks; the line under them counts the files by the folder they are under, whichever pipeline they are of."""
@@ -490,9 +490,9 @@ class TestAMissingFileIsToldByItsPipelineItsSnapshotAndItsPath:
         record(store, "acme/p", "2025-10-01", "a", [("_data/p.parquet", A, None, None)])
         record(store, "acme/q", "2025-10-01", "a", [("_data/q1.parquet", A, None, None), ("_data/q2.parquet", B, None, None)])
         said = typed("store", "migrate", "--dry-run").output.splitlines()
-        assert said[1].startswith("  3 file(s) that a record names are missing")
+        assert said[1].startswith("  3 files that a record names are missing")
         assert said[2:5] == [
-            f"    acme+q/{snapshot}: 2 of 2 file(s)", f"    acme+p/{snapshot}: 1 of 1 file(s)",
+            f"    acme+q/{snapshot}: 2 of 2 files", f"    acme+p/{snapshot}: 1 of 1 file",
             "    under _data/ (3)",
         ]
 
@@ -506,11 +506,11 @@ class TestWhatIsCountedAsMovedByRename:
         record(store, "acme/p", "2025-10-01", "a", [("_data/a.parquet", A, None, None)])
         put(store, "acme+p", s, "_data/a.parquet", A, tree="snapshots")
         said = typed("store", "migrate", "--dry-run").output
-        assert "  1 file(s) a record names are not moved, a file being where each goes already: " in said
-        assert "  0 file(s), 0 bytes, are moved inside the store by rename" in said, [line for line in said.splitlines() if "by rename" in line]
+        assert "  1 file a record names is not moved, a file being where each goes already: " in said
+        assert "  0 files, 0 bytes, are moved inside the store by rename" in said, [line for line in said.splitlines() if "by rename" in line]
         done = typed("store", "migrate", "--yes").output
-        assert "  0 file(s), 0 bytes, were moved inside the store by rename" in done, [line for line in done.splitlines() if "by rename" in line]
-        assert "  1 file(s) a record names were not moved, a file being where each goes already: " in done
+        assert "  0 files, 0 bytes, were moved inside the store by rename" in done, [line for line in done.splitlines() if "by rename" in line]
+        assert "  1 file a record names was not moved, a file being where each goes already: " in done
 
     def test_one_that_a_run_cut_short_renamed_is_counted_whatever_became_of_the_journal(self, work):
         """The count is of the whole move: a file that is where it goes and no longer at the old place was renamed there, by this run or by the one before it."""
@@ -566,7 +566,7 @@ class TestAStoreThatLooksHalfMovedAndHasNoJournal:
             assert first == (
                 f"The store at {store_module.FolderStore(store)} has the layout of ChartBook 0.5, and folders of this version's beside it: it looks "
                 f"half moved, and the move goes on from the folders as they are. If another machine moved it, a sync may still be bringing "
-                f"the rest: wait for the sync to finish, and move nothing here. 1 pipeline(s), 2 snapshot(s)."
+                f"the rest: wait for the sync to finish, and move nothing here. 1 pipeline, 2 snapshots."
             )
             assert result.output.splitlines()[-1] == "Nothing was moved." and tree_of(store) == before
 

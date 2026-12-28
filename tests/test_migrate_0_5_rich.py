@@ -282,7 +282,7 @@ class TestNothingIsRenamedOntoAFileThatIsThere:
             (root / "pipelines" / "+unowned" / late).write_bytes(data)
         before = contents(root)
         dry, said_dry = typed("store", "migrate", "--dry-run")
-        assert "and 2 file(s) that no record names" in said_dry and contents(root) == before
+        assert "and 2 files that no record names" in said_dry and contents(root) == before
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0, result.output
         assert kept.read_bytes() == only and not [paths for key, paths in before.items() if key not in contents(root)]
@@ -448,7 +448,7 @@ class TestTheAsideFolderMayHaveBeenRemovedAsTheLastLineAllows:
         first, said = typed("store", "migrate", "--yes")
         assert first.exit_code == 0 and not (root / late.split("/")[0]).exists(), said
         again, said = typed("store", "migrate", "--yes")
-        assert again.exit_code == 0 and "nothing to move" in said
+        assert again.exit_code == 0 and "Nothing to move" in said
         assert fresh(root).verify() is not None  # and the store opens
 
 
@@ -468,16 +468,16 @@ class TestAFileAlreadyWhereARenameGoes:
         place, old = f"snapshots/acme+p/{s1}/_data/f.parquet", f"{ASIDE}/pipelines/acme+p/{s1}/_data/f.parquet"
         found = migrate_0_5.plan(root)
         assert found.in_place == [(old, place, 2000, len(other))] and found.late == [old] and found.missing == []
-        sizes = "" if size == "the same size" else " 1 of them {are} not of the size of the file at the old place."
+        sizes = "" if size == "the same size" else " 1 of them {isw} not of the size of the file at the old place."
         line = (
-            f"1 file(s) a record names {{are}} not moved, a file being where each goes already: under _data/ (1).{sizes} What is in "
+            f"1 file a record names {{isw}} not moved, a file being where each goes already: under _data/ (1).{sizes} What is in "
             f"place stays, and the file at the old place {{goes}} aside with the old folder. `chartbook store verify` says "
             f"whether what is in place is right."
         )
         dry, said = typed("store", "migrate", "--dry-run")
-        assert dry.exit_code == 0 and line.format(are="are", goes="goes") in said and "arrived for a snapshot" not in said, said
+        assert dry.exit_code == 0 and line.format(isw="is", goes="goes") in said and "arrived for a snapshot" not in said, said
         result, said = typed("store", "migrate", "--yes")
-        assert result.exit_code == 0 and line.format(are="were", goes="went") in said, said  # it does not stop the move
+        assert result.exit_code == 0 and line.format(isw="was", goes="went") in said, said  # it does not stop the move
         assert (root / place).read_bytes() == other and (root / old).read_bytes() == f
         problems = [problem.format() for problem in fresh(root).verify()]
         assert len(problems) == 1 and "_data/f.parquet" in problems[0], problems  # and `store verify` says what is in place is not right
@@ -626,7 +626,7 @@ class TestAFileWhereTheMoveMakesAFolder:
 
 
 class TestWhatIsMissingIsSaidAfterTheMoveToo:
-    MISSING = "  2 file(s) that a record names are missing or of another size, as before the move, in 2 snapshot(s):"
+    MISSING = "  2 files that a record names are missing or of another size, as before the move, in 2 snapshots:"
 
     def _block(self, output: str) -> list:
         """The block that says what is missing, the last time it is said: by snapshot, with the first names; but for its last line, which says what to do, and is another before a move than after."""
@@ -643,11 +643,11 @@ class TestWhatIsMissingIsSaidAfterTheMoveToo:
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0 and self._block(result.output) == self._block(dry.output)
         assert self._block(result.output) == [
-            self.MISSING, f"    acme+p/{names['s1']}: 1 of 6 file(s)", f"    acme+p/{names['s3']}: 1 of 4 file(s)",
+            self.MISSING, f"    acme+p/{names['s1']}: 1 of 6 files", f"    acme+p/{names['s3']}: 1 of 4 files",
             "    under _data/ (2)",
         ]
         # Said first, before the other counts; and with what to ask oneself before the move, and what is so after it
-        assert dry.output.splitlines()[1] == self.MISSING and "snapshot(s) become complete" in dry.output.splitlines()[6]
+        assert dry.output.splitlines()[1] == self.MISSING and " complete (" in dry.output.splitlines()[6]
         assert (
             "If a sync may still be bringing these files, wait for it to finish before the move: a file that arrives afterwards goes "
             "aside, and does not reach its snapshot. `chartbook store verify` lists every one."

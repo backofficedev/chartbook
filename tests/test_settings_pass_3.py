@@ -9,6 +9,7 @@
 """
 
 import pytest
+from pathlib import Path
 from click.testing import CliRunner
 
 from chartbook import config
@@ -63,7 +64,7 @@ def test_a_store_variable_of_spaces_is_unset_for_store_info(home, tmp_path, monk
     )
     monkeypatch.setenv(config.STORE_ENV_VAR, "  ")
     result = CliRunner().invoke(main, ["store", "info"])
-    assert "Store a" in result.output and "Store b" in result.output, result.output
+    assert "\na   " in f"\n{result.output}" and "\nb   " in result.output, result.output
 
 
 def test_a_catalog_not_toml_is_named(home):
@@ -71,7 +72,7 @@ def test_a_catalog_not_toml_is_named(home):
     path.write_text("[stores\nurl=1\n", encoding="utf-8")
     result = CliRunner().invoke(main, ["ls", "stores"])
     assert result.exit_code != 0
-    assert str(path) in result.output and "is not valid TOML" in result.output
+    assert str(Path("~/.chartbook/catalog.toml")) in result.output and "is not valid TOML" in result.output
 
 
 def test_a_read_of_a_pin_goes_on_without_the_named_catalog(home, tmp_path, monkeypatch):

@@ -776,7 +776,7 @@ class TestEveryPinRefusesACycle:
         result = CliRunner().invoke(main, ["add", "acme/forecast"])
         assert result.exit_code == 1, result.output
         assert "Error: acme/fred: these pipelines depend on each other" in result.output
-        assert f"{fred / 'chartbook.toml'} is as it was." in result.output
+        assert "chartbook.toml is as it was." in result.output
         assert (fred / "chartbook.toml").read_bytes() == manifest and _lockfile(fred) is None
 
     def test_update(self, work, monkeypatch):

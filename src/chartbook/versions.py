@@ -573,11 +573,13 @@ def _what_the_build_said(output: str, folder: Path) -> str:
     named = {}
     rest = lines[starts[-1] + 1:]
     if rest and rest[0].strip() == "The following files were not found:":
-        # The missing files, each "  - Readme: ../README.md" with a "Referenced by" line under it
+        # The missing files, each "  - Readme: ../README.md" with a "Referenced by" line under it, and of many how many more
         missing = [line.strip()[2:].partition(": ")[2] for line in rest[1:] if line.strip().startswith("- ")]
         missing = [path for path in missing if path]
         if missing:
-            more = f" (and {len(missing) - 1} more)" if len(missing) > 1 else ""
+            unsaid = sum(int(number.replace(",", "")) for number in re.findall(r"(?m)^  and ([\d,]+) more$", "\n".join(rest)))
+            others = len(missing) - 1 + unsaid
+            more = f" (and {others:,} more)" if others else ""
             said = said.rstrip(".") + f": {missing[0]} is not there{more}"
         rest = []
     for line in rest:
@@ -711,9 +713,10 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
                 except ValueError:
                     continue
         if to_build:
+            from chartbook._say import count
+
             progress(
-                f"Building the site of {len(to_build)} version(s) not built on this machine yet; "
-                f"each is kept, so later builds reuse it."
+                f"Building the pages of {count(len(to_build), 'snapshot')}, once each:"
             )
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline" or not record.get("snapshots"):

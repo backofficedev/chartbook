@@ -205,7 +205,7 @@ def test_an_id_that_changed_with_the_remote_or_the_folder_is_said_once(walks):
         said = []
         clear_git_remote_cache()  # asked once by each command
         assert run.run(folder, "build", echo=said.append).exit_code == 0
-        return [line for line in said if line.startswith("note: this pipeline was")]
+        return [line for line in said if line.startswith("Note: this pipeline was")]
 
     _git(walks, "add", "chartbook.toml")
     _git(walks, "commit", "-qm", "x")

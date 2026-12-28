@@ -212,18 +212,15 @@ class TestWhatAPinHolds:
         snapshot_dependencies(report, store)
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 0, result.output
-        assert (
-            "acme/rates: 3 pinned. Its 1 chart, 1 notebook, 1 note and 1 file are not pinned: "
-            "they are read from its snapshot" in result.output
-        )
+        assert result.output.startswith("acme/rates: 3 pinned\n  From its snapshot at ")
 
-    def test_charts_and_notebooks_are_said_for_what_they_are(self, rates, report, store):
+    def test_charts_and_notebooks_are_not_said(self, rates, report, store):
         table = json.loads(json.dumps(UPSTREAM))
         del table["notes"], table["files"]["raw"]
         _write_manifest(rates, table)
         snapshot_dependencies(report, store)
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
-        assert "acme/rates: 3 pinned. Its 1 chart and 1 notebook are not pinned: each build draws them anew" in result.output
+        assert result.output.startswith("acme/rates: 3 pinned\n") and "chart" not in result.output.splitlines()[0]
 
     def test_one_that_is_not_built_is_said_so(self, rates, report, store):
         """As any asset is: that it is not in the lockfile does not make it built."""
@@ -232,7 +229,7 @@ class TestWhatAPinHolds:
         statuses = {event.asset.split(":", 1)[1]: event.status for event in found.events if event.asset}
         assert statuses["chart/curve"] == "not_built" and statuses["notebook/analysis"] == "unlocked"
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(report)])
-        assert "  not built: acme/rates:chart/curve (./_output/curve.html)" in result.output
+        assert "  not built: chart/curve (./_output/curve.html)" in result.output
 
     def test_update_says_what_its_owner_no_longer_declares(self, rates, pinned, store):
         table = json.loads(json.dumps(UPSTREAM))
@@ -425,8 +422,8 @@ class TestReadingWhatIsNotInIt:
             assets.path("acme/rates:chart/curv", project_dir=pinned)
         said = str(raised.value)
         assert raised.value.reason == "not_in_lockfile"
-        assert "had no chart named 'curv' when it was pinned. Did you mean 'curve'?" in said
-        assert "are: curve." in said
+        assert "had no chart 'curv' when it was pinned. Did you mean 'curve'?" in said
+        assert "Its charts in " in said and ": curve." in said
 
     def test_one_not_built_in_it(self, rates, report, store):
         (rates / "_output" / "curve.html").unlink()
@@ -440,7 +437,7 @@ class TestReadingWhatIsNotInIt:
         assert assets.path("acme/rates:file/parameters", project_dir=pinned).read_bytes() == b"parameters"
 
     def test_a_dataframe_that_is_not_in_it_is_still_an_error(self, pinned):
-        with pytest.raises(AssetNotPinnedError, match="had no dataframe named 'gdp' when it was pinned"):
+        with pytest.raises(AssetNotPinnedError, match="had no dataframe 'gdp' when it was pinned"):
             assets.path("acme/rates:dataframe/gdp", project_dir=pinned)
 
 
@@ -569,7 +566,7 @@ class TestALockfileOfVersion1:
             "and 2 files are not checked, since they are no longer pinned. `chartbook lock inputs` writes it "
             "again in the new form." in result.output
         )
-        assert "2 pin(s) of 1 dependency, all in the store. Nothing written." in result.output
+        assert "2 pins of 1 dependency, all in the store." in result.output
 
     def test_pin_writes_it_again_once_and_says_so(self, pinned, store):
         _as_version_1(pinned, store)
@@ -712,7 +709,7 @@ class TestAGitDependency:
         assert raised.value.reason == "not_built"
 
     def test_a_name_that_is_no_asset_of_it(self, reader):
-        with pytest.raises(AssetNotPinnedError, match="had no chart named 'curv' when it was pinned. Did you mean 'curve'"):
+        with pytest.raises(AssetNotPinnedError, match="had no chart 'curv' when it was pinned. Did you mean 'curve'"):
             assets.path("acme/rates:chart/curv", project_dir=reader)
 
     def test_one_of_charts_only_is_pinned_by_its_chart(self, work, store):
@@ -1099,8 +1096,8 @@ class TestTheCheckOfADependencyOfChartsOnly:
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(reader)])
         assert result.exit_code == 0, result.output
         assert (
-            "0 pin(s) of 1 dependency, all in the store; 1 dependency is pinned by its snapshot alone, which the "
-            "store has a build of. Nothing written." in result.output
+            "0 pins of 1 dependency, all in the store; 1 dependency is pinned by its snapshot alone, which the "
+            "store has a build of." in result.output
         )
 
     def test_a_store_with_no_snapshot_of_that_commit_cannot_build_it(self, reader, work, monkeypatch):

@@ -224,8 +224,7 @@ class TestPublishIsNotOverloaded:
     def test_push_refuses_and_points_at_publish(self):
         result = CliRunner().invoke(main, ["push"])
         assert result.exit_code == 1
-        assert "reserved" in result.output
-        assert "not yet supported" in result.output
+        assert "This command does nothing yet" in result.output
         assert "chartbook publish" in result.output
 
     def test_push_is_not_advertised(self):

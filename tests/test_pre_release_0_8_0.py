@@ -113,8 +113,8 @@ def test_catalog_disable_says_which_pipeline_was_meant(project, tmp_path, monkey
     assert unknown.exit_code == 0 and "hides nothing now" in unknown.output
     right = say("disable", "acme/x")
     assert right.exit_code == 0 and "hides nothing" not in right.output
-    assert "acme/x: enabled" in say("enable", "acme/x").output
-    assert "not disabled" in say("enable", "acme/x").output
+    assert "acme/x is in the catalog now" in say("enable", "acme/x").output
+    assert "acme/x is in the catalog already." in say("enable", "acme/x").output
 
 
 def test_a_mkdocs_site_lists_tables_and_claims_and_links_from_a_notebook(project):

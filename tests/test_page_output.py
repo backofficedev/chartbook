@@ -83,7 +83,7 @@ def test_the_quickstart(tmp_path, monkeypatch, own_store):
     code = code.replace("import matplotlib.pyplot as plt\n", "") + "Path('_output/random_walks.png').write_bytes(b'a picture')\n"
     script.write_text(code, encoding="utf-8", newline="\n")
     _git("init")
-    _holds(_chartbook("run"), _shown(page, "Locked 1 output(s)"))
+    _holds(_chartbook("run"), _shown(page, "Locked 1 output in"))
     _git("add", "-A")
     _git("commit", "-m", "First pipeline")
     # Its last two lines are the question of a terminal
@@ -120,7 +120,28 @@ class TestDependingOnPipelines:
         _git("commit", "--allow-empty", "-m", message)
         _chartbook("snapshot")
 
+    def whole(self, days):
+        """What the page depends on, as the tutorial's repository has it: four dataframes, a model and a claim, *days* long."""
+        parts = ['[project]\nid = "backofficedev/us_treasury_curve"\n[scripts]\nbuild = "python make.py"\n']
+        for name in ("fed_yield_curve", "repo_public", "term_premium", "yield_slopes"):
+            # The repo rates have weekends too, and only one day of them is there at first
+            first = date(2025, 12, 31) if name == "repo_public" else date(2026, 1, 1)
+            count = days if name != "repo_public" else days + 1 if days > 100 else 1
+            rows = [f"{first + timedelta(days=n)},4.1" for n in range(count)]
+            self.write(f"{name}.txt", "\n".join(["DATE,value", *rows, ""]))
+            parts.append(f'[dataframes.{name}]\npath = "./_data/{name}.csv"\ndate_col = "DATE"\n')
+        self.write("model.txt", f'{{"slope": {days}}}\n')
+        parts.append('[models.term_premium_ar1]\npath = "./_data/model.json"\n')
+        Path("claims").mkdir(exist_ok=True)
+        self.write("claims/curve_at_end.toml", f"ten_year = {days}\n")
+        parts.append('[claims.curve_at_end]\nbody = "It slopes up."\ndata_path = "./claims/curve_at_end.toml"\n')
+        self.write("chartbook.toml", "".join(parts))
+        self.write("make.py", "import os, shutil\nfrom pathlib import Path\nos.makedirs('_data', exist_ok=True)\n"
+                   "for file in Path('.').glob('*.txt'):\n"
+                   "    shutil.copy(file, '_data/' + file.stem + ('.json' if file.stem == 'model' else '.csv'))\n")
+
     def test_a_dependency_is_added_and_moved(self, curve, tmp_path, monkeypatch):
+        self.whole(52)
         _chartbook("run")
         self.snapshot("first")
         forecasts = tmp_path / "treasury-rate-forecasts"
@@ -129,15 +150,15 @@ class TestDependingOnPipelines:
         self.write("chartbook.toml", '[project]\nid = "backofficedev/treasury_rate_forecasts"\n')
         _holds(_chartbook("add", "backofficedev/us_treasury_curve"), _shown(self.PAGE, "Added to [dependencies]"))
         monkeypatch.chdir(curve)
-        self.days(122)
+        self.whole(181)
         _chartbook("run")
         _chartbook("lock", "outputs", "--update")
         self.snapshot("more days")
         monkeypatch.chdir(forecasts)
-        _holds(_chartbook("lock", "inputs", "--update"), _shown(self.PAGE, "1 moved"))
+        _holds(_chartbook("lock", "inputs", "--update"), _shown(self.PAGE, "6 moved"))
 
     def test_a_coauthor_builds_the_same_data(self, curve):
-        _holds(_chartbook("run"), _shown(self.PAGE, "Locked 1 output(s)"))
+        _holds(_chartbook("run"), _shown(self.PAGE, "Locked 1 output in"))
         self.days(122)
         _holds(_chartbook("run"), _shown(self.PAGE, "✓ fed_yield_curve"))
         self.days(122, first="3.9")

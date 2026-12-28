@@ -793,7 +793,7 @@ class TestSnapshotPathWork:
             patch.setattr(os.path, "realpath", realpath)
             result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(project)])
         assert result.exit_code == 0, result.output
-        assert "Snapshot made, kept as an increment: " in result.output, result.output
+        assert " files new, " in result.output, result.output
         return counts
 
     def test_a_file_more_asks_nothing_more_of_the_path_library(self, tmp_path):

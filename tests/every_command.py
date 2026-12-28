@@ -51,6 +51,7 @@ from click.testing import CliRunner
 from chartbook.cli import main
 from chartbook.store import FolderStore
 from tests.fixtures import kept_out_of_home, remove_tree
+from tests.test_every_command_is_fast import STAND_IN
 
 
 class Line(NamedTuple):
@@ -493,6 +494,10 @@ class Computer:
             git.write_text("[user]\n\tname = Maya Example\n\temail = maya@example.invalid\n[core]\n\tautocrlf = false\n", encoding="utf-8", newline="\n")
             patch.setenv("PATH", str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"])
             patch.setattr(react, "shell_path", lambda: self.root / "shell")
+            # And in a program of its own, which each snapshot's site is built by
+            _write(self.root / "stand-in" / "sitecustomize.py", STAND_IN.format(shell=str(self.root / "stand-in")))
+            shutil.copytree(self.root / "shell", self.root / "stand-in" / react.SHELL_DIR, dirs_exist_ok=True)
+            patch.setenv("PYTHONPATH", str(self.root / "stand-in"))
             patch.setattr("webbrowser.open", lambda url: True)
             yield self
 

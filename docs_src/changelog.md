@@ -20,6 +20,14 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - An ID is always in full, `acme/rates:dataframe/returns`, and its key is `id`: `audit` said `asset`, and `audit --impact` `source` and `claim`. A path is absolute. What is not there is null, where `ls` had an empty text or no key.
   - Some keys have one name everywhere now. `ok` within an answer is `passed`. In `audit`, `plugin_results` is `auditors`, `policy_violations` is `violations`, `output_locks` is `outputs_check`, `license_issues` is `licenses`. In `lineage`, `kind` is `status`, `gaps` at the top is `gap_count`, `rehashed` is `rehashed_count`. In `search`, `total` is `match_count`. In `index diff`, `added`, `removed` and `changed` are `added_assets`, `removed_assets` and `changed_assets`. In `ls stores`, `name` is `store`.
   - The flag goes after the command: `chartbook ls charts --json`, and not `chartbook ls --json charts`.
+- **What a command prints is shorter, and says the outcome first.** A command to type is alone on its line, lists line up, a path is written from the folder you are in or from `~`, and a hash is 7 letters. A script that read these words breaks: `--json` has the same in a form that stays.
+  - `chartbook run` ends in `Built acme/rates.` and the command that comes next. `chartbook run --check` says `OK`, and then in one list which recommended fields are empty; it had a warning for each.
+  - `chartbook ls` shows the names of what each pipeline has, under its ID. `chartbook audit` has one line for each claim and table, and more only where something is wrong.
+  - An error is one sentence, and below it what to do. In a folder with no project: `Error: No chartbook.toml in this folder.`
+  - Every description in `chartbook --help` fits on its line.
+  - Of many outputs locked, or files that a site lacks, ten are listed, and how many more there are.
+  - `chartbook store export --snapshot COMMIT@TIME` takes the time as `chartbook ls versions` prints it.
+- **`chartbook ls`, `chartbook search` and `chartbook catalog build` list the rest where two projects have one ID.** They stopped altogether. That pipeline is left out, and a warning has the line that chooses either project. What reads or pins by that ID still stops.
 - **What a command asks can be answered beforehand:** `chartbook init --name NAME`, `chartbook config --catalog PATH` and `chartbook store forget EMAIL --yes`.
 - **A tag is kept as you write it, and its capitals count (breaking).** `GDP` became `Gdp`, and a site showed `#gdp`. `chartbook run --check` names tags that differ only in capitals, and so does `chartbook search --tag`. A review of an asset holds when its tags' capitals change.
 - **`show_reviews = false` leaves the reviews out of a site:** under `[project]` in a `chartbook.toml` for one pipeline, in a `catalog.toml` for one catalog, or under `[site]` in the settings for every site you build. They are shown unless one of these says no. A site built from what `chartbook publish` stages shows them now; it showed none. A review of an asset that is staged only in part, without its `verified_by` tests say, is left out, and `publish` names it.
@@ -296,6 +304,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A dataframe with a column that has values only in rows with no date shows its preview. The site left the whole preview out.
 - **A project from `chartbook init` can have the name of a package.** With uv, one called Pandas or Click could not be installed ("your project has an incompatible dependency on itself"), and one called Holidays went without the package `holidays`. The name in its `pyproject.toml` now ends in `_project`; its folder and its ID are as they were. One called Base is offered the folder `project_base`, since conda has an environment of that name already.
 - `chartbook upgrade`, `docs build`, `catalog build`, `snapshot` and `run --check` no longer slow down with the square of the number of dataframes and charts: `chartbook upgrade` on a project with 1,200 of each took 27.6 seconds and takes 0.9.
+- **A snapshot's own site names the commit each dependency was pinned at.** Under Connections it said "pinned at", and nothing after it.
 
 ## [0.8.0] - 2026-12-24
 

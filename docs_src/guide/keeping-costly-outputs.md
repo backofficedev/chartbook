@@ -20,10 +20,12 @@ When `keep = true` is set:
 
 ```console
 $ chartbook run
-Error: acme/filings: filings_extracted is kept, and is not on disk (./_data/filings_extracted.parquet). The store has its version from 630dfac, made 2026-12-13 16:38 UTC.
-  chartbook restore           puts it back
-  chartbook run --remake      runs the build without it, which makes it again
-Nothing was built.
+Error: acme/filings: filings_extracted is kept, and is not on disk (./_data/filings_extracted.parquet).
+The store has its version from 630dfac, made 2026-12-13 16:38 UTC.
+Nothing was built. To put it back:
+  chartbook restore
+To make it again, which the build does:
+  chartbook run --remake
 ```
 
 The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again.
@@ -37,13 +39,13 @@ chartbook restore
 `chartbook restore` puts your pipeline's missing `keep = true` outputs back on disk from your store. It takes the newest version that passes `chartbook.lock`: the locked rows, or the locked rows with newer dates after them, in the format the manifest gives now. A file whose `path` you have changed since is put back at the new one. Where the file of a newer one is missing or damaged in the store, it takes an older one that passes, and says so. Where none passes, it takes the newest and says so. An output that `chartbook.lock` does not lock, such as a model, comes back in the version made on your branch, with its scores file. A table's picture is put back only from a snapshot of the data that is on disk; where there is none, a build draws it. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
 
 ```{image} ../_static/screenshots/tutorial-versions-light.png
-:alt: Versions tab showing kept snapshots in the store ready to restore by commit
+:alt: Snapshots tab showing the snapshots in the store ready to restore by commit
 :class: only-light cb-screenshot
 :align: center
 ```
 
 ```{image} ../_static/screenshots/tutorial-versions-dark.png
-:alt: Versions tab showing kept snapshots in the store ready to restore by commit
+:alt: Snapshots tab showing the snapshots in the store ready to restore by commit
 :class: only-dark cb-screenshot
 :align: center
 ```

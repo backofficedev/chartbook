@@ -86,15 +86,15 @@ class TestStoreLs:
         second = snapshot.make(news, store=store, complete=True).snapshot  # complete: this is of the line of a complete one
         result = CliRunner().invoke(main, ["store", "ls"])
         assert result.exit_code == 0, result.output
-        lines = [line for line in result.output.splitlines() if line.startswith("  20")]
+        lines = [line for line in result.output.splitlines() if re.match(r"  [0-9a-f]{7}   20", line)]
         assert len(lines) == 2
         for taken, line in zip((first, second), lines):
-            assert Path(taken.path).parent.parent.name in line and "  complete " in line and "other folders" not in line
-        assert "news (2 snapshot(s))" in result.output and "an increment's holds what the one it builds on does not." in result.output
+            assert taken.commit[:7] in line and "  complete " in line
+        assert result.output.splitlines()[0] == "news" and "increment" not in result.output
         assert "shared" not in result.output and "standalone" not in result.output
         # One pipeline, and none
         one = CliRunner().invoke(main, ["store", "ls", "news"]).output
-        assert sum(1 for line in one.splitlines() if line.startswith("  20") and "  complete " in line) == 2
+        assert sum(1 for line in one.splitlines() if "  complete " in line) == 2
         assert "No snapshot of other." in CliRunner().invoke(main, ["store", "ls", "other"]).output
 
     def test_complete_then_increment_in_a_store_of_0_5(self, news, store):
@@ -107,17 +107,16 @@ class TestStoreLs:
         first, second = sorted(snapshot.all_snapshots(laid_out_as_0_5(store.root)), key=lambda taken: taken.made_at)
         result = CliRunner().invoke(main, ["store", "ls"])
         assert result.exit_code == 0, result.output
-        lines = [line for line in result.output.splitlines() if line.startswith("  20")]
+        lines = [line for line in result.output.splitlines() if re.match(r"  [0-9a-f]{7}   20", line)]
         assert len(lines) == 2
-        assert Path(first.path).parent.parent.name in lines[0] and "  complete " in lines[0] and "other folders" not in lines[0]
+        assert first.commit[:7] in lines[0] and "  complete " in lines[0]
         # The first year's part and the unchanged documents are kept in the first snapshot's folder
-        assert Path(second.path).parent.parent.name in lines[1] and "  increment " in lines[1]
-        assert re.search(r"[1-9]\d* file\(s\) in other folders", lines[1]), lines[1]
-        assert "news (2 snapshot(s))" in result.output and "an increment's holds what the one it builds on does not." in result.output
+        assert second.commit[:7] in lines[1] and "  increment " in lines[1]
+        assert result.output.splitlines()[0] == "news" and "An increment needs the snapshot before it" in result.output
         assert "standalone" not in result.output and "shared" not in result.output
         # One pipeline, and none
         one = CliRunner().invoke(main, ["store", "ls", "news"]).output
-        assert sum(1 for line in one.splitlines() if line.startswith("  20") and "  increment " in line) == 1
+        assert sum(1 for line in one.splitlines() if "  increment " in line) == 1
         assert "No snapshot of other." in CliRunner().invoke(main, ["store", "ls", "other"]).output
 
     def test_an_empty_store(self, store):
@@ -142,8 +141,7 @@ class TestTheGcReminder:
         assert result.exit_code == 0, result.output
         assert "Snapshot made" in result.output
         # Of this pipeline only: a catalog build's line stays of the whole store
-        assert "`chartbook store gc` would move 1 snapshot of news, " in result.output
-        assert "Nothing is moved unless you ask" in result.output
+        assert "`chartbook store gc` can clear 1 snapshot of news, " in result.output
         assert (store.root / "snapshots" / "news").is_dir() and len(list(store.all_snapshot_files())) == 3  # said, not done
 
     def test_silenced_and_quiet_when_there_is_nothing_to_clear(self, news, store):
@@ -169,7 +167,7 @@ class TestTheGcReminder:
         plan.pinned_delete.append((object(), "no project uses what it alone holds"))
         monkeypatch.setattr(lock, "plan_gc", lambda *args, **kwargs: plan)
         assert _what_gc_would_clear().startswith(
-            "`chartbook store gc` would move 1 snapshot, 0 bytes, to the trash for 30 days: no project uses it"
+            "`chartbook store gc` can clear 1 snapshot, 0 bytes: no project uses it"
         )
 
     def test_store_info_says_it_too(self, news, store):
@@ -178,7 +176,7 @@ class TestTheGcReminder:
         snapshot.make(news, store=store, complete=True)  # complete: the old one is then one gc would clear
         result = CliRunner().invoke(main, ["store", "info"])
         assert result.exit_code == 0, result.output
-        assert "`chartbook store gc` would move 1 snapshot, " in result.output
+        assert "`chartbook store gc` can clear 1 snapshot, " in result.output
 
 
 class TestWithACatalogOfStores:
@@ -215,7 +213,7 @@ class TestWithACatalogOfStores:
         (store.root.parent / "not-mounted").mkdir()
         _remind_of_gc(False)
         said = capsys.readouterr().err
-        assert said.startswith("`chartbook store gc` would move 1 snapshot, ") and len(said.splitlines()) == 1, said
+        assert said.startswith("`chartbook store gc` can clear 1 snapshot, ") and len(said.splitlines()) == 1, said
         _remind_of_gc(True)
         assert capsys.readouterr().err == ""
 
@@ -223,7 +221,7 @@ class TestWithACatalogOfStores:
         snapshot.make(news, store=store)
         result = CliRunner().invoke(main, ["store", "ls"])
         assert result.exit_code == 0, result.output
-        assert "Store drive:" in result.output and "unreachable" in result.output and "news (1 snapshot(s))" in result.output
+        assert any(line.startswith("drive   ") and line.endswith(": unreachable") for line in result.output.splitlines()) and "\nnews\n" in result.output
         result = CliRunner().invoke(main, ["store", "ls", "--store", "drive"])
         assert result.exit_code == 1 and "unreachable" in result.output
         assert "No snapshots in the stores that could be read." in result.output

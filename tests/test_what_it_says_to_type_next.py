@@ -1,0 +1,163 @@
+"""What a command prints is true, and each command it names can be typed from where the person stands.
+
+The rules that hold for every command are in ``test_every_command_reads_well.py``. These are single sentences that were wrong in one state.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+from click.testing import CliRunner
+
+from chartbook.cli import main
+from chartbook.errors import DependencyNotDeclaredError
+from chartbook.missing import _quoted
+from chartbook.versions import _what_the_build_said
+from tests.every_command import Line
+
+
+def _typed(computer, args: str, where: str = "study", code: int = 0) -> str:
+    ended = computer.run(Line(args, where=where))
+    assert not ended.crash and ended.code == code, ended.crash or ended.said
+    return ended.said
+
+
+def _next(said: str) -> list[str]:
+    """The commands it says to type, each alone on its line."""
+    return [line.strip() for line in said.splitlines() if re.match(r" {2,}(chartbook|git) ", line)]
+
+
+class TestFromAnotherFolder:
+    """A command that was typed with `--project-dir` names that folder in what it says to type next."""
+
+    def _named(self, computer, args: str, folder: str = "study", code: int = 1) -> list[str]:
+        there = _next(_typed(computer, f"{args} --project-dir {{here}}/{folder}", where="out", code=code))
+        here = _next(_typed(computer, args, where=folder, code=code))
+        assert here and not any("--project-dir" in one for one in here), "in the folder itself they are short"
+        assert there == [f"{one} --project-dir {_quoted(computer.here / folder)}" for one in here]
+        return here
+
+    def test_outputs_that_changed_since_the_build(self, computer):
+        (computer.study / "extra.py").write_text("", encoding="utf-8")
+        assert self._named(computer, "lock outputs") == ["chartbook run", "chartbook lock outputs --as-is"]
+
+    def test_an_asset_the_dependency_did_not_have(self, computer):
+        assert self._named(computer, "path acme/up:dataframe/other") == ["chartbook lock inputs --update"]
+
+    def test_a_link_to_what_is_not_declared(self, computer):
+        assert self._named(computer, "link acme/lone {here}/lone") == ["chartbook add acme/lone"]
+
+    def test_a_review_of_what_is_not_pinned(self, computer):
+        assert self._named(computer, "review add acme/lone:dataframe/few") == ["chartbook lock inputs"]
+
+    def test_a_pipeline_that_is_not_declared(self, computer):
+        manifest = computer.study / "chartbook.toml"
+        for known, said in (({"acme/lone": None}, "chartbook add acme/lone"), ({}, "chartbook lock inputs")):
+            error = DependencyNotDeclaredError("acme/lone:dataframe/few", "acme/lone", manifest, declared=["acme/up"], known=known)
+            assert _next(str(error)) == [f"{said} --project-dir {_quoted(computer.study)}"]
+
+
+class TestItIsTrue:
+    def test_a_review_of_a_pipeline_says_the_commit_it_is_at(self, computer):
+        pinned = re.search(r"acme/up at (\w{7})", _typed(computer, "lineage"))[1]
+        assert f"Added a review of all of acme/up, at {pinned}: " in _typed(computer, "review add acme/up")
+
+    def test_a_lockfile_that_is_gone_is_to_be_committed_when_it_is_made_again(self, computer):
+        (computer.study / "chartbook.lock").unlink()
+        for args in ("lock inputs --check", "run --frozen"):
+            said = _typed(computer, args, code=1)
+            assert "To put it right, and then commit the lockfile:\n  chartbook lock inputs\n" in said
+
+    def test_two_stores_that_are_away_are_two(self, computer):
+        for store in (computer.default, computer.team):
+            store.rename(store.with_name(f"{store.name}-away"))
+        assert "\nThe stores default, team could not be reached, and may have it: " in _typed(computer, "lock inputs", code=1)
+
+    def test_nothing_is_said_of_what_was_not_read(self, computer):
+        """With each store away, or every record damaged, a list is empty: not because there is nothing yet."""
+        records = [*computer.default.rglob("snapshot.json"), *computer.team.rglob("snapshot.json")]
+        for record in records:
+            record.chmod(0o644)
+            record.write_text("{not json", encoding="utf-8")
+        self._nothing_yet_is_not_said(computer)
+        assert _typed(computer, "store info").count("  No snapshots that this ChartBook can read.\n") == 2
+        for store in (computer.default, computer.team):
+            store.rename(store.with_name(f"{store.name}-away"))
+        self._nothing_yet_is_not_said(computer)
+        for args in ("store info", "ls stores"):
+            assert sum(line.endswith("   not there now") for line in _typed(computer, args).splitlines()) == 2, args
+
+    @staticmethod
+    def _nothing_yet_is_not_said(computer) -> None:
+        for args in ("ls", "ls pipelines", "ls dataframes", "ls versions"):
+            said = _typed(computer, args)
+            assert " in what could be read of your stores.\n" in said and "Warning: " in said and " yet." not in said, said
+
+    def test_a_manifest_that_cannot_be_read_is_named_as_every_command_names_it(self, computer):
+        (computer.study / "chartbook.toml").write_text("[project\n", encoding="utf-8")
+        glimpses, checked = (_typed(computer, args, code=1) for args in ("create-data-glimpses", "lock outputs"))
+        assert glimpses.splitlines()[-1].startswith("Error: ") and "Error generating" not in glimpses
+        assert glimpses.splitlines()[-1] == checked.splitlines()[-1]
+
+    def test_the_first_catalog_is_not_another_one(self, computer):
+        catalog = computer.here / "home" / "user" / ".chartbook" / "catalog.toml"
+        mine = catalog.rename(computer.here / "out" / "catalog.toml")
+        for before in (["No catalog is named yet.", f"Your catalog.toml, or its folder: {mine}"], [f"Your catalog: {mine}", f"Another catalog.toml, or its folder: {mine}"]):
+            ended = computer.run(Line("config", typed=f"{mine}\n"))
+            assert ended.said.splitlines()[:3] == [*before, f"Your catalog is {mine} now."], ended.said
+
+
+class TestOneSnapshotOfTwoToExport:
+    """`store export --snapshot COMMIT@MADE_AT`, where the time is had from what `ls versions` prints."""
+
+    @pytest.mark.parametrize("time", ["as it is printed", "without the zone", "whole"])
+    def test_by_the_time_as_it_is_printed(self, computer, time):
+        made = json.loads(CliRunner().invoke(main, ["ls", "versions", "--json"]).stdout)["result"]["snapshots"]
+        one = next(taken for taken in made if taken["pipeline"] == "acme/lone")
+        at = {
+            "as it is printed": f"{one['made_at'][:10]} {one['made_at'][11:16]} UTC",
+            "without the zone": one["made_at"][:16],
+            "whole": one["made_at"],
+        }[time]
+        if time == "as it is printed":
+            assert at in _typed(computer, "ls versions")
+        words = ["store", "export", "acme/lone", "--store", "default", "--to", str(computer.here / "sent"), "--snapshot"]
+        other = CliRunner().invoke(main, [*words, f"{one['commit'][:7]}@2001-01-01 10:00 UTC"])
+        assert other.exit_code == 1 and "has no snapshot of acme/lone at" in other.output
+        sent = CliRunner().invoke(main, [*words, f"{one['commit'][:7]}@{at}"])
+        assert sent.exit_code == 0 and "Exported 1 snapshot" in sent.output, sent.output
+
+
+class TestHundredsOfThem:
+    """A list that grows with the project says the first ten and how many more: what was asked for is then still on the screen."""
+
+    @pytest.fixture
+    def many(self, computer):
+        """``acme/up`` with 200 more dataframes, all of one file, in a snapshot that ``acme/study`` pins."""
+        manifest = computer.up / "chartbook.toml"
+        with manifest.open("a", encoding="utf-8", newline="\n") as file:
+            file.writelines(f'\n[dataframes.month_{number:03d}]\npath = "./_data/returns.parquet"\n' for number in range(200))
+        computer.commit(computer.up)
+        _typed(computer, "snapshot --as-is --store team", where="up")
+        _typed(computer, "lock inputs --update")
+        return computer
+
+    def test_what_was_locked(self, many):
+        said = _typed(many, "lock outputs --as-is", where="up").splitlines()
+        assert re.fullmatch(r"Locked 20\d outputs in chartbook.lock:", said[0])
+        assert said[11] == f"  and {int(said[0].split()[1]) - 10} more"
+        assert len(said) == 23 and all(line.startswith("Tip: ") for line in said[12:]) and re.fullmatch(r"Tip: 19\d more dataframes have a date column and no date_col\.", said[-1])
+
+    def test_the_names_a_dependency_has(self, many):
+        listed = next(line for line in _typed(many, "path acme/up:dataframe/none", code=1).splitlines() if line.startswith("Its dataframes"))
+        assert listed.count(",") == 9 and re.search(r" and 19\d more\.$", listed)
+
+    def test_the_files_a_site_lacks(self, many):
+        (many.up / "_data" / "returns.parquet").unlink()
+        said = _typed(many, "docs build -f", where="up", code=1)
+        named = re.search(r"\n  and (\d+) more\n", said)
+        assert said.count("  - ") == 10 and int(named[1]) >= 190
+        # What a catalog says of a version whose site could not be built counts them all
+        assert _what_the_build_said(said, many.up).endswith(f" (and {int(named[1]) + 9} more)")

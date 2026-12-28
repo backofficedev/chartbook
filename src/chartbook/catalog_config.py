@@ -17,7 +17,7 @@ def migrate(path=None):
         source /= "chartbook.toml"
     target = source.with_name("catalog.toml")
     if target.exists():
-        raise ValueError(f"{target} already exists; migration did not change it")
+        raise ValueError(f"{target} is there already, so nothing was changed.")
     if not source.is_file():
         raise ValueError(f"There is no old catalog to migrate at {source}: `--catalog` names one (its chartbook.toml or its folder).")
     raw = tomlfile.read(source)
@@ -77,7 +77,7 @@ def migrate(path=None):
     # Exclusive creation and an exact backup keep this operation recoverable.
     backup = source.with_suffix(source.suffix + ".pre-0.4.bak")
     if backup.exists():
-        raise ValueError(f"Backup already exists: {backup}")
+        raise ValueError(f"There is a backup already: {backup}")
     shutil.copy2(source, backup)
     try:
         with target.open("xb") as stream:
@@ -169,13 +169,13 @@ def _edit_store(name, spec, path, said):
         raise ValueError(f"{path}: [stores] must be a table")
     if spec is None:
         if name not in tables:
-            raise ValueError(f"Unknown store {name!r}")
+            raise ValueError(f"No store is named {name!r}. You have: {', '.join(tables) or 'none'}.")
         if said is not None and name == next(iter(tables)):
             said.append(name)  # the first store listed, which took every snapshot that no store is named for
         del tables[name]
     else:
         if name in tables:
-            raise ValueError(f"Store {name!r} already exists")
+            raise ValueError(f"There is a store named {name!r} already.")
         tables[name] = spec
         if kept_fallback is not None:
             # After the one added, which is now where new snapshots go; listed so that the snapshots

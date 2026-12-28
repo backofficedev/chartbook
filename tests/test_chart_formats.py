@@ -316,7 +316,7 @@ class TestRestoringAChartWithAPreview:
         (proj / "_output" / "fig.svg").unlink()
         result = CliRunner().invoke(cli, ["restore", "--project-dir", str(proj)])
         assert result.exit_code == 0, result.output
-        assert "chart/svg_fig: put back at ./_output/fig.svg" in result.output and "No snapshot of this version has its preview" in result.output
+        assert "Put back chart/svg_fig: ./_output/fig.svg" in result.output and "No snapshot of this version has its preview" in result.output
         assert (proj / "_output" / "fig.svg").read_bytes() == _TINY_SVG
         again = CliRunner().invoke(cli, ["restore", "--project-dir", str(proj)])
         assert again.exit_code == 0 and "no snapshot has its preview" in again.output
@@ -377,7 +377,7 @@ class TestRestoringAChartWithAPreview:
                 file.unlink()
             result = CliRunner().invoke(cli, ["restore", *names, "--project-dir", str(proj)])
             assert result.exit_code == 0 and "not put back" not in result.output, result.output
-            assert all(f"{name}: put back at" in result.output for name in names), result.output
+            assert all(f"Put back {name}: ./" in result.output for name in names), result.output
 
     def test_jpeg_and_jpg_are_one_format_for_a_preview_too(self, tmp_path, monkeypatch):
         assert snapshot._preview_companion(

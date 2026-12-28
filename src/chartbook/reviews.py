@@ -548,7 +548,7 @@ class _ReviewReader:
             hint = " Use [[review]], not [[reviews]]." if "reviews" in bad_top else ""
             raise ValueError(
                 f"{shown}: review files may only declare [[review]] entries; "
-                f"found unexpected top-level key(s): {', '.join(bad_top)}.{hint}"
+                f"found unexpected top-level {'key' if len(bad_top) == 1 else 'keys'}: {', '.join(bad_top)}.{hint}"
             )
         raw_list = parsed.get("review")
         if raw_list is None:
@@ -945,9 +945,11 @@ def _resolve_target_hashes(
         content_h = lrec.get("content_hash")
         return pipeline_id, canon_id, spec_h, content_h, dependencies
 
+    from chartbook.run import in_its_folder
+
     raise ValueError(
-        f"Asset {asset_ref!r} (canonical ID {canon_id!r}) was not found in {project_dir} "
-        f"or its chartbook.lock. Check the reference or run `chartbook lock inputs` first."
+        f"{canon_id!r} is no asset of this project, nor of its chartbook.lock.\n"
+        f"If it is another pipeline's, pin it first:\n  chartbook lock inputs{in_its_folder(project_dir)}"
     )
 
 
@@ -975,7 +977,7 @@ def add_review(
     bad_reserved = sorted(set(fields_in) & RESERVED_REVIEW_KEYS)
     if bad_reserved:
         raise ValueError(
-            f"Reserved review key(s) {', '.join(bad_reserved)} cannot be passed in extra fields; "
+            f"Reserved review {'key' if len(bad_reserved) == 1 else 'keys'} {', '.join(bad_reserved)} cannot be passed in extra fields; "
             f"they are computed automatically from the target asset and --scope."
         )
 

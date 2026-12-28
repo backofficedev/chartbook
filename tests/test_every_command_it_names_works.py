@@ -105,17 +105,19 @@ NAMED = re.compile(r"`+(chartbook [^`]+)`+|^[ \t>$]*(chartbook [a-z][^\n]*?)(?= 
 STANDS_FOR = re.compile(r"(?:^|[\s:/])(?:[A-Z][A-Z_]+\b|<[^>]*>|…|\.\.\.|\{[^}]*\}|\[)")
 #: Around a command, what says the place in words
 PLACE = re.compile(
-    r"\bclone\b|\bin (?:its|that|their|the pipeline's|the) (?:folder|repository)|\bin (?:[A-Z]:|/)\S+|\bThen here again:|\bA pipeline that depends on this one\b"
+    r"\bclone\b|\bin (?:its|that|their|the pipeline's|the) (?:folder|repository)|\bin (?:[A-Z]:|/)\S+|\bThen here again:|\b(?:A|In a) pipeline that depends on (?:this one|it)\b"
 )
 #: What tells what a command does, where nobody is asked to type it
 TOLD_ABOUT = ("`chartbook run` refuses to run",)
+#: What is said of a command that is typed on another machine, with a folder that is there
+ELSEWHERE = "To take it in, where it arrives:"
 
 
 def named(said: str) -> list[tuple[str, str]]:
     """Each command that a message names, once, with the text around it."""
     found = {}
     for match in NAMED.finditer(said):
-        if any(said.startswith(about, match.start()) for about in TOLD_ABOUT):
+        if any(said.startswith(about, match.start()) for about in TOLD_ABOUT) or said[: match.start()].rstrip().endswith(ELSEWHERE):
             continue
         typed = re.split(r"\s(?:&&|\||;|#|>)\s", re.sub(r"\s+", " ", match[1] or match[2]).strip())[0]
         found.setdefault(typed, said[max(0, match.start() - 120): match.end() + 160])

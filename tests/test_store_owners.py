@@ -171,7 +171,7 @@ class TestOwners:
 
     def test_own_needs_a_store_that_is_there_and_an_email(self, stores, tmp_path, monkeypatch):
         assert "personal, course" in _say("own", code=2)
-        assert "Unknown store" in _say("own", "nothing", code=1)
+        assert "No store is named 'nothing'." in _say("own", "nothing", code=1)
         _as(monkeypatch, tmp_path, "")
         assert "git config --global user.email" in _say("own", "course", code=1)
 
@@ -188,7 +188,9 @@ class TestOwners:
         _, course = stores
         course.set_owner(SAM)
         said = _say("info")
-        assert "(writable, yours)" in said and f"(writable, {SAM}'s)" in said
+        lines = said.splitlines()
+        assert any(line.startswith("personal ") and line.endswith("   yours") for line in lines), said
+        assert any(line.startswith("course ") and line.endswith(f"   {SAM}'s") for line in lines), said
 
     def test_what_is_exported_to_send_names_no_one(self, stores, tmp_path):
         _say("export", "acme/rates", "--to", str(tmp_path / "sent"))
@@ -388,7 +390,7 @@ class TestGc:
         assert "Can go: 1 snapshot, " in said and "  personal   acme/rates   1 snapshot   " in said
         assert "No project uses this, and its pipeline keeps a newer one." in said
         assert said.count("[y/N]") == 1 and "Move this snapshot to the trash for 30 days?" in said
-        assert "Moved 1 snapshot, " in said and "To put it back: chartbook store gc --undo" in said
+        assert "Moved 1 snapshot, " in said and "To put it back:\n  chartbook store gc --undo\n" in said
         assert _held(personal) == {DATES[0], DATES[2]}
         assert "Nothing can go." in _say("gc")
 
@@ -783,9 +785,9 @@ class TestGc:
         from chartbook.cli import _what_gc_would_clear
 
         personal, course = stores
-        assert "would move 2 snapshots of acme/rates" in _what_gc_would_clear(pipeline="acme/rates")
+        assert "can clear 2 snapshots of acme/rates" in _what_gc_would_clear(pipeline="acme/rates")
         _use(course, snapshot.all_snapshots(personal)[0])
-        assert "would move 1 snapshot, " in _what_gc_would_clear()
+        assert "can clear 1 snapshot, " in _what_gc_would_clear()
         personal.set_owner(SAM)
         assert _what_gc_would_clear() is None
 

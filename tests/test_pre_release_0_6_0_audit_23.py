@@ -335,7 +335,7 @@ class TestAudit23TheMigrateCommandNamesItsStore:
         catalog_of("mine", "old")
         with pytest.raises(EarlierLayoutError) as refused:
             Stores.configured().named("old").store.check_writable()
-        assert "`chartbook store migrate --store old` moves it to this version's" in str(refused.value)
+        assert ":\n  chartbook store migrate --store old" in str(refused.value)
 
     def test_the_only_store_of_a_catalog_and_the_one_the_environment_names_keep_the_bare_command(self, catalog_of, monkeypatch):
         from chartbook import config
@@ -347,12 +347,12 @@ class TestAudit23TheMigrateCommandNamesItsStore:
         assert entry.store.catalog_name is None and migrate_command(entry.store) == "chartbook store migrate"
         with pytest.raises(EarlierLayoutError) as refused:
             entry.store.check_writable()
-        assert "`chartbook store migrate` moves it" in str(refused.value)
+        assert str(refused.value).endswith(":\n  chartbook store migrate")
         catalog_of("mine", "old")
         monkeypatch.setenv(config.STORE_ENV_VAR, str(roots["old"]))
         with pytest.raises(EarlierLayoutError) as refused:
             default_store().check_writable()
-        assert "`chartbook store migrate` moves it" in str(refused.value)
+        assert str(refused.value).endswith(":\n  chartbook store migrate")
 
     def test_a_move_cut_short_and_a_folder_of_two_layouts_name_it_too(self, catalog_of):
         import json
@@ -387,7 +387,7 @@ class TestAudit23TheMigrateCommandNamesItsStore:
         roots = catalog_of("mine", "old", "older", read_only=("older",))
         said = CliRunner().invoke(main, ["store", "migrate"])
         assert said.exit_code == 1, said.output
-        assert "Select a store with --store NAME" not in said.output
+        assert "Say which" not in said.output
         assert "The catalog names 3 stores (mine, old, older), and a store is moved one at a time, by its name." in said.output
         assert f"  old  {roots['old']}\n      chartbook store migrate --store old\n" in said.output
         assert f"  older  {roots['older']}\n      read-only in this catalog" in said.output
@@ -454,7 +454,7 @@ class TestAudit23SnapshotAsksTheStoreFirst:
         monkeypatch.setenv(config.STORE_ENV_VAR, str(_store_of_0_5(tmp_path.resolve() / "old")))
         said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
         assert said.exit_code == 1, said.output
-        assert "has the layout of ChartBook 0.5, which this ChartBook reads and does not write. `chartbook store migrate` moves it" in said.output
+        assert "has the layout of ChartBook 0.5, which this ChartBook reads and does not write.\nTo move it to this version's" in said.output
         assert NOT_BUILT not in said.output
 
     def test_among_several_stores_it_names_the_one_and_its_command(self, unbuilt, catalog_of):
@@ -464,7 +464,7 @@ class TestAudit23SnapshotAsksTheStoreFirst:
 
         catalog_of("old", "mine")  # the first store is where a pipeline the catalog sends nowhere is written
         said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
-        assert said.exit_code == 1 and "`chartbook store migrate --store old` moves it" in said.output, said.output
+        assert said.exit_code == 1 and ":\n  chartbook store migrate --store old" in said.output, said.output
         assert NOT_BUILT not in said.output
         # Sent to the other store by name, there is nothing of the store's to say: the build is what is asked for
         other = CliRunner().invoke(main, ["snapshot", "--store", "mine", "--project-dir", str(unbuilt)])

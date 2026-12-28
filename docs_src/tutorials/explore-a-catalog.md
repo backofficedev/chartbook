@@ -35,7 +35,7 @@ This tutorial walks through four connected repositories—from raw economic seri
 You need `git` and [uv](https://docs.astral.sh/uv/). Install the `chartbook` command, make a working folder, and clone the four tutorial repositories. Each one's build makes its own environment with uv, so there is nothing else to install. If uv says that its folder is not on your `PATH`, type `uv tool update-shell` and open a new terminal:
 
 ```bash
-uv tool install chartbook-cli
+uv tool install --python 3.13 chartbook-cli
 mkdir chartbook-tutorial && cd chartbook-tutorial
 git clone https://github.com/backofficedev/us-treasury-curve.git
 git clone https://github.com/backofficedev/treasury-rate-forecasts.git
@@ -43,7 +43,9 @@ git clone https://github.com/backofficedev/us-macro-indicators.git
 git clone https://github.com/backofficedev/us-rates-outlook.git
 ```
 
-If you have `chartbook-cli` already, `uv tool upgrade chartbook-cli` brings the newest.
+If you have `chartbook-cli` already, `uv tool upgrade --python 3.13 chartbook-cli` brings the newest. The Python matters here: `us-treasury-curve` keeps one dataframe in a DuckDB file, and on Python 3.10 ChartBook has an older DuckDB, which cannot read it.
+
+The four builds below take about three minutes together, most of it for the first.
 
 ## 2. Build and snapshot `us-treasury-curve`
 
@@ -62,7 +64,7 @@ The run also writes `chartbook.lock` and tells you to commit. These tutorial rep
 
 ## 3. Build and snapshot `treasury-rate-forecasts`
 
-[`backofficedev/treasury-rate-forecasts`](https://github.com/backofficedev/treasury-rate-forecasts) depends on `backofficedev/us_treasury_curve`. The run pins the snapshot of `fed_yield_curve` that you just made in `chartbook.lock`, reads it from your store, evaluates forecast errors across horizons, and writes `table/forecast_eval` and `claim/forecast_vs_random_walk`:
+[`backofficedev/treasury-rate-forecasts`](https://github.com/backofficedev/treasury-rate-forecasts) depends on `backofficedev/us_treasury_curve`. The run pins the snapshot that you just made in `chartbook.lock` (`6 pinned`: its dataframes, its model and its claim), reads `fed_yield_curve` from your store, evaluates forecast errors across horizons, and writes `table/forecast_eval` and `claim/forecast_vs_random_walk`:
 
 ```bash
 cd ../treasury-rate-forecasts
@@ -99,8 +101,8 @@ chartbook audit
 chartbook snapshot
 ```
 
-- `chartbook run` exports `paper/chartbook-values.tex`, builds Table 1–3 and Figure 1–3, compiles the institutional Outlook PDF (`paper/main.pdf`, if `xelatex` or `pdflatex` is on `PATH`), generates `paper/fact-check.xlsx`, and verifies every `\cbcheck` citation in `paper/main.tex`.
-- `chartbook audit` shows the full upstream cone of every claim and table, and confirms that every claim has a current human `definition` review.
+- `chartbook run` exports `paper/chartbook-values.tex`, builds Table 1–3 and Figure 1–3, compiles the institutional Outlook PDF (`paper/main.pdf`, if `xelatex` is on `PATH`; without it the build says so and makes the rest), generates `paper/fact-check.xlsx`, and verifies every `\cbcheck` citation in `paper/main.tex`.
+- `chartbook audit` checks what every claim and table rests on, and lists each with who reviewed it: here every claim has a current `definition` review by a person.
 
 ## 6. Open your catalog and query it as an agent
 
@@ -134,14 +136,16 @@ chartbook catalog open
 :align: center
 ```
 
+A pipeline's **Snapshots** tab lists every snapshot of it in your store. Yours has one so far. After more commits and snapshots, it shows each, and how many assets changed since the one before:
+
 ```{image} ../_static/screenshots/tutorial-versions-light.png
-:alt: The Versions tab listing each snapshot, commit, and build timestamp
+:alt: A pipeline's Snapshots tab, listing each snapshot with its commit and when it was made
 :class: only-light cb-screenshot
 :align: center
 ```
 
 ```{image} ../_static/screenshots/tutorial-versions-dark.png
-:alt: The Versions tab listing each snapshot, commit, and build timestamp
+:alt: A pipeline's Snapshots tab, listing each snapshot with its commit and when it was made
 :class: only-dark cb-screenshot
 :align: center
 ```

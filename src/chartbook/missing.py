@@ -50,7 +50,7 @@ from typing import Callable, Iterable, Optional, Union
 
 from chartbook import lock, snapshot
 from chartbook.gitcache import GitCache, GitError, default_git_cache
-from chartbook.store import Store, StoreError, StoreNotAvailableError, other_store_said, without_companions
+from chartbook.store import Store, StoreError, StoreNotAvailableError, without_companions
 
 #: How far up the walk goes before it stops reading (as the walk for cycles: :data:`chartbook.lineage.DEEPEST`).
 DEEPEST = 64
@@ -1296,11 +1296,11 @@ def said(
         f"{_plain(listing.root)} cannot be {done} yet: "
         + ("1 pipeline it reads is" if pipelines == 1 else f"{pipelines} pipelines it reads are")
         + (
-            f" not in the store at {_plain(listing.stores[0])}." if len(listing.stores) == 1
-            else f" not in your stores ({', '.join(_plain(shown) for shown in listing.stores)})."
+            f" not in the store at {_plain(_near_home(listing.stores[0]))}." if len(listing.stores) == 1
+            else f" not in your stores.\nThey are: {', '.join(_plain(_near_home(shown)) for shown in listing.stores)}"
         ),
         *([
-            f"The store {', '.join(map(_plain, listing.away))} could not be reached, and may have {'it' if pipelines == 1 else 'them'}: "
+            f"The store{'s' if len(listing.away) > 1 else ''} {', '.join(map(_plain, listing.away))} could not be reached, and may have {'it' if pipelines == 1 else 'them'}: "
             f"once it can be, run this again. What follows is for where it has not."
         ] if listing.away else []),
         # "With the commands below": a build by itself ends with no snapshot, and these do. "One at a time": a
@@ -1308,11 +1308,11 @@ def said(
         # And where git reads nothing of a repository, what builds its pipelines is not known, and the lines
         # below do not end with a snapshot: they end with this list made again, with what git then says
         (
-            "Git does not trust a repository below, and reads nothing of it, so how to build what is in it is not known "
-            "yet. Do as the lines below say, one at a time: the last command then says the rest."
+            "Git does not trust a repository below, so how to build what is in it is not known yet. Type these one at a time, and the last "
+            "says the rest:"
         ) if any(line.not_trusted for line in wanted)
-        else "Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads." if one
-        else "Build them in this order, with the commands below, one at a time. Each ends with a snapshot, which is what the next one reads.",
+        else "Build it first, one command at a time:" if one
+        else "Build them in this order, one command at a time:",
         "",
     ]
     for line, owner in reversed(listing.in_theirs[:5]):
@@ -1432,14 +1432,12 @@ def said(
                 trusted[line.trust] = number
                 commands = [line.trust]
                 told = (
-                    "Git does not trust the repository it is in, and reads nothing of it until the command above "
-                    "has been typed. How to build it is said after that, by the last command here."
+                    "Git does not trust its repository until the command above is typed. The last command here then says how to build it."
                 )
             elif line.trust:
                 commands = []
                 told = (
-                    f"It is in the repository that the command of line {trusted[line.trust]} makes git trust. How to "
-                    f"build it is said after that, by the last command here."
+                    f"Its repository is the one of line {trusted[line.trust]}. The last command here then says how to build it."
                 )
             else:
                 commands = []
@@ -1514,7 +1512,7 @@ def said(
             where = (
                 f"its folder, {line.expected}, is not on this machine, and its repository is not recorded" if line.expected
                 else "its repository is not recorded"
-            ) + ", so neither is what it reads in turn"
+            )
             # In the folder of it within its repository, where the snapshot records one: at the clone's top there
             # is no chartbook.toml of it
             within = f", in its folder {line.subdirectory}/" if line.subdirectory else ""
@@ -1522,7 +1520,7 @@ def said(
             # another name it was another pipeline, and the same line was printed again
             if not within and "/" not in line.pipeline:
                 within = f", in a folder named {_plain(line.pipeline)}"
-            commands = [f"In a clone of it{within}: {'`git checkout ' + commit + '`, then ' if pinned else ''}`{make}`"]
+            commands = [f"In a clone of it{within}:", *([f"  git checkout {commit}"] if pinned else []), f"  {make}"]
             unknown = ""
         if not line.not_trusted and not line.absent and any(above in waiting for above in line.reads):
             # It reads a line that cannot be built yet, so its own build would be refused for what is not in
@@ -1531,7 +1529,7 @@ def said(
             # trust command gives it its own
             waiting.add(number)
             commands, unknown = [], ""
-            told = "It waits for what it reads above. How to build it is said after that, by the last command here."
+            told = "It waits for what it reads above. The last command here then says how to build it."
             held.clear()
             for kept, was in zip((cloned, worktrees), before):
                 kept.clear()
@@ -1575,12 +1573,20 @@ def said(
         these = "this folder" if one else "these folders"
         # The same folder the line above names, so the command builds this pipeline from any directory
         where = " in this pipeline's folder" if own else _in(listing.directory, windows)
-        lines.append(f"Or `chartbook run --upstream{where}`, which builds and snapshots {these} itself.")
+        lines += [f"Or let ChartBook build and snapshot {these}:", f"     chartbook run --upstream{where}"]
     # The other way on, and the likelier one where people share a store: nothing to build at all
-    lines.append(
-        f"Where a store is shared, nothing has to be built: {other_store_said(one)}, or wait for its sync to finish."
-    )
+    if os.environ.get("CHARTBOOK_STORE", "").strip():
+        lines.append(f"If a store that you share has {'it' if one else 'them'}, point CHARTBOOK_STORE there, or wait for its sync.")
+    else:
+        lines += [f"If a store that you share has {'it' if one else 'them'}, wait for its sync, or add that store:", "     chartbook store add NAME FOLDER"]
     return lines
+
+
+def _near_home(folder: Union[str, Path]) -> str:
+    """A store's folder as a sentence names it, with ``~`` for home."""
+    from chartbook._say import near
+
+    return near(folder)
 
 
 def _would_be_held(folder: Path, pipeline: str) -> bool:

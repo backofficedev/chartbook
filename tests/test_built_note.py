@@ -30,11 +30,10 @@ from tests.test_run_builds_and_snapshot_is_typed import (  # noqa: F401 - fixtur
     work,
 )
 
-AS_IS = "to take what is on disk as it is: `chartbook snapshot --as-is{}`."
-BY_HAND = "if you built its files from this commit another way: `chartbook snapshot --as-is{}`."
-AGAIN = "  Build again: `chartbook run{}`, which rebuilds what your build finds out of date."
-NO_MATTER = " Or, if that change does not bear on what was built (a README, say): `chartbook snapshot --as-is`."
-BUILD_IT = "  Build it: `chartbook run{}` (a build with nothing left to do takes a moment). Or, " + BY_HAND
+BY_HAND = ["If you built its files from this commit another way:", "  chartbook snapshot --as-is"]
+AGAIN = ["To build again what your build finds out of date:", "  chartbook run"]
+NO_MATTER = ["If that change does not bear on what was built (a README, say):", "  chartbook snapshot --as-is"]
+BUILD_IT = ["To build it, which takes a moment where nothing is left to do:", "  chartbook run", *BY_HAND]
 
 
 def _note(directory: Path) -> dict:
@@ -112,7 +111,8 @@ class TestWhatDiffers:
         assert result.exit_code == 1 and _snapshots(store) == []
         assert result.output.splitlines() == [
             "Error: acme/demo: these differ from what it was built from: chartbook.toml, load.py (new).",
-            AGAIN.format("") + NO_MATTER,
+            *AGAIN,
+            *NO_MATTER,
         ]
         # Built again, as it says, it is made: the build that has nothing to do leaves a new note
         assert _run().exit_code == 0 and _snapshot().exit_code == 0
@@ -124,7 +124,7 @@ class TestWhatDiffers:
         assert result.exit_code == 1 and _snapshots(store) == []
         assert result.output.splitlines() == [
             "Error: acme/demo: these differ from what its build left: out.csv.",
-            AGAIN.format(""),
+            *AGAIN,
         ]
 
     def test_both_are_said_what_it_was_built_from_first(self, demo, store):
@@ -135,8 +135,8 @@ class TestWhatDiffers:
         _committed(demo)
         assert _snapshot().output.splitlines() == [
             "Error: acme/demo: these differ from what it was built from: load.py (new).",
-            "  And these differ from what its build left: out.csv.",
-            AGAIN.format(""),
+            "And these differ from what its build left: out.csv.",
+            *AGAIN,
         ]
 
     def test_a_file_that_is_gone_and_one_that_is_new_are_said_so(self, work, store, monkeypatch):
@@ -156,7 +156,7 @@ class TestWhatDiffers:
         _committed(directory)
         assert _snapshot().output.splitlines()[:2] == [
             "Error: acme/demo: these differ from what it was built from: chartbook.toml, new.py (new), old.py (gone).",
-            "  And these differ from what its build left: three.csv (new), two.csv (gone).",
+            "And these differ from what its build left: three.csv (new), two.csv (gone).",
         ]
 
     def test_more_than_ten_are_ten_and_how_many_more(self, demo, store):
@@ -258,8 +258,8 @@ class TestNoBuildToHoldItAgainst:
         result = _snapshot()
         assert result.exit_code == 1 and _snapshots(store) == []
         assert result.output.splitlines() == [
-            "Error: acme/demo has not been built by `chartbook run` here, so there is nothing to hold its files against.",
-            BUILD_IT.format("", ""),
+            "Error: acme/demo has not been built by `chartbook run` here.",
+            *BUILD_IT,
         ]
 
     def test_a_build_that_failed_is_said_to_be_that(self, work, store, monkeypatch):
@@ -273,7 +273,8 @@ class TestNoBuildToHoldItAgainst:
         began = f"{note['began_at'][:10]} {note['began_at'][11:16]} UTC"
         assert said == [
             f"Error: acme/demo: its last build here failed, was stopped, or is still running (it began {began}).",
-            "  Build again: `chartbook run`.",
+            "To build again:",
+            "  chartbook run",
         ]
 
     def test_a_build_that_ended_without_writing_what_it_declares_is_one_that_failed(self, work, store, monkeypatch):
@@ -303,7 +304,7 @@ class TestNoBuildToHoldItAgainst:
         built.note_path(demo).write_text(json.dumps({**note, "pipeline": "acme/other"}), encoding="utf-8")
         assert _snapshot().output.splitlines() == [
             "Error: acme/demo has not been built by `chartbook run` here: the note of a build of this folder is of acme/other.",
-            BUILD_IT.format("", ""),
+            *BUILD_IT,
         ]
         built.note_path(demo).write_text(json.dumps({**note, "machine": "another"}), encoding="utf-8")
         assert _snapshot().output.splitlines()[0] == (
@@ -334,7 +335,7 @@ class TestWhatTheReviewOfTheCodeFound:
         assert result.exit_code == 1 and _snapshots(store) == []
         said = result.output.splitlines()
         assert said[0].startswith("Error: acme/demo: whether a run built its files cannot be told: ") and "my build" in said[0]
-        assert said[1] == "  Put that right, and `chartbook run`. Or, " + BY_HAND.format("")
+        assert said[-4:] == ["Put that right, then:", "  chartbook run", *BY_HAND]
         assert _snapshot("--as-is").exit_code == 0
 
     def test_a_note_whose_folder_is_only_away_is_kept_and_so_is_another_machines(self, demo, store, work, monkeypatch):
@@ -403,7 +404,7 @@ class TestWhatTheReviewOfTheCodeFound:
         for key in ("pipeline", "machine", "state", "folder", "token"):
             built.note_path(demo).write_text(json.dumps({k: v for k, v in note.items() if k != key}), encoding="utf-8")
             assert built.read(demo) is None, key
-            assert "has not been built by `chartbook run` here, so there is nothing" in _snapshot().output
+            assert "has not been built by `chartbook run` here." in _snapshot().output
         built.note_path(demo).write_text("{ half a no", encoding="utf-8")
         assert built.read(demo) is None
         built.note_path(demo).write_text(json.dumps({**note, "schema": "chartbook/built/v0"}), encoding="utf-8")
@@ -491,10 +492,8 @@ class TestTakingTheFilesAsTheyAre:
         here = f" --project-dir {missing._quoted(demo)}"
         # A store the machine has, by its name: one it has not is said first, before the folder is held against its build
         said = _snapshot("--project-dir", str(demo), "--deep", "--complete", "--store", "default").output.splitlines()
-        assert said[1] == (
-            f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, if you built its files "
-            f"from this commit another way: `chartbook snapshot --as-is --deep --store default --complete{here}`."
-        )
+        assert said[2] == f"  chartbook run{here}"
+        assert said[4] == f"  chartbook snapshot --as-is --deep --store default --complete{here}"
 
     def test_the_folder_is_in_the_command_of_a_refusal(self, demo, store, work, monkeypatch):
         from chartbook import missing
@@ -503,7 +502,7 @@ class TestTakingTheFilesAsTheyAre:
         _change(demo / "out.csv", "a,b\n1,2\n3,4\n")
         monkeypatch.chdir(work)
         here = f" --project-dir {missing._quoted(demo)}"
-        assert _snapshot("--project-dir", str(demo)).output.splitlines()[1] == AGAIN.format(here)
+        assert _snapshot("--project-dir", str(demo)).output.splitlines()[2] == f"  chartbook run{here}"
 
     def test_the_option_is_in_the_help(self):
         from click.testing import CliRunner
@@ -537,7 +536,8 @@ class TestAPipelineThatNothingBuilds:
         result = _snapshot()
         assert result.exit_code == 1 and result.output.splitlines() == [
             "Error: acme/demo has no `build` script, and declares files that are not committed: out.csv.",
-            "  Commit them. Or, " + AS_IS.format(""),
+            "Commit them. Or, to take what is on disk as it is:",
+            "  chartbook snapshot --as-is",
         ]
         assert _snapshot("--as-is").exit_code == 0
 
@@ -585,7 +585,7 @@ class TestTheNotesThemselves:
         # Said as the run went, and the last lines name no command, which would refuse this build (found by a bug
         # hunt: the run said so, and then named `chartbook snapshot` all the same)
         assert result.output.count("the note of this build could not be kept") == 1
-        assert result.output.splitlines()[-1] == "acme/demo: built."
+        assert result.output.splitlines()[-1] == "Built acme/demo."
         # And the run that makes its own snapshot holds it against what it has in hand
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 0, strict.output
@@ -602,7 +602,7 @@ class TestTheNotesThemselves:
         result = _run()
         assert result.exit_code == 0 and _ran(demo) == 1
         assert result.output.count("the note of this build could not be kept") == 1
-        assert result.output.splitlines()[-1] == "acme/demo: built."
+        assert result.output.splitlines()[-1] == "Built acme/demo."
         assert "then `chartbook snapshot`" not in result.output
 
     def test_under_frozen_a_note_not_kept_is_still_said(self, demo, store, monkeypatch):
@@ -658,8 +658,8 @@ class TestTheNotesThemselves:
         # Said last, in place of the command that makes a snapshot: that one would be refused, for git's
         # trust and then for the note (found by the review: the line was said, and then the command was)
         assert result.output.splitlines()[-2:] == [
-            "acme/demo: built.",
-            "  No note of this build was kept: " + NOT_TRUSTED.format(folder=demo, at=at, typed=_quoted(at)) + ".",
+            "Built acme/demo.",
+            "No note of this build was kept: " + NOT_TRUSTED.format(folder=demo, at=at, typed=_quoted(at)) + ".",
         ], result.output
         assert "chartbook snapshot" not in result.output
 

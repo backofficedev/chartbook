@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityWords, changeWords, latestVerdict, reviewedCommit, reviewStatusLabel, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, latestVerdict, pinWords, reviewedCommit, reviewStatusLabel, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -64,4 +64,11 @@ test("the newest review with a verdict is the one a page's top says", () => {
   const last = latestVerdict([review("approved", "2026-01-01"), review("rejected", "2026-03-01"), review("approved", "2026-05-01", { scope: "pipeline" }), review(3, "2026-06-01")]);
   assert.deepEqual([last?.verdict, last?.tone, last?.reviewer], ["rejected", "bad", "wei"]);
   assert.equal(latestVerdict(undefined), undefined);
+});
+
+test("a dependency says its commit, and nothing where none is known", () => {
+  assert.equal(pinWords({ commit: "18b51f304172d65e721153bf9dbe40b59894fac1" }), "pinned at 18b51f3");
+  // found on a snapshot's own site, 2026-12-28: "pinned at", and nothing after it
+  assert.equal(pinWords({}), "");
+  assert.equal(pinWords(undefined), "");
 });

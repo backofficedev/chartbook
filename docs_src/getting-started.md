@@ -119,12 +119,10 @@ The first time you run a new folder, ChartBook asks once whether you trust it (t
 
 ```text
 my_pipeline: build
-Locked 1 output(s) in chartbook.lock:
-  walks: 365 rows, through 2024-12-30
-Commit chartbook.lock so others can verify their pulls.
-Ran build in 1 pipeline(s).
-my_pipeline: built.
-  For other pipelines and the catalog: commit, then `chartbook snapshot`.
+Locked 1 output in chartbook.lock: walks (365 rows, through 2024-12-30)
+Built my_pipeline.
+For other pipelines to read it, commit, then:
+  chartbook snapshot
 ```
 
 `chartbook.lock` is new. It holds a fingerprint of `walks`, never the data, so that anyone who builds this project later can check that they got the same rows.
@@ -138,12 +136,13 @@ chartbook snapshot
 ```
 
 ```text
-my_pipeline at b99c7e7: 2 asset(s) in the store
-Snapshot made: 6 files, 110.5 KB.
-A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
-There was no store at /Users/you/.chartbook/store, so a new one was made there.
+Snapshot made: my_pipeline at b99c7e7
+  2 assets; 6 files, 110.5 KB
+There was no store at ~/.chartbook/store, so a new one was made there.
+In a pipeline that depends on it, move to it with:
+  chartbook lock inputs --update
 No catalog yet, to show it in.
-Create one over your store at /Users/you/.chartbook/store? [Y/n]:
+Create one over your store at ~/.chartbook/store? [Y/n]:
 ```
 
 Press **Enter** to create your local catalog over your store (the folder at `~/.chartbook/store` where ChartBook saves snapshots).
@@ -157,13 +156,13 @@ chartbook catalog open
 The first time, it asks whether to build the catalog's site. Press **Enter**. ChartBook builds the site and opens it in your browser.
 
 ```{image} _static/screenshots/quickstart-site-light.png
-:alt: The catalog site showing the pipeline README, charts, and dataframes in the sidebar
+:alt: The catalog's home page, with the new pipeline, its chart, and what was worked on lately
 :class: only-light cb-screenshot
 :align: center
 ```
 
 ```{image} _static/screenshots/quickstart-site-dark.png
-:alt: The catalog site showing the pipeline README, charts, and dataframes in the sidebar
+:alt: The catalog's home page, with the new pipeline, its chart, and what was worked on lately
 :class: only-dark cb-screenshot
 :align: center
 ```

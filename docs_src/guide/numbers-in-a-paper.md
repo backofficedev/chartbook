@@ -117,7 +117,7 @@ Add `paper/chartbook-values.tex` to `.gitignore`. The build writes it, and `char
 
 In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 
-- `\cbval{treasury_rate_forecasts:table/forecast_eval}{h1/slope}` — inserts the stored value as it is, not rounded and with no unit (`4.2568`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`. Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
+- `\cbval{us_treasury_curve:claim/curve_at_end}{ten_year}` — inserts the stored value as it is, not rounded and with no unit (`4.2568`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`. Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
 - `\cbtable{rmse_by_horizon}` — inputs the generated `.tex` table.
 - `\cbchart{rmse_by_horizon}` — inserts the figure's PDF/PNG.
 - `\cbcheck{3.47\%}{us_treasury_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source (and links to the catalog when `--catalog-url` is set).
@@ -126,7 +126,7 @@ Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and 
 
 ```console
 $ chartbook claims check-tex
-OK: 54 \cbcheck citation(s) verified.
+OK: 54 \cbcheck citations verified.
 ```
 
 The check also fails where `paper/chartbook-values.tex` is older than the values it holds: run the build again.
@@ -135,9 +135,9 @@ If a number in `paper/main.tex` drifts from its source, the check fails with the
 
 ```console
 $ chartbook claims check-tex
-FAIL [3] paper/main.tex:37: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct, stored 3.4717 pct).
+FAIL [4] paper/main.tex:93: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct, stored 3.4717 pct).
 
-1 of 54 \cbcheck citation(s) failed.
+1 of 54 \cbcheck citations failed.
 ```
 
 When `--catalog-url` is passed to `chartbook export tex`, every `\cbcheck` and `\cbvallink` in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting `\cbLinksfalse` produces a clean, unlinked print PDF from the exact same `main.tex` (as in `us-rates-outlook`, which builds both `paper/main.pdf` for print and `paper/main-proofread.pdf` for review):

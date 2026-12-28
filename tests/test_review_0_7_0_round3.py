@@ -85,7 +85,7 @@ def test_check_tex_notes_an_export_not_written_yet_and_passes(tmp_path):
     _init_git(folder)
     result = CliRunner().invoke(main, ["claims", "check-tex", str(folder / "paper" / "main.tex"), "--project-dir", str(folder)])
     assert result.exit_code == 0, result.output
-    assert "OK: 1 \\cbcheck citation(s) verified." in result.output
+    assert "OK: 1 \\cbcheck citation verified." in result.output
     assert "chartbook export tex paper/chartbook-values.tex" in result.output
     assert "outside the project, which is never read" in result.output
 
@@ -155,8 +155,8 @@ def test_audit_check_fails_on_an_upstream_asset_that_does_not_exist(isolated_env
     (said,) = cited.unresolved_upstream
     assert said.startswith("rates:dataframe/nope (in the depends_on of acme/report:claim/cited): rates declares no dataframe 'nope'")
     shown = audit.format_audit_report(found)
-    assert "! rates:dataframe/nope  NOT FOUND upstream" in shown and "✓ rates:dataframe/nope" not in shown
-    assert "rates:claim/peak  0 current reviews (OPEN HOLE)" in shown  # found, and unreviewed: no error
+    assert "✗ rates:dataframe/nope" in shown and "✓ rates:dataframe/nope" not in shown
+    assert "- upstream, not reviewed: rates:claim/peak" in shown  # found, and unreviewed: no error
 
 
 def test_a_path_dependency_is_reviewed_by_its_id(isolated_env):
@@ -188,7 +188,7 @@ def test_impact_says_depends_on_and_suggests_a_kinded_reference(tmp_path):
     )
     found = audit.impact_analysis(folder, "dataframe/yields")
     assert [(a["id"], a["via"]) for a in found.impacted_assets] == [("acme/rates:claim/peak", "depends_on")]
-    assert "claim acme/rates:claim/peak (via depends_on" in audit.format_impact_report(found).replace("Claim", "claim")
+    assert audit.format_impact_report(found).splitlines() == ["1 asset depends on acme/rates:dataframe/yields:", "  acme/rates:claim/peak"]
 
     typo = CliRunner().invoke(main, ["audit", "--impact", "dataframe/yeilds", "--project-dir", str(folder)])
     assert typo.exit_code != 0
@@ -221,10 +221,10 @@ def test_ls_tree_lists_tables_and_claims_and_run_check_counts_tables(tmp_path, m
     monkeypatch.chdir(folder)
     tree = CliRunner().invoke(main, ["ls", "--catalog", str(folder / "chartbook.toml")])
     assert tree.exit_code == 0, tree.output
-    assert "  [table] acme/rates:table/t2: Table 2" in tree.output
-    assert "  [claim] acme/rates:claim/peak: Peak" in tree.output
+    assert "  table/t2     Table 2\n" in tree.output
+    assert "  claim/peak   Peak\n" in tree.output
     checked = CliRunner().invoke(main, ["run", "--check", "--allow-untracked"])
-    assert "1 tables, 1 claims" in checked.output, checked.output
+    assert "OK (1 table, 1 claim; " in checked.output, checked.output
 
 
 def test_help_texts_say_0_7_0():

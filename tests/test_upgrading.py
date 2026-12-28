@@ -517,13 +517,13 @@ class TestABuildAndAReadNeverWriteAManifest:
         assert first.exit_code == 0, first.output
         said = first.output.splitlines()
         # The run that pins says it with its pins
-        assert said[0] == "acme/report: pinning what it depends on" and TOLD in first.output and "Wrote chartbook.lock." in said
+        assert said[0] == "acme/rates: 3 pinned" and TOLD in first.output and "Wrote chartbook.lock." in said
         assert first.output.index("\nacme/report: build") > first.output.index(TOLD)
         # And each run after it, until someone runs the command
         again = _run("run")
         assert again.exit_code == 0, again.output
         assert again.output.startswith(f"acme/report: {TOLD}\n")
-        assert "pinning what it depends on" not in again.output
+        assert "pinned" not in again.output.replace(TOLD, "")
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == text
         assert _run("lock", "inputs").exit_code == 0 and _asked_for(report) == ">=0.8.0"
         assert "requires_chartbook" not in _run("run").output
@@ -695,7 +695,7 @@ class TestAFileOfALaterVersion:
         self.later(first)
         both = _run("store", "ls")
         assert both.exit_code == 0, both.output
-        assert "acme/rates (1 snapshot(s))" in both.output.splitlines()
+        assert "acme/rates" in both.output.splitlines()
         assert len([line for line in both.output.splitlines() if line.startswith("  not listed: Snapshot ")]) == 1
         assert self.ADVICE in both.output
         # And where it can read none
@@ -795,7 +795,7 @@ class TestPinsFromBeforeRowsWereRecorded:
         assert moved.exit_code == 0, moved.output
         # The pin has not moved, and the lockfile is written: the command says what changed in it
         assert moved.output.splitlines() == [
-            "acme/rates: 3 already pinned. Its 1 chart is not pinned: each build draws it anew",
+            "acme/rates: 3 already pinned",
             moved.output.splitlines()[1],
             "2 dataframes have their rows pinned now, as well as their files: a build of someone's own that holds the same "
             "rows meets the pin.",
@@ -1127,7 +1127,7 @@ class TestWhatTheSecondReviewFound:
         snapshot.make(other, store=store)
         TestAFileOfALaterVersion().later(snapshot.make(rates, store=store).snapshot)
         of_other = _run("store", "ls", "acme/other").output
-        assert "acme/other (1 snapshot(s))" in of_other and "not listed" not in of_other
+        assert of_other.startswith("acme/other\n") and "not listed" not in of_other
         of_rates = _run("store", "ls", "acme/rates").output
         assert "  not listed: Snapshot " in of_rates
         assert of_rates.splitlines()[-1] == "No snapshot of acme/rates that this ChartBook can read."
