@@ -37,6 +37,8 @@ except ImportError:
 if not react.is_installed():
     _cannot_run("the React shell is not built here: cd web && npm ci && npm run build")
 
+USES_THE_BUILT_SHELL = True  # and not the stand-in that every other test is given (tests/conftest.py)
+
 NAME = "A < B & C | $5 to $6 [[x]] \"q\" 'a' \N{PARTY POPPER} \u05e9\u05dc\u05d5\u05dd </script><b>b</b> {{7*7}} `c` *s*"
 PICTURE = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR4nGNk+M9AEmAiTfmohlENQ0kDAwMAUQABHxRkZ6sAAAAASUVORK5CYII="
