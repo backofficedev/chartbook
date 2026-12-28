@@ -45,6 +45,21 @@ def _bin(prefix: Union[str, Path]) -> str:
     return os.path.join(prefix, "Scripts" if _WINDOWS else "bin")
 
 
+def _commands_of(prefix: Union[str, Path]) -> list:
+    """The folders an environment has on ``PATH`` once it is active, its Python's first.
+
+    On Windows conda keeps the Python at the environment's top, with none in
+    ``Scripts``, and its libraries' programs and DLLs in folders of their own.
+    """
+    python = _python_in(prefix) if _WINDOWS else None
+    if python is None or _same(python.parent, _bin(prefix)):
+        return [_bin(prefix)]
+    if not os.path.isdir(os.path.join(prefix, "conda-meta")):
+        return [str(python.parent), _bin(prefix)]
+    libraries = (("Library", "mingw-w64", "bin"), ("Library", "usr", "bin"), ("Library", "bin"))
+    return [str(python.parent), *(os.path.join(prefix, *folder) for folder in libraries), _bin(prefix), os.path.join(prefix, "bin")]
+
+
 def _same(one: Union[str, Path, None], other: Union[str, Path, None]) -> bool:
     """Whether two folders are one, however each is written. A folder nobody named is no folder."""
     if not one or not other:
@@ -54,7 +69,18 @@ def _same(one: Union[str, Path, None], other: Union[str, Path, None]) -> bool:
 
 def _active(environment: Mapping[str, str]) -> list:
     """The environments the person has active: one of each kind can be, as after ``conda activate`` over a venv."""
-    return [environment[name].strip() for name in ("VIRTUAL_ENV", "CONDA_PREFIX") if environment.get(name, "").strip()]
+    return [named for named in (_named(environment, name) for name in ("VIRTUAL_ENV", "CONDA_PREFIX")) if named]
+
+
+def _named(environment: Mapping[str, str], variable: str) -> str:
+    """The folder a variable names; empty where it names none.
+
+    On Windows Git Bash writes ``/c/work/venv`` for ``C:\\work\\venv``, and
+    hands a program the second, but for a path with a ``'`` or a bracket in it
+    (``/c/Users/O'Brien/venv``), which stays as it was.
+    """
+    folder = environment.get(variable, "").strip()
+    return f"{folder[1].upper()}:{folder[2:] or '/'}" if _WINDOWS and re.match(r"/[A-Za-z](/|$)", folder) else folder
 
 
 def _made_for_the_command() -> bool:
@@ -215,7 +241,7 @@ def for_the_project(directory: Union[str, Path], environment: Mapping[str, str])
     first = _first_on_path(environment)
     if own is not None and _same(first, own):
         return None, None
-    base = environment.get("CONDA_DEFAULT_ENV") == "base" and first == environment.get("CONDA_PREFIX", "").strip()
+    base = environment.get("CONDA_DEFAULT_ENV") == "base" and first == _named(environment, "CONDA_PREFIX")
     return own, None if first is None or base or _is_another_projects(first, directory) else first
 
 
@@ -276,7 +302,7 @@ def for_a_script(environment: Mapping[str, str], directory: Union[str, Path]) ->
     own, chosen = for_the_project(directory, given)
     if own is not None and chosen is None:
         # What its `activate` does
-        given["PATH"] = os.pathsep.join([_bin(own), *([given["PATH"]] if given.get("PATH") else [])])
+        given["PATH"] = os.pathsep.join([*_commands_of(own), *([given["PATH"]] if given.get("PATH") else [])])
         given["VIRTUAL_ENV"] = str(own)
         given.pop("PYTHONHOME", None)
     return given
@@ -401,7 +427,7 @@ def project_python(directory: Union[str, Path], module: str, environment: Option
         return sys.executable
     active = _active(environment)
     if has_it and environment.get("CONDA_DEFAULT_ENV") == "base":
-        active = [one for one in active if one != environment.get("CONDA_PREFIX", "").strip()]
+        active = [one for one in active if one != _named(environment, "CONDA_PREFIX")]
     for prefix in (*_environments_of(Path(directory).resolve()), *active):
         found = _python_in(prefix)
         if found is not None:

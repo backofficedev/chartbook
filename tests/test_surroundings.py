@@ -141,6 +141,26 @@ class TestTheProjectsOwnEnvironment:
         assert given["PATH"] == os.pathsep.join([str(own / BIN), "/usr/bin"])
         assert given["VIRTUAL_ENV"] == str(own) and "PYTHONHOME" not in given
 
+    @pytest.mark.skipif(os.name != "nt", reason="conda keeps its Python in bin elsewhere")
+    @pytest.mark.parametrize("folders", [["Scripts"], ["Library/mingw-w64/bin", "Library/usr/bin", "Library/bin", "Scripts", "bin"]])
+    def test_one_that_conda_made_has_its_python_at_the_top(self, tool, project, folders):
+        """Only Scripts went on PATH, so conda's base built the project, and the run said that its .venv did."""
+        own = project / ".venv"
+        (own / "Scripts").mkdir(parents=True)
+        (own / "python.exe").write_text("", encoding="utf-8", newline="\n")
+        if len(folders) > 1:
+            (own / "conda-meta").mkdir()
+        found = self._given(project, {})["PATH"].split(os.pathsep)
+        assert found == [str(own), *(str(own / folder) for folder in folders), "/usr/bin"]
+
+    @pytest.mark.parametrize("variable, folder", [("VIRTUAL_ENV", "/c/Users/O'Brien/venv"), ("CONDA_PREFIX", "/c/work/[a]/env")])
+    def test_one_that_git_bash_named_its_own_way(self, monkeypatch, variable, folder):
+        """It hands a path with a `'` on as it is, and the one that was active was passed over for the .venv."""
+        assert surroundings._active({variable: folder}) == [folder if os.name != "nt" else f"C:{folder[2:]}"]
+        monkeypatch.setattr(surroundings, "_WINDOWS", True)
+        assert surroundings._active({variable: folder}) == [f"C:{folder[2:]}"]
+        assert surroundings._active({variable: "/cygdrive/c/x"}) == ["/cygdrive/c/x"]
+
     def test_and_not_that_of_the_project_worked_on_last(self, tool, project, tmp_path):
         """Its environment built this project too, and said nothing."""
         own, other = _environment(project / ".venv"), _environment(tmp_path / "other" / ".venv")
