@@ -5660,7 +5660,8 @@ def document_paths(
     that a manifest a docs build would refuse still has its documents kept.
 
     What is taken: only files git tracks, so nothing ignored, a ``.env``
-    above all, can reach the store; only files that are themselves in the
+    above all, can reach the store (a picture whose very bytes git tracks
+    under another name is no more than that: :func:`_copies_of_tracked`); only files that are themselves in the
     folder, so no link and nothing under a link; only plain paths
     (:func:`safe_relative`), asked of git literally, so that no glob
     character or pathspec magic reaches past what was named.
@@ -5723,8 +5724,8 @@ def document_paths(
                 of_a_table.add(entry["path"].strip())
                 wanted.add(entry["path"].strip())
 
-    wanted.update(_notebook_pictures(directory, raw))
-    wanted.update(_markdown_pictures(directory, raw))
+    pictures = _notebook_pictures(directory, raw) | _markdown_pictures(directory, raw)
+    wanted.update(pictures)
 
     explicit = {project.get(key, "").strip() for key in ("readme", "site_dir", "logo", "favicon") if isinstance(project.get(key), str)}
     explicit.update(extra_files_rel)
@@ -5770,12 +5771,41 @@ def document_paths(
             skipped.append((plain, NOT_A_PLAIN_PATH))
         else:
             kept.append(plain)
+    kept.extend(_copies_of_tracked(directory, {plain for path, plain in asked if path in pictures} - set(names)))
+    kept.sort()
     # A path the manifest names, that is there and that git does not track, is said too
     for path, plain in asked:
         if path in explicit and os.path.lexists(directory / plain):
             if not any(name == plain or name.startswith(plain + "/") for name in names):
                 skipped.append((plain, NOT_TRACKED))
     return kept, skipped
+
+
+def _copies_of_tracked(directory: Path, untracked: set) -> list[str]:
+    """Of pictures that git does not track, those with the bytes of one that it does: a build copied ``assets/`` beside its notebook.
+
+    The page of a version shows them by the copy's name, and what is kept is
+    in the repository already, so nothing that git ignores is shared by it.
+    """
+    import filecmp
+
+    def is_plain_file(name: str) -> bool:
+        path = directory / name
+        return not _through_a_link(directory, name) and path.is_file() and Path(os.path.realpath(path)).is_relative_to(root)
+
+    root = Path(os.path.realpath(directory))
+    left = sorted(name for name in untracked if is_plain_file(name))
+    if not left:
+        return []  # git is not asked: most notebooks show none
+    by_size: dict = {}
+    kinds = {Path(name).suffix.lower() for name in left}
+    for name in _git(directory, "ls-files", "-z").split("\0"):
+        if name and Path(name).suffix.lower() in kinds and plain_name(name) is not None and is_plain_file(name):
+            by_size.setdefault((directory / name).stat().st_size, []).append(directory / name)
+    return [
+        name for name in left
+        if any(filecmp.cmp(directory / name, tracked, shallow=False) for tracked in by_size.get((directory / name).stat().st_size, []))
+    ]
 
 
 def _notebook_pictures(directory: Path, raw: dict) -> set:

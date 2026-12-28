@@ -7,6 +7,7 @@ and in a version's site built from the store.
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -111,8 +112,6 @@ class TestThePipelinesSite:
         assert result.exit_code == 0, result.output
         (page,) = list((project / "docs" / "cb" / "notebooks").rglob("summary.html"))
         html = page.read_text(encoding="utf-8")
-        import re
-
         shown = [src for src in re.findall(r'<img[^>]*src="([^"]+)"', html) if "figure_" in src]
         assert len(shown) == 3, shown
         for src in shown:
@@ -146,7 +145,7 @@ class TestAVersionsSite:
     def test_the_snapshot_keeps_the_tracked_pictures_and_its_site_shows_them(self, pipeline_project, tmp_path, monkeypatch):
         project = pipeline_project.resolve()
         _add_notebook(project)
-        (project / "assets" / "untracked.png").write_bytes(PNG)
+        (project / "assets" / "untracked.png").write_bytes(PNG + b"another")
         path = project / "_output" / "summary.ipynb"
         notebook = json.loads(path.read_text(encoding="utf-8"))
         notebook["cells"][0]["source"] += "\n![](../assets/untracked.png)\n"
@@ -171,6 +170,40 @@ class TestAVersionsSite:
 
         shown = [src for src in re.findall(r'<img[^>]*src="([^"]+)"', page.read_text(encoding="utf-8")) if "figure_" in src]
         assert len(shown) == 3 and all((page.parent / src).resolve().read_bytes() == PNG for src in shown), shown
+
+
+    def test_a_copy_that_git_ignores_of_a_picture_it_tracks_is_kept_and_no_other(self, pipeline_project, tmp_path, monkeypatch):
+        """A build copies ``assets/`` beside the notebook, where git ignores it: a broken picture in every catalog."""
+        shown = "![a](./assets/figure.png)\n\n![b](./assets/private.png)\n\n![c](./assets/linked.png)\n"
+        _add_notebook(pipeline_project, shown)
+        built = pipeline_project / "_output" / "assets"
+        built.mkdir()
+        (pipeline_project / "assets" / "figure.png").write_bytes(PNG + b"1")
+        (built / "figure.png").write_bytes(PNG + b"1")
+        (built / "private.png").write_bytes(PNG + b"2")  # as long as the one git tracks, and another picture
+        try:
+            (built / "linked.png").symlink_to(pipeline_project / "assets" / "figure.png")
+        except OSError:  # Windows, without the right to make one
+            pass
+        (pipeline_project / ".gitignore").write_text("_output/\n_data/\n", encoding="utf-8", newline="\n")
+        _git(pipeline_project, "init", "-q")
+        _git(pipeline_project, "add", "-A")
+        _git(pipeline_project, "commit", "-q", "-m", "first")
+        kept, _ = snapshot.document_paths(pipeline_project)
+        assert [path for path in kept if path.startswith("_output/")] == ["_output/assets/figure.png"]
+        monkeypatch.chdir(tmp_path)
+        taken = snapshot.make(pipeline_project).snapshot
+        remove_tree(pipeline_project)  # the store is all there is
+        laid = snapshot.materialize(taken, tmp_path / "v1")
+        assert (laid.folder / "_output" / "assets" / "figure.png").read_bytes() == PNG + b"1"
+        assert not (laid.folder / "_output" / "assets" / "private.png").exists()
+        monkeypatch.chdir(laid.folder)
+        monkeypatch.setenv("CHARTBOOK_UNTRUSTED_SOURCE", "1")
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        (page,) = list((laid.folder / "docs" / "cb" / "notebooks").rglob("summary.html"))
+        shown = re.findall(r'<img[^>]*src="([^"]*figure[^"]*)"', page.read_text(encoding="utf-8"))
+        assert [(page.parent / src).resolve().read_bytes() for src in shown] == [PNG + b"1"]
 
 
 class TestANotesPictures:

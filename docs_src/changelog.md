@@ -34,6 +34,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **In a catalog's site,** the `+4→` buttons of the lineage graph can be clicked with a mouse, a dataframe in a notebook is readable in dark mode, the filter of a list looks at tags too, and `site.js` no longer holds the folders of your stores.
 - `data.load()` in a plain script says which store could not be reached, where that may be why the data is not found.
 - **What a pipeline no longer has leaves the lists of a catalog's site.** A chart or dataframe taken out of `chartbook.toml`, or renamed, stayed among the current ones, in their counts and in the search. Its page can still be opened by its address, and says which snapshot had it last.
+- **A snapshot keeps a notebook's picture that git ignores where git tracks the same picture elsewhere**, as when a build copies `assets/` beside the notebook. It was a broken picture in a catalog. Snapshot again to have it there.
 - The Versions tab names the columns that a snapshot added or took away.
 - **A Plotly chart that a notebook holds as HTML is drawn.** On a React site, one shown with `fig.show()` in a classic notebook, or written with `include_plotlyjs=False`, was an empty box, and in a catalog so was one written with `include_plotlyjs="cdn"`. A notebook's figure is as tall as you made it, too: each was 380 pixels.
 - Stacked bars and histograms that plotly.py 5 made are drawn stacked in a notebook's page. They were set side by side.

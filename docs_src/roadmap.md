@@ -129,16 +129,6 @@ decided or found out first. They are roughly in order of how soon they could sta
   packages differ from yours (easy when it brings its own environment, as `uv run doit` does;
   hard when it assumes yours). Design: {design}`one-command`, "Later".
 
-### Keep the pictures of a notebook that git ignores
-
-- **Today:** a snapshot keeps a picture that a notebook's text shows only where git tracks that file.
-  A build that copies `src/assets/` to `_output/assets/`, which git ignores, and shows
-  `./assets/picture.png` from the notebook, leaves a broken picture in the catalog.
-- **The idea:** keep such a picture where a file that git tracks has the same bytes, or keep any
-  picture beside a built notebook.
-- **The open question:** which. A snapshot takes nothing that git ignores, so that a private file is
-  never shared by accident; the first keeps that promise, and the second is easier to explain.
-
 ### Share snapshots with a shorter command
 
 - **Today:** a snapshot goes into your own store, where no one else sees it. To put a pipeline's
