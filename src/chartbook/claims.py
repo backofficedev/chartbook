@@ -917,6 +917,10 @@ def parse_toml_payload(
 
 _INT_RE = re.compile(r"^[+-]?\d+\Z")
 _CODE_RE = re.compile(r"^0\d+\Z")
+#: What a code looks like that a number is not written as: 03783310, and 912828E4, which reads as 9128280000
+_CODE_LIKE_RE = re.compile(r"^(?:0\d+|\d+[eE]\d+)\Z")
+#: What a cell with no value may say, which is no word of the column's
+_NO_VALUE = frozenset({"n/a", "na", "nan", "nat", "null", "none", "-", "--", "\u2013", "\u2014", ".", "..", "inf", "-inf", "+inf", "infinity", "-infinity"})
 _FLOAT_RE = re.compile(r"^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?\Z")
 
 
@@ -1025,12 +1029,16 @@ def parse_csv_payload(
     # A column of digits alone with a cell such as 01001 is of codes (FIPS, ZIP), all of it: as numbers they would
     # lose their zeros. One with a unit or bounds, or with a 0.42 or a -3, is of numbers, whatever its cells look like
     codes = set()
+    # A column with words in it, or codes such as 17275R10: its 03783310 and 912828E4 are codes too, never numbers
+    of_text = set()
     for i, col in enumerate(headers):
         if col in canonical_units or col in validated_bounds:
             continue
-        cells = [cell for cell in (row[i].strip() for row in rows_raw[1:] if len(row) > i) if cell]
+        cells = [cell for cell in (row[i].strip() for row in rows_raw[1:] if len(row) > i) if cell and cell.lower() not in _NO_VALUE]
         if all(cell.isascii() and cell.isdigit() for cell in cells) and any(map(_CODE_RE.match, cells)):
             codes.add(col)
+        elif any(not _INT_RE.match(cell) and not _FLOAT_RE.match(cell) for cell in cells):
+            of_text.add(col)
     rows_by_key: dict[str, dict[str, Any]] = {}
     for line_no, raw_row in enumerate(rows_raw[1:], start=2):
         if not raw_row or all(not cell.strip() for cell in raw_row):
@@ -1046,7 +1054,7 @@ def parse_csv_payload(
                     cell_text,
                     is_key_col=(col in key_cols),
                     has_unit=(col in canonical_units and not units.parse_unit(canonical_units[col]).custom),
-                    is_code=(col in codes),
+                    is_code=(col in codes or (col in of_text and _CODE_LIKE_RE.match(cell_text.strip()) is not None)),
                 )
             except ValueError as err:
                 raise ValueError(f"{where} line {line_no}, column {col!r}: {err}") from err
@@ -2047,7 +2055,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             j = _skip_ws_and_comments(text, cmd_end)
             if cmd == "def" or cmd.endswith("def"):
                 # The name: one control sequence, or \csname ... \endcsname, whose braces are not the body's
-                name_text = None
+                name_text = own = None
                 if text.startswith("\\csname", j):
                     end_cs = text.find("\\endcsname", j)
                     if end_cs == -1:
@@ -2056,8 +2064,8 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                     name_text = text[j + len("\\csname"):end_cs]
                     j = end_cs + len("\\endcsname")
                 else:
-                    m2 = _NAME_ONLY_RE.match(text, j)
-                    j = m2.end() if m2 else j + 1
+                    own = _NAME_ONLY_RE.match(text, j)
+                    j = own.end() if own else j + 1
                 # The parameter text holds no brace: the body is the first balanced {...}
                 while j < n and text[j] != "{":
                     j += 1
@@ -2068,8 +2076,8 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 table_input = _EXPORT_TABLE_INPUT_RE.fullmatch(body) if body is not None else None
                 if table_name and table_input:
                     events.append(("cbtable_def", (table_name.group(1), table_input.group(1).strip())))
-                elif name_text is None and m2 and body and _WRAPS_CBCHECK_RE.search(body):
-                    events.append(("wrapper", (m2.group(0), _line_at(i))))
+                elif own is not None and body and _WRAPS_CBCHECK_RE.search(body):
+                    events.append(("wrapper", (own.group(0), _line_at(i))))
                 i = after
                 continue
             # \newcommand[*]{\foo}[n][default]{body}

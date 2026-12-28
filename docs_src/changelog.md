@@ -204,6 +204,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A folder of parquet files read from a pin with `format="pandas"` is as pandas reads it.** Its index came as a column, and whole numbers with a gap as floats, which are other numbers past 2^53. A column of dates that polars wrote now holds `datetime.date`, as it does when pandas reads the folder where it was made.
 - **`tables.write` writes a missing value of a pandas table as an empty cell.** It wrote `nan` or `NaT`. A column whose name is a number keeps its values, which were left blank.
 - **A column of codes in a table's CSV stays text**: one of digits alone with a cell that begins with a zero, such as the FIPS code `01001`, and no unit or bounds. It was read as the number 1001. A paper may cite the cell as `01001` or as `1001`. Give a column of months written `01` bounds, and it is of numbers.
+  - So does a code among others: in a column of CUSIPs `03783310` was the number 3783310, and `912828E4` was 9128280000. A gap written `n/a` no longer makes a column of FIPS codes lose its zeros.
+- **A name with a digit in it can be cited as it is:** `[AR(1)](#model)` where the stored value is `"AR(1)"`. It was refused for mixing digits and words.
 - **An interactive chart that a site draws says what its author's figure says.**
   - A size or colour given for each point or bar stays. With current plotly.py, every bubble was one size and a colour scale one colour.
   - A group has one colour in every panel of a faceted chart, the one in the legend. Each panel had other colours.

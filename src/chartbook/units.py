@@ -1026,6 +1026,12 @@ def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
     return f"{head[:cut]}-{head[cut:]}{rest}"
 
 
+def _text_written(label: str, *, latex: bool) -> str:
+    """A label as the text a reader sees, with one space between words; in LaTeX ``S\\&P~500`` is ``S&P 500``."""
+    text = re.sub(r"\\([&%$#_{}])", r"\1", label.replace("~", " ")) if latex else label
+    return " ".join(text.split())
+
+
 def check_prose_match(
     stored_value: Any,
     label: str,
@@ -1046,6 +1052,11 @@ def check_prose_match(
             message=f"Unknown link query {'parameter' if len(unknown_q) == 1 else 'parameters'}: {', '.join(sorted(unknown_q))}. Allowed: as, tol, scale.",
         )
 
+    # A name that has a digit in it, "AR(1)" or the CUSIP 17275R10, is matched as the text it is, not read as a number
+    written = _text_written(label, latex=latex)
+    if isinstance(stored_value, str) and not q and written == " ".join(stored_value.split()):
+        return MatchResult(ok=True, expected_display=stored_value)
+
     parsed = parse_prose_value(label, latex=latex)
     if parsed.kind == "prose":
         if q:
@@ -1055,6 +1066,10 @@ def check_prose_match(
             )
         return MatchResult(ok=True)
     if parsed.kind == "mixed":
+        if isinstance(stored_value, str) and not q and any(ch.isalpha() for ch in stored_value):
+            return MatchResult(
+                ok=False, message=f"Text mismatch: prose wrote '{label}', stored value is {stored_value!r}.", expected_display=stored_value,
+            )
         return MatchResult(ok=False, message=parsed.error or f"Invalid link label {label!r}.")
 
     # Special case: bare 4-digit year like [2026](#peak_date) parses as numeric; if stored value is a date, treat as year date!
@@ -1205,7 +1220,7 @@ def check_prose_match(
         return MatchResult(ok=False, message=str(err))
 
     assert parsed.value is not None and parsed.decimals is not None
-    written = Fraction(parsed.value)
+    number = Fraction(parsed.value)
 
     if "tol" in q:
         try:
@@ -1214,7 +1229,7 @@ def check_prose_match(
             return MatchResult(ok=False, message=f"Invalid '?tol={q['tol']}': {err}")
         if tol < 0:
             return MatchResult(ok=False, message=f"Tolerance '?tol={q['tol']}' must be non-negative.")
-        diff = abs(written - expected)
+        diff = abs(number - expected)
         if diff <= tol:
             return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
         return MatchResult(
@@ -1228,7 +1243,7 @@ def check_prose_match(
 
     # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
     half_ulp = Fraction(1, 2 * (10**parsed.decimals))
-    diff = abs(written - expected)
+    diff = abs(number - expected)
     # A zero written for a value that rounds to it keeps the value's sign: 0.0 for -0.04 hides that the
     # estimate is negative, and -0.0 for 0.03 says it is when it is not
     if parsed.value == 0 and expected != 0 and diff <= half_ulp:
@@ -1264,7 +1279,7 @@ def check_prose_match(
             as_share = convert(stored_value, parse_unit("decimal"), parsed.unit, allow_strip_period=True)
         except UnitError:
             as_share = None
-        if as_share is not None and abs(written - as_share) <= half_ulp:
+        if as_share is not None and abs(number - as_share) <= half_ulp:
             meant = f" If {stored_value} is a share, store its unit with it: {{ value = {stored_value}, unit = \"decimal\" }}."
     return MatchResult(
         ok=False,

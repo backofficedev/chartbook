@@ -607,7 +607,7 @@ depends_on = ["dataframe/crsp_monthly"]
 
 Data files (`.csv`/`.toml` `path` or `data_path`) must be tracked by git (`--allow-untracked` while drafting). Address cells via `table/table6#S1B1/alpha` (with `key_cols`, join key values with `/`) or `table/returns#ols/beta`. Tables with data are pinned by downstream dependencies and `mode = "results"`, with the hashes of their display file and preview; display-only tables follow `lock = true`.
 
-A column of codes in a `.csv`, whose cells are digits and one begins with a zero (the FIPS code `01001`), stays text. Prose may cite the cell as `01001` or `1001`. If such a column is of numbers, give it a unit or bounds.
+A column of codes in a `.csv`, whose cells are digits and one begins with a zero (the FIPS code `01001`), stays text. A cell that says there is no value, such as `n/a`, does not count. In a column that has words or codes such as `17275R10` in it, `03783310` and `912828E4` stay text too. Prose may cite the cell as `01001` or `1001`. If such a column is of numbers, give it a unit or bounds.
 
 ```python
 from chartbook import tables

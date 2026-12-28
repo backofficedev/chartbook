@@ -172,3 +172,30 @@ def test_cbchecks_own_definitions_are_no_macro_round_it(tmp_path):
     notes: list = []
     (result,) = claims.check_tex_files([paper], folder, notes=notes)
     assert notes == [] and result.ok, result.message  # and \\& in a reference is &, as \\# is #
+
+
+# Codes and names -------------------------------------------------------------------------------
+
+
+def test_a_code_among_others_keeps_its_digits():
+    """The CUSIP 03783310 was the number 3783310, and 912828E4 the number 9128280000, in a column of CUSIPs."""
+    text = b"k,cusip,fips,x,r\na,03783310,01001,1e5,007\nb,17275R10,n/a,n/a,2.5\nc,912828E4,48001,0.5,3\n"
+    rows = claims.parse_csv_payload(text, "k").rows_by_key
+    assert [r["cusip"] for r in rows.values()] == ["03783310", "17275R10", "912828E4"]
+    assert [r["fips"] for r in rows.values()] == ["01001", "n/a", "48001"]
+    # a column of numbers with a gap written in words is of numbers still
+    assert [r["x"] for r in rows.values()] == [1e5, "n/a", 0.5] and [r["r"] for r in rows.values()] == [7, 2.5, 3]
+
+
+@pytest.mark.parametrize(("stored", "written", "latex"), [
+    ("AR(1)", "AR(1)", False), ("17275R10", "17275R10", False), ("Q3 2024", "Q3 2024", False), ("S&P 500", r"S\&P~500", True), ("4.98", "4.98", False),
+])
+def test_a_name_with_a_digit_in_it_is_cited_as_it_is(stored, written, latex):
+    """Its own text was refused: `Mixed digits and prose in link label 'AR(1)'`."""
+    assert check_prose_match(stored, written, latex=latex).ok
+
+
+def test_another_name_is_refused_and_the_stored_one_said():
+    said = check_prose_match("AR(1)", "AR(2)")
+    assert not said.ok and "'AR(1)'" in said.message
+    assert not check_prose_match("4.98", "4.980").ok  # text is matched as text: a number is stored as one
