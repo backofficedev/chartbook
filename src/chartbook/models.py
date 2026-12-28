@@ -34,6 +34,7 @@ The design, including what is deliberately not done, is
 ``docs_src/design/models.md``.
 """
 
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -105,6 +106,22 @@ def path(
                 f"chartbook.assets.path({str(ref)!r}) for a {e.found}."
             ),
         ) from None
+
+
+def scores_said(metrics: dict) -> dict:
+    """*metrics* for a page, which has JSON's numbers alone: a score that is no number (``NaN``, an infinity) as the word for it.
+
+    Left out, it looked like a score that nobody measured. A whole number
+    past what a page's reader holds is written as text, with all its digits.
+    """
+    said = {}
+    for name, value in metrics.items():
+        if isinstance(value, float) and not math.isfinite(value):
+            value = "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
+        elif type(value) is int and 2**53 <= abs(value) < 10**40:
+            value = str(value)
+        said[name] = value
+    return said
 
 
 def read_metrics(metrics_path: Union[str, Path]) -> dict:

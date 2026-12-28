@@ -67,14 +67,13 @@ export function verdictTone(verdict: string | undefined): "good" | "warn" | "bad
 
 type Reviewed = { scope?: string; current?: boolean; fields?: Record<string, any> };
 
-/** The newest review of a record that gives a verdict: a review of another whole pipeline is not of this record. */
+/** The newest review of a record that gives a verdict, of reviews that come newest first (reviews.py newest_first): a review of another whole pipeline is not of this record. */
 export function latestVerdict(reviews: Reviewed[] | undefined) {
   const said = (r: Reviewed, k: string) => {
     const v = own(r.fields, k);
     return typeof v === "string" && v.trim() ? v : undefined;
   };
-  const at = (r: Reviewed) => Date.parse(said(r, "reviewed_at") ?? "") || 0;
-  const last = (reviews ?? []).filter((r) => r.scope !== "pipeline" && said(r, "verdict")).sort((a, b) => at(b) - at(a))[0];
+  const last = (reviews ?? []).find((r) => r.scope !== "pipeline" && said(r, "verdict"));
   return last && { verdict: said(last, "verdict")!, tone: verdictTone(said(last, "verdict")), reviewer: said(last, "reviewer"), at: said(last, "reviewed_at"), current: Boolean(last.current) };
 }
 

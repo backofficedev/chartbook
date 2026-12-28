@@ -601,7 +601,7 @@ class TestWhatAReviewFound:
         ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
         record = next(r for r in _site(tmp_path / "html")["records"] if r["kind"] == "Chart")
         assert "frequency" not in record and record["tags"] == ["ok"]
-        assert record["metrics"] == {"mae": 0.5} and "date_range" not in record and record["columns"] == []
+        assert record["metrics"] == {"mae": 0.5, "n": "NaN"} and "date_range" not in record and record["columns"] == []
         assert "row_count" not in record and [s["name"] for s in record["snapshots"]] == ["abc1234-20260101T000000Z"]
 
     def test_ids_that_read_alike_have_files_of_their_own(self):

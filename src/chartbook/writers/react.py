@@ -40,6 +40,7 @@ from typing import Optional
 from urllib.parse import quote, unquote
 
 from chartbook import jsonfile
+from chartbook.models import scores_said
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
@@ -195,6 +196,15 @@ def _jsonable(value):
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return str(value)
+
+
+def _whole_numbers_kept(value):
+    """*value*, tables and lists and all, with each whole number a browser would read as another one as text (:func:`_jsonable`)."""
+    if isinstance(value, dict):
+        return {k: _whole_numbers_kept(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_whole_numbers_kept(v) for v in value]
+    return _jsonable(value) if type(value) is int else value
 
 
 #: What a site laid out from a store may show from where: pictures and media of its own folder, and inline ones.
@@ -1038,8 +1048,11 @@ def _typed(view: dict) -> dict:
     if "order" in view and (isinstance(view["order"], bool) or not isinstance(view["order"], (int, float)) or not math.isfinite(view["order"])):
         del view["order"]
     for key in ("values", "table", "bounds", "provenance"):
-        if key in view and not isinstance(view[key], dict):
-            del view[key]
+        if key in view:
+            if isinstance(view[key], dict):
+                view[key] = _whole_numbers_kept(view[key])
+            else:
+                del view[key]
     if "verified_by" in view:
         raw_vb = view["verified_by"]
         view["verified_by"] = [
@@ -1060,7 +1073,7 @@ def _typed(view: dict) -> dict:
     if "metrics" in view:
         value = view["metrics"]
         view["metrics"] = {
-            k: v for k, v in (value.items() if isinstance(value, dict) else ())
+            k: v for k, v in (scores_said(value).items() if isinstance(value, dict) else ())
             if _is_text(k) and _score(v)
         }
     if "series" in view:
@@ -1151,7 +1164,7 @@ def model_versions(record: dict, snapshots: list) -> list:
     aliases = source.get("aliases") if isinstance(source.get("aliases"), dict) else None
 
     def scores(metrics) -> dict:
-        listed = [(k, v) for k, v in (metrics.items() if isinstance(metrics, dict) else ()) if _is_text(k) and _score(v)]
+        listed = [(k, v) for k, v in (scores_said(metrics).items() if isinstance(metrics, dict) else ()) if _is_text(k) and _score(v)]
         return dict(listed[:SCORES_LISTED])
 
     found: dict = {}
@@ -1911,9 +1924,10 @@ class ReactWriter(SphinxWriter):
         series_meta = {}
         reviews_by_asset: dict[str, list[dict]] = {}
         from chartbook.hubs import kept_for_a_page
-        from chartbook.reviews import PIPELINE_SCOPE
+        from chartbook.reviews import PIPELINE_SCOPE, newest_first
 
-        for r in self.index.get("records", []):
+        records = self.index.get("records", [])
+        for r in [*(r for r in records if r.get("kind") != "Review"), *newest_first([r for r in records if r.get("kind") == "Review"])]:
             if r.get("kind") == "Series":
                 if r.get("description"):
                     series.setdefault(r.get("dataframe"), {})[r.get("column")] = r.get("description")
@@ -1939,11 +1953,6 @@ class ReactWriter(SphinxWriter):
                         "fields": sanitized_fields,
                     }
                 )
-        for rev_list in reviews_by_asset.values():
-            rev_list.sort(
-                key=lambda rv: (str((rv.get("fields") or {}).get("reviewed_at") or ""), rv.get("id") or ""),
-                reverse=True,
-            )
         from chartbook import crosslinks
 
         for record in self.records.values():

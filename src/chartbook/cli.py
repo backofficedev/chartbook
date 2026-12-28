@@ -9748,11 +9748,14 @@ def claims_get(ref, as_unit, project_dir):
 def _parse_cli_set_value(raw: str):
     """Parse a CLI ``--set k=v`` value as JSON/number/bool or fallback to plain string."""
 
+    from chartbook.claims import number_in
+
     text = raw.strip()
     try:
         return jsonfile.loads(text)
     except ValueError:
-        return text
+        number = number_in(text)  # .5, which is no JSON: as text it had no unit, bounds or sign to check
+        return text if number is None else number
 
 
 def _payload_in(file):
@@ -10140,7 +10143,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
             if suffix == ".xlsx":
                 from chartbook.factcheck_xlsx import write_factcheck_xlsx
 
-                write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url)
+                write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url, macro_problems=macro_problems)
             else:
                 # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
                 render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
