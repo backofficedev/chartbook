@@ -2456,9 +2456,10 @@ def ls(ctx, catalog):
     Use subcommands to list specific object types.
 
     With --json, a list for every kind (models, files, notes and notebooks
-    too), each asset with its id, kind, pipeline, name and description, the
-    newest snapshot it is read from and a dataframe's columns. The id is what
-    `chartbook path`, `chartbook get-docs` and `data.load` take.
+    too), each asset with its id, kind, pipeline, name and description and
+    the newest snapshot it is read from; `chartbook ls dataframes --json` has
+    the columns too. The id is what `chartbook path`, `chartbook get-docs` and
+    `data.load` take.
 
     \b
     Examples:

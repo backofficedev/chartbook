@@ -115,7 +115,7 @@ chartbook ls dataframes     # List dataframes only
 chartbook ls charts         # List charts only
 chartbook ls claims         # List declared claims in this pipeline (--project-dir)
 # Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; what a command says on the way is on standard error; `ok` is true exactly where the exit code is 0, and nothing is asked
-chartbook ls --json         # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind, each with id, kind, pipeline, name, description, commit, made_at, columns
+chartbook ls --json         # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind, each with id, kind, pipeline, name, description, commit, made_at; `ls dataframes --json` has the columns too
 chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag)
 chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes
 chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion

@@ -217,7 +217,7 @@ answer["result"]["path"]
 | `chartbook ls` | `catalog`?, `pipelines` [listed_asset], `dataframes` [listed_asset], `charts` [listed_asset], `tables` [listed_asset], `notebooks` [listed_asset], `notes` [listed_asset], `models` [listed_asset], `files` [listed_asset], `claims` [listed_asset] |
 | `chartbook ls charts` | `catalog`?, `charts` [listed_asset] |
 | `chartbook ls claims` | `pipeline`, `claims` [declared_claim] |
-| `chartbook ls dataframes` | `catalog`?, `dataframes` [listed_asset] |
+| `chartbook ls dataframes` | `catalog`?, `dataframes` [listed_dataframe] |
 | `chartbook ls pipelines` | `catalog`?, `pipelines` [listed_asset] |
 | `chartbook ls stores` | `catalog`?, `stores` [store] |
 | `chartbook ls tables` | `pipeline`, `tables` [declared_table] |
@@ -284,7 +284,8 @@ answer["result"]["path"]
 | left_over | `store`, `size_bytes` |
 | license | `id`, `expiration`?, `expired`, `message` |
 | lineage | `label`?, `pipeline`?, `commit`?, `made_at`?, `checked`?, `status`, `seen`, `stands_in`, `tags`, `gaps`, `children` [lineage] |
-| listed_asset | `id`, `kind`, `pipeline`?, `name`?, `description`?, `commit`?, `made_at`?, `store`?, `content_hash`?, `row_count`?, `columns`? [column] |
+| listed_asset | `id`, `kind`, `pipeline`?, `name`?, `description`?, `commit`?, `made_at`?, `store`?, `content_hash`? |
+| listed_dataframe | `id`, `kind`, `pipeline`?, `name`?, `description`?, `commit`?, `made_at`?, `store`?, `content_hash`?, `row_count`?, `columns`? [column] |
 | listed_store | `store`, `url`, `reachable`, `message`? |
 | lock_problem | `status`?, `dependency`?, `id`?, `message` |
 | made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`? |

@@ -365,7 +365,7 @@ chartbook ls [OPTIONS] [COMMAND]
 
 **Options:**
 - `--catalog PATH`: Path to a `catalog.toml` (overrides default)
-- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name`, `description`, the snapshot they are read from (`commit`, `made_at`, `store`), `content_hash`, and a dataframe's `row_count` and `columns` (`column`, `dtype`)
+- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name`, `description`, the snapshot they are read from (`commit`, `made_at`, `store`), `content_hash`; `ls dataframes` has each one's `row_count` and `columns` (`column`, `dtype`) too
 
 **Examples:**
 ```bash

@@ -34,15 +34,23 @@ def listed_asset(record: dict) -> dict:
 
 
 def read_asset(record: dict) -> dict:
-    """A line of ``ls``: the asset, the snapshot it is read from, and what that snapshot's index has of its data. Null for a project's folder: nothing there is read."""
-    taken, indexed = record.get("taken"), record.get("indexed") or {}
+    """A line of ``ls``: the asset, and the snapshot it is read from. Null for a project's folder, of which nothing is hashed."""
+    taken, content_hash = record.get("taken"), (record.get("indexed") or {}).get("content_hash")
+    return {
+        **listed_asset(record), "commit": taken.commit if taken else None, "made_at": taken.made_at if taken else None, "store": record.get("store") or None,
+        "content_hash": content_hash if isinstance(content_hash, str) and content_hash else None,
+    }
+
+
+def read_dataframe(record: dict) -> dict:
+    """A line of ``ls dataframes``: with what the snapshot's index has of the data. ``ls`` leaves that out, which is most of it."""
+    indexed = record.get("indexed") or {}
     columns = indexed.get("columns")
     if not (isinstance(columns, list) and all(isinstance(one, dict) and all(isinstance(one.get(key), str) for key in ("name", "dtype")) for one in columns)):
         columns = None  # anyone who can write to the store wrote these
-    content_hash, rows = indexed.get("content_hash"), indexed.get("row_count")
+    rows = indexed.get("row_count")
     return {
-        **listed_asset(record), "commit": taken.commit if taken else None, "made_at": taken.made_at if taken else None, "store": record.get("store") or None,
-        "content_hash": content_hash if isinstance(content_hash, str) and content_hash else None, "row_count": rows if type(rows) is int else None,
+        **read_asset(record), "row_count": rows if type(rows) is int else None,
         "columns": columns and [{"column": one["name"], "dtype": one["dtype"]} for one in columns],
     }
 
@@ -63,7 +71,7 @@ class Results:
         lists = {"pipeline": "pipelines", **KIND_TABLES}
         found: dict = {lists[one]: [] for one in ([kind] if kind else lists)}
         for record in records:
-            found[lists[record["kind"]]].append(read_asset(record))
+            found[lists[record["kind"]]].append(read_dataframe(record) if kind == "dataframe" else read_asset(record))
         self.give(catalog=catalog, **found)
 
     def declared(self, pipeline: str, kind: str, rows: list) -> None:

@@ -341,7 +341,8 @@ KEYS = {
 
 OBJECTS = {
     "asset": "id kind pipeline? name? description?",
-    "listed_asset": "+asset commit? made_at? store? content_hash? row_count? columns[column]?",
+    "listed_asset": "+asset commit? made_at? store? content_hash?",
+    "listed_dataframe": "+listed_asset row_count? columns[column]?",
     "column": "column dtype",
     "declared_claim": "+asset data_format? spec_hash? content_hash? tags",
     "declared_table": "+declared_claim tier? key_cols",
@@ -476,7 +477,7 @@ RESULTS = {
     "ls": "catalog? " + " ".join(f"{one}[listed_asset]" for one in _LISTS),
     "ls charts": "catalog? charts[listed_asset]",
     "ls claims": "pipeline claims[declared_claim]",
-    "ls dataframes": "catalog? dataframes[listed_asset]",
+    "ls dataframes": "catalog? dataframes[listed_dataframe]",
     "ls pipelines": "catalog? pipelines[listed_asset]",
     "ls stores": "catalog? stores[store]",
     "ls tables": "pipeline tables[declared_table]",
