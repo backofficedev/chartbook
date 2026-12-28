@@ -279,7 +279,11 @@ class TestWhichOneIsTaken:
         assert self._which(monkeypatch, False, PATH=str(tool.parent)) == str(places["uv"])
 
     def test_the_tests_own_environment_has_the_tool_by_its_files(self):
-        assert _launcher._has_the_tools_package(sys.prefix)
+        from importlib.metadata import distribution
+
+        packages = Path(distribution("chartbook-cli").locate_file(""))
+        # Not sys.prefix: `uv run --with` lays an environment of its own over the one that has it
+        assert _launcher._has_the_tools_package(str(packages.parents[1 if sys.platform == "win32" else 2]))
 
     @on_mac_and_linux
     def test_two_environments_that_share_a_python_are_two(self, tmp_path, monkeypatch):
