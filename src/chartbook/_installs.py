@@ -11,13 +11,13 @@ down of this environment.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
+from chartbook import jsonfile
 from chartbook._launcher import TOOL_PACKAGE, has_tool
 
 #: The extras that both packages have, or the tool alone: what a tool installed as `chartbook` may have had
@@ -66,7 +66,7 @@ def _asked_for(environment: str = "") -> _Asked:
             from packaging.requirements import Requirement
 
             with open(os.path.join(folder, "pipx_metadata.json"), encoding="utf-8") as file:
-                kept = json.load(file)
+                kept = jsonfile.load(file)
             main = Requirement(kept["main_package"]["package_or_url"])
             injected = kept.get("injected_packages") or {}
             others = tuple(_as_typed(str(injected[name].get("package_or_url") or name)) for name in sorted(injected))

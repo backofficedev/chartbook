@@ -24,12 +24,12 @@ exported: it is the pinning machine's, not the pipeline's.
 
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
+from chartbook import jsonfile
 from chartbook.store import (
     snapshot_parts,
     OWN_DIR,
@@ -176,7 +176,7 @@ def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[s
             done.refused.append((what, why))
             continue
         try:
-            document = json.loads(Path(_any_length(record.path)).read_text(encoding="utf-8"))
+            document = jsonfile.loads(Path(_any_length(record.path)).read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
             done.refused.append((what, f"its record cannot be read: {error}"))
             continue
@@ -201,7 +201,7 @@ def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[s
                 pending.discard()
                 pending = into.begin(record.pipeline, record.commit, record.made_at)
                 done.size_bytes = counted  # what the increment had counted is counted once
-                document = json.loads(Path(_any_length(record.path)).read_text(encoding="utf-8"))
+                document = jsonfile.loads(Path(_any_length(record.path)).read_text(encoding="utf-8"))
                 why = _copy_parts(document, record, pending, done, allow_held=isinstance(error, PathTooLongError))
                 if why is None:
                     pending.write(document)
@@ -224,7 +224,7 @@ def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[s
 
 def _logical_document(path: Path) -> dict:
     """A snapshot record without storage-layout fields (top-level and per-part ``stored``)."""
-    raw = json.loads(Path(_any_length(path)).read_text(encoding="utf-8"))
+    raw = jsonfile.loads(Path(_any_length(path)).read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError("record is not a JSON object")
     raw.pop("stored", None)

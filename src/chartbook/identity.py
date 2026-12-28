@@ -21,7 +21,6 @@ rationale behind this scheme, and "Reserving a future global namespace" in
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import unicodedata
@@ -30,6 +29,9 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 #: Names Windows keeps for devices: no file or folder there has one, with or without an extension.
+from chartbook import jsonfile
+
+
 RESERVED_ON_WINDOWS = frozenset(
     {"con", "prn", "aux", "nul"} | {f"com{n}" for n in range(10)} | {f"lpt{n}" for n in range(10)}
 )
@@ -705,7 +707,7 @@ def read_version_file(base_dir: Path | str) -> dict:
             return {}
         if os.path.lexists(base / ".git"):
             return {}
-        recorded = json.loads(marker.read_text(encoding="utf-8"))
+        recorded = jsonfile.loads(marker.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return {}
     if not isinstance(recorded, dict) or _tracked_by_git(base, VERSION_FILE):

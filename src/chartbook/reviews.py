@@ -1009,7 +1009,7 @@ def add_review(
         else:
             if not content_h:
                 raise ValueError(
-                    f"Asset {canon_id!r} has no content_hash: it has not been built yet, or it is a table or query in a "
+                    f"Asset {canon_id!r} has no content_hash: it has not been built yet, its file cannot be read, or it is a table or query in a "
                     f"database, which has none. Build the pipeline first, or use --scope definition to review its specification."
                 )
             target_hash = content_h

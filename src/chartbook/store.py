@@ -122,7 +122,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional, Union
 
-from chartbook import hashing
+from chartbook import hashing, jsonfile
 from chartbook.replacing import rename_when_let, replace_when_free, replace_when_let
 
 #: The ways the store can hold a file, cheapest first. The order is the
@@ -375,9 +375,11 @@ class TrashRun:
                 json.dump(self._record(finished), f, indent=1)
                 f.write("\n")
             replace_when_let(temporary, target)
-        except OSError:
+        except BaseException as error:
             with contextlib.suppress(OSError):
                 os.remove(temporary)
+            if not isinstance(error, OSError):
+                raise
 
     def take(self, path: Union[str, Path]) -> None:
         """Move one file or folder of the store into this run's folder, at its path under the store's top.
@@ -1163,7 +1165,7 @@ def _read_marker_document(marker: Path) -> dict:
     for attempt in range(20):
         try:
             with open(marker, encoding="utf-8-sig") as f:  # one written by hand may begin with a byte-order mark
-                return json.load(f)
+                return jsonfile.load(f)
         except PermissionError:
             if os.name != "nt" or attempt == 19:
                 raise
@@ -1484,7 +1486,7 @@ def _read_note(note: Path) -> Optional[Root]:
     """One note, read from its file; None if there is none, or it cannot be read."""
     try:
         with open(note, encoding="utf-8") as f:
-            return read_root(json.load(f), note.name)
+            return read_root(jsonfile.load(f), note.name)
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -1543,7 +1545,7 @@ def why_not_read(path: Path) -> str:
     """
     try:
         with open(_any_length(path), encoding="utf-8") as f:
-            json.load(f)
+            jsonfile.load(f)
     except OSError as error:
         return f"it cannot be opened ({error.strerror or error})"
     except ValueError as error:
@@ -2740,7 +2742,7 @@ def _record_detail(
             # read as it is now, and is not whole, which keeps `store gc` from its pipeline's folder
             whole = _record_stamp(path) == record.stamp
             with open(_any_length(path), encoding="utf-8") as f:
-                document = json.load(f)
+                document = jsonfile.load(f)
             if document.get("schema") not in SNAPSHOT_SCHEMAS:
                 raise ValueError("a record of another version")
             parts = snapshot_parts(document)
@@ -2792,7 +2794,7 @@ def read_kept_record(path: Path) -> KeptRecord:
             return found
     try:
         with open(_any_length(path), encoding="utf-8") as f:
-            document = json.load(f)
+            document = jsonfile.load(f)
     except (OSError, ValueError):
         document = None
     small = stamp is not None and stamp[1] <= _PARSED_RECORD_MAX_BYTES
@@ -2986,9 +2988,9 @@ def record_summary(path: Path, stamp: Optional[tuple], snapshot: bool = False) -
         return None
     try:
         with open(file, "rb") as f:
-            summary = json.loads(f.readline())
+            summary = jsonfile.loads(f.readline())
             if snapshot and isinstance(summary, dict):
-                summary["snapshot"] = json.loads(f.readline()).get("snapshot")
+                summary["snapshot"] = jsonfile.loads(f.readline()).get("snapshot")
     except (OSError, ValueError, AttributeError):
         return None
     if not _summary_is_this_versions(summary) or summary.get("path") != str(path) or summary.get("stamp") != list(stamp):
@@ -3112,7 +3114,7 @@ def prune_summaries(store_root: Optional[Path] = None) -> int:
                 continue
             with open(entry.path, "rb") as f:
                 try:
-                    head = json.loads(f.readline())
+                    head = jsonfile.loads(f.readline())
                 except ValueError:
                     head = None
             if _summary_is_this_versions(head) and isinstance(head.get("path"), str):
@@ -3220,7 +3222,7 @@ class FolderStore(Store):
                 continue
             try:
                 with open(_any_length(path / TRASH_RECORD), encoding="utf-8") as f:
-                    record = json.load(f)
+                    record = jsonfile.load(f)
                 record = record if isinstance(record, dict) else {}
             except (OSError, ValueError):
                 record = {}  # cut short before its record was written, or half synced: the folder says what moved
@@ -3558,7 +3560,7 @@ class FolderStore(Store):
             if target.name != RECORD_FILE or target.parent.name != OWN_DIR:
                 continue
             try:
-                document = json.loads(Path(_any_length(source)).read_text(encoding="utf-8"))
+                document = jsonfile.loads(Path(_any_length(source)).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
             found = _increment_of(target.parent.parent, document) if isinstance(document, dict) else None
@@ -4522,19 +4524,17 @@ class FolderStore(Store):
             self.root.mkdir(parents=True, exist_ok=True)
             # Written whole or not at all, for another process reading it
             temporary = marker.with_name(f"{MARKER_FILE}.{uuid.uuid4().hex[:12]}.tmp")
-            with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(_new_marker(), f)
-                f.write("\n")
             try:
+                with open(temporary, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(_new_marker(), f)
+                    f.write("\n")
                 replace_when_let(temporary, marker)
-            except PermissionError:
-                # Windows does not replace a file that another thread or
-                # process has open: another made it first, and is reading it
-                try:
+            except BaseException as error:
+                # On an error and on Ctrl-C nothing of it is left. And Windows does not replace a file that another
+                # thread or process has open: another made it first, and is reading it
+                with contextlib.suppress(OSError):
                     os.remove(temporary)
-                except OSError:
-                    pass
-                if not marker.is_file():
+                if not isinstance(error, PermissionError) or not marker.is_file():
                     raise
                 return self._check_layout()
             for empty_name in (V2_LAYOUT.pipelines, V2_LAYOUT.roots, V2_LAYOUT.origins, V2_LAYOUT.tmp):
@@ -4662,7 +4662,7 @@ class FolderStore(Store):
         note = self.roots_path() / root_name(lockfile, this_machine(create=False) if machine is None else machine)
         try:
             with open(note, encoding="utf-8") as f:
-                read_root(json.load(f), note.name)
+                read_root(jsonfile.load(f), note.name)
         except FileNotFoundError:
             return ""
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -4762,7 +4762,7 @@ class FolderStore(Store):
         for note in (directory / name for name in names):
             try:
                 with open(note, encoding="utf-8") as f:
-                    found.append(read_root(json.load(f), note.name))
+                    found.append(read_root(jsonfile.load(f), note.name))
             except (OSError, ValueError, KeyError, TypeError) as error:
                 raise StoreError(self._unread_said(note, error)) from None
         return sorted(found, key=lambda root: (root.person.casefold(), root.project, root.lockfile, root.note))
@@ -6495,7 +6495,7 @@ class _FolderPending(PendingSnapshot):
             # snapshot is as quick as the next (:func:`record_summary`). The record is written: nothing of the
             # cache's undoes that, or fails the snapshot
             with contextlib.suppress(Exception):
-                summarize_record(record, _record_stamp(record), json.loads(text))
+                summarize_record(record, _record_stamp(record), jsonfile.loads(text))
         self._after_record()
         self._drop_note()
         write_readme(self.pipeline_path, INCREMENTS_README if self.builds_on is not None else self.store._places().readme)

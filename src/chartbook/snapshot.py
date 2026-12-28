@@ -103,7 +103,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
-from chartbook import formats, hashing
+from chartbook import formats, hashing, jsonfile
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -982,12 +982,11 @@ def _has_order_by(connection, sql: str) -> Optional[bool]:
     is then run as the author wrote it, so that the engine's error names
     the author's text and not a wrapper around it.
     """
-    import json
 
     try:
         # Fetched whole: from DuckDB 2.0 a result read in part keeps the connection busy
         ((serialized,),) = connection.execute("select json_serialize_sql(?)", [sql]).fetchall()
-        statements = json.loads(serialized).get("statements") or []
+        statements = jsonfile.loads(serialized).get("statements") or []
     except Exception:  # noqa: BLE001 - not SQL the engine can parse; the scan says so
         return None
     if not statements:
@@ -1898,7 +1897,7 @@ def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
         try:
             # In the form Windows takes whatever its length: a record another machine wrote may be past this one's limit
             with open(_any_length(path), encoding="utf-8") as f:
-                document = json.load(f)
+                document = jsonfile.load(f)
         except (OSError, ValueError) as error:
             # Not JSON, or not readable: in a store a sync service keeps, a file
             # there before its bytes, most likely
@@ -3420,7 +3419,7 @@ def _count(path: Path, made_at: Optional[str] = None) -> int:
 
         folder = path.parent.parent.name
         try:
-            made = made_at if made_at is not None else json.loads(path.read_text(encoding="utf-8")).get("made_at", "")
+            made = made_at if made_at is not None else jsonfile.loads(path.read_text(encoding="utf-8")).get("made_at", "")
             later = datetime.strptime(folder[:18], "%Y-%m-%dT%H%M%SZ") - datetime.strptime(made[:19], "%Y-%m-%dT%H:%M:%S")
         except (OSError, ValueError, AttributeError, TypeError):
             return 1
@@ -3987,7 +3986,7 @@ def _inputs(directory: Path, stood_in: Optional[dict] = None) -> list:
 
         # Read raw JSON so legacy v1 lockfiles preserve their original pinned_hash verbatim
         with open(lockfile, "rb") as f:
-            document = json.loads(tomlfile.text_of(f.read(), lockfile))
+            document = jsonfile.loads(tomlfile.text_of(f.read(), lockfile))
         if isinstance(document.get("inputs"), dict):
             deps = document["inputs"].get("dependencies") or []
             return [
@@ -7844,7 +7843,7 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
         return [], INDEX_NOT_RECORDED
     try:
         held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
-        recorded = json.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
+        recorded = jsonfile.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
     except (OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
         return [], INDEX_NOT_READ
     records = recorded.get("records") if isinstance(recorded, dict) else None
@@ -7877,7 +7876,7 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
     file = _kept_tags_file(taken)
     if file is not None:
         with contextlib.suppress(OSError, ValueError, TypeError, RecursionError):
-            kept = json.loads(file.read_text(encoding="utf-8"))
+            kept = jsonfile.loads(file.read_text(encoding="utf-8"))
             if isinstance(kept, list) and all(
                 isinstance(kind, str) and isinstance(name, str) and all(isinstance(tag, str) for tag in tags) for kind, name, tags in kept
             ):

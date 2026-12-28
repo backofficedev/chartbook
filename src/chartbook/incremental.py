@@ -40,6 +40,7 @@ from typing import Callable, Iterable, Optional
 
 from importlib import metadata
 
+from chartbook import jsonfile
 from chartbook.__about__ import __version__
 from chartbook.config import site_look_of
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
@@ -518,7 +519,7 @@ def read_state(build_dir: Path) -> Optional[dict]:
     """Load the build tree's state file; None if absent or unreadable."""
     try:
         with open(Path(build_dir) / STATE_FILE, encoding="utf-8") as f:
-            state = json.load(f)
+            state = jsonfile.load(f)
     except (OSError, ValueError):
         return None
     if (

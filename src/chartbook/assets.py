@@ -58,6 +58,7 @@ registry parse, and are refused as not yet supported.
 import hashlib
 import os
 import sys
+import warnings
 from pathlib import Path
 from typing import Optional, Union
 
@@ -697,7 +698,12 @@ def _newest_snapshot(manifest: dict, pipeline_key: str):
     )
     if not chosen:
         raise KeyError(f"{pipeline_key} has no snapshot. Run `chartbook snapshot` in its pipeline.")
-    return stores, max(chosen, key=lambda t: t.made_at)
+    newest = max(chosen, key=lambda t: t.made_at)
+    unread = snapshot.unreadable_newer(stores, pipeline_key, newest)
+    if unread:
+        # A record still syncing may be of a newer one: what is given is older, and says so
+        warnings.warn(f"{unread}. This is of the snapshot at {newest.commit[:7]}, made {newest.made_at}.", stacklevel=4)
+    return stores, newest
 
 
 def _docs_info(

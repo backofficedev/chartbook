@@ -14,6 +14,9 @@ if TYPE_CHECKING:
     import polars as pl
 
 
+from chartbook import jsonfile
+
+
 def is_glob_pattern(path_str) -> bool:
     """Check if a path string contains glob pattern characters.
 
@@ -611,7 +614,7 @@ def strip_mathjax2_from_notebook(notebook_path):
     """
     notebook_path = Path(notebook_path)
     with open(notebook_path, "r", encoding="utf-8") as f:
-        nb = json.load(f)
+        nb = jsonfile.load(f)
 
     modified = False
     for cell in nb.get("cells", []):
@@ -654,7 +657,7 @@ def extract_notebook_title(notebook_path):
     """
     notebook_path = Path(notebook_path)
     with open(notebook_path, "r", encoding="utf-8") as f:
-        nb = json.load(f)
+        nb = jsonfile.load(f)
 
     if not isinstance(nb, dict):
         return None  # JSON, and no notebook (a list, a number): no title, and what reads it next says so

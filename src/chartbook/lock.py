@@ -89,7 +89,7 @@ if TYPE_CHECKING:
 
     from chartbook import rowhash
 
-from chartbook import formats, hashing, snapshot, standins, tomlfile
+from chartbook import formats, hashing, jsonfile, snapshot, standins, tomlfile
 from chartbook.gitcache import GIT as _GIT
 from chartbook.gitcache import GIT_LOCATION_VARIABLES as _GIT_LOCATION_VARIABLES
 from chartbook.gitcache import GitCache, GitError, check_git_url, default_git_cache, local_url
@@ -572,7 +572,7 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
     try:
         # As an editor may have saved it after a merge: a byte-order mark at its start is read past
         with open(path, "rb") as f:
-            document = json.loads(tomlfile.text_of(f.read(), path))
+            document = jsonfile.loads(tomlfile.text_of(f.read(), path))
     except tomlfile.NotUtf8Error as error:
         raise LockError(str(error)) from None  # it names the file, and says how to save it
     except ValueError as error:
@@ -3500,7 +3500,7 @@ def _lockfile_at_tip(top: Path, tip: str, relative: str) -> tuple[Optional[Lock]
 def _lock_from_text(text: str) -> Lock:
     """A lockfile as :func:`read_lock` would give it, from the text ``git show`` printed."""
     try:
-        document = json.loads(tomlfile.unmarked(text))  # as read_lock reads the file: past a byte-order mark
+        document = jsonfile.loads(tomlfile.unmarked(text))  # as read_lock reads the file: past a byte-order mark
     except (ValueError, TypeError) as error:
         raise LockError(f"Cannot read lockfile text: {error}") from None
     return _lock_from_document(document, "git show")

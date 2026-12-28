@@ -47,7 +47,7 @@ from typing import Optional
 import tomli
 import tomli_w
 
-from chartbook import tomlfile
+from chartbook import jsonfile, tomlfile
 
 from chartbook.replacing import replace_when_let
 
@@ -427,7 +427,8 @@ def get_default_catalog_path() -> Optional[Path]:
     # Fall back to the global catalog if it exists
     global_catalog = get_global_catalog_path()
     try:
-        if global_catalog.is_file():
+        # A link that leads nowhere is a catalog all the same: taken for none, its stores were unknown to every command
+        if global_catalog.is_file() or global_catalog.is_symlink():
             return global_catalog
     except PermissionError:
         return None
@@ -766,7 +767,7 @@ def _machine_file() -> tuple:
 def _kept_machines(path: Path) -> dict:
     """The names a ``machine-id`` file keeps, by machine identity; empty if it cannot be read."""
     try:
-        machines = json.loads(path.read_text(encoding="utf-8")).get("machines")
+        machines = jsonfile.loads(path.read_text(encoding="utf-8")).get("machines")
     except (OSError, ValueError, AttributeError):
         return {}
     if not isinstance(machines, dict):

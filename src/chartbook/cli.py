@@ -9,6 +9,7 @@ from pathlib import Path
 
 import click
 
+from chartbook import jsonfile
 from chartbook.__about__ import __version__
 
 
@@ -2563,12 +2564,11 @@ def _write_up_in(folder, named: str) -> str:
 
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
     """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table. None where that file is not there or cannot be read."""
-    import json
 
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
     with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
-        site = json.loads(text[text.index("{"):].rstrip().removesuffix(";"))
+        site = jsonfile.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
         words = ("docs_text", "body", "search_text", "pages")
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
@@ -2588,7 +2588,6 @@ def _of_plain_types(record: dict) -> dict:
 
 def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
-    import json
     from pathlib import Path
     from chartbook.refs import KIND_TABLES
 
@@ -2632,7 +2631,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
         index_file = Path(base_dir) / "docs" / "index.json"
         site_records = []
         with contextlib.suppress(OSError, ValueError, AttributeError):
-            index = json.loads(index_file.read_text(encoding="utf-8"))
+            index = jsonfile.loads(index_file.read_text(encoding="utf-8"))
             found = _with_the_sites_words(index, index_file.with_name("site.js"))
             if found is not None:
                 site_records = found
@@ -3236,7 +3235,6 @@ def catalog_enable(pipeline_id, catalog_path):
 
 def _refuse_an_empty_site(catalog_path, site):
     """Stop where the stores with snapshots are away and the site there shows pipelines: an empty one would take its place."""
-    import json
 
     from chartbook.multi_store import Stores, away_said
     from chartbook.store import StoreError
@@ -3259,7 +3257,7 @@ def _refuse_an_empty_site(catalog_path, site):
     if not away or any(not entry.away and holds_any(entry) for entry in entries):
         return
     try:
-        records = json.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
+        records = jsonfile.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
         if not any(isinstance(record, dict) and record.get("kind") == "Pipeline" for record in records):
             return  # nothing in it to lose
     except (OSError, ValueError, AttributeError):
@@ -9475,13 +9473,20 @@ def claims_get(ref, as_unit, as_json, project_dir):
 
 def _parse_cli_set_value(raw: str):
     """Parse a CLI ``--set k=v`` value as JSON/number/bool or fallback to plain string."""
-    import json as _json
 
     text = raw.strip()
     try:
-        return _json.loads(text)
+        return jsonfile.loads(text)
     except ValueError:
         return text
+
+
+def _payload_in(file):
+    """What the JSON file of ``--from-json`` holds. :raises ValueError: That names the file, where it is no JSON."""
+    try:
+        return jsonfile.loads(Path(file).read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{file} is not JSON: {error}") from None
 
 
 def _items_before(load, name: str, base: Path) -> dict:
@@ -9548,7 +9553,6 @@ def _set_into(payload: dict, sets) -> dict:
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def claims_write(name, sets, from_json, project_dir):
     """Atomically write canonical TOML data to a claim's declared data_path."""
-    import json as _json
 
     from chartbook import claims as claims_mod
     from chartbook.lock import _one_at_a_time
@@ -9561,7 +9565,7 @@ def claims_write(name, sets, from_json, project_dir):
     base = resolve_project_dir(project_dir)
     try:
         if from_json is not None:
-            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+            payload = _payload_in(from_json)
         else:
             # --set changes the keys it names and keeps the rest of the file: a plain value set on
             # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
@@ -9784,7 +9788,6 @@ def tables_get(ref, as_unit, as_json, project_dir):
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def tables_write(name, sets, from_json, project_dir):
     """Atomically write a table's structured data to its declared .toml or .csv."""
-    import json as _json
 
     from chartbook import tables as tables_mod
     from chartbook.lock import _one_at_a_time
@@ -9796,7 +9799,7 @@ def tables_write(name, sets, from_json, project_dir):
     base = resolve_project_dir(project_dir)
     try:
         if from_json is not None:
-            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+            payload = _payload_in(from_json)
         else:
             # As claims write: the rest of the file is kept, and a value's unit and statistics with it
             payload = None

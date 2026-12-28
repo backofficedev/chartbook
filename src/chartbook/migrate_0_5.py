@@ -110,7 +110,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from chartbook import hashing
+from chartbook import hashing, jsonfile
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.replacing import replace_when_free, replace_when_let
 from chartbook.store import (
@@ -320,7 +320,7 @@ def under(paths, so_far: Optional[dict] = None) -> list:
 def marker_of(root: Path) -> Optional[str]:
     """What a store's ``store.json`` says its layout is; None where it is not there or does not say."""
     try:
-        said = json.loads((Path(root) / "store.json").read_text(encoding="utf-8-sig")).get("schema")
+        said = jsonfile.loads((Path(root) / "store.json").read_text(encoding="utf-8-sig")).get("schema")
     except (OSError, ValueError, AttributeError):
         return None
     return said if isinstance(said, str) else None
@@ -373,7 +373,7 @@ def journal_of(root: Path, command: str = MIGRATE_COMMAND) -> Optional[dict]:
     """
     path = Path(root) / JOURNAL
     try:
-        first = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+        first = jsonfile.loads(path.read_text(encoding="utf-8").splitlines()[0])
     except (FileNotFoundError, NotADirectoryError):
         return None
     except (OSError, ValueError, IndexError):
@@ -427,7 +427,7 @@ def _read(record: Path, name: str) -> tuple[dict, frozenset]:
         why = "it is not in the folder of its pipeline and its commit"
     if why is None:
         try:
-            return json.loads(record.read_text(encoding="utf-8")), kept.named
+            return jsonfile.loads(record.read_text(encoding="utf-8")), kept.named
         except (OSError, ValueError) as error:
             why = str(error)
     # Its folder may keep files of other snapshots of the pipeline, which 0.5 kept once: asked of their records, and said
