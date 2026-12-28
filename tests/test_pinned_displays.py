@@ -226,6 +226,8 @@ class TestAReplacedFile:
     """The stored file is another, and the snapshot's record was made to match."""
 
     def test_a_read_stops_and_gives_no_other(self, work, mix, store, how):  # noqa: F811
+        from chartbook.run import in_its_folder
+
         reader = _pinned(work, mix, store, how)
         _replace_with_a_matching_record(store)
         with pytest.raises(AssetNotPinnedError) as error:
@@ -233,7 +235,7 @@ class TestAReplacedFile:
         assert error.value.reason == "not_in_store"
         assert "does not have its display file ./out/ts.tex (pinned at sha256:" in str(error.value)
         assert _commands(str(error.value)) == [
-            "chartbook snapshot" if how == "snapshot" else "chartbook lock inputs",
+            "chartbook snapshot" if how == "snapshot" else f"chartbook lock inputs{in_its_folder(reader)}",
         ]
         # Its data is what was pinned, and reads
         assert tables.load(REF, project_dir=reader)["a/v"].value == 1

@@ -86,3 +86,9 @@ def test_a_clone_line_names_the_pipelines_folder_within_its_repository():
 
     source = open(missing.__file__, encoding="utf-8").read()
     assert 'within = f", in its folder {line.subdirectory}/" if line.subdirectory else ""' in source
+
+
+def test_a_lock_in_a_catalog_names_the_file_it_read(tmp_path):
+    (tmp_path / "catalog.toml").write_text('[project]\ntype = "catalog"\nname = "All"\n', encoding="utf-8")
+    result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(tmp_path)])
+    assert result.exit_code == 1 and "catalog.toml is a catalog" in result.output, result.output

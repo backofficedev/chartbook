@@ -64,6 +64,22 @@ def _files(folder: Path) -> list:
 
 
 class TestExport:
+    @pytest.mark.parametrize("before", [None, [], ["README.txt"]], ids=["no folder", "an empty one", "one with a file"])
+    def test_one_that_is_refused_whole_leaves_no_folder_of_its_own(self, two_complete, tmp_path, before):
+        store, first, second, rates = two_complete
+        for file in store.pipeline_path("acme/rates").rglob("latest.txt"):
+            file.chmod(0o600)
+            file.unlink()
+        to = tmp_path / "sent" / "deep"
+        if before is not None:
+            to.mkdir(parents=True)
+            for name in before:
+                (to / name).write_text("mine", encoding="utf-8")
+        done = sharing.export(store, "acme/rates", to)
+        assert done.copied == [] and len(done.refused) == 2
+        assert (tmp_path / "sent").exists() == (before is not None)
+        assert before is None or [file.name for file in to.iterdir()] == before
+
     def test_every_snapshot_each_complete(self, two_complete, tmp_path):
         store, first, second, rates = two_complete
         done = sharing.export(store, "acme/rates", tmp_path / "out")

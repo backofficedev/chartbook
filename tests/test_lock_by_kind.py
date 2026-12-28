@@ -321,7 +321,7 @@ class TestReadingWhatIsNotInIt:
         assert raised.value.reason == "not_in_store"
         assert "'acme/rates:chart/curve' is not in " in said and "chartbook.lock: a chart is drawn anew by every build. " in said
         assert f"It is read from a snapshot of acme/rates at {entry['location']['commit'][:7]}, the commit the lockfile names, and the store at " in said
-        assert f" has none. Where a store is shared, wait for its sync. Otherwise build that commit yourself: in its folder, ../rates, at {entry['location']['commit'][:7]}, `chartbook snapshot --as-is`." in said
+        assert f" has none. Where a store is shared, wait for its sync. Otherwise build that commit yourself: in its folder, {(pinned.parent / 'rates').resolve()}, at {entry['location']['commit'][:7]}, `chartbook snapshot --as-is`." in said
 
     def test_a_plain_file_is_said_for_what_it_is(self, pinned, work, monkeypatch):
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "empty"))

@@ -445,12 +445,17 @@ def _named_variables() -> dict:
 
 
 def _variables_read(tree):
-    """Each ``os.environ.get(…)`` with the variable's name, ``*`` for a source's own, and the method called on what it gives."""
+    """Each ``os.environ.get(…)``, ``os.environ[…]`` and ``… in os.environ`` with the variable's name, ``*`` for a source's own, and the method called on what it gives."""
     parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or ast.unparse(node.func) not in ("os.environ.get", "os.getenv") or not node.args:
+        if isinstance(node, ast.Call) and node.args and ast.unparse(node.func) in ("os.environ.get", "os.getenv"):
+            named = node.args[0]
+        elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load) and ast.unparse(node.value) == "os.environ":
+            named = node.slice
+        elif isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn)) and ast.unparse(node.comparators[0]) == "os.environ":
+            named = node.left
+        else:
             continue
-        named = node.args[0]
         if isinstance(named, ast.Call):
             name = "*" if ast.unparse(named.func).endswith("env_var") else ""
         elif isinstance(named, ast.Constant):
@@ -487,6 +492,16 @@ def test_yes_and_no_are_the_same_words_for_every_variable(variable, monkeypatch)
     assert [word for word, yes in said.items() if yes] == ["1", "true", "TRUE", "yes", "on"]
 
 
+def test_the_notice_of_a_later_version_reads_ci_as_every_command_does(monkeypatch):
+    """It has the words itself, since importing ``chartbook.config`` takes long."""
+    from chartbook import _newer
+
+    monkeypatch.setattr(_newer, "at_a_terminal", lambda: True)
+    for word in ("", " ", "0", "False", "no", "off", "1", "true", "on", "woodpecker"):
+        monkeypatch.setenv("CI", word)
+        assert _newer._nobody_to_tell([], {"CI": word}) == config.in_ci(), word
+
+
 def test_the_rule_for_variables_finds_a_wrong_one():
     def read(source):
         return [(name, method) for _, name, method in _variables_read(ast.parse(source))]
@@ -494,6 +509,8 @@ def test_the_rule_for_variables_finds_a_wrong_one():
     assert read('os.environ.get("CI")') == [("CI", "")]
     assert read('os.environ.get(config.STORE_ENV_VAR, "").strip()') == [("CHARTBOOK_STORE", "strip")]
     assert read("os.environ.get(source_env_var(name))") == [("*", "")]
+    assert read('"CI" in os.environ') == [("CI", "")] and read('os.environ["CI"].strip()') == [("CI", "strip")]
+    assert not read('os.environ["CI"] = "1"')
 
 
 #: Who a path of an example may be of
