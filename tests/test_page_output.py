@@ -35,7 +35,7 @@ def _plain(line: str) -> str:
     line = re.sub(r"(?:[A-Z]:)?[/\\][^\s\"]*?[/\\](chartbook\.toml|store)\b", r"FOLDER/\1", line)
     line = re.sub(r"sha256:[0-9a-f]+", "HASH", line)
     line = re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d UTC", "TIME", line)
-    line = re.sub(r"\b(?=[0-9a-f]*\d)[0-9a-f]{7}\b|(?<= at )[0-9a-f]{7}\b", "COMMIT", line)
+    line = re.sub(r"\b[0-9a-f]{7}\b", "COMMIT", line)
     line = re.sub(r"[\d.]+ (?:bytes|[KM]B)", "SIZE", line)
     return re.sub(r"\b(?:acme|backofficedev)/", "", line).rstrip()
 

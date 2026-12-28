@@ -431,7 +431,7 @@ OF_THE_MOMENT = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:?\d\d:?\d\d(\.\d+)?Z?|\d{8}
 def without_times(said: str) -> str:
     """What a command said, without what is of the moment: to be compared with what it said another time."""
     said = re.sub(r"\d+ (second|minute|hour)s? ago|\d+(\.\d+)? ?s\b|\d\d:\d\d(:\d\d)?|just now", "", OF_THE_MOMENT.sub("", said))
-    return re.sub(r"\b(?=[0-9a-f]*\d)[0-9a-f]{7,64}\b", "", said)
+    return re.sub(r"\b[0-9a-f]{7,64}\b", "", said)
 
 
 class Ended(NamedTuple):

@@ -96,7 +96,7 @@ def _blocks(page: Path) -> list:
 def _one_way(text: str) -> str:
     """Without what a site tool does to any text, and what no two builds share: curly quotes, long dashes, times, sizes and hashes."""
     text = re.sub(r"-{2,3}|[\u2013\u2014]", "-", re.sub("[\u2018\u2019\u201c\u201d'\"`]", "\u2019", text))
-    text = re.sub(r"\d{4}-\d\d-\d\d[T ]?(\d\d:\d\d(:\d\d)?[.\d]*)?|\b\d+ [A-Z][a-z]+ 20\d\d|\b(?=[a-z]*\d)[0-9a-f]{7,64}\b|\b[\d.]+ (bytes|KB)", "...", text)
+    text = re.sub(r"\d{4}-\d\d-\d\d[T ]?(\d\d:\d\d(:\d\d)?[.\d]*)?|\b\d+ [A-Z][a-z]+ 20\d\d|\b[0-9a-f]{7,64}\b|\b[\d.]+ (bytes|KB)", "...", text)
     return " ".join(text.replace("\u2019", " ").split())
 
 
