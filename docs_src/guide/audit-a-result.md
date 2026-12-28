@@ -24,11 +24,15 @@ The asset's page on your site and in a catalog shows its reviews, with the names
 
 ```console
 $ chartbook audit
-Audit of backofficedev/us_rates_outlook: OK (2 claims, 1 table, 54 \cbcheck citations)
-  ✓ claim/error_growth        definition reviewed by maya (approved)
-  ✓ claim/mae_to_rmse_ratio   not reviewed
-  ✓ table/rmse_by_horizon     not reviewed
+Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, 15 \cbcheck citations)
+  ✓ claim/band_asymmetry_check      definition reviewed by jeremy (approved)
+  …
+  ✓ claim/error_growth              definition reviewed by jeremy (approved), maya (approved)
+  …
+  ✓ table/rmse_by_horizon           not reviewed
 ```
+
+It counts the citations of this project's own claims and tables. `chartbook claims check-tex` counts those of other pipelines' too, 54 in this paper.
 
 A claim or table that fails has a line below it for each thing that is wrong: a number in its text, a citation in the paper, a review, a license, or something it is made from.
 

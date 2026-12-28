@@ -6,7 +6,7 @@ You do not need a multi-pipeline catalog, snapshots, or a server to use ChartBoo
 
 ## Point `chartbook.toml` at your files
 
-Add a `[project]` header and list each notebook or note in `chartbook.toml`—here, starting from the `us-treasury-curve` repository:
+Add a `[project]` header and list each notebook or note in `chartbook.toml`. Here, for a folder with one note in `notes/` and two notebooks in `notebooks/`:
 
 ```toml
 [project]
@@ -18,10 +18,10 @@ path = "./notes/yield_outlook.md"
 
 [notebooks.02_term_premium_analysis]
 description = "Analysis of term premium measures from the US Treasury yield curve."
-path = "./_output/02_term_premium_analysis.ipynb"
+path = "./notebooks/02_term_premium_analysis.ipynb"
 
 [notebooks.scratch]
-path = "./_output/scratch.ipynb"
+path = "./notebooks/scratch.ipynb"
 publish = false
 ```
 
