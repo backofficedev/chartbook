@@ -765,7 +765,7 @@ class TestVerifyCommand:
         assert result.exit_code == 1
         first = result.output.splitlines()[0]
         assert first.startswith(f"{HELLO}: its content is no longer what its name says")
-        assert f"1 of 2 objects in {here.root} are not what their names say." in (
+        assert f"1 of 2 objects in {here.root} is not what its name says." in (
             result.output
         )
 

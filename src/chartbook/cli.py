@@ -7597,7 +7597,7 @@ def store_verify():
         if unread < len(problems):
             # By object: one that two snapshots have each lost a file of is said twice above, and is one object
             wrong = len({problem.content_hash for problem in problems if not getattr(problem, "of_record", False)})
-            closing.append(f"{wrong} of {_counted(total, 'object')} in {the_store} are not what their names say.")
+            closing.append(f"{wrong} of {_counted(total, 'object')} in {the_store} {'is not what its name says' if wrong == 1 else 'are not what their names say'}.")
         if unread:
             closing.append(f"{_counted(unread, 'snapshot record')} in {the_store} cannot be read.")
         click.echo("\n" + " ".join(closing), err=True)

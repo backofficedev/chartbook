@@ -8761,9 +8761,9 @@ class GcError(LockError):
         self.failures = failures
         said = "\n".join(f"  {what}: {why}" for what, why in failures)
         super().__init__(
-            f"{_say.count(len(failures), 'thing')} could not be removed; {_say.count(removed_snapshots, 'snapshot')}"
+            f"{_say.count(len(failures), 'thing')} could not be removed. Removed: {_say.count(removed_snapshots, 'snapshot')}"
             + (f", {_say.count(pinned, 'snapshot')} a pin made from a repository" if pinned else "")
-            + f" and {_say.count(removed, 'object')} were:\n{said}"
+            + f" and {_say.count(removed, 'object')}. Not removed:\n{said}"
         )
 
 
