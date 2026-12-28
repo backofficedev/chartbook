@@ -2981,7 +2981,7 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
     if ask and _answer is None and _can_ask():
         click.echo("No catalog yet" + (", to show it in." if to_show_a_snapshot else "."), err=True)
         try:
-            agreed = _confirm(f"Create one over your store at {store}?", default=True)
+            agreed = _confirm(f"Create one over your store at {_near(store)}?", default=True)
         except click.Abort:  # Ctrl-C, or the end of input
             if not required:
                 click.echo("", err=True)
@@ -2999,7 +2999,7 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
             path, _ = make_default_catalog()
         except (ValueError, OSError) as e:
             return _handle_catalog_error(e)
-        click.echo(f"Made {path}.", err=True)
+        click.echo(f"Made {_near(path)}.", err=True)
         return path
     from chartbook.config import said_catalog_made
 
@@ -5618,7 +5618,7 @@ def lineage_command(project_dir, check, rehash):
         rehashed = f"; {_counted(found.rehashed, 'object')} hashed again" if rehash else ""
         if gaps:
             click.echo(f"{_say.bad(_counted(len(gaps), 'gap'))} in {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
-        elif found.snapshots:
+        elif found.root.children:  # those taken from git are no snapshots, and are read from all the same
             click.echo(f"{_say.good('No gaps')}: {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
         else:
             click.echo("It reads from no other pipeline.")

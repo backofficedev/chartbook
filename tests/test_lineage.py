@@ -11,8 +11,9 @@ import tomli_w
 from click.testing import CliRunner
 
 from tests.fixtures import answer, clear_keeping_its_bytes
-from chartbook import lineage, lock, snapshot
+from chartbook import index, lineage, lock, snapshot
 from chartbook.cli import main
+from chartbook.manifest import load_manifest
 from chartbook.store import default_store
 from tests.fixtures import name_no_snapshot
 from tests.test_model_versions import _commit, _git
@@ -142,6 +143,47 @@ class TestTheCommand:
         assert lines[0] == "acme/forecast (this folder)"
         assert lines[1].startswith("└── rates: acme/rates ") and lines[2].startswith("    └── fred: acme/fred ")
         assert lines[-1] == "No gaps: 2 snapshots upstream."
+
+    def test_a_pipeline_that_takes_only_results_from_git_still_reads_from_another(self, chain, monkeypatch):
+        """The last line said "It reads from no other pipeline." below the one it reads from."""
+        rates = chain[1]
+        paper = rates.parent.parent / "paper"
+        (rates / "claims").mkdir()
+        (rates / "claims" / "peak.toml").write_text('peak = { value = 4.98, unit = "pct" }\n', encoding="utf-8", newline="\n")
+        with (rates / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as manifest:
+            manifest.write('\n[claims.peak]\nbody = "It peaked at [4.98%](#peak)."\ndata_path = "./claims/peak.toml"\n')
+        _git(rates, "init", "--quiet", "-b", "main")
+        _commit(rates)
+        paper.mkdir()
+        dependency = {"git": f"../{rates.parent.name}/rates", "mode": "results"}
+        manifest = {"project": {"id": "acme/paper"}, "dependencies": {"acme/rates": dependency}}
+        (paper / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        monkeypatch.chdir(paper)
+        lock.pin(paper)
+        result = CliRunner().invoke(main, ["lineage"])
+        assert result.exit_code == 0, result.output
+        lines = result.output.splitlines()
+        assert lines[1].startswith("└── acme/rates: ") and lines[-1] == "No gaps: 0 snapshots upstream."
+
+        monkeypatch.chdir(chain[0])
+        assert CliRunner().invoke(main, ["lineage"]).output.splitlines()[-1] == "It reads from no other pipeline."
+
+    def test_a_snapshots_own_site_has_the_commit_each_dependency_was_pinned_at(self, chain, tmp_path):
+        """A snapshot holds no lockfile, so its site said "pinned at", and nothing after it."""
+        fred = chain[0]
+        laid = snapshot.materialize(_snapshot_of("acme/rates"), tmp_path / "laid" / "rates", default_store(), data=False, published_only=True)
+        built = index.build_index(load_manifest(laid.folder))
+        (own,) = [r for r in built["records"] if r["kind"] == "Pipeline"]
+        assert [d["location"].get("commit") for d in own["dependencies"]] == [_git(fred, "rev-parse", "HEAD").strip()]
+
+        recorded = laid.folder / "_chartbook" / "index.json"
+        recorded.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        document = json.loads(recorded.read_text(encoding="utf-8"))
+        (was,) = [r for r in document["records"] if r["kind"] == "Pipeline"]
+        was["dependencies"][0]["location"]["commit"] = "<b>not a commit</b>"  # anyone can write a store
+        recorded.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+        (own,) = [r for r in index.build_index(load_manifest(laid.folder))["records"] if r["kind"] == "Pipeline"]
+        assert "commit" not in own["dependencies"][0]["location"]
 
     def test_check_fails_on_a_gap_and_json_says_it(self, chain, monkeypatch):
         fred, rates, forecast = chain

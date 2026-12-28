@@ -6,6 +6,7 @@ made and said on stderr where nothing can ask. A catalog the settings name,
 and an old one that wants ``catalog migrate``, are left as they are.
 """
 import re
+from pathlib import Path
 
 import tomli
 import pytest
@@ -83,9 +84,16 @@ class TestAtATerminal:
         assert result.exit_code == 0, result.output
         assert "No catalog yet." in result.output
         assert f"Create one over your store at {config.get_store_url()}? [Y/n]: " in result.output
-        assert f"Made {config.get_global_catalog_path()}." in result.output
+        assert f"Made {_say.near(config.get_global_catalog_path())}." in result.output
         assert config.get_global_catalog_path().is_file()
         assert "acme/upstream   Test Pipeline\n" in result.output
+
+    def test_the_places_in_your_home_are_said_from_it(self, stored, monkeypatch):
+        """The question gave the store's whole path, two lines below one that gave it from ``~``."""
+        monkeypatch.setenv("CHARTBOOK_STORE", str(Path("~/.chartbook/store").expanduser()))
+        result = CliRunner().invoke(main, ["ls"], input="\n")
+        assert f"Create one over your store at {Path('~/.chartbook/store')}? [Y/n]: " in result.output
+        assert f"Made {Path('~/.chartbook/catalog.toml')}." in result.output
 
     def test_no_stops_a_command_that_needs_one(self, stored):
         result = CliRunner().invoke(main, ["ls"], input="n\n")
