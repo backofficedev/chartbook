@@ -568,6 +568,9 @@ def files_of(path: Union[str, Path], read: Reading, files=(), listed=(), inside=
 
 #: The column a read of a folder's files names each row's file in, for a moment.
 _FILE = "__chartbook_file__"
+#: How a file's rows find its keys: by its path. On Windows, DuckDB before 2.0 gives the path of a file it was
+#: named with an escape (:func:`_listed`) with ``\``, and its rows, matched to no keys, would be left out
+_BY_FILE = f"on replace(chartbook_files.{_FILE}, '\\', '/') = chartbook_keys.{_FILE}" if os.name == "nt" else f"using ({_FILE})"
 
 
 def _as_compared(path: str) -> str:
@@ -1825,7 +1828,7 @@ def _folder_sql(tables: list[str], folder: Path, by_file: Optional[dict] = None)
     selected = ", ".join([selected] + [f"chartbook_keys.{_identifier(key)}" for key in keys if key not in own])
     return (
         f"(select {selected} from {read_parquet}, filename = '{_FILE}') as chartbook_files "
-        f"join (values {rows}) as chartbook_keys({columns}) using ({_FILE}))"
+        f"join (values {rows}) as chartbook_keys({columns}) {_BY_FILE})"
     )
 
 
@@ -1850,7 +1853,7 @@ def _joined_sql(pairs: list) -> str:
     selected = ", ".join([selected] + [f"chartbook_keys.{_identifier(key)}" for key in keys if key not in own])
     return (
         f"(select {selected} from {read_parquet} as chartbook_files "
-        f"join (values {rows}) as chartbook_keys({columns}) using ({_FILE}))"
+        f"join (values {rows}) as chartbook_keys({columns}) {_BY_FILE})"
     )
 
 
