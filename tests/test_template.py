@@ -1203,8 +1203,8 @@ class TestARenderedProjectBuilds:
         result = _chartbook(project, "docs", "build")
         assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
         assert "scaffold_test has built nothing it declares yet" in result.stderr
-        assert f"  - notebook: _output/{NOTEBOOK}.ipynb" in result.stderr
-        assert "`chartbook run` runs its build script" in result.stderr
+        assert f"\n  notebook: _output/{NOTEBOOK}.ipynb\n" in result.stderr
+        assert "\n  chartbook run\n  chartbook docs build\n" in result.stderr
         assert (project / "docs" / "index.html").is_file()
         page = project / "docs" / "cb" / "notebooks" / "scaffold_test" / f"{NOTEBOOK}.html"
         assert "Not built yet" in page.read_text(encoding="utf-8")

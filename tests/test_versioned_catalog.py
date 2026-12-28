@@ -245,7 +245,7 @@ class TestWhatTheReviewFound:
         from chartbook import index
         from chartbook.manifest import load_manifest
 
-        with pytest.warns(UserWarning, match="4 snapshot records in the store cannot be read and are not shown"):
+        with pytest.warns(UserWarning, match="4 snapshot records in the store cannot be read, and are not shown"):
             index.build_index(load_manifest(root))
         _build(root, monkeypatch)
         # The two real ones are there all the same, and nothing was written anywhere else
