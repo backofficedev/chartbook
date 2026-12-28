@@ -183,3 +183,37 @@ def test_a_link_opens_what_the_site_has_at_its_section_and_is_words_otherwise(tm
     }
     assert records["acme/shown:note/found"]["docs_links"] == {"../src/run.py": "_files/acme--shown/src/run.py", "/src/": "asset:"}
     assert records["acme/shown:notebook/nb"]["docs_links"] == {"notes/found.md": "asset:note/found", "gone.md": "asset:"}
+
+
+@pytest.mark.parametrize(("printed", "shown"), [
+    (["\r  0%| | 0/2", "\r 50%|# | 1/2", "\r100%|##| 2/2\n"], "100%|##| 2/2\n"),
+    (["a long line\rshort"], "shortg line"), (["one\r\ntwo\r"], "one\ntwo"), (["no return\n", "at all"], "no return\nat all"),
+])
+def test_a_progress_bar_is_shown_once_as_it_ended(printed, shown):
+    """Every step of a bar was one line after another, a hundred for one loop; Jupyter shows the last."""
+    from chartbook.sitefiles import settle_progress_bars, settled_streams
+
+    streams = [{"output_type": "stream", "name": "stderr", "text": text} for text in printed]
+    other = {"output_type": "stream", "name": "stdout", "text": ["x\n", "y\n"]}
+    assert [o["text"] for o in settled_streams([*streams, other])] == [shown, "x\ny\n"]
+    assert settle_progress_bars({"cells": [{"outputs": [*streams, other]}, {"cell_type": "markdown"}]}) == ("\r" in "".join(printed))
+    assert streams[0]["text"] == printed[0]  # the notebook read is not changed
+
+
+def test_a_progress_bar_that_printed_a_million_steps_is_read_at_once():
+    from chartbook.sitefiles import settled_streams
+
+    (one,) = settled_streams([{"output_type": "stream", "name": "stdout", "text": "x" * 1_000_000 + "\rab" * 1_000_000}])
+    assert one["text"].startswith("abx") and len(one["text"]) == 1_000_000
+
+
+@pytest.mark.parametrize("writer", ["react", "sphinx", "mkdocs"])
+def test_each_writer_shows_a_progress_bar_once(tmp_path, writer):
+    bar = {"cell_type": "code", "metadata": {}, "source": "fit()", "execution_count": 1,
+           "outputs": [{"output_type": "stream", "name": "stderr", "text": "\r step 1 of 2\r step 2 of 2\n"}]}
+    folder = _project(tmp_path, '[notebooks.bar]\npath = "bar.ipynb"\n', {
+        "bar.ipynb": json.dumps({"cells": [bar], "metadata": {}, "nbformat": 4, "nbformat_minor": 4}),
+    })
+    _chartbook(folder, "docs build", writer)
+    pages = [p.read_text(encoding="utf-8") for p in (folder / "docs").rglob("*") if p.is_file() and "notebooks" in p.parts and p.suffix in (".html", ".js")]
+    assert any("step 2 of 2" in page for page in pages) and not any("step 1 of 2" in page for page in pages)

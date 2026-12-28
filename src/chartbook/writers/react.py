@@ -886,6 +886,8 @@ def notebook_page(notebook: dict) -> dict:
     ``MAX_WIDGET_OUTPUTS`` of them, or hand their frames more than
     ``MAX_WIDGET_BYTES`` of state in all.
     """
+    from chartbook.sitefiles import settled_streams
+
     models = saved_widgets(notebook)
     groups = widget_groups(models) if models else {}
     places: dict = {}  # a group -> its place in `widgets`
@@ -921,7 +923,7 @@ def notebook_page(notebook: dict) -> dict:
             continue
         if cell.get("cell_type") != "code":
             continue
-        outputs = [] if "remove-output" in tags else [o for o in map(shown_output, cell.get("outputs", [])) if o]
+        outputs = [] if "remove-output" in tags else [o for o in map(shown_output, settled_streams(cell.get("outputs", []))) if o]
         if "remove-stderr" in tags:
             outputs = [o for o in outputs if not (o["t"] == "stream" and o["name"] == "stderr")]
         shown = {"t": "code", "src": "" if "remove-input" in tags else source, "n": cell.get("execution_count"), "out": outputs}

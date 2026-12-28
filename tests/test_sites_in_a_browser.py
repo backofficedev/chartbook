@@ -444,7 +444,7 @@ FOUND = {
 
 
 #: Those not mended yet
-OPEN = {"a progress bar", "a note's front matter"}
+OPEN = {"a note's front matter"}
 
 
 def _until_mended(bug):

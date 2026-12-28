@@ -196,6 +196,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - On a React site, a link to a folder or to a file that is not there is its words, where it left the site for an error, and a link to a heading (`#costs`, `other.md#costs`) opens at it. A link that begins with `/` is read from the pipeline's folder, as GitHub reads it.
 - A table's merged cells (`colspan`, `rowspan`) are drawn merged on a React site, and a `mermaid` drawing shows as code, where it was an unknown block.
 - A long word in a name, a tag or a text breaks on a React site, where it pushed the whole page to the side on a phone.
+- A progress bar in a notebook shows once, as it ended, as Jupyter shows it: a site drew every step of it, one after another.
 
 ## [0.8.0] - 2026-12-24
 

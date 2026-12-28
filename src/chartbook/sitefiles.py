@@ -652,6 +652,58 @@ def edge_rules_as_html(notebook: dict) -> int:
     return written
 
 
+def _settled(text: str) -> str:
+    """Text printed to a terminal as it stands there at the end: a carriage return goes back to the start of its line,
+    and what is printed after it is over what was there."""
+    if "\r" not in text:
+        return text
+    lines = []
+    for line in re.sub(r"\r+\n", "\n", text).split("\n"):
+        shown = ""
+        for part in reversed(line.split("\r")):  # from the last, each earlier one only where it reaches further
+            shown += part[len(shown):]
+        lines.append(shown)
+    return "\n".join(lines)
+
+
+def settled_streams(outputs: list) -> list:
+    """A cell's outputs with its printed text as Jupyter shows it: each progress bar once, as it ended.
+
+    A bar is drawn by a carriage return and the whole line again, in one output or in one for each step, so streams
+    of one name that follow each other are one. A page showed every step of it, one after another.
+    """
+    shown: list = []
+    for output in outputs:
+        if isinstance(output, dict) and output.get("output_type") == "stream":
+            text = output.get("text", "")
+            text = "".join(str(part) for part in text) if isinstance(text, list) else str(text)
+            before = shown[-1] if shown else None
+            if isinstance(before, dict) and before.get("output_type") == "stream" and before.get("name") == output.get("name"):
+                before["text"].append(text)
+                continue
+            output = {**output, "text": [text]}
+        shown.append(output)
+    for output in shown:
+        if isinstance(output, dict) and output.get("output_type") == "stream":
+            output["text"] = _settled("".join(output["text"]))
+    return shown
+
+
+def settle_progress_bars(notebook: dict) -> int:
+    """Give each cell of a notebook that printed over its own lines the text as it ended (:func:`settled_streams`); how many cells were changed."""
+    changed = 0
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for cell in cells if isinstance(cells, list) else []:
+        outputs = cell.get("outputs") if isinstance(cell, dict) else None
+        if not isinstance(outputs, list):
+            continue
+        printed = [o.get("text") for o in outputs if isinstance(o, dict) and o.get("output_type") == "stream"]
+        if any("\r" in str(part) for text in printed for part in (text if isinstance(text, list) else [text])):
+            cell["outputs"] = settled_streams(outputs)
+            changed += 1
+    return changed
+
+
 #: What a notebook's markdown may show as a picture from the pipeline's folder; an SVG, which can
 #: hold a script, not in a site laid out from a store
 PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"})
@@ -921,7 +973,8 @@ def copy_notebook_pictures(notebook: dict, source: Path, copied: Path, root: Pat
 
 def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
     """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
-    each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), and the pictures its
+    each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), each progress bar as it
+    ended (:func:`settle_progress_bars`), and the pictures its
     markdown names from the pipeline's folder copied beside it (:func:`copy_notebook_pictures`).
 
     The copy in the build tree is changed, never the pipeline's notebook.
@@ -944,7 +997,7 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
             continue
         notebook = _read_notebook(copied, record)
         # Both, every time: `or` would skip the second once the first changed something
-        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook)]
+        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook), settle_progress_bars(notebook)]
         source = location.get("resolved_path")
         if source and record.get("pipeline") in folders:
             changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))
