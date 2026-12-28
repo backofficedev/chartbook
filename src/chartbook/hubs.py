@@ -156,6 +156,13 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             for why in [snapshot.stored_index(taken, stores)[1]] if why
         }
         held = [{record.get("id") for record in _own_records(taken)} for taken in versions]
+        # What each snapshot's index says of an asset, found once for all the assets
+        by_id = [_by_id(listed) for _, listed in indexes]
+        columns = {id(listed): _columns_of(listed) for _, listed in indexes}
+        charted = {
+            asset_id for r in indexes[0][1] if isinstance(r, dict) and r.get("kind") == "Chart" and isinstance(r.get("inputs"), list)
+            for asset_id in r["inputs"] if isinstance(asset_id, str)
+        }
         assets = {}
         from chartbook import indexdiff
         for taken, listed in indexes:
@@ -214,7 +221,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 from chartbook.versions import name_of
                 entry["name"] = name_of(taken, found)
                 entry["store"] = stores.name_of(taken.path)
-                own = next((r for r in listed if isinstance(r, dict) and r.get("id") == asset_id), None)
+                own = next(iter(by_id[i].get(asset_id, ())), None)
                 entry["present"] = own is not None or asset_id in held[i]
                 if own is not None:
                     entry.update(_facts(own))
@@ -226,7 +233,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                         entry["no_index"] = no_index[(taken.commit, taken.made_at)]
                 if own is not None and i + 1 < len(indexes) and _records_of(indexes[i + 1][1]):
                     # (An index before that is not there, or cannot be read, says nothing of whether this was added)
-                    before = [r for r in indexes[i + 1][1] if isinstance(r, dict) and r.get("id") == asset_id]
+                    before = by_id[i + 1].get(asset_id, [])
                     try:
                         diff = indexdiff.diff({"records": before}, {"records": [own]}, snapshots=True)
                         entry["changes"] = indexdiff.format_diff(diff)
@@ -277,15 +284,13 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if history[0][0] is not versions[0]:
                 # The page is made of an earlier snapshot's index: the newest has none, or does not have the asset
                 hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}
-            hub["series"] = sum(
-                1 for r in history[0][2]
-                if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and r.get("declared") is True
-            )  # documented ones: every column that can be addressed has a Series record
+            series = columns[id(history[0][2])].get(asset_id, [])
+            hub["series"] = sum(1 for r in series if r.get("declared") is True)  # documented ones: every column that can be addressed has a Series record
             if latest["kind"] == "Dataframe":
                 # What each column declares of itself: the pipeline's index has it in a record of its own, which a catalog's does not list
                 said = {}
-                for r in history[0][2]:
-                    if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and isinstance(r.get("column"), str):
+                for r in series:
+                    if isinstance(r.get("column"), str):
                         declared = {k: kept_for_a_page(r[k]) for k in ("description", "unit", "units", "bounds", "range") if k in r}
                         if declared:
                             said[r["column"]] = declared
@@ -293,10 +298,9 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     hub["series_meta"] = dict(list(said.items())[:STORED_ITEMS])
             if latest["kind"] == "Dataframe":
                 present = set(hub["metadata_present"])
-                current_records = indexes[0][1]
-                if any(isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and r.get("declared") is True for r in current_records):
+                if any(r.get("declared") is True for r in columns[id(indexes[0][1])].get(asset_id, [])):
                     present.add("series")
-                if any(isinstance(r, dict) and r.get("kind") == "Chart" and isinstance(r.get("inputs"), list) and asset_id in r["inputs"] for r in current_records):
+                if asset_id in charted:
                     present.add("linked_charts")
                 hub["metadata_present"] = sorted(present)
             from chartbook.index import stored_modified_at
@@ -438,6 +442,24 @@ def _own_records(taken) -> list:
     """The records a snapshot's own record lists of its assets, each a table; none where it lists none."""
     assets = getattr(taken, "assets", None)
     return [record for record in assets.values() if isinstance(record, dict)] if isinstance(assets, dict) else []
+
+
+def _by_id(listed) -> dict[str, list]:
+    """The records of a stored index by their ID, in the order listed; a list each, since an index from a store may have an ID twice."""
+    found: dict[str, list] = {}
+    for record in listed:
+        if isinstance(record, dict) and isinstance(record.get("id"), str):
+            found.setdefault(record["id"], []).append(record)
+    return found
+
+
+def _columns_of(listed) -> dict[str, list]:
+    """The records of a stored index's columns, by the dataframe each is of."""
+    found: dict[str, list] = {}
+    for record in listed:
+        if isinstance(record, dict) and record.get("kind") == "Series" and isinstance(record.get("dataframe"), str):
+            found.setdefault(record["dataframe"], []).append(record)
+    return found
 
 
 def _records_of(listed) -> list:

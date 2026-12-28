@@ -500,10 +500,10 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     if counted[0] < counted[1]:
         # Several rows a date (firms, towns): a line through every nth row would jump from one to another, so each date's mean
         means = [_this_column(name).cast(pl.Float64).fill_nan(None).mean() for name in drawn]
-        with_date = with_date.group_by(dates).agg(means).collect(engine="streaming").lazy()
+        with_date = with_date.group_by(_this_column(date_col)).agg(means).collect(engine="streaming").lazy()
     for column in drawn:
-        line = with_date.filter(_this_column(column).is_not_null()).select(dates, _this_column(column).cast(pl.Float64))
-        values = line.sort(dates, maintain_order=True).collect(engine="streaming").to_series(1).alias("values")
+        line = with_date.filter(_this_column(column).is_not_null()).select(_this_column(date_col), _this_column(column).cast(pl.Float64))
+        values = line.sort(_this_column(date_col), maintain_order=True).collect(engine="streaming").to_series(1).alias("values")
         if len(values) < 4:
             continue
         values = [v for v in values.gather_every(max(1, len(values) // 48)).to_list() if v is not None and math.isfinite(v)]
@@ -523,10 +523,10 @@ def _newest_rows(table, date_col: Optional[str]):
         return table.tail(PREVIEW_ROWS).collect()
     dates = _this_column(date_col)
     # The date the rows begin at is asked first, of that column alone, so that only rows from it on are sorted
-    latest = table.select(dates).filter(dates.is_not_null()).top_k(PREVIEW_ROWS, by=dates).collect(engine="streaming").to_series(0)
+    latest = table.select(_this_column(date_col)).filter(dates.is_not_null()).top_k(PREVIEW_ROWS, by=dates).collect(engine="streaming").to_series(0)
     if len(latest) < PREVIEW_ROWS:
-        return table.sort(dates, maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
-    return table.filter(dates >= latest.alias("dates").min()).sort(dates, maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
+        return table.sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
+    return table.filter(dates >= latest.alias("dates").min()).sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
 
 
 # --- notebooks ---------------------------------------------------------------------
@@ -1248,6 +1248,8 @@ class ReactWriter(SphinxWriter):
     manifest = None
     #: The folder :meth:`write` lays the site out in, while and after it does: which snapshots' own sites are there
     _html_dir = None
+    #: The page of each declared notebook and note, by its file (:meth:`_pages_by_file`)
+    _files_with_pages: Optional[dict] = None
 
     # --- the link scheme: the shell's routes ---------------------------------------
 
@@ -1350,8 +1352,7 @@ class ReactWriter(SphinxWriter):
 
         pipe_rec = self.records.get(pipeline_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
-        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None:
             return None
         whole = str(qref).split("#", 1)[0]
@@ -1386,8 +1387,7 @@ class ReactWriter(SphinxWriter):
             return None
         pipe_rec = self.records.get(pipe_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
-        return crosslinks.canonical_cb(href, pipe_id, deps, pipeline_ids, owner_claim=owner, require_kind=False)
+        return crosslinks.canonical_cb(href, pipe_id, deps, self.pipeline_ids, owner_claim=owner, require_kind=False)
 
     def _resolve_cb_route(self, link, pipeline_id: str) -> Optional[dict]:
         """Resolve a ``ProseLink`` against the trusted index into a React route payload for ``site.js``."""
@@ -1396,10 +1396,9 @@ class ReactWriter(SphinxWriter):
 
         if link.error or link.ref is None:
             return None
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         pipe_rec = self.records.get(pipeline_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None:
             return None
         qid = str(qref)
@@ -1417,7 +1416,7 @@ class ReactWriter(SphinxWriter):
             )
             target_rec = self.records.get(str(parent_ref))
         if target_rec is None:
-            return self._dependency_route(qref, pipeline_id, deps, pipeline_ids)
+            return self._dependency_route(qref, pipeline_id, deps, self.pipeline_ids)
         kind = target_rec.get("kind")
         if kind == "Series":
             parent = self.records.get(target_rec.get("dataframe", ""))
@@ -1593,6 +1592,17 @@ class ReactWriter(SphinxWriter):
         plain = safe_relative(path) if path else None
         return (base / plain).parent if plain is not None else base
 
+    def _pages_by_file(self) -> dict:
+        """By a pipeline's ID, the page of each notebook and note it declares, by the file it is in; made once for all the write-ups of a site."""
+        if self._files_with_pages is None:
+            self._files_with_pages = {}
+            for asset in self.records.values():
+                named = (asset.get("location") or {}).get("path")
+                if asset.get("kind") in ("Notebook", "Note") and isinstance(named, str):
+                    pages = self._files_with_pages.setdefault(asset.get("pipeline"), {})
+                    pages[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
+        return self._files_with_pages
+
     def _linked_files(self, text: str, folder: Path, record: dict, html_dir: Path, targets: Optional[list] = None) -> dict:
         """What a write-up's relative links and pictures become in this site, by the link as written.
 
@@ -1625,11 +1635,7 @@ class ReactWriter(SphinxWriter):
             return {}
         site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {str(page) for page in pipeline.get("site_pages") or []}
-        assets = {}
-        for asset in self.records.values():
-            named = (asset.get("location") or {}).get("path")
-            if asset.get("kind") in ("Notebook", "Note") and asset.get("pipeline") == pipeline.get("id") and isinstance(named, str):
-                assets[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
+        assets = self._pages_by_file().get(pipeline.get("id"), {})
         links = {}
         for written in (targets if targets is not None else link_targets(text)):
             # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)

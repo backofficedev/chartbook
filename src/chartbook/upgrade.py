@@ -607,13 +607,10 @@ def _project_claims(project, by_hand: list) -> None:
     del project["claims"]
 
 
-def _lineage_to_070(doc, section: str, key: str, present: list, *, declared: dict, by_hand: list, where: str) -> None:
+def _lineage_to_070(entry, present: list, *, declared: dict, by_hand: list, where: str) -> None:
     """The old lineage keys of one entry as ``depends_on``, each reference with its kind, edited in place:
-    a list keeps its comments, and one that is there keeps its own."""
+    a list keeps its comments, and one that is there keeps its own. *entry* gives the entry as it is now."""
     from chartbook.refs import legacy_ref_explicit
-
-    def entry():
-        return doc[section][key]  # anew after each edit: one written with dotted keys is a view of its lines
 
     def explicit(item, kind):
         if not isinstance(item, str) or not item.strip():
@@ -663,6 +660,16 @@ def _lineage_to_070(doc, section: str, key: str, present: list, *, declared: dic
         del _holder(entry(), old)[old]
 
 
+def _old_keys(section: str) -> set:
+    """The keys of an entry of *section* that :func:`_to_070` has something to do about."""
+    keys = {old for old, _, only in LEGACY_LINEAGE if only in (None, section)} | {"publishable", "provenance_path"}
+    if section in ("notes", "notebooks"):
+        keys |= {"docs", "docs_path"}
+    if section == "claims":
+        keys |= {"values", "table_path", "key_col", "key_cols"}
+    return keys
+
+
 def _to_070(doc, *, declared: dict, root: bool, by_hand: list, keyless: list, path: Path) -> None:
     from chartbook.manifest import claim_table_key_said
 
@@ -680,18 +687,26 @@ def _to_070(doc, *, declared: dict, root: bool, by_hand: list, keyless: list, pa
         entries = doc.get(section)
         if not isinstance(entries, Mapping):
             continue
-        for key in list(entries.keys()):
-            if not isinstance(doc[section][key], Mapping):
+        old_keys = _old_keys(section)
+        # Where a section's tables are not side by side in the file, tomlkit gathers them all again each time it is
+        # asked for: so an entry with nothing old in it is told from this one gathering
+        for key, said in list(entries.items()):
+            if not isinstance(said, Mapping):
+                continue
+            if not any(old in said for old in old_keys):
+                if section == "notebooks" and "publish" not in said:
+                    keyless.append((path, str(key), _parts(said)[-1]))
                 continue
             where = f"[{section}.{key}]"
 
             def entry():
-                return doc[section][key]  # noqa: B023 - anew after each edit: one written with dotted keys is a view of its lines
+                # One written with dotted keys is a view of its lines: anew after each edit
+                return doc[section][key] if isinstance(said, OutOfOrderTableProxy) else said  # noqa: B023
 
             # 1. The old lineage keys -> depends_on, each reference with its kind
             present = [(old, kind) for old, kind, only in LEGACY_LINEAGE if old in entry() and only in (None, section)]
             if present:
-                _lineage_to_070(doc, section, key, present, declared=declared, by_hand=by_hand, where=where)
+                _lineage_to_070(entry, present, declared=declared, by_hand=by_hand, where=where)
 
             # 2. publishable -> publish; a notebook with neither was left out of `chartbook publish` in 0.6
             if section == "notebooks":

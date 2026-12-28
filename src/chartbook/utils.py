@@ -530,7 +530,7 @@ def most_recent_valid_datapoints(
     date_expr = formats._this_column(date_col)
     kind = schema[date_col]
     if kind == pl.String:  # text dates, as a CSV has them
-        dates_of = text_dates(frame.select(date_expr).collect().to_series().alias("dates"))
+        dates_of = text_dates(frame.select(formats._this_column(date_col)).collect().to_series().alias("dates"))
         if dates_of is None:
             return "N/A", "N/A"
         frame = frame.collect().with_columns(dates_of.alias(date_col)).lazy()

@@ -292,6 +292,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A site is built in little memory, however many rows a small file has.** `chartbook docs build` and `chartbook snapshot` read a dataframe of up to 50 MB whole to preview it, and a well compressed file of 18 MB can hold 20 million rows: building its site took 1.9 GB, and takes 0.4.
 - A dataframe with a column that has values only in rows with no date shows its preview. The site left the whole preview out.
 - **A project from `chartbook init` can have the name of a package.** With uv, one called Pandas or Click could not be installed ("your project has an incompatible dependency on itself"), and one called Holidays went without the package `holidays`. The name in its `pyproject.toml` now ends in `_project`; its folder and its ID are as they were. One called Base is offered the folder `project_base`, since conda has an environment of that name already.
+- `chartbook upgrade`, `docs build`, `catalog build` and `snapshot` no longer slow down with the square of the number of dataframes and charts: `chartbook upgrade` on a project with 1,200 of each took 27.6 seconds and takes 0.9.
 
 ## [0.8.0] - 2026-12-24
 

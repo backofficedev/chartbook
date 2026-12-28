@@ -268,11 +268,8 @@ def staleness(
         raw = _read_raw_manifest(directory / MANIFEST_NAME)
     except (OSError, ValueError):
         raw = {}
-    try:
-        locked = read_lock(directory / LOCK_FILE)
-    except LockError:
-        locked = None
     now: dict = {}
+    pinned: Optional[dict] = None  # what chartbook.lock pins, read for the first input of another pipeline
     for key in trained_with:
         try:
             ref = parse_declared_ref(key, kind=None, require_kind=False)
@@ -301,8 +298,13 @@ def staleness(
                 if content is not None:
                     now[key] = content.content_hash
         else:
-            assets_map = locked.assets if locked else {}
-            record = assets_map.get(key) or assets_map.get(str(ref)) or assets_map.get(ref.explicit_str()) or {}
+            if pinned is None:
+                try:
+                    locked = read_lock(directory / LOCK_FILE)
+                except LockError:
+                    locked = None
+                pinned = locked.assets if locked else {}
+            record = pinned.get(key) or pinned.get(str(ref)) or pinned.get(ref.explicit_str()) or {}
             if record.get("content_hash"):
                 now[key] = record["content_hash"]
     return Staleness(snapshot.version_name(current.content_hash, hashes), dict(trained_with), now)
