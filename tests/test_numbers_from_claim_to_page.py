@@ -187,6 +187,28 @@ def test_a_code_among_others_keeps_its_digits():
     assert [r["x"] for r in rows.values()] == [1e5, "n/a", 0.5] and [r["r"] for r in rows.values()] == [7, 2.5, 3]
 
 
+@pytest.mark.parametrize("column", [
+    "03783310 912828E4 17275100", "912828E4 912828E7", "E11 1E10 E12", "0112 11---- 21", "01001-1234 02139 60601", "01001 #N/A 48001", "01001 missing 48001", "01 02 12",
+])
+def test_a_column_of_codes_is_text_all_of_it(column):
+    """In a column of CUSIPs without a letter 912828E4 was 9128280000, and beside a gap written #N/A 01001 was text and 48001 a number."""
+    assert _read(column) == column.split()
+
+
+@pytest.mark.parametrize(("column", "read"), [
+    ("1e5 <0.001 2E3", [1e5, "<0.001", 2e3]), ("0.42*** 012 1e5", ["0.42***", 12, 1e5]), ("5% 03 4", ["5%", 3, 4]), ("1,234 012 5", ["1,234", 12, 5]),
+    ("\u22123.2 02 1", ["\u22123.2", 2, 1]), ("-01 02 3", [-1, 2, 3]), ("+5 5. .5", [5, 5.0, 0.5]), ("1e5 2E3 NA", [1e5, 2e3, "NA"]), ("9223372036854775808 0 inf", [2**63, 0, "inf"]),
+])
+def test_a_column_with_an_amount_in_it_is_of_numbers(column, read):
+    """1e5 was text beside `<0.001`, so that a paper's right 100,000 was refused."""
+    assert _read(column) == read
+
+
+def _read(column: str) -> list:
+    text = "k,x\n" + "".join(f'r{i},"{cell}"\n' for i, cell in enumerate(column.split()))
+    return [row["x"] for row in claims.parse_csv_payload(text.encode(), "k").rows_by_key.values()]
+
+
 @pytest.mark.parametrize(("stored", "written", "latex"), [
     ("AR(1)", "AR(1)", False), ("17275R10", "17275R10", False), ("Q3 2024", "Q3 2024", False), ("S&P 500", r"S\&P~500", True), ("4.98", "4.98", False),
 ])

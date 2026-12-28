@@ -916,11 +916,10 @@ def parse_toml_payload(
 
 
 _INT_RE = re.compile(r"^[+-]?\d+\Z")
-_CODE_RE = re.compile(r"^0\d+\Z")
-#: What a code looks like that a number is not written as: 03783310, and 912828E4, which reads as 9128280000
-_CODE_LIKE_RE = re.compile(r"^(?:0\d+|\d+[eE]\d+)\Z")
-#: What a cell with no value may say, which is no word of the column's
-_NO_VALUE = frozenset({"n/a", "na", "nan", "nat", "null", "none", "-", "--", "\u2013", "\u2014", ".", "..", "inf", "-inf", "+inf", "infinity", "-infinity"})
+#: How a cell of a column of codes may be written: letters, digits and dashes, and no sign or decimal point
+_CODE_CELL_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z-]*\Z")
+#: A cell that no number is written as: 01001, 17275R10, 01001-1234, and 912828E4, which reads as 9128280000 (1e5 may be a number)
+_CODE_RE = re.compile(r"^(?:0\d+|\d{6,}[eE]\d+|(?!\d+[eE]-?\d+\Z)(?=.*\d)(?=.*[A-Za-z]).*|0\d+-\d+)\Z")
 _FLOAT_RE = re.compile(r"^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?\Z")
 
 
@@ -1033,19 +1032,16 @@ def parse_csv_payload(
             units.validate_bounds_spec(uspec, bounds=b_str, range_spec=r_dict, where=f"{where}.{col}")
             validated_bounds[col] = bspec
 
-    # A column of digits alone with a cell such as 01001 is of codes (FIPS, ZIP), all of it: as numbers they would
-    # lose their zeros. One with a unit or bounds, or with a 0.42 or a -3, is of numbers, whatever its cells look like
+    # A column of codes (FIPS, ZIP, CUSIP) is text, all of it: as numbers 01001 would lose its zero, and 912828E4 be
+    # 9128280000. One with a unit or bounds, or with a 0.42, a -3 or a 5% in it, is of numbers, whatever its other
+    # cells look like. A cell with no digit, a gap written n/a, says nothing of what the others are
     codes = set()
-    # A column with words in it, or codes such as 17275R10: its 03783310 and 912828E4 are codes too, never numbers
-    of_text = set()
     for i, col in enumerate(headers):
         if col in canonical_units or col in validated_bounds:
             continue
-        cells = [cell for cell in (row[i].strip() for row in rows_raw[1:] if len(row) > i) if cell and cell.lower() not in _NO_VALUE]
-        if all(cell.isascii() and cell.isdigit() for cell in cells) and any(map(_CODE_RE.match, cells)):
+        cells = [cell for cell in (row[i].strip() for row in rows_raw[1:] if len(row) > i) if any(map(str.isdigit, cell))]
+        if all(map(_CODE_CELL_RE.match, cells)) and any(map(_CODE_RE.match, cells)):
             codes.add(col)
-        elif any(not _INT_RE.match(cell) and not _FLOAT_RE.match(cell) for cell in cells):
-            of_text.add(col)
     rows_by_key: dict[str, dict[str, Any]] = {}
     for line_no, raw_row in enumerate(rows_raw[1:], start=2):
         if not raw_row or all(not cell.strip() for cell in raw_row):
@@ -1061,7 +1057,7 @@ def parse_csv_payload(
                     cell_text,
                     is_key_col=(col in key_cols),
                     has_unit=(col in canonical_units and not units.parse_unit(canonical_units[col]).custom),
-                    is_code=(col in codes or (col in of_text and _CODE_LIKE_RE.match(cell_text.strip()) is not None)),
+                    is_code=(col in codes),
                 )
             except ValueError as err:
                 raise ValueError(f"{where} line {line_no}, column {col!r}: {err}") from err
