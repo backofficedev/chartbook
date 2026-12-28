@@ -192,6 +192,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A catalog's page of a table shows its picture, HTML page, Markdown or PDF**, where the table is such a file alone. It said "Nothing of this table was recorded to show", though the snapshot has the file. A Sphinx or MkDocs catalog shows the picture and the page too.
 - `chartbook docs build --incremental` with nothing changed writes nothing. It gave `.nojekyll` a new time at each build.
 - **A Plotly chart written with `include_plotlyjs="directory"` is drawn in every site.** It was an empty box, since `plotly.min.js` stayed behind; so was any `.html` chart or table with a script in its own folder. `chartbook run --check` warns of one that loads a script which is not there.
+- **No backslash is shown before a dollar in code.** On a React site, `export A=$HOME` in code by its indent, or in a fence deep in a list, had one, and so did a price in an HTML table of a README.
 
 ## [0.8.0] - 2026-12-24
 

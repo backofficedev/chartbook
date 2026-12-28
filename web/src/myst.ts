@@ -289,7 +289,7 @@ function findClosingSingleDollar(s: string, start: number): number {
   return -1;
 }
 
-function escapeParagraphDollars(para: string): string {
+function escapeParagraphDollars(para: string, literal: string): string {
   let out = "";
   let i = 0;
   while (i < para.length) {
@@ -324,13 +324,13 @@ function escapeParagraphDollars(para: string): string {
       const prev = i > 0 ? para[i - 1] : "";
       const next = i + 1 < para.length ? para[i + 1] : "";
       if (/[0-9]/.test(prev) || !next || /\s/.test(next)) {
-        out += "\\$";
+        out += literal;
         i++;
         continue;
       }
       const end = findClosingSingleDollar(para, i + 1);
       if (end < 0) {
-        out += "\\$";
+        out += literal;
         i++;
         continue;
       }
@@ -347,7 +347,7 @@ function escapeParagraphDollars(para: string): string {
         out += para.slice(i, end + 1);
         i = end + 1;
       } else {
-        out += "\\$";
+        out += literal;
         i++;
       }
       continue;
@@ -362,8 +362,11 @@ function escapeParagraphDollars(para: string): string {
  * Escapes currency/literal `$` signs outside code fences, display math, inline
  * code, and genuine `$...$` inline math so `markdown-it-dollarmath` does not
  * swallow financial prose or `cb:` links between two dollar amounts.
+ *
+ * @param literal What each is written as. Code in a deep fence or by its indent, and a block of HTML, are not told from
+ * prose here, and there a backslash is shown: `parsed` writes a character of its own, and puts the dollars back.
  */
-export function escapeCurrencyDollars(text: string): string {
+export function escapeCurrencyDollars(text: string, literal = "\\$"): string {
   const parts = text.split(/(\r?\n)/);
   const lines: string[] = [];
   const eols: string[] = [];
@@ -383,7 +386,7 @@ export function escapeCurrencyDollars(text: string): string {
     if (!paraIndices.length) return;
     let para = "";
     for (const idx of paraIndices) para += lines[idx] + eols[idx];
-    out += escapeParagraphDollars(para);
+    out += escapeParagraphDollars(para, literal);
     paraIndices = [];
   };
 
@@ -455,12 +458,31 @@ export function escapeCurrencyDollars(text: string): string {
   return out;
 }
 
-function transform(text: string, numbered: boolean): MystNode {
-  const file = new VFile();
-  const tree = mystParse(escapeCurrencyDollars(text), {
+/** The text as the parser reads it, with each dollar that is money a dollar again wherever it stands: in code and in HTML too. */
+function parsed(text: string): MystNode {
+  // a character of the private range that the text does not have: to the parser it is a letter like any other
+  let mark = 0xe000;
+  while (text.includes(String.fromCharCode(mark))) mark++;
+  const literal = String.fromCharCode(mark);
+  const written = escapeCurrencyDollars(text, literal);
+  const tree = mystParse(written, {
     markdownit: { linkify: true, typographer: true },
     extensions: { strikethrough: true },
   } as any) as MystNode;
+  if (written === text) return tree;
+  const inAddress = encodeURIComponent(literal);
+  const back = (value: unknown): unknown => {
+    if (typeof value === "string") return value.replaceAll(literal, "$").replaceAll(inAddress, "$");
+    if (Array.isArray(value)) return value.map(back);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, back(v)]));
+    return value;
+  };
+  return back(tree) as MystNode;
+}
+
+function transform(text: string, numbered: boolean): MystNode {
+  const file = new VFile();
+  const tree = parsed(text);
   // numbering is read from the page's frontmatter, as mystmd reads a page's own
   const state = new ReferenceState("page", { frontmatter: { numbering: { equation: { enabled: numbered } } } as any, vfile: file });
   // Its targets by name in a table with no prototype: a link to `constructor` or `__proto__` found

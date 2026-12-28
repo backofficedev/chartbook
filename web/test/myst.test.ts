@@ -258,3 +258,29 @@ test("a task keeps its box in a loose list too, and struck words are struck", ()
   assert.deepEqual(list.children!.map((item) => text(item)), ["done", "to do", "plain"]);
   assert.equal(text(find(blocks("a <del>struck</del> word")[0], "delete")!), "struck");
 });
+
+test("a dollar in code or in HTML is as it was written, however deep the code is", () => {
+  const all = (n: MystNode): string => (n.type === "html" || n.type === "code" || n.type === "inlineCode" || n.type === "text" ? (n.value ?? "") + "\n" : (n.children ?? []).map(all).join(""));
+  const said = (text: string) => all(parseMyst(text));
+  const code = [
+    "    export A=$HOME",
+    "- one\n\n  ```sh\n  export A=$HOME\n\n  echo $5\n  ```",
+    "1. a\n\n   - b\n\n     ~~~sh\n     export A=$HOME\n     ~~~",
+    "> ```sh\n> export A=$HOME\n> ```",
+    "```{code-block} sh\nexport A=$HOME\n```",
+    "<table><tr><td>$5</td><td>$HOME</td></tr></table>",
+    "<b>$8</b> and `$HOME` and $5",
+  ];
+  for (const text of code) {
+    const shown = said(text);
+    assert.ok(!shown.includes("\\"), `${text} has a backslash: ${shown}`);
+    assert.match(shown, /\$/, text);
+    assert.doesNotMatch(shown, /[\ue000-\uf8ff]/, text);
+  }
+  // one that the author wrote stays: in code it is the code's
+  assert.match(said("    echo \\$5"), /echo \\\$5/);
+  // an address keeps its dollar, and a text that has the parser's own character keeps that
+  const link = (n: MystNode): MystNode | undefined => (n.type === "link" ? n : (n.children ?? []).map(link).find(Boolean));
+  assert.equal(link(parseMyst("[a](https://example.com/$5) for $6"))?.url, "https://example.com/$5");
+  assert.match(said("\ue000 costs $5"), /\ue000 costs \$5/);
+});
