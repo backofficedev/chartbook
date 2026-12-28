@@ -1004,7 +1004,7 @@ class SphinxWriter:
         from chartbook.config import untrusted_source
         from chartbook.indexdiff import _leaves
         from chartbook.sitefiles import _pipeline_folders, table_display_file
-        from chartbook.writers.values import short_text
+        from chartbook.writers.values import row_cells, short_text
 
         kind = record.get("kind")
         location = record.get("location") or {}
@@ -1061,7 +1061,7 @@ class SphinxWriter:
             units = table.get("units") if isinstance(table.get("units"), dict) else {}
             head = "".join(f"<th>{_html_line(_column_head(c, units))}</th>" for c in columns)
             body = "".join(
-                "<tr>" + "".join(f"<td>{_html_line('' if row.get(c) is None else row[c])}</td>" for c in columns) + "</tr>"
+                "<tr>" + "".join(f"<td>{_html_line(cell)}</td>" for cell in row_cells(row, columns, table)) + "</tr>"
                 for row in (table.get("rows") or [])[: self.EMBED_ROWS] if isinstance(row, dict)
             )
             more = _first_of(self.EMBED_ROWS, len(table.get("rows") or []), "rows", tag=True)
@@ -1518,7 +1518,7 @@ class SphinxWriter:
             head = "".join(f"<th>{_html_line(_column_head(c, units_map))}</th>" for c in cols)
             body = "".join(
                 (f'<tr id="{_html_line(values_mod.row_key(row, key_cols))}">' if key_cols else "<tr>")
-                + "".join(f"<td>{_html_line(values_mod.cell_text(row.get(c)) if row.get(c) is not None else '')}</td>" for c in cols)
+                + "".join(f"<td>{_html_line(cell)}</td>" for cell in values_mod.row_cells(row, cols, table))
                 + "</tr>"
                 for row in (table.get("rows") or [])[:PAGE_ROWS] if isinstance(row, dict)
             )
@@ -3008,6 +3008,7 @@ class SphinxWriter:
             ]
         elif kind in ("Claim", "Table"):
             from chartbook.indexdiff import _leaves
+            from chartbook.writers import values as values_mod
 
             body_text = _stored_text(stored.get("body")) if kind == "Claim" else ""
             if body_text:
@@ -3019,27 +3020,23 @@ class SphinxWriter:
                 lines += [_one_html_line(f'<figure class="cb-embed cb-table">{texir.to_html(stored["tex"])}</figure>'), ""]
             vals = _leaves(stored["values"]) if isinstance(stored.get("values"), dict) else {}  # a group's values by their path
             if vals:
-                lines += ["## Values", "", "| Key | Value | Unit |", "|---|---|---|"]
+                lines += ["## Values", "", "| Key | Value | Unit | Details |", "|---|---|---|---|"]
                 for k in sorted(vals):
-                    v, at = vals[k], _place(k)
-                    if isinstance(v, dict) and "value" in v:
-                        lines.append(f"| {at}{_code(k)} | {_code(v['value'])} | {_code(v.get('unit', ''))} |")
-                    elif isinstance(v, dict) and "values" in v:
-                        lines.append(f"| {at}{_code(k)} | {_code(v['values'])} | {_code(v.get('unit', ''))} |")
-                    else:
-                        lines.append(f"| {at}{_code(k)} | {_code(v)} | |")
+                    shown = values_mod.value_row(k, vals[k])
+                    lines.append(
+                        f"| {_place(k)}{_code(k)} | {_code(shown['value'])} | {_code(shown['unit']) if shown['unit'] else ''} |"
+                        f" {_as_text(' · '.join(shown['details']))} |"
+                    )
                 lines += [""]
             tbl = stored.get("table") if isinstance(stored.get("table"), dict) else {}
             if isinstance(tbl.get("columns"), list) and tbl["columns"]:
-                from chartbook.writers import values as values_mod
-
                 cols = [str(c) for c in tbl["columns"]]
                 key_cols = values_mod.key_columns(tbl)
                 lines += ["## Table", "", "| " + " | ".join(_as_text(c) for c in cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
                 for row in (tbl.get("rows") or [])[:PAGE_ROWS]:
                     if isinstance(row, dict):
                         at = _place(values_mod.row_key(row, key_cols)) if key_cols else ""
-                        lines.append("| " + at + " | ".join(_as_text("" if row.get(c) is None else str(row.get(c))) for c in cols) + " |")
+                        lines.append("| " + at + " | ".join(_as_text(cell) for cell in values_mod.row_cells(row, cols, tbl)) + " |")
                 lines += [""]
                 more = _first_of(PAGE_ROWS, len(tbl.get("rows") or []), "rows")
                 if more:
@@ -4002,14 +3999,11 @@ def _parts(record: dict) -> Optional[dict]:
 
 
 def _format_metric(value) -> str:
-    """A score for a table: whole numbers whole, others to six significant digits, strings escaped."""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):
-        return f"{value:.6g}"
-    return _as_text(value)
+    """A score for a table, as every page writes it (:func:`chartbook.writers.values.fmt_score`), escaped."""
+    from chartbook.writers.values import fmt_score
+
+    shown = fmt_score(value)
+    return shown if re.fullmatch(r"-?[0-9][0-9.,e+-]*", shown) else _as_text(shown)
 
 
 def _most_recent_valid_datapoints(

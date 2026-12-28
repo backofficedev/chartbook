@@ -28,7 +28,6 @@ store of the machine that built the index.
 from __future__ import annotations
 
 import copy
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Union
@@ -378,7 +377,7 @@ def _short(value) -> str:
         return "(none)"
     if isinstance(value, (int, float)):
         return str(value)
-    return json.dumps(value, default=str, ensure_ascii=False)
+    return jsonfile.dumps(value, default=str, ensure_ascii=False)
 
 
 def column_words(change) -> list[str]:
@@ -409,7 +408,7 @@ def _fmt_claim_scalar(entry) -> str:
         return text
     if isinstance(entry, dict) and "values" in entry:
         unit = entry.get("unit")
-        vals = json.dumps(entry["values"], default=str, ensure_ascii=False)
+        vals = jsonfile.dumps(entry["values"], default=str, ensure_ascii=False)
         return f"{vals} {unit}" if unit else vals
     return _short(entry)
 

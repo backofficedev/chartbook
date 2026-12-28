@@ -10,9 +10,12 @@ Sphinx pages list the rows; both writers give a link to a value (a claim's
 
 from __future__ import annotations
 
-import json
 import math
+import re
+from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any, Optional
+
+from chartbook import jsonfile
 
 
 def is_estimate(v: Any) -> bool:
@@ -39,6 +42,26 @@ def leaves(values: Any, prefix: str = "") -> list[tuple[str, Any]]:
     return out
 
 
+#: Room for every digit of a number below 1e21 to eight places
+_WIDE = Context(prec=60)
+#: A whole number so large that a page has it as text (a script rounds it): counted, it is grouped as any other
+_LONG_WHOLE_RE = re.compile(r"-?[1-9][0-9]{15,399}")
+
+
+def _number_text(v: Any) -> str:
+    """A number as JavaScript's ``String(v)`` writes it, so that both writers show the same: ``2``, ``0.00001``, ``1e-7``."""
+    if isinstance(v, int):
+        return str(v)
+    if not math.isfinite(v):
+        return str(jsonfile.in_words(v))
+    if v.is_integer() and abs(v) < 1e21:
+        return str(int(Decimal(repr(v))))  # the digits it was written with, and zeros after them
+    if 1e-6 <= abs(v) < 1e-4:
+        return f"{Decimal(repr(v)):f}"  # Python writes 1e-05 here
+    mantissa, e, exponent = repr(v).partition("e")
+    return f"{mantissa}e{int(exponent):+d}" if e else mantissa
+
+
 def fmt_num(v: Any, counted: bool = False) -> str:
     """A number as a values view writes it (``fmtNum``): a tiny one to four figures.
 
@@ -47,21 +70,32 @@ def fmt_num(v: Any, counted: bool = False) -> str:
     """
     if v is None:
         return "—"
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if isinstance(v, int):
-        return f"{v:,}" if counted else str(v)
-    if isinstance(v, float):
-        if v.is_integer() and abs(v) < 1e21:
-            return f"{int(v):,}" if counted else str(int(v))
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if counted and (isinstance(v, int) or (v.is_integer() and abs(v) < 1e21)):
+            return f"{int(_number_text(v)):,}"
         if 0 < abs(v) < 1e-4:
             # four figures, as JavaScript's toPrecision(4) writes them
-            if abs(v) >= 1e-6:
-                return f"{v:.{3 - math.floor(math.log10(abs(v)))}f}"
             mantissa, _, exponent = f"{v:.3e}".partition("e")
-            return f"{mantissa}e{int(exponent)}"
-        return repr(v)
+            return f"{v:.{3 - int(exponent)}f}" if int(exponent) >= -6 else f"{mantissa}e{int(exponent)}"
+        return _number_text(v)
+    if counted and isinstance(v, str) and _LONG_WHOLE_RE.fullmatch(v):
+        return f"{int(v):,}"
     return cell_text(v)
+
+
+def fmt_score(v: Any) -> str:
+    """A model's score as every page writes it (``fmtScore``): to four decimals, and to four figures where those say less."""
+    if isinstance(v, bool) or not isinstance(v, float):
+        return fmt_num(v, True)
+    if not math.isfinite(v) or abs(v) >= 1e21 or v == 0:
+        return _number_text(v)
+    if abs(v) < 1e-4:
+        return _number_text(float(f"{v:.3e}"))
+    places = 3 - math.floor(math.log10(abs(v))) if abs(v) < 0.1 else 4
+    while not v.is_integer() and places < 8 and float(f"{v:.{places}f}").is_integer():
+        places += 1  # never as a whole number it is not
+    shown = f"{Decimal(repr(v)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP, context=_WIDE):,f}"
+    return shown.rstrip("0").rstrip(".") if "." in shown else shown
 
 
 def cell_text(v: Any) -> str:
@@ -70,6 +104,8 @@ def cell_text(v: Any) -> str:
         return "—"
     if isinstance(v, bool):
         return "true" if v else "false"
+    if isinstance(v, float):
+        return _number_text(v)
     if isinstance(v, list):
         return "[" + ", ".join(cell_text(x) for x in v) + "]"
     if isinstance(v, dict):
@@ -78,7 +114,7 @@ def cell_text(v: Any) -> str:
         if is_vector(v):
             return cell_text(v["values"])
         try:
-            return json.dumps(v, ensure_ascii=False, default=str)
+            return jsonfile.dumps(v, ensure_ascii=False, default=str)
         except (TypeError, ValueError):
             return "—"
     return str(v)
@@ -137,6 +173,13 @@ def key_columns(table: dict) -> list[str]:
 def row_key(row: dict, key_cols: list[str]) -> str:
     """A row's part: its key columns' values joined by ``/`` (``full/1``)."""
     return "/".join(cell_text(row.get(c)) for c in key_cols)
+
+
+def row_cells(row: dict, columns: list[str], table: dict) -> list[str]:
+    """A keyed table's row as text, a cell for each of *columns*: an amount grouped where its column has a unit, a key never."""
+    keys = key_columns(table)
+    units = table.get("units") if isinstance(table.get("units"), dict) else {}
+    return [fmt_num(row.get(c), bool(units.get(c)) and c not in keys) for c in columns]
 
 
 def _with_unit(text: str, unit: Any) -> str:

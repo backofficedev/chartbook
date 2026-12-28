@@ -84,7 +84,7 @@ class TestAudit15WritersAndSitefiles:
     def test_format_metric_escapes_strings(self):
         assert sphinx_writer._format_metric(True) == "true"
         assert sphinx_writer._format_metric(42) == "42"
-        assert sphinx_writer._format_metric(0.2123456) == "0.212346"
+        assert sphinx_writer._format_metric(0.2123456) == "0.2123"
         escaped = sphinx_writer._format_metric("train | test\n<script>alert(1)</script>")
         assert "\n" not in escaped
         assert "|" not in escaped

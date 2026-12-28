@@ -19,15 +19,20 @@ export function leaves(values: Record<string, any>, limit = Infinity, prefix = "
   return out;
 }
 
+/** A whole number so large that a page has it as text (a script rounds it): counted, it is grouped as any other. */
+const LONG_WHOLE = /^-?[1-9][0-9]{15,399}$/;
+
 /** A number as a values view writes it. A whole one has its thousands grouped only where it is *counted*, or has a unit: a year or a ZIP code is no amount. */
 export function fmtNum(v: unknown, counted = false): string {
   if (v == null) return "—";
   if (typeof v === "boolean") return v ? "true" : "false";
   if (typeof v === "number") {
+    if (v === 0) return "0"; // and not "-0"
     if (Number.isInteger(v)) return (counted && Math.abs(v) < 1e21 ? v.toLocaleString("en-US") : String(v));
     if (Math.abs(v) > 0 && Math.abs(v) < 1e-4) return v.toPrecision(4);
     return String(v);
   }
+  if (counted && typeof v === "string" && LONG_WHOLE.test(v)) return BigInt(v).toLocaleString("en-US");
   return cellText(v);
 }
 
@@ -138,14 +143,15 @@ export function columnHead(col: string, units: Record<string, unknown> | undefin
  */
 export function shortNumber(v: number, useGrouping = true): string {
   const size = Math.abs(v);
-  let places = size && size < 0.1 ? Math.min(3 - Math.floor(Math.log10(size)), 20) : 4;
+  if (!size || size >= 1e21) return String(v); // 0 (and not "-0"); 1.5e+300, not its 301 digits; NaN
+  let places = size < 0.1 ? Math.min(3 - Math.floor(Math.log10(size)), 20) : 4;
   if (!Number.isInteger(v)) while (places < 8 && Number.isInteger(Number(v.toFixed(places)))) places++;
   return v.toLocaleString("en-US", { maximumFractionDigits: places, useGrouping });
 }
 
 /** A model's score: a number in short; a word, or true or false, as it is. */
 export function fmtScore(v: unknown): string {
-  if (typeof v !== "number") return cellText(v);
+  if (typeof v !== "number") return fmtNum(v, true);
   if (v && Math.abs(v) < 1e-4) return String(Number(v.toPrecision(4)));
   return shortNumber(v);
 }

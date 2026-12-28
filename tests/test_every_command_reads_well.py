@@ -218,7 +218,7 @@ def test_from_another_folder_a_command_to_type_names_the_project(computer, said_
         folder = _quoted(computer.here / line.args.rpartition("/")[2])
         for lead, command in to_type(said):
             option = "-C" if command.startswith("git ") else "--project-dir"
-            if lead in FOR_ANOTHER_PROJECT or not (of_a_project(command) or option == "-C"):
+            if lead in FOR_ANOTHER_PROJECT or lead.startswith("In a clone of the repository of ") or not (of_a_project(command) or option == "-C"):
                 continue
             named += 1
             if f" {option} {folder}" not in command:

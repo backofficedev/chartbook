@@ -95,9 +95,9 @@ def test_the_order_reviews_were_said_in():
     def review(at=None, file="./reviews/a.toml"):
         return {"source_path": file, "fields": {} if at is None else {"reviewed_at": at}}
 
-    # by the moment, whatever its zone; one with no time, or none that can be read, after the one above it
+    # by the moment, whatever its zone; one with no time, or none that can be read, after all that are above it
     said = [review("2026-12-01T10:00:00Z"), review("2026-12-01T11:00:00+05:00"), review(), review("soon"), review("2026-12-01T06:30:00Z", "./reviews/b.toml")]
-    assert reviews.newest_first(said) == [said[0], said[4], said[3], said[2], said[1]]
+    assert reviews.newest_first(said) == [said[3], said[2], said[0], said[4], said[1]]
     # a day alone is after what is above it of that day, and before the next day
     said = [review("2026-12-01T10:00:00Z"), review("2026-12-01"), review("2026-12-02T00:00:01Z")]
     assert reviews.newest_first(said) == [said[2], said[1], said[0]]
@@ -187,6 +187,28 @@ def test_a_code_among_others_keeps_its_digits():
     assert [r["x"] for r in rows.values()] == [1e5, "n/a", 0.5] and [r["r"] for r in rows.values()] == [7, 2.5, 3]
 
 
+@pytest.mark.parametrize("column", [
+    "03783310 912828E4 17275100", "912828E4 912828E7", "E11 1E10 E12", "0112 11---- 21", "01001-1234 02139 60601", "01001 #N/A 48001", "01001 missing 48001", "01 02 12",
+])
+def test_a_column_of_codes_is_text_all_of_it(column):
+    """In a column of CUSIPs without a letter 912828E4 was 9128280000, and beside a gap written #N/A 01001 was text and 48001 a number."""
+    assert _read(column) == column.split()
+
+
+@pytest.mark.parametrize(("column", "read"), [
+    ("1e5 <0.001 2E3", [1e5, "<0.001", 2e3]), ("0.42*** 012 1e5", ["0.42***", 12, 1e5]), ("5% 03 4", ["5%", 3, 4]), ("1,234 012 5", ["1,234", 12, 5]),
+    ("\u22123.2 02 1", ["\u22123.2", 2, 1]), ("-01 02 3", [-1, 2, 3]), ("+5 5. .5", [5, 5.0, 0.5]), ("1e5 2E3 NA", [1e5, 2e3, "NA"]), ("9223372036854775808 0 inf", [2**63, 0, "inf"]),
+])
+def test_a_column_with_an_amount_in_it_is_of_numbers(column, read):
+    """1e5 was text beside `<0.001`, so that a paper's right 100,000 was refused."""
+    assert _read(column) == read
+
+
+def _read(column: str) -> list:
+    text = "k,x\n" + "".join(f'r{i},"{cell}"\n' for i, cell in enumerate(column.split()))
+    return [row["x"] for row in claims.parse_csv_payload(text.encode(), "k").rows_by_key.values()]
+
+
 @pytest.mark.parametrize(("stored", "written", "latex"), [
     ("AR(1)", "AR(1)", False), ("17275R10", "17275R10", False), ("Q3 2024", "Q3 2024", False), ("S&P 500", r"S\&P~500", True), ("4.98", "4.98", False),
 ])
@@ -263,6 +285,27 @@ def test_the_workbook_of_a_paper_says_which_value_the_paper_prints_is_old(tmp_pa
     assert code == 1 and same == big and peak[1] == 5.02 and peak[3] == "FAIL" and "gives 4.98" in peak[4]
 
 
+# At the command line ---------------------------------------------------------------------------
+
+
+def test_a_value_is_printed_with_its_interval_and_an_empty_cell_is_empty(tmp_path):
+    """`claims show` left out `ci`, and `tables show` and `tables get` said `None` for a gap, which a script took for a word."""
+    data = {"peak": {"value": 5.02, "se": 0.15, "ci": [4.7, 5.3], "p_value": 0.01, "n": 60, "unit": "pct"}, "bare": 1}
+    folder = _project(tmp_path / "rates", claims={"n": {"body": "Words.", "data": data}}, tables={"t": {"path": "./t.csv", "key_col": "k"}})
+    (folder / "t.csv").write_text("k,x,y\na,,1\nb,2,\n", encoding="utf-8")
+
+    def said(*typed):
+        result = CliRunner().invoke(main, [*typed, "--project-dir", str(folder)])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    shown = said("claims", "show", "claim/n")
+    assert "  peak = 5.02 pct (se=0.15, ci=[4.7, 5.3], p=0.01, n=60)\n" in shown and "  bare = 1\n" in shown
+    shown = said("tables", "show", "table/t")
+    assert "None" not in shown and [line.split() for line in shown.splitlines()[-2:]] == [["a", "1"], ["b", "2"]]
+    assert said("tables", "get", "table/t#a/x") == "\n" and said("tables", "get", "table/t#a/y") == "1\n"
+
+
 # Scores --------------------------------------------------------------------------------------
 
 
@@ -282,7 +325,7 @@ def test_the_scores_of_a_catalogs_sphinx_site_have_it_too():
 
     stored = kept_for_a_page({"metrics": {"rmse": float("nan"), "n": 12345678901234567890, "r2": -0.031, "note": "text"}})
     page = "\n".join(SphinxWriter({"records": [], "pipelines": []}, theme="catalog")._stored_model_sections({}, stored, "p.md"))
-    assert "| rmse | NaN |" in page and "| n | 12345678901234567890 |" in page and "| r2 | -0.031 |" in page and "note" not in page
+    assert "| rmse | NaN |" in page and "| n | 12,345,678,901,234,567,890 |" in page and "| r2 | -0.031 |" in page and "note" not in page
 
 
 def test_a_review_of_a_whole_pipeline_is_said_by_its_commit():

@@ -300,6 +300,7 @@ def _lock_inputs_digest(path: Path, companions: bool = True, lists: bool = False
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
+            allow_nan=True,
         )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     # Legacy v1/v2/v3 flat records format: normalize to the same canonical shape as v4
@@ -324,6 +325,7 @@ def _lock_inputs_digest(path: Path, companions: bool = True, lists: bool = False
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
+        allow_nan=True,
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -570,7 +572,7 @@ def _write(path: Path, note: dict) -> None:
     beside = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with open(beside, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(note, file, indent=1, sort_keys=True)
+            jsonfile.dump(note, file, indent=1, sort_keys=True)
         replace_when_let(beside, path)
     finally:
         try:

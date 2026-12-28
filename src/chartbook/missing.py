@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import lock, snapshot
+from chartbook import jsonfile, lock, snapshot
 from chartbook.gitcache import GitCache, GitError, default_git_cache
 from chartbook.store import Store, StoreError, StoreNotAvailableError, without_companions
 
@@ -253,8 +253,8 @@ def _address(value: object) -> Optional[str]:
 
 def _entry_with_its_repository(key: str, entry: dict) -> str:
     """A dependency's line in ``[dependencies]`` as it is, with a ``repository`` for the reader to fill in; empty where it holds what a terminal cannot show."""
-    values = [f"{name} = {json.dumps(entry[name], ensure_ascii=False)}" for name in ("id", "commit", "store", "mode") if isinstance(entry.get(name), str)]
-    line = f"{json.dumps(key, ensure_ascii=False)} = {{ {', '.join([*values, 'repository = ' + json.dumps(ADDRESS_TO_FILL_IN)])} }}"
+    values = [f"{name} = {jsonfile.dumps(entry[name], ensure_ascii=False)}" for name in ("id", "commit", "store", "mode") if isinstance(entry.get(name), str)]
+    line = f"{jsonfile.dumps(key, ensure_ascii=False)} = {{ {', '.join([*values, 'repository = ' + jsonfile.dumps(ADDRESS_TO_FILL_IN)])} }}"
     return line if line == _plain(line, most=1000) else ""
 
 

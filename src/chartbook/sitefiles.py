@@ -733,11 +733,11 @@ def _read_notebook(copied: Path, record: dict) -> dict:
 
 def _write_notebook(notebook: dict, copied: Path) -> None:
     """Write the copy of a notebook, each letter as itself; or as its escape, where the text holds half of a character, which no file takes."""
-    text = json.dumps(notebook, indent=1, ensure_ascii=False)
+    text = json.dumps(notebook, indent=1, ensure_ascii=False, allow_nan=True)
     try:
         content = text.encode("utf-8")
     except UnicodeEncodeError:
-        content = json.dumps(notebook, indent=1).encode("utf-8")
+        content = json.dumps(notebook, indent=1, allow_nan=True).encode("utf-8")
     copied.write_bytes(content + b"\n")
 
 
@@ -800,7 +800,7 @@ def plotly_html(figure: dict, element_id: str) -> str:
     script.
     """
     def as_script(value) -> str:
-        return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        return json.dumps(value, ensure_ascii=False, allow_nan=True).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
     layout = figure.get("layout") if isinstance(figure.get("layout"), dict) else {}
     height = layout.get("height")
@@ -1361,7 +1361,7 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
             shutil.copy2(source, target)
             copied.append(relative.as_posix())
     if copied or before:
-        said.write_text(json.dumps(copied), encoding="utf-8", newline="\n")
+        said.write_text(jsonfile.dumps(copied), encoding="utf-8", newline="\n")
 
 
 def _as_the_site_shows_it(notebook: dict, copied: Path, name: str, source: Optional[Path], folder: Optional[Path], pipeline: str, page: str, writer, size_threshold: float) -> bool:

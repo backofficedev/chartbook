@@ -182,6 +182,16 @@ def test_toml_is_read_for_an_edit_by_its_own_reader():
     assert not wrong, "\n".join(wrong)
 
 
+def test_json_is_written_as_json():
+    """json.dumps writes a bare NaN, which is no JSON: one model whose training diverged, and no other program could read a site's index.json."""
+    wrong = [
+        _at(path, node) + ": write it with chartbook.jsonfile, which says NaN in words, or say `allow_nan=True` where it is no JSON of ChartBook's: a hash, a script, a person's notebook"
+        for path, node in _calls() if ast.unparse(node.func) in ("json.dump", "json.dumps", "_json.dump", "_json.dumps")
+        and path.name not in ("jsonfile.py", "_newer.py") and not any(word.arg == "allow_nan" for word in node.keywords)
+    ]
+    assert not wrong, "\n".join(wrong)
+
+
 #: What reads the files of a store, which whoever shares it can write
 _READS_A_STORE = ("store.py", "snapshot.py", "multi_store.py", "sharing.py", "transfer.py", "tomlfile.py", "jsonfile.py")
 

@@ -227,7 +227,7 @@ def _fetch_nothing_from_elsewhere(index: Path) -> None:
 
 def _site_text(site: dict) -> str:
     """What ``site.js`` says."""
-    return "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
+    return "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable, allow_nan=True) + ";\n"
 
 
 def _put_text(path: Path, text: str) -> None:
@@ -245,7 +245,7 @@ def _put_text(path: Path, text: str) -> None:
 
 def _script(path: Path, key: str, payload) -> int:
     """Write *payload* as a script that hands it to the shell under *key*; the bytes written."""
-    text = f"window.__cb_load({json.dumps(key)},{json.dumps(payload, separators=(',', ':'), default=_jsonable)});\n"
+    text = f"window.__cb_load({json.dumps(key, allow_nan=True)},{json.dumps(payload, separators=(',', ':'), default=_jsonable, allow_nan=True)});\n"
     _put_text(path, text)
     return len(text.encode("utf-8"))
 
@@ -976,7 +976,7 @@ def notebook_page(notebook: dict) -> dict:
         cells.append(shown)
     shown_widgets = [o for cell in cells if cell["t"] == "code" for o in cell["out"] if o["t"] == "widget"]
     too_deep = any(_deeper_than(group, MAX_WIDGET_DEPTH) for group in widgets)
-    sizes = [] if too_deep else [len(json.dumps(group, separators=(",", ":"))) for group in widgets]
+    sizes = [] if too_deep else [len(json.dumps(group, separators=(",", ":"), allow_nan=True)) for group in widgets]
     if too_deep or len(shown_widgets) > MAX_WIDGET_OUTPUTS or sum(sizes[o["g"]] for o in shown_widgets) > MAX_WIDGET_BYTES:
         for cell in cells:
             if cell["t"] == "code":
@@ -2168,7 +2168,7 @@ class ReactWriter(SphinxWriter):
         if self.memory_file is None:
             return
         try:
-            _put_text(Path(self.memory_file), json.dumps({"chartbook": fingerprint(), "entries": self._remembered}, default=_jsonable))
+            _put_text(Path(self.memory_file), json.dumps({"chartbook": fingerprint(), "entries": self._remembered}, default=_jsonable, allow_nan=True))
         except OSError:
             pass  # read again next time
 
@@ -2178,14 +2178,14 @@ class ReactWriter(SphinxWriter):
         *sources* are what it reads (:func:`_stamp`) and any settings it
         depends on. A file not there is never remembered as read.
         """
-        key = json.dumps([name, sources], default=_jsonable)
+        key = json.dumps([name, sources], default=_jsonable, allow_nan=True)
         if any(source is None for source in sources):
             return compute()
         kept = self._memory.get(key)
         if kept is not None:
             self._remembered[key] = kept
             return kept
-        value = jsonfile.loads(json.dumps(compute(), default=_jsonable))
+        value = jsonfile.loads(json.dumps(compute(), default=_jsonable, allow_nan=True))
         self._remembered[key] = value
         return value
 
@@ -2206,7 +2206,7 @@ class ReactWriter(SphinxWriter):
         # whether the copy must start with the frame policy is part of what it is: a site built from a store
         # over one built from a folder copies again
         policy = not keep_time and framepolicy.needs_policy(target)
-        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else [])])
+        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else [])], allow_nan=True)
         if there is not None and stamp is not None:
             if keep_time and there.st_size == stamp[1] and there.st_mtime_ns == stamp[2]:
                 return
@@ -2248,7 +2248,7 @@ class ReactWriter(SphinxWriter):
         copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
         beside = [] if inside else [target.parent / copy for copy in copies.values()]
         self._beside.update(copy.relative_to(self._html_dir).as_posix() for copy in beside)
-        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies, [[file.as_posix(), _stamp(file)] for file in files]])
+        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies, [[file.as_posix(), _stamp(file)] for file in files]], allow_nan=True)
         there = _stamp(target)
         if there is None or self._memory_of_copies.get(key) != [*stamp, there[1]] or not all(copy.is_file() for copy in beside):
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -2531,8 +2531,8 @@ class ReactWriter(SphinxWriter):
                     sources = [_stamp(path), key, 5]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
-                        shown = jsonfile.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
-                        self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
+                        shown = jsonfile.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable, allow_nan=True))
+                        self._remembered[json.dumps(["chart", sources], default=_jsonable, allow_nan=True)] = shown
                     view.update({k: v for k, v in shown.items() if k not in ("size", "scripts")})
                     if location.get("kind") == "file":
                         loaded = self._copy_exhibit(path, copy, self._base_dir(record), inside=not shown.get("figure"))
@@ -2728,8 +2728,8 @@ class ReactWriter(SphinxWriter):
             sources = [_stamp(nb_path), key, 2]
             shown = self._memo("notebook", sources, lambda: self._read_notebook(nb_path, data_file, key))
             if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
-                shown = jsonfile.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable))
-                self._remembered[json.dumps(["notebook", sources], default=_jsonable)] = shown
+                shown = jsonfile.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable, allow_nan=True))
+                self._remembered[json.dumps(["notebook", sources], default=_jsonable, allow_nan=True)] = shown
             view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
             if shown.get("cells"):
                 sizes[key] = shown["size"]

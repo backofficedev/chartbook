@@ -45,7 +45,6 @@ is never built from the outside in.
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import re
 import shutil
@@ -1420,7 +1419,7 @@ def execute(
         where = str(Path(directory).resolve())
         environment[RUN_DIR_ENV_VAR] = where
         environment[RUN_SCRIPT_ENV_VAR] = name
-        environment[RUN_STACK_ENV_VAR] = json.dumps([*_stack(), [where, name]])
+        environment[RUN_STACK_ENV_VAR] = jsonfile.dumps([*_stack(), [where, name]])
     # A run that started this one, where this is a script a build runs (`build = "chartbook run analyze"`):
     # its file is left named for a script that is not asked about, and is told what this one's reads were
     outer = environment.get(UNDECLARED_ENV_VAR, "").strip()
@@ -1442,7 +1441,7 @@ def execute(
                 try:
                     descriptor = os.open(outer, os.O_WRONLY | os.O_APPEND)
                     try:
-                        os.write(descriptor, "".join(json.dumps(note) + "\n" for note in found).encode("utf-8"))
+                        os.write(descriptor, "".join(jsonfile.dumps(note) + "\n" for note in found).encode("utf-8"))
                     finally:
                         os.close(descriptor)
                 except OSError:

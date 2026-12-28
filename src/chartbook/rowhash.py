@@ -2214,6 +2214,7 @@ def _fields_key(table: "Table", content_hash: str, date_col: Optional[str], loca
         ],
         sort_keys=True,
         default=str,
+        allow_nan=True,
     )
     return hashlib.sha256(asked.encode("utf-8")).hexdigest()
 
@@ -2268,7 +2269,7 @@ def _write_fields_cache(path: Optional[Path], key: str, value: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
         with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-            json.dump({"key": key, "fields": value}, f, sort_keys=True)
+            jsonfile.dump({"key": key, "fields": value}, f, sort_keys=True)
         replace_when_let(temporary, path)
     except OSError:
         if temporary is not None:

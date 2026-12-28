@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import json
 import os
 import re
 import warnings
@@ -118,7 +117,7 @@ def why_unread(entry, alone: bool = False) -> str:
         schema = (V2_LAYOUT if holds_v2(store.root) else V3_LAYOUT).schema
         return (
             f"{named} has no {MARKER_FILE}, which a sync may still be bringing. If it is lost for good, put one there "
-            f"that holds {json.dumps({'schema': schema})}"
+            f"that holds {jsonfile.dumps({'schema': schema})}"
         )
     return f"{named} has no store in it, and had one" if not alone and _seen_here(store.root) else ""
 
@@ -617,7 +616,6 @@ class Stores:
     def _deduplicated(paths):
         # Physical listings differ after a cross-store copy. Identity is the
         # logical record and hashes, never a path to bytes in another store.
-        import json
         from chartbook.store import _any_length
         # The same record names the same pipeline and commit, and so is in a folder of the same pipeline whose
         # name ends in the same commit: only records that share both are read and compared
@@ -642,7 +640,7 @@ class Stores:
                         document.pop("stored", None)
                         for part in snapshot_parts(document):
                             part.pop("stored", None)
-                    content = json.dumps(document, sort_keys=True).encode()
+                    content = jsonfile.dumps(document, sort_keys=True).encode()
                 except (ValueError, TypeError, AttributeError):
                     pass
             except OSError:

@@ -102,3 +102,11 @@ test("a model's scores are all written one way, and a word or a yes is shown", (
   assert.equal(fmtScore(0.0000123456), "0.00001235");
   assert.deepEqual([true, false, "OLS"].map(fmtScore), ["true", "false", "OLS"]);
 });
+
+// numbers.json: [a value, as a values view writes it, with a unit or counted, as a score]. tests/test_every_page_writes_a_number_alike.py
+// holds the writer of the Sphinx and MkDocs pages to the same table.
+test("a number is written as on the pages of every other site", () => {
+  const table = JSON.parse(readFileSync(new URL("numbers.json", import.meta.url), { encoding: "utf8" }));
+  for (const [v, plain, counted, score] of table) assert.deepEqual([fmtNum(v), fmtNum(v, true), fmtScore(v)], [plain, counted, score], String(v));
+  assert.deepEqual([fmtNum(-0), fmtNum(-0, true), fmtScore(-0)], ["0", "0", "0"]);
+});

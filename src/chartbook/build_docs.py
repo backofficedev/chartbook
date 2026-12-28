@@ -505,6 +505,32 @@ def _refuse_unreadable(built: dict) -> None:
     raise SystemExit(1)
 
 
+def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True) -> None:
+    """Say, in one warning, that links in the text of this site lead nowhere, or cite a number that is not the stored one, and what lists them.
+
+    The site is built all the same: it is how its author looks at a draft.
+
+    :param broken: Whether links that lead nowhere are looked for too.
+    """
+    from chartbook.check import LINKS_NAMED, broken_links, display_path, wrong_numbers
+    from chartbook.run import in_its_folder
+
+    nowhere = broken_links(manifest, project_dir) if broken else []
+    said = [f"{_say.count(len(nowhere), 'broken `cb:` link')}: {_say.a_few(nowhere, LINKS_NAMED)}."] if nowhere else []
+    try:
+        wrong = wrong_numbers(manifest, project_dir)
+    except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; it stops no site
+        wrong = []
+    if wrong:
+        pages = list(dict.fromkeys(str(display_path(problem.file, Path(project_dir).resolve())) for problem in wrong))
+        said.append(
+            f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if len(wrong) == 1 else 'are'} not the stored "
+            f"{'one' if len(wrong) == 1 else 'ones'}."
+        )
+    if said:
+        _say.warning(_say.then("\n".join([*said, f"To see {'it' if len(nowhere) + len(wrong) == 1 else 'each'}:"]), f"chartbook run --check{in_its_folder(project_dir)}"))
+
+
 def generate_docs(
     output_dir: Path,
     project_dir: Path,
@@ -603,7 +629,7 @@ def generate_docs(
         handle_validation_error(e, config_path=_manifest_file(project_dir))
 
     # Validate that all source files exist
-    from chartbook.config import untrusted_source
+    from chartbook.config import stored_version_build, untrusted_source
 
     missing_files = validate_source_files(manifest, project_dir, allow_empty_dirs=True)
     if untrusted_source():
@@ -647,12 +673,9 @@ def generate_docs(
                 )
                 raise SystemExit(1)
 
-    if pipeline_theme == "pipeline" and site_writer != "sphinx" and not untrusted_source():  # Sphinx warns of each itself
-        from chartbook.check import broken_links_said
-
-        broken = broken_links_said(manifest, project_dir)
-        if broken:
-            _say.warning(broken)
+    if pipeline_theme == "pipeline" and not stored_version_build():
+        # Sphinx warns of each broken link itself; and a folder that is not trusted is asked nothing of its links
+        warn_of_wrong_links(manifest, project_dir, broken=site_writer != "sphinx" and not untrusted_source())
 
     writer = site_look_of(manifest)["writer"]
     if writer == "mkdocs" and incremental:
@@ -1104,7 +1127,6 @@ def _generate_docs_react(
     directory by copying what differs and removing what is gone. A tree of
     another ChartBook, or of another site tool, is emptied first.
     """
-    import json
 
 
     from chartbook import incremental as kept_tree
@@ -1164,7 +1186,7 @@ def _generate_docs_react(
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
         if incremental:
             _sweep(html_dir, writer.produced)
-            (_docs_dir / REACT_STATE_FILE).write_text(json.dumps(built_by), encoding="utf-8", newline="\n")
+            (_docs_dir / REACT_STATE_FILE).write_text(jsonfile.dumps(built_by), encoding="utf-8", newline="\n")
             _sync_site(html_dir, output_dir, project_dir, by_content=fresh)
         else:
             _install_site(html_dir, output_dir, should_remove_existing, project_dir)

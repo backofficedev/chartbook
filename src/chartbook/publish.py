@@ -746,7 +746,7 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
                         cell["source"] = after.splitlines(keepends=True) if isinstance(source, list) else after
                         changed = True
                 if changed:
-                    staged.write_text(json.dumps(notebook, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+                    staged.write_text(json.dumps(notebook, indent=1, ensure_ascii=False, allow_nan=True) + "\n", encoding="utf-8", newline="\n")
         except (OSError, UnicodeDecodeError, ValueError):
             continue
 

@@ -9703,6 +9703,11 @@ def _echo_valued(data, facts) -> None:
         click.echo(line)
 
 
+def _cell_said(value) -> str:
+    """A value for a person or a script: an empty cell of a CSV is empty, as in the file."""
+    return "" if value is None else str(value)
+
+
 def _echo_values(data, most: int = 25) -> None:
     """The values of a claim or a table, or its rows, the first *most* of them."""
     if data.items:
@@ -9711,7 +9716,7 @@ def _echo_values(data, most: int = 25) -> None:
     elif data.table is not None:
         click.echo("")
         keys = data.table.keys()
-        rows = [[str(data.table.rows_by_key[key].get(column, "")) for column in data.table.columns] for key in keys[:most]]
+        rows = [[_cell_said(data.table.rows_by_key[key].get(column)) for column in data.table.columns] for key in keys[:most]]
         for line in _table([data.table.columns, *rows]):
             click.echo(line)
         if len(keys) > most:
@@ -9776,7 +9781,7 @@ def claims_get(ref, as_unit, project_dir):
     if _answer:
         _answer.one_value("claim", ref, _pipeline_id_here(base), cv.to_dict(), cv)
     else:
-        click.echo(str(cv.value))
+        click.echo(_cell_said(cv.value))
 
 
 def _parse_cli_set_value(raw: str):
@@ -9841,12 +9846,11 @@ def _set_into(payload: dict, sets) -> dict:
         key, given = k.strip(), _parse_cli_set_value(v)
         if "." in key and key not in payload:
             # Never a key "ols.r2" made where a value in the group ols was meant
-            import json as _json
 
             from chartbook.missing import _quoted
 
             group, _, inner = key.partition(".")
-            whole = f"{group}=" + _json.dumps({inner: _parse_cli_set_value(v)}, default=str)
+            whole = f"{group}=" + jsonfile.dumps({inner: _parse_cli_set_value(v)}, default=str)
             raise ValueError(
                 f"--set {key}=...: --set takes a top-level key, and {key!r} is none; a '.' is not a path into a "
                 f"group. To set {inner!r} in the group {group!r}, write the whole group as JSON, "
@@ -10000,6 +10004,7 @@ def tables_group():
 
 def _echo_claim_items(items, indent: str = "  ") -> None:
     from chartbook import claims as claims_mod
+    from chartbook.assets import precision_said
 
     for k in sorted(items):
         item = items[k]
@@ -10008,8 +10013,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
             _echo_claim_items(item, indent + "  ")
         elif isinstance(item, claims_mod.ClaimValue):
             u = f" {item.unit}" if item.unit else ""
-            extras = [f"{label}={v}" for label, v in (("se", item.se), ("p", item.p_value), ("n", item.n)) if v is not None]
-            click.echo(f"{indent}{k} = {item.value}{u}" + (f" ({', '.join(extras)})" if extras else ""))
+            click.echo(f"{indent}{k} = {item.value}{u}{precision_said(vars(item))}")
         else:
             u = f" [{item.unit}]" if item.unit else ""
             click.echo(f"{indent}{k}{u} = {item.values}")
@@ -10067,7 +10071,7 @@ def tables_get(ref, as_unit, project_dir):
     if _answer:
         _answer.one_value("table", ref, _pipeline_id_here(base), cv.to_dict(), cv)
     else:
-        click.echo(str(cv.value))
+        click.echo(_cell_said(cv.value))
 
 
 @tables_group.command("write", short_help="Write a table's values to its data file")

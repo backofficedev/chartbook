@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, ROUND_HALF_UP
@@ -815,8 +816,8 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
     if not text:
         return ParsedLabel(kind="mixed", raw=label, error="Empty link label.")
 
-    # Pure prose (zero ASCII digits)
-    if not any(ch.isdigit() for ch in text):
+    # Pure prose: no digit, nor a number in one character, as ½ is. The ² of R² is no number
+    if not any(ch.isdigit() or unicodedata.category(ch) == "No" for ch in re.sub(r"(?<=[^\W\d_])[\u00b2\u00b3\u00b9]", "", text)):
         return ParsedLabel(kind="prose", raw=label)
 
     # Refuse accounting parentheses explicitly so [(0.14%)](#alpha/se) is never silently negated

@@ -32,12 +32,17 @@ STORED_ITEMS = 2_000
 STORED_DEPTH = 10
 #: Past this a number a record gives is no size, count or score: JSON allows any, and formatting one is not free
 BIGGEST = 2**63
+#: And no number in a claim or a table is longer than this, that a page shows with all its digits
+BIGGEST_VALUE = 10**40
 #: The longest write-up a catalog's page shows, in characters; a longer one is cut there
 WRITE_UP_LIMIT = 200_000
 
 
-def kept_for_a_page(value, depth: int = 0):
-    """A stored value as plain JSON of bounded size and depth: text, numbers, lists and tables of them; anything else is None."""
+def kept_for_a_page(value, depth: int = 0, biggest: int = BIGGEST):
+    """A stored value as plain JSON of bounded size and depth: text, numbers, lists and tables of them; anything else is None.
+
+    A whole number of *biggest* or more is None: a size or a count is never so large. A claim's or a table's may be.
+    """
     import math
 
     from chartbook.models import scores_said
@@ -45,7 +50,7 @@ def kept_for_a_page(value, depth: int = 0):
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
-        return value if abs(value) < BIGGEST else None  # a size or a count: nothing a page can say is larger
+        return value if abs(value) < biggest else None
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, str):
@@ -53,10 +58,10 @@ def kept_for_a_page(value, depth: int = 0):
     if depth >= STORED_DEPTH:
         return None
     if isinstance(value, list):
-        return [kept_for_a_page(item, depth + 1) for item in value[:STORED_ITEMS]]
+        return [kept_for_a_page(item, depth + 1, biggest) for item in value[:STORED_ITEMS]]
     if isinstance(value, dict):
         return {
-            key[:200]: kept_for_a_page(scores_said(item) if key == "metrics" and isinstance(item, dict) else item, depth + 1)
+            key[:200]: kept_for_a_page(scores_said(item) if key == "metrics" and isinstance(item, dict) else item, depth + 1, BIGGEST_VALUE if key in ("values", "table") else biggest)
             for key, item in list(value.items())[:STORED_ITEMS]
             if isinstance(key, str)
         }
@@ -315,7 +320,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                         "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by",
                         "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
                 if key in latest:
-                    hub[key] = kept_for_a_page(latest[key]) if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
+                    hub[key] = kept_for_a_page({key: latest[key]}, depth=-1)[key] if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
             loc_path = (latest.get("location") or {}).get("path") if isinstance(latest.get("location"), dict) else None
             if isinstance(loc_path, str):
                 safe_path = snapshot.safe_relative(loc_path)

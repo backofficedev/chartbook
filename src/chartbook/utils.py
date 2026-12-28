@@ -732,7 +732,7 @@ def strip_mathjax2_from_notebook(notebook_path):
 
     if modified:
         with open(notebook_path, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(nb, f, indent=1, ensure_ascii=False)
+            json.dump(nb, f, indent=1, ensure_ascii=False, allow_nan=True)
             f.write("\n")
 
     return modified

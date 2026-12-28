@@ -218,11 +218,18 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A folder of parquet files read from a pin with `format="pandas"` is as pandas reads it.** Its index came as a column, and whole numbers with a gap as floats, which are other numbers past 2^53. A column of dates that polars wrote now holds `datetime.date`, as it does when pandas reads the folder where it was made.
 - **`tables.write` writes a missing value of a pandas table as an empty cell.** It wrote `nan` or `NaT`. A column whose name is a number keeps its values, which were left blank.
 - **A column of codes in a table's CSV stays text**: one of digits alone with a cell that begins with a zero, such as the FIPS code `01001`, and no unit or bounds. It was read as the number 1001. A paper may cite the cell as `01001` or as `1001`. Give a column of months written `01` bounds, and it is of numbers.
-  - So does a code among others: in a column of CUSIPs `03783310` was the number 3783310, and `912828E4` was 9128280000. A gap written `n/a` no longer makes a column of FIPS codes lose its zeros.
+  - So does a code among others: in a column of CUSIPs `03783310` was the number 3783310, and `912828E4` was 9128280000. A gap written `n/a` or `#N/A` no longer makes a column of FIPS codes lose its zeros.
 - **`claims write` and `tables write` read `--set peak=.5` as the number 0.5,** and `-.5` and `+5` too, which is how Stata and awk write them. They were kept as text, with no unit, bounds or rounding to check.
+- `claims show` prints a value's confidence interval beside its standard error. `tables show` and `tables get` print an empty cell as empty, where they said `None`.
 - `claims.write` takes a numpy array and a column of polars or pandas as a list of values. An array stopped it.
 - **The `.xlsx` of `claims check-tex --appendix` has the stored value of each `\cbval`, and FAIL for one that the check fails,** as where the paper's file of macros gives an old value. Such a line said `VALUE`, with no number. A `\cbval` in `\verb` or in a definition is no longer in it, and a whole number of more than 15 digits is written as text, since a spreadsheet does not hold it.
 - **A model's score that is `NaN` or an infinity is on its page, as that word.** It was left out, as if nobody had measured it.
+- **`index.json` and a snapshot's record are JSON also with such a score in them,** which is the text `"NaN"`, `"Infinity"` or `"-Infinity"` there. The word stood bare, and `jq`, DuckDB and a browser refused the whole file. `models.versions` and a metrics file put back have the number as it was.
+- A catalog shows a whole number of 2^63 or more in a claim or a table. It was a dash.
+- **A number is written the same way on a site of any writer.** A Sphinx or MkDocs site had a table's cell as `27000` and `-4e-05`, and a score as `7741` and `1.23456e-05`, where the React site has `27,000`, `-0.00004000`, `7,741` and `0.00001235`. A score of 1.5e300 is no longer written with its 301 digits.
+- A claim or a table in a catalog's Sphinx site has its standard errors, intervals and p-values too.
+- **`chartbook docs build` warns where numbers cited in the site's text are not the stored ones,** once, with how many, in which files, and that `chartbook run --check` lists them. It published them without a word.
+- **A right number with emphasis or code marks in its link is right:** `[**5.02%**](cb:claim/peak#peak)`. It was refused for mixing digits and words, as `[R²](…)` and `<cb:claim/fit#k10>` were. `[½](…)`, which passed for any value, is refused.
 - **A name with a digit in it can be cited as it is:** `[AR(1)](#model)` where the stored value is `"AR(1)"`. It was refused for mixing digits and words.
 - **An interactive chart that a site draws says what its author's figure says.**
   - A size or colour given for each point or bar stays. With current plotly.py, every bubble was one size and a colour scale one colour.
@@ -231,7 +238,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - A pie has its legend, so its slices have names. `showlegend` is followed.
   - A colour that the author chose stays, with the edges of a band undrawn and a heatmap in its own colours. Plotly's default colours still become the site's, and a black line is light in dark mode.
   - A chart that cannot be drawn from its file says so. Its box was empty.
-- **A rejection added by hand below an approval takes it back.** With no `reviewed_at`, or the day alone, it was read as the older of the two: `chartbook audit` said "approved", and a policy that asks for an approval passed.
+- **A rejection added by hand below an approval takes it back.** With no `reviewed_at`, the day alone, or a time with no zone, it could be read as the older of the two: `chartbook audit` said "approved", and a policy that asks for an approval passed. Where two files of reviews leave open which of the two was said last, the approval counts as the earlier. A time written with no zone is no longer shown as UTC.
 - `chartbook audit` says that a review of a definition is out of date, where it said "not reviewed", and whether the numbers or their definition changed. It counts the paper's citations of a dependency too.
 - **`?scale=100` counts for a value whose unit is a label**, such as `share of firms`. It was taken and not used, so `0.42` passed for `42` there.
 - **A paper's own macro round `\cbcheck` is named where the paper is checked,** since the numbers given to it are not. They were passed by, and the check said OK.

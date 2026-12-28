@@ -298,7 +298,7 @@ def test_a_build_of_the_site_says_once_that_links_are_broken_and_builds(tmp_path
     assert result.exit_code == 0 and "Built the site" in result.output, result.output
     said = result.output.splitlines()
     at = said.index("Warning: 4 broken `cb:` links: README.md line 3, [dataframes.a] docs line 1, n.md line 3 and 1 more.")
-    assert said[at + 1].strip() == "`chartbook run --check` says what is wrong." and result.output.count("cb:") == 1
+    assert [line.strip() for line in said[at + 1:at + 3]] == ["To see each:", "chartbook run --check"] and result.output.count("cb:") == 1
     checked = CliRunner().invoke(main, ["run", "--check"])
     assert checked.exit_code == 1 and all(name in checked.output for name in ("cb:dataframe/gone", "cb:chart/b", "cb:chart/one", "cb:chart/two")), checked.output
 

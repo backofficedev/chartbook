@@ -135,6 +135,11 @@ class Problem:
         return f"{shown}: [{self.table}] {self.field}: {self.message}"
 
 
+@dataclass(frozen=True)
+class WrongNumber(Problem):
+    """A number cited in the text of a page, by a link to its value, that is not the stored one."""
+
+
 class Recommended(UserWarning):
     """A field that the policy recommends and an entry does not have: one warning each, which a person is shown an entry a line."""
 
@@ -2691,11 +2696,11 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
 
 
 #: How many broken links a build of the site names, before how many more there are
-_LINKS_NAMED = 3
+LINKS_NAMED = 3
 
 
-def broken_links_said(manifest: dict, base_dir: Path) -> str:
-    """In one sentence, that ``cb:`` links of a pipeline's own pages lead nowhere: how many, and where the first of them are; empty where none do.
+def broken_links(manifest: dict, base_dir: Path) -> list[str]:
+    """Where the ``cb:`` links of a pipeline's own pages are that lead nowhere, a place each.
 
     For a build of its site, which draws the page all the same. ``chartbook
     run --check`` stops on them, and says of each what is wrong.
@@ -2715,9 +2720,7 @@ def broken_links_said(manifest: dict, base_dir: Path) -> str:
         where = f"[{problem.table}] {problem.field}" if problem.file.suffix == ".toml" else display_path(problem.file, base_dir)
         cell = f" {problem.field}" if problem.field.startswith("cell[") else ""
         places.append(f"{where}{cell} {line.group()}")
-    if not places:
-        return ""
-    return f"{_say.count(len(places), 'broken `cb:` link')}: {_say.a_few(places, _LINKS_NAMED)}. `chartbook run --check` says what is wrong."
+    return places
 
 
 def _is_git_repo(directory: Path) -> bool:
@@ -2756,12 +2759,14 @@ def check_claims(
     *,
     allow_untracked: bool = False,
     tex_warnings: bool = True,
+    tex: bool = True,
 ) -> list[Problem]:
     """Validate claims: git-tracked invariant, TOML/CSV payloads & bounds, inline/cross-linked prose values, and ``tex_files``.
 
     :param tex_warnings: Whether what is worth saying of a ``\\cbcheck``
         that holds (stars past p = 0.10) is warned; ``chartbook audit``,
         which reports those itself, says no, so each is said once.
+    :param tex: Whether the LaTeX files are read; a site has none of their text.
     """
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
@@ -3034,7 +3039,7 @@ def check_claims(
                         )
                     )
                 # a label that is a value alone ([0.42], [2019-01-31]) means to be checked; "Model 2" or "2SLS" names the row
-                elif units_mod.parse_prose_value(link.label).kind in ("numeric", "date") or link.query:
+                elif units_mod.parse_prose_value(crosslinks.text_shown(link.label)).kind in ("numeric", "date") or link.query:
                     column = next((c for c in rows.columns if c not in (rows.key_cols or [rows.key_col])), "<column>")
                     problems.append(
                         Problem(
@@ -3054,16 +3059,18 @@ def check_claims(
                     Problem(source_file, table, field, f"line {link.line}: [{link.label}]({link.raw_href}): {said}")
                 )
                 continue
+            if link.label.strip() == link.raw_href:
+                continue  # <cb:claim/fit#k10>: the label is the address, and the 10 in it no value
             match = units_mod.check_prose_match(
                 cv.value,
-                link.label,
+                crosslinks.text_shown(link.label),
                 stored_unit=cv.unit,
                 query=link.query or None,
                 latex=False,
             )
             if not match.ok:
                 problems.append(
-                    Problem(
+                    WrongNumber(
                         source_file,
                         table,
                         field,
@@ -3158,6 +3165,8 @@ def check_claims(
                             )
 
         # 4. \cbcheck verification in [project] tex_files and in .tex tables, in reading order
+        if not tex:
+            continue
         try:
             tex_files = claims_mod.tex_scan_paths(pm, pipeline_dir, source=str(toml_file))
         except ValueError as err:
@@ -3207,6 +3216,17 @@ def check_claims(
                     )
 
     return problems
+
+
+def wrong_numbers(manifest: dict, base_dir: Union[str, Path]) -> list[WrongNumber]:
+    """The numbers cited in a pipeline's pages that are not the stored ones, as ``chartbook run --check`` finds them; no other problem, and nothing said."""
+    from chartbook.refs import declared_in
+    from chartbook.resolve import reads_only
+
+    base_dir = Path(base_dir).resolve()
+    with reads_only(), declared_in(base_dir), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return [p for p in check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=False) if isinstance(p, WrongNumber)]
 
 
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
