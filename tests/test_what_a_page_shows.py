@@ -83,3 +83,79 @@ def test_a_catalog_of_another_writer_shows_it_too(tmp_path, writer):
         page = next(site.glob(f"cb/tables/acme--shown/{name}*/index.html"), site / f"cb/tables/acme--shown/{name}.html")
         named = re.findall(r'<img[^>]* src="([^"]*versions/[^"]*)"', page.read_text(encoding="utf-8"))
         assert named and all((page.parent / one).resolve().read_bytes() == PICTURE for one in named), name
+
+
+def _pie(folder, include):
+    import plotly.graph_objects as go
+
+    go.Figure(go.Pie(labels=["a", "b"], values=[1, 2])).write_html(folder / "pie.html", include_plotlyjs=include)
+    return {}
+
+
+@pytest.mark.parametrize(("writer", "build"), [
+    ("react", "docs build"), ("sphinx", "docs build"), ("mkdocs", "docs build"),
+    ("react", "docs build --incremental"), ("sphinx", "docs build --incremental"),
+])
+def test_a_script_beside_a_chart_goes_with_it(tmp_path, writer, build):
+    """``include_plotlyjs="directory"`` was an empty box in every site: the chart was copied, and plotly.min.js was not."""
+    _pie(tmp_path, "directory")
+    (tmp_path / "plotly.min.js").write_text("window.Plotly = 1", encoding="utf-8")
+    folder = _project(tmp_path, '[charts.pie]\npath = "./pie.html"\n[tables.page]\npath = "./pie.html"\n', {})
+    said = _chartbook(folder, "run --check", writer)
+    assert "which is not there" not in said
+    for content in ("window.Plotly = 1", "window.Plotly = 2"):  # another release of it, written over the first
+        (tmp_path / "plotly.min.js").write_text(content, encoding="utf-8")
+        _chartbook(folder, build, writer)
+        for name in ("pie.html", "tables/page.html"):
+            chart = folder / "docs" / "_static" / "acme--shown" / name
+            text = chart.read_text(encoding="utf-8")
+            # In the file that a page frames: a sandboxed frame loads no other from the disk. React's page draws a Plotly chart itself
+            if writer != "react" or name != "pie.html":
+                assert f"<script>{content}</script>" in re.sub(r"<script[^>]*>window\.Plotly", "<script>window.Plotly", text) and "src=" not in text
+                continue
+            loaded = re.search(r'<script[^>]* src="([^"]+)"', text)[1]
+            assert (chart.parent / loaded).read_text(encoding="utf-8") == content
+        if "incremental" in build:
+            before = {path: path.stat().st_mtime_ns for path in (folder / "docs").rglob("*") if path.is_file()}
+            _chartbook(folder, build, writer)
+            assert {path: path.stat().st_mtime_ns for path in (folder / "docs").rglob("*") if path.is_file()} == before
+
+
+def test_a_plotly_chart_whose_script_is_not_there_is_drawn_from_its_figure_and_said(tmp_path):
+    _pie(tmp_path, "directory")
+    (tmp_path / "plotly.min.js").unlink()
+    folder = _project(tmp_path, '[charts.pie]\npath = "./pie.html"\n', {})
+    said = _chartbook(folder, "run --check")
+    assert "pie.html loads plotly.min.js, which is not there" in said and "include_plotlyjs=True" in said
+    _chartbook(folder, "docs build")
+    chart = _records(folder / "docs")["acme/shown:chart/pie"]
+    assert chart["loads"] == "missing" and chart["figure"]
+
+
+def test_a_catalog_draws_a_chart_whose_script_was_beside_it(tmp_path):
+    """Its frame runs no script that is not in the file, so the page draws the figure."""
+    _pie(tmp_path, "directory")
+    chart = _records(_catalog(_project(tmp_path, '[charts.pie]\npath = "./pie.html"\n', {})))["acme/shown:chart/pie"]
+    assert chart["external_script"] and chart["figure"]
+
+
+def test_a_script_put_in_a_file_does_not_end_its_element(tmp_path):
+    from chartbook.sitefiles import copy_with_scripts, scripts_beside
+
+    (tmp_path / "a.js").write_text('let s = "</script>\\1";', encoding="utf-8")
+    (tmp_path / "x.html").write_text('<script charset="utf-8" src="a.js" defer></script><p>after</p>', encoding="utf-8")
+    copy_with_scripts(tmp_path / "x.html", tmp_path / "y.html", scripts_beside(tmp_path / "x.html")[0], inside=True)
+    assert (tmp_path / "y.html").read_text(encoding="utf-8") == '<script>let s = "<\\/script>\\1";</script><p>after</p>'
+
+
+def test_the_scripts_an_html_file_loads(tmp_path):
+    from chartbook.sitefiles import scripts_beside
+
+    (tmp_path / "a b.js").write_text("1", encoding="utf-8")
+    page = tmp_path / "x.html"
+    page.write_text(
+        '<!-- <script src="gone.js"></script> --><script src="a%20b.js?v=1"></script><script SRC=\'https://x.org/y.js\'></script>'
+        '<script src="//x.org/z.js"></script><script data-src="no.js">let s = "<script src=in.js>"</script><script src=lib/none.js></script>'
+        '<script src="data:text/javascript,1"></script><script src="../.env"></script>', encoding="utf-8")
+    found, missing = scripts_beside(page)
+    assert found == {"a%20b.js?v=1": tmp_path / "a b.js"} and missing == ["lib/none.js", "../.env"]

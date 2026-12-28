@@ -440,7 +440,7 @@ FOUND = {
 
 
 #: Those not mended yet
-OPEN = set(FOUND) - {"a column named constructor", "a table's picture in a catalog"} | {"plotly beside a chart"}
+OPEN = set(FOUND) - {"a column named constructor", "a table's picture in a catalog"}
 
 
 def _until_mended(bug):
@@ -460,12 +460,13 @@ def test_what_opening_pages_found(found, browser, bug):
 
 
 @pytest.mark.parametrize("which", ["own", "catalog"])
-@_until_mended("plotly beside a chart")
 def test_a_chart_whose_plotly_is_beside_it_is_drawn(found, browser, which):
     reader = _Reader(browser, 1280, "light")
     try:
         reader.open(found[which], "/p/acme--found/chart/pie")
         reader.page.wait_for_timeout(500)
         assert not reader.look()
+        drawn = "() => !!document.querySelector('.js-plotly-plot .slice')"
+        assert reader.page.evaluate(drawn) or reader.page.frames[-1].evaluate(drawn)
     finally:
         reader.context.close()

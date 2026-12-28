@@ -167,8 +167,10 @@ export interface Rec {
   links_out?: string[];
   /** Per-column series metadata (description, unit, bounds, range) */
   series_meta?: Record<string, { description?: string; unit?: string; units?: string; bounds?: string; range?: { min?: number; max?: number } }>;
-  /** Whether a Plotly HTML chart references an external script (e.g. CDN) blocked under store CSP */
+  /** Whether a Plotly HTML chart loads a script that is not in it: from the web, or from a file beside it. A stored chart's frame runs none */
   external_script?: boolean;
+  /** Of a Plotly chart that loads a script from a file: "beside" where the site has it, "missing" where it was not there */
+  loads?: "beside" | "missing";
   /** A dataset's columns as small lines, by the column's name */
   sparks?: Record<string, number[]>;
   /** A dataframe's file, copied into the site (enable_data_download) */
@@ -264,8 +266,14 @@ export const fileAssets = ofKind("File");
 export const claims = ofKind("Claim");
 export const tables = ofKind("Table");
 
+/**
+ * Whether a Plotly chart is drawn from its figure and not shown as its own file, which would be an empty box: its frame
+ * runs no script from elsewhere in a site made from a store, nor one from a file where the site is opened from the disk.
+ */
 export function useNativePlot(r: Rec): boolean {
-  return Boolean(r.figure && r.external_script && (site.untrusted || r.from_store));
+  if (!r.figure) return false;
+  if (r.loads === "missing" || (r.loads === "beside" && location.protocol === "file:")) return true;
+  return Boolean(r.external_script && (site.untrusted || r.from_store));
 }
 
 /** Whether a formula is drawn in a box that it cannot leave (index.css): in a catalog, whose every write-up is from a store. */

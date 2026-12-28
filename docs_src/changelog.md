@@ -191,6 +191,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A dataset with a column named `constructor` has its Columns tab.** Formula 1 data has one, and the whole site became "Something went wrong!", as it did for `toString` and `valueOf`. An error in one page now leaves the menu, the search and the other pages.
 - **A catalog's page of a table shows its picture, HTML page, Markdown or PDF**, where the table is such a file alone. It said "Nothing of this table was recorded to show", though the snapshot has the file. A Sphinx or MkDocs catalog shows the picture and the page too.
 - `chartbook docs build --incremental` with nothing changed writes nothing. It gave `.nojekyll` a new time at each build.
+- **A Plotly chart written with `include_plotlyjs="directory"` is drawn in every site.** It was an empty box, since `plotly.min.js` stayed behind; so was any `.html` chart or table with a script in its own folder. `chartbook run --check` warns of one that loads a script which is not there.
 
 ## [0.8.0] - 2026-12-24
 

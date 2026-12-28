@@ -271,8 +271,9 @@ def _decode(values):
 _NEW_PLOT = re.compile(r"Plotly\.newPlot\(\s*[\"']")
 #: The call after it that gives an animation its frames, to where they begin: plotly.py puts this id in single quotes
 _ADD_FRAMES = re.compile(r"""Plotly\.addFrames\(\s*(?:"[^"]*"|'[^']*')\s*,""")
-#: A ``<script src="https://...">`` (or ``//...``) tag: blocked by store CSP, so Plotly charts fall back to native rendering
-_EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*(?:https?:|//)', re.IGNORECASE)
+#: A ``<script src="...">`` tag, whose script is on the web or in a file beside the chart: the frame of a chart from a store
+#: runs neither, so a Plotly chart is drawn from its figure there
+_EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*(?<![\w-])src\s*=\s*["\']?\s*[^\s"\'>]', re.IGNORECASE)
 #: A script that is a module and takes another from the web: ``import x from "https://..."``, ``import("https://...")``
 _EXTERNAL_IMPORT_RE = re.compile(r"""\bimport\s{0,50}(?:[\w$\s{},*]{1,300}\bfrom\s{0,50})?\(?\s{0,50}["'](?:https?:|//)""")
 _COMMENT_OR_SCRIPT = re.compile(r"<!--|<script\b", re.IGNORECASE)
@@ -302,13 +303,13 @@ def _scripts_of(html: str) -> tuple[list[str], list[str]]:
     return tags, texts
 
 
-def _from_the_web(html: str) -> bool:
-    """Whether a page has a ``<script src="https://...">``."""
+def _loads_scripts(html: str) -> bool:
+    """Whether a page has a ``<script src="...">``: a script that is not in the page."""
     return any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in _scripts_of(html)[0])
 
 
 def draws_with_blocked_scripts(html: str) -> bool:
-    """Whether an HTML chart needs scripts that its frame does not run: those from the web."""
+    """Whether an HTML chart needs scripts that a stored chart's frame does not run: those from the web, or from another file."""
     tags, texts = _scripts_of(html)
     if any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in tags):
         return True
@@ -1826,6 +1827,7 @@ class ReactWriter(SphinxWriter):
         self._remembered = {}
         produced = set()
         self._not_framed = set()
+        self._beside = set()
         self._html_dir = html_dir
         for item in shell.iterdir():
             if item.name.startswith("."):
@@ -2031,6 +2033,7 @@ class ReactWriter(SphinxWriter):
         }
         produced.update(self._files_of(views, html_dir))
         produced.update(file for file in self._not_framed if not file.startswith("versions/"))
+        produced.update(self._beside)
         produced.update(site["brand"][k] for k in ("logo", "favicon") if (site["brand"] or {}).get(k))
         text = _site_text(site)
         time_before = self._time_of_the_site_before()
@@ -2151,6 +2154,34 @@ class ReactWriter(SphinxWriter):
         if not keep_time and stamp is not None:
             self._remembered[key] = [*stamp, target.stat().st_size]
 
+    def _copy_exhibit(self, source: Path, target: Path, inside: bool) -> Optional[str]:
+        """Copy a chart's or table's file into the site; an HTML one with the scripts it loads from files beside it.
+
+        :param inside: Whether the scripts go into the copy, and not beside it for several charts to share.
+        :returns: ``missing`` where a script it names is not there, else ``beside`` where one went beside the copy.
+        """
+        from chartbook import framepolicy, sitefiles
+
+        if source.suffix.lower() not in (".html", ".htm") or framepolicy.needs_policy(target):
+            self._copy(source, target)
+            return None
+        stamp = _stamp(source)
+        found, missing = sitefiles.scripts_beside(source, self._memo("scripts", [stamp], lambda: sitefiles.scripts_named(source)))
+        if not found:
+            self._copy(source, target)
+            return "missing" if missing else None
+        copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
+        beside = [] if inside else [target.parent / copy for copy in copies.values()]
+        self._beside.update(copy.relative_to(self._html_dir).as_posix() for copy in beside)
+        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies])
+        there = _stamp(target)
+        if there is None or self._memory_of_copies.get(key) != [*stamp, there[1]] or not all(copy.is_file() for copy in beside):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            sitefiles.copy_with_scripts(source, target, found, copies, inside)
+            there = _stamp(target)
+        self._remembered[key] = [*stamp, there[1]]
+        return "missing" if missing else None if inside else "beside"
+
     @property
     def _memory_of_copies(self) -> dict:
         return self.__dict__.setdefault("_memory", {})
@@ -2159,7 +2190,7 @@ class ReactWriter(SphinxWriter):
         # What one build reads and keeps, there before write() starts one: a method called on its own has none
         if name in ("_memory", "_remembered"):
             return self.__dict__.setdefault(name, {})
-        if name == "_not_framed":
+        if name in ("_not_framed", "_beside"):
             return self.__dict__.setdefault(name, set())
         raise AttributeError(name)
 
@@ -2412,19 +2443,24 @@ class ReactWriter(SphinxWriter):
                     location = record.get("location") or {}
                     if location.get("kind") == "file":
                         copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
-                        self._copy(path, copy)
+                        if kind != "html":
+                            self._copy(path, copy)
                         view["file"] = copy.relative_to(html_dir).as_posix()
                     else:
                         view["file"] = path.relative_to(html_dir).as_posix()
                 if kind == "html" and size <= MAX_DATA_BYTES:
                     key = view["key"]
                     data_file = html_dir / "data" / "charts" / f"{key}.js"
-                    sources = [_stamp(path), key, 4]
+                    sources = [_stamp(path), key, 5]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
                         shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
                         self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
                     view.update({k: v for k, v in shown.items() if k not in ("size", "scripts")})
+                    if location.get("kind") == "file":
+                        loaded = self._copy_exhibit(path, copy, inside=not shown.get("figure"))
+                        if loaded:
+                            view["loads"] = loaded
                     if shown.get("figure"):
                         sizes[key] = shown["size"]
                     elif untrusted and shown.get("scripts"):
@@ -2510,7 +2546,7 @@ class ReactWriter(SphinxWriter):
                         view["too_large"] = size
                     elif not (suffix == ".svg" and untrusted):
                         copy = html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}{suffix}"
-                        self._copy(path, copy)
+                        self._copy_exhibit(path, copy, inside=True)
                         view["file"] = copy.relative_to(html_dir).as_posix()
                 elif kind == "md":
                     if size > self.MAX_MD_TABLE_BYTES:
@@ -2526,7 +2562,9 @@ class ReactWriter(SphinxWriter):
                         if md_cb:
                             view["md_cb_links"] = md_cb
                         if untrusted:  # a version's site: the catalog's own page of the table reads it there
-                            self._copy(path, html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}.md")
+                            copy = html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}.md"
+                            self._copy(path, copy)
+                            self._beside.add(copy.relative_to(html_dir).as_posix())
         base = self._base_dir(record)
         preview = record.get("preview_path")
         if base is None or not isinstance(preview, str) or not preview:
@@ -2580,7 +2618,7 @@ class ReactWriter(SphinxWriter):
             figure = figure_from_html(html)
             if figure is None:
                 if draws_with_blocked_scripts(html):
-                    shown["scripts"] = True  # it draws with scripts from the web
+                    shown["scripts"] = True  # it draws with scripts that are not in it
                 return shown
             shown["thumb"] = thumbnail(figure)
         except Exception:  # noqa: BLE001 - a figure the card cannot draw is drawn on its page, or not at all
@@ -2594,7 +2632,7 @@ class ReactWriter(SphinxWriter):
             shown["too_large"] = size
             return shown
         shown["figure"] = True
-        if _from_the_web(html):
+        if _loads_scripts(html):
             shown["external_script"] = True
         shown["size"] = size
         return shown
