@@ -937,7 +937,7 @@ class TestCommands:
         assert result.output.splitlines() == [
             f"acme/upstream: fetched ../upstream at {commit[:7]}",
             "acme/upstream: 1 pinned, 1 not built",
-            "  not built: acme/upstream:ignored (./_data/ignored.parquet)",
+            "  not built: ignored (./_data/ignored.parquet)",
             "  A git dependency has only what its repository commits.",
             "Wrote chartbook.lock.",
         ]

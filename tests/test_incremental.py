@@ -847,8 +847,8 @@ class TestCommands:
 
         second = runner.invoke(main, ["docs", "build", "--incremental", "-f"])
         assert second.exit_code == 0, second.output
-        assert "Incremental build: regenerated 0 of 1 pipeline(s)" in second.output
-        assert "0 source file(s) changed, 0 removed" in second.output
+        assert "Incremental build: regenerated 0 of 1 pipeline;" in second.output
+        assert "0 source files changed, 0 removed" in second.output
         assert "Successfully generated documentation" in second.output
 
     def test_plain_build_is_still_a_clean_build(self, pipeline_project, monkeypatch):
@@ -881,7 +881,7 @@ class TestCommands:
         assert "Full build (no previous incremental build)" in result.output
         assert "Watching for changes every 0.2s" in result.output
         assert "Changed: chart_0_0.md. Rebuilding..." in result.output
-        assert "Incremental build: regenerated 1 of 1 pipeline(s)" in result.output
+        assert "Incremental build: regenerated 1 of 1 pipeline;" in result.output
         assert result.output.rstrip().endswith("Stopped watching.")
         assert result.output.count("Built in ") == 2
 
@@ -912,12 +912,12 @@ class TestCommands:
         assert first.exit_code == 0, first.output
         # A catalog has no working pipeline to count, and says nothing of one
         assert "pipeline(s)" not in first.output
-        assert "source file(s) changed" in first.output
+        assert "source files changed" in first.output
         assert (catalog_project / "_docs" / STATE_FILE).is_file()
 
         second = runner.invoke(main, ["catalog", "build", "-f"])
         assert second.exit_code == 0, second.output
-        assert "Incremental build: 0 source file(s) changed" in second.output
+        assert "Incremental build: 0 source files changed" in second.output
         assert "nothing to render" in second.output
         assert "Catalog site generated" in second.output
 
@@ -927,7 +927,7 @@ class TestCommands:
         assert "Full build (no previous incremental build)" in cleaned.output
         assert "pipeline(s)" not in cleaned.output
         after_clean = runner.invoke(main, ["catalog", "build"])
-        assert "Incremental build: 0 source file(s) changed" in after_clean.output
+        assert "Incremental build: 0 source files changed" in after_clean.output
 
     def test_catalog_build_clean_leaves_unrelated_directories_alone(
         self, catalog_project, tmp_path, monkeypatch

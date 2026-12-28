@@ -18,7 +18,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import config, index, lock, run, snapshot
+from chartbook import _say, config, index, lock, run, snapshot
 from chartbook.cli import main
 from chartbook.gitcache import GitCache, forget_built, is_built, mark_built
 from chartbook.manifest import load_manifest, read_scripts
@@ -377,8 +377,8 @@ class TestRun:
     def test_the_pipeline_asked_for_must_have_the_script(self, chain, work):
         with pytest.raises(RunError) as e:
             run.run(chain, "test")
-        assert "top has no script named 'test'. Its scripts are: build." in str(e.value)
-        assert 'put the command under [scripts] in chartbook.toml: test = "…".' in str(e.value)
+        assert "top has no script named 'test'. It has: build." in str(e.value)
+        assert 'To add it, in chartbook.toml:\n  [scripts]\n  test = ' in str(e.value)
         assert _order(work) == []  # found out before anything was run
 
 
@@ -428,7 +428,7 @@ class TestFrozen:
         _ready(upstream)
         said = []
         report = run.run(reader, echo=_quiet, frozen=True, on_verify=lambda step, r: said.append(r))
-        assert report.failed is not None and "--frozen pins nothing" in report.reason
+        assert report.failed is not None and "from its lockfile alone (--frozen)" in report.reason
         assert "does not exist" in said[0].problems[0].message
         assert not (reader / "_output").exists() and not (reader / lock.LOCK_FILE).exists()
         # Pinned, the frozen run goes ahead, and the upstream is left alone
@@ -463,12 +463,12 @@ class TestFrozen:
         monkeypatch.chdir(reader)
         result = CliRunner().invoke(main, ["run", "--frozen"])
         assert result.exit_code == 1, result.output
-        assert "chartbook.lock does not exist" in result.output and "Nothing written" in result.output
+        assert "chartbook.lock does not exist" in result.output and "To put it right:\n  chartbook lock inputs\n" in result.output
         lock.pin(reader)
         result = CliRunner().invoke(main, ["run", "--frozen"])
         assert result.exit_code == 0, result.output
-        assert "1 pin(s) of 1 dependency, all in the store. Nothing written." in result.output
-        assert "Ran build in 1 pipeline(s)." in result.output
+        assert "reader: 1 pin of 1 dependency, in the store.\n" in result.output
+        assert "Ran build in reader." in result.output
 
 
 @posix
@@ -691,13 +691,14 @@ class TestRunThenSnapshot:
         files = [file for asset in record.assets for file in asset.files]
         assert result.output.splitlines() == [
             "upstream: build",
-            f"upstream at {commit[:7]}: 1 asset(s) in the store",
+            f"Snapshot made: upstream at {commit[:7]}",
             # The first snapshot of a pipeline is complete: every file its record lists, and their size
-            f"Snapshot made: {len(files)} files, {_format_bytes(sum(file.size_bytes for file in files))}.",
-            "A pipeline that depends on this one gets it with `chartbook lock inputs --update`.",
-            f"There was no store at {config.get_store_url()}, so a new one was made there.",
-            "Ran build in 1 pipeline(s).",
-            f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
+            f"  1 asset; {len(files)} files, {_format_bytes(sum(file.size_bytes for file in files))}",
+            f"There was no store at {_say.near(config.get_store_url())}, so a new one was made there.",
+            "In a pipeline that depends on it, move to it with:",
+            "  chartbook lock inputs --update",
+            "Ran build in upstream.",
+            f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
         ]
         result = CliRunner().invoke(main, ["run", "--snapshot", "--no-gc-reminder"])
@@ -1002,11 +1003,10 @@ class TestGitDependencies:
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
         assert "acme/upstream: 1 moved, 1 let go" in lines
-        assert "  let go: acme/upstream:built (./_data/built.parquet)" in lines
+        assert "  let go: built (./_data/built.parquet)" in lines
         assert (
-            "  What was let go was built at the commit pinned before, and is not "
-            "built at this one. `chartbook run` builds it and pins it."
-        ) in lines
+            "  What was let go was built at the commit pinned before, and is not built at this one. To build it and pin it:"
+        ) in lines and "    chartbook run" in lines
 
     def test_one_that_does_not_name_itself_goes_by_the_name_it_is_declared_under(self, work):
         """Its working copy's directory is named after a commit, which says nothing."""
@@ -1082,7 +1082,7 @@ class TestCommand:
         monkeypatch.chdir(_pipeline(work / "top", {"build": LOG}))
         result = self._run()
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == ["top: build", "Ran build in 1 pipeline(s)."]
+        assert result.output.splitlines() == ["top: build", "Ran build in top."]
         assert _order(work) == ["top"]
 
     def test_run_in_a_catalog(self, chain, work, monkeypatch):
@@ -1098,7 +1098,7 @@ class TestCommand:
         monkeypatch.chdir(work)
         result = self._run("test", "--project-dir", top)
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == ["top: test", "Ran test in 1 pipeline(s)."]
+        assert result.output.splitlines() == ["top: test", "Ran test in top."]
         assert _order(work) == ["top"]
 
     def test_a_failing_script_gives_its_exit_code(self, work, monkeypatch):
@@ -1106,7 +1106,7 @@ class TestCommand:
         monkeypatch.chdir(top)
         result = self._run()
         assert result.exit_code == 5
-        assert "Error: top: its 'build' script exited with 5. Nothing after it was run." in (
+        assert "Error: top: its 'build' script exited with 5.\n" in (
             result.output
         )
 
@@ -1123,18 +1123,16 @@ class TestCommand:
         first = self._run()
         assert first.exit_code == 0, first.output
         said = first.output.splitlines()
-        assert said[:2] == ["reader: pinning what it depends on", "upstream: 1 pinned"]
-        assert said[2].startswith(f"  From its snapshot at {commit[:7]}, made ")
-        assert said[3:] == ["Wrote chartbook.lock.", "reader: build", "Ran build in 1 pipeline(s)."]
+        assert said[0] == "upstream: 1 pinned"
+        assert said[1].startswith(f"  From its snapshot at {commit[:7]}, made ")
+        assert said[2:5] == ["Wrote chartbook.lock.", "reader: build", "Ran build in reader."]
 
         # Its owner declares a newer build ready. This pipeline is told, and stays put.
         self._owner_declares_ready(work / "upstream")
         second = self._run()
-        assert "upstream: 1 changed upstream since it was pinned" in second.output
+        assert "upstream: 1 changed upstream (x)" in second.output
         assert "chartbook.lock is unchanged." in second.output
-        assert "1 pinned asset(s) have changed upstream. `chartbook lock inputs --update` moves the pins." in (
-            second.output
-        )
+        assert "To move the pins to what is newest:\n  chartbook lock inputs --update\n" in second.output
         assert (work / "upstream_runs.log").read_text(encoding="utf-8").split() == ["ran", "ran"]
 
     def test_an_unchanged_dependency_is_not_mentioned(self, work, monkeypatch):
@@ -1145,7 +1143,7 @@ class TestCommand:
         monkeypatch.chdir(top)
         self._run()
         result = self._run()
-        assert result.output.splitlines() == ["top: build", "Ran build in 1 pipeline(s)."]
+        assert result.output.splitlines() == ["top: build", "Ran build in top."]
 
     def test_a_dependency_with_no_snapshot_stops_it_and_says_what_to_do(
         self, reader, work, monkeypatch
@@ -1163,17 +1161,18 @@ class TestCommand:
         result = self._run()
         assert result.exit_code == 1 and commit
         # The list of what is not in the store (tests/test_not_in_your_store.py), in the pin's place
-        assert result.output.splitlines()[2:] == [
-            f"reader cannot be built yet: 1 pipeline it reads is not in the store at {default_store()}.",
-            "Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads.",
+        assert result.output.splitlines()[1:] == [
+            f"Error: reader cannot be built yet: 1 pipeline it reads is not in the store at {default_store()}.",
+            "Build it first, one command at a time:",
             "",
             f"1. upstream    {os.path.join('..', 'upstream')} (a folder on this machine)",
             f"     chartbook run --snapshot --project-dir {typed(work / 'upstream')}",
             "",
             "Then here again:",
             f"     chartbook run --project-dir {typed(reader)}",
-            f"Or `chartbook run --upstream --project-dir {typed(reader)}`, which builds and snapshots this folder itself.",
-            "Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has it, or wait for its sync to finish.",
+            "Or let ChartBook build and snapshot this folder:",
+            f"     chartbook run --upstream --project-dir {typed(reader)}",
+            "If a store that you share has it, point CHARTBOOK_STORE there, or wait for its sync.",
         ]
         assert not (work / "upstream_runs.log").exists()
 
@@ -1187,10 +1186,10 @@ class TestCommand:
         assert self._run().exit_code == 0
         second = self._run()
         assert "ref: built already, at " in second.output
-        assert "Ran build in 1 pipeline(s)." in second.output
+        assert "Ran build in top." in second.output
         third = self._run("--force")
         assert "ref: build    in " in third.output
-        assert "Ran build in 2 pipeline(s)." in third.output
+        assert "Ran build in ref, top." in third.output
 
     def test_no_such_script_is_a_clean_error(self, chain, monkeypatch):
         monkeypatch.chdir(chain)
@@ -1264,4 +1263,4 @@ class TestTheChecksWarnings:
         said: list = []
         report = run.run(directory, echo=said.append)
         assert report.failed is not None and "could not read the claims" in report.reason
-        assert "p: warning: an \\input the export has yet to write" in said
+        assert "Warning: p: an \\input the export has yet to write" in said

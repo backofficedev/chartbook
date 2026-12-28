@@ -223,7 +223,7 @@ class TestIncludes:
 
     def test_the_old_project_claims_key_is_refused(self, tmp_path):
         folder = _write(tmp_path / "p", _base(project={"id": "acme/rates", "claims": ["claims/*.toml"]}))
-        with pytest.raises(ValueError, match=r"\[project\] claims was replaced by \[project\] includes"):
+        with pytest.raises(ValueError, match=r"\[project\] claims is \[project\] includes since ChartBook 0\.7\.0"):
             read_merged_manifest(folder)
 
 

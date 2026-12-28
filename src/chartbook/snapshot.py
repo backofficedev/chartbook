@@ -4642,7 +4642,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
         problems.append(f"✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock")
     if req_outputs and report.unlocked:
         joined = ", ".join(name for _, name in report.unlocked)
-        problems.append(f"unlocked output(s) required by [policy.locks] require_outputs = true: {joined}")
+        problems.append(f"{_say.count(len(report.unlocked), 'output')} not locked, and [policy.locks] has require_outputs = true: {joined}")
     if problems:
         summary = "\n  ".join(problems[:10])
         more = f"\n  and {len(problems) - 10} more" if len(problems) > 10 else ""

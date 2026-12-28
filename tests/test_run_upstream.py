@@ -12,7 +12,7 @@ import pytest
 from click.testing import CliRunner
 
 from tests.fixtures import clear_keeping_its_bytes
-from chartbook import config, lock, run, snapshot
+from chartbook import _say, config, lock, run, snapshot
 from chartbook.cli import main
 from chartbook.run import RunError
 from chartbook.store import default_store
@@ -101,8 +101,8 @@ class TestUpstream:
         config.record_trust(down, "run")
         with pytest.raises(RunError) as raised:
             run.run(down, upstream=True, echo=lambda line: None)
-        assert f"  up: {up} (not trusted, an upstream --upstream would build)" in str(raised.value)
-        assert "`chartbook trust` in a folder trusts that one" in str(raised.value)
+        assert "1 pipeline is not trusted to run (up)" in str(raised.value)
+        assert "Of those that are yours to run:\n  chartbook trust " in str(raised.value)
         assert _order(work) == []
         config.record_trust(up, "run")
         assert run.run(down, upstream=True, echo=lambda line: None).failed is None
@@ -153,14 +153,15 @@ class TestUpstream:
         result = CliRunner().invoke(main, ["run", "--upstream"])
         assert result.exit_code == 0, result.output
         assert "Upstream with no snapshot to pin, built and snapshotted first:" in result.output
-        assert result.output.splitlines()[-5:] == [
-            "Ran build in 2 pipeline(s).",
+        assert result.output.splitlines()[-7:] == [
+            "Built down.",
+            "Ran build in up.",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
-            f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
+            f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
             # The upstream was snapshotted, for this run to pin. The pipeline asked for was built, and no more
-            "down: built.",
-            "  For other pipelines and the catalog: commit, then `chartbook snapshot`.",
+            "For other pipelines to read it, commit, then:",
+            "  chartbook snapshot",
         ]
         assert _snapshots_of("down") == [] and len(_snapshots_of("up")) == 1
         assert _order(work) == ["up", "down"]

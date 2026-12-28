@@ -9652,7 +9652,7 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
     if active_links:
         joined = ", ".join(sorted(active_links))
         return (
-            f"Refusing to lock outputs: active dependency link(s) in chartbook.links.toml ({joined}). "
+            f"Refusing to lock outputs: chartbook.links.toml links {joined}. "
             f"Remove chartbook.links.toml and run `chartbook run` first."
         )
     note = built.read(project_dir)
@@ -9660,8 +9660,8 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
         held = built.linked(note)
         if held is not None:
             return (
-                f"Refusing to lock outputs: built files carry uncommitted local dependency link(s) "
-                f"({held.detail}). Remove chartbook.links.toml and rebuild cleanly with `chartbook run`."
+                f"Refusing to lock outputs: these files were built from a linked folder ({held.detail}). "
+                f"Remove chartbook.links.toml and rebuild cleanly with `chartbook run`."
             )
 
     # 2. Skip staleness check outside git repos or without [scripts] build
@@ -9753,8 +9753,8 @@ def lock_outputs(
             if auto:
                 return report
             report.refused = (
-                f"{LOCK_FILE} is in legacy {EVERY_ASSET_SCHEMA} format with {len(before.earlier)} non-data input "
-                f"record(s). Run `chartbook lock inputs` first to migrate inputs against the store before locking outputs."
+                f"{LOCK_FILE} is in legacy {EVERY_ASSET_SCHEMA} format with {_say.count(len(before.earlier), 'input')} that {'is' if len(before.earlier) == 1 else 'are'} no data. "
+                f"Run `chartbook lock inputs` first to migrate inputs against the store before locking outputs."
             )
             return report
         selected: Optional[set[tuple[str, str]]] = None

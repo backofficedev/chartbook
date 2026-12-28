@@ -145,7 +145,7 @@ class TestTheStoreFound:
         arrived.parent.mkdir(parents=True)
         arrived.write_text(json.dumps(b, indent=2).replace(names["b"], names["a"]) + "\n", encoding="utf-8", newline="\n")
         again, said = typed("store", "migrate", "--yes")
-        assert again.exit_code == 0 and f"1 second record(s) of a snapshot that was moved in went aside: acme+news/{names['a']}." in said
+        assert again.exit_code == 0 and f"1 second record of a snapshot that was moved in went aside: acme+news/{names['a']}." in said
         assert "Run that pipeline again" not in said and fresh(root).verify() == []
 
     def test_afterwards_the_store_is_whole_and_a_read_through_the_pin_gives_the_bytes_the_record_says(self, found_store, monkeypatch):
@@ -214,10 +214,10 @@ class TestTheStoreFound:
         found_ = migrate_0_5.plan(root)
         assert found_.second == [("acme+news", names["r2"])] and found_.set_aside == []
         dry, said = typed("store", "migrate", "--dry-run")
-        assert f"  1 second record(s) of a snapshot that is moved in go aside: acme+news/{names['r2']}." in said
+        assert f"  1 second record of a snapshot that is moved in go aside: acme+news/{names['r2']}." in said
         assert "without being moved in" not in said and "Run that pipeline again" not in said
         result, said = typed("store", "migrate", "--yes")
-        assert result.exit_code == 0 and f"  1 second record(s) of a snapshot that was moved in went aside: acme+news/{names['r2']}." in said
+        assert result.exit_code == 0 and f"  1 second record of a snapshot that was moved in went aside: acme+news/{names['r2']}." in said
         assert "without being moved in" not in said and "Run that pipeline again" not in said and "made again with" not in said
 
     def test_a_second_run_says_there_is_nothing_to_move(self, found_store):
@@ -555,7 +555,7 @@ class TestARecordThatGoesAside:
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0, result.output
         assert f"1 snapshot(s) went aside without being moved in: acme+p/{s2}. Run that pipeline again with this ChartBook." in said
-        assert f"1 second record(s) of a snapshot that was moved in went aside: acme+p/{s1}." in said
+        assert f"1 second record of a snapshot that was moved in went aside: acme+p/{s1}." in said
         assert [kept.folder.name for kept in fresh(root).records()] == [s1] and fresh(root).verify() == []
 
 

@@ -597,7 +597,7 @@ def only_read_said(error: Exception, store: Optional[Store], pipeline: str) -> s
     way = way_out_said(store, pipeline)
     if not way:
         return said + "."
-    return f"{said}, and it is the catalog's first, where a pipeline the catalog sends nowhere is written.\n  {way}"
+    return f"{said}.\nIt is the catalog's first store, where a pipeline the catalog sends nowhere is written.\n{way}"
 
 
 def _no_store_to_write(store: Optional[Store], pipeline: str) -> str:
@@ -1898,7 +1898,7 @@ def run(
                 # And a store that may only be read would refuse it after the build: said now, with the way out
                 only_read = _no_store_to_write(store, step.id)
                 if only_read:
-                    raise RunError(f"{step.id} cannot have a snapshot: {only_read} Nothing was built.")
+                    raise RunError(f"{step.id} cannot have a snapshot: {only_read}\nNothing was built.")
                 commits_before[step.directory] = code.commit
     # Dependencies between pipelines form a directed acyclic graph. Each
     # pipeline the run builds is walked now, before anything is pinned,
@@ -2123,9 +2123,9 @@ def run(
                     if out_pre.orphans or out_pre.unlocked or out_pre.date_col_drift:
                         parts = []
                         if out_pre.unlocked:
-                            parts.append(f"unlocked output(s): {', '.join(n for _, n in out_pre.unlocked)}")
+                            parts.append(f"{_say.count(len(out_pre.unlocked), 'output')} not locked: {', '.join(n for _, n in out_pre.unlocked)}")
                         if out_pre.orphans:
-                            parts.append(f"orphaned output lock(s): {', '.join(n for _, n in out_pre.orphans)}")
+                            parts.append(f"{_say.count(len(out_pre.orphans), 'lock')} of what is no longer declared: {', '.join(n for _, n in out_pre.orphans)}")
                         if out_pre.date_col_drift:
                             parts.append(f"date_col drift: {', '.join(n for _, n, _, _ in out_pre.date_col_drift)}")
                         report.failed, report.exit_code = step, 1
@@ -2136,8 +2136,8 @@ def run(
                             [f"chartbook lock outputs --update{there}"] if out_pre.orphans or out_pre.date_col_drift else []
                         )
                         report.reason = (
-                            f"{'; '.join(parts)}, and --frozen locks nothing. "
-                            f"Run {', then '.join(f'`{one}`' for one in remedies)}, and commit chartbook.lock first"
+                            f"{'; '.join(parts)}. --frozen locks nothing.\n"
+                            + _say.then("To put it right, and then commit chartbook.lock:", *remedies)
                         )
                         break
             elif building and step.has_dependencies:
@@ -2367,7 +2367,7 @@ def run(
                     else:
                         why = (
                             f"its build left {MANIFEST_NAME} unreadable, so what it was to write cannot be "
-                            f"checked ({error})"
+                            f"checked ({str(error).rstrip('.')})"
                         )
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
@@ -2627,7 +2627,7 @@ def run(
                                     f"is, and makes again what is not"
                                 ) from None
                             raise snapshots.SnapshotError(
-                                "; ".join(line.strip().rstrip(".") for line in built.said(refusal, step.id)[:-1])
+                                "; ".join(line.rstrip(".") for line in built.said_why(refusal, step.id))
                                 + ", so no snapshot was made"
                             ) from None
                     made = snapshots.make(

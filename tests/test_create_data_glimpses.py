@@ -207,7 +207,7 @@ class TestCommand:
         report = (out_dir / "data_glimpses.md").read_text(encoding="utf-8")
         assert "## dataframe_0" in report
         assert "10 rows × 4 columns" in report
-        assert "Found 1 declared dataframes, 1 with data on disk" in result.output
+        assert "data_glimpses.md: 1 dataframe.\n" in result.output
 
     def test_an_output_dir_that_does_not_exist_is_made(self, pipeline_project, tmp_path):
         """Found by a new user: `-o DIR` with no such DIR wrote the report as a file named DIR."""
@@ -310,8 +310,8 @@ class TestCommand:
         (project / "_data" / "multi_df" / "dataframe_1.parquet").unlink()
         result = _run(project, "-o", tmp_path / "glimpses.md")
         assert result.exit_code == 0, result.output
-        assert "Found 2 declared dataframes, 1 with data on disk" in result.output
-        assert "Skipping multi_df:dataframe_1" in result.output
+        assert "glimpses.md: 1 dataframe.\n" in result.output
+        assert "Left out, not built yet: multi_df:dataframe_1" in result.output
         report = (tmp_path / "glimpses.md").read_text(encoding="utf-8")
         assert "## dataframe_0" in report
         assert "dataframe_1" not in report
@@ -326,7 +326,7 @@ class TestCommand:
     def test_no_manifest_is_a_clean_error(self, tmp_path):
         result = _run(tmp_path)
         assert result.exit_code == 1
-        assert "Error: No chartbook.toml found" in result.output
+        assert "Error: No chartbook.toml in " in result.output
 
     def test_sample_and_stats_flags(self, pipeline_project, tmp_path):
         result = _run(

@@ -421,18 +421,18 @@ class TestRestore:
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["restore"])
         assert result.exit_code == 0, result.output
-        assert result.output == "Nothing to restore: nothing marked `keep = true` is missing from disk. To put back one that is there, delete it first.\n"
+        assert result.output == "Nothing to restore: nothing marked `keep = true` is missing.\n"
         (costly / "_data" / "embeddings.parquet").unlink()
         result = CliRunner().invoke(main, ["restore"])
         assert result.exit_code == 0, result.output
         assert result.output == (
-            f"embeddings: put back at ./_data/embeddings.parquet from the snapshot at {taken.commit[:7]}, "
-            f"made {taken.made_at[:10]} {taken.made_at[11:16]} UTC (5 bytes)\n"
+            f"Put back embeddings: ./_data/embeddings.parquet, 5 bytes, from the snapshot of {taken.commit[:7]} "
+            f"made {taken.made_at[:10]} {taken.made_at[11:16]} UTC\n"
         )
         result = CliRunner().invoke(main, ["restore", "dataframe/summary", "chart/none"])
         assert result.exit_code == 1
-        assert "summary: not put back: on disk at ./_data/summary.parquet; nothing is written over" in result.output
-        assert "chart/none: not put back: not declared with a path in chartbook.toml" in result.output
+        assert "summary was not put back: on disk at ./_data/summary.parquet; nothing is written over" in result.output
+        assert "chart/none was not put back: not declared with a path in chartbook.toml" in result.output
 
 
 class TestTheStopBeforeABuild:
@@ -450,9 +450,9 @@ class TestTheStopBeforeABuild:
             f"acme/docs: embeddings is kept, and is not on disk (./_data/embeddings.parquet). The store has its version "
             f"from {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC.\n"
         )
-        assert "\n  chartbook restore           puts it back\n" in said
-        assert "\n  chartbook run --remake      runs the build without it, which makes it again\n" in said
-        assert said.endswith("\nNothing was built.")
+        assert "To put it back:\n  chartbook restore\n" in said
+        assert "To make it again, which the build does:\n  chartbook run --remake" in said
+        assert "Nothing was built." in said
         assert not (costly / "build.log").exists()
 
     def test_remake_runs_the_build(self, costly):
@@ -481,7 +481,7 @@ class TestTheStopBeforeABuild:
         result = CliRunner().invoke(main, ["run"])
         assert result.exit_code == 1
         assert "Error: acme/docs: embeddings is kept, and is not on disk" in result.output
-        assert "chartbook run --remake      runs the build without it" in result.output
+        assert "To make it again, which the build does:\n  chartbook run --remake\n" in result.output
         assert not (costly / "build.log").exists()
         result = CliRunner().invoke(main, ["build", "./site", "-f"])
         assert result.exit_code == 2
@@ -499,9 +499,9 @@ class TestTheStopBeforeABuild:
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["run", "--snapshot", "--complete"])
         assert result.exit_code == 1
-        assert "\n  chartbook run --snapshot --complete --remake runs the build without it" in result.output
+        assert "\n  chartbook run --snapshot --complete --remake\n" in result.output
         result = CliRunner().invoke(main, ["run", "--force"])
-        assert "\n  chartbook run --force --remake runs the build without it" in result.output
+        assert "\n  chartbook run --force --remake\n" in result.output
         assert not (costly / "build.log").exists()
 
     def test_a_snapshot_refused_for_a_kept_asset_that_is_gone_says_to_restore_it_first(self, costly, monkeypatch):
@@ -528,7 +528,7 @@ class TestTheStopBeforeABuild:
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["snapshot", "--no-gc-reminder"])
         assert result.exit_code == 1
-        assert "Build it first: `chartbook run`." in result.output
+        assert "Build it first:\n  chartbook run\n" in result.output
         assert "  Kept, and not on disk: embeddings. `chartbook run` stops for it before the build" in result.output
 
     def test_a_refusal_with_nothing_kept_missing_says_nothing_of_restore(self, costly, monkeypatch):
@@ -672,11 +672,11 @@ class TestAfterReview:
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["restore"])
         assert result.exit_code == 0, result.output
-        assert "embeddings: not put back: no snapshot of this pipeline holds it" in result.output
+        assert "embeddings was not put back: no snapshot of this pipeline holds it" in result.output
         assert "t:" not in result.output
         result = CliRunner().invoke(main, ["restore", "dataframe/t"])
         assert result.exit_code == 1
-        assert "t: not put back: a table or a query in a source: it has no file to put back" in result.output
+        assert "t was not put back: a table or a query in a source: it has no file to put back" in result.output
 
     def test_build_with_remake_runs_the_build_script(self, costly, monkeypatch):
         snapshot.make(costly)

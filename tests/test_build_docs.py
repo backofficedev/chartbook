@@ -1074,10 +1074,10 @@ class TestSphinxWarningsAreHeard:
         )
         _echo_sphinx_warnings(stderr, docs_dir)
         assert capsys.readouterr().err.splitlines() == [
-            "warning: cb/note.md:3: image file not readable: _output/a.png [image.not_readable]",
-            "warning: html_static_path entry 'x' does not exist",
-            "warning: index.md:12: Unknown directive type: 'nope'",
-            "warning: cb/red.md:1: coloured as on Windows",
+            "Warning: cb/note.md:3: image file not readable: _output/a.png [image.not_readable]",
+            "Warning: html_static_path entry 'x' does not exist",
+            "Warning: index.md:12: Unknown directive type: 'nope'",
+            "Warning: cb/red.md:1: coloured as on Windows",
         ]
 
     @pytest.mark.a_dead_link("nowhere.png")
@@ -1097,16 +1097,16 @@ class TestSphinxWarningsAreHeard:
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
-        assert "warning: cb/method.md:3: image file not readable" in result.output, result.output
+        assert "Warning: cb/method.md:3: image file not readable" in result.output, result.output
 
 
 class TestDocsOpenWithNoSite:
     @pytest.mark.parametrize(
         "arguments, said",
         [
-            ([], "Run `chartbook docs build` first."),
-            (["site_out"], "Run `chartbook docs build site_out` first."),
-            (["site_out", "--project-dir", "p"], "Run `chartbook docs build site_out --project-dir p` first."),
+            ([], "To build it:\n  chartbook docs build\n"),
+            (["site_out"], "To build it:\n  chartbook docs build site_out\n"),
+            (["site_out", "--project-dir", "p"], "To build it:\n  chartbook docs build site_out --project-dir p\n"),
         ],
     )
     def test_docs_open_with_no_site_names_the_build_that_makes_it(self, tmp_path, monkeypatch, arguments, said):

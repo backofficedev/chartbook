@@ -2134,7 +2134,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     from chartbook.create_data_glimpses import main as create_data_glimpses_main
 
     project_dir = resolve_project_dir(project_dir)
-    if not (project_dir / "chartbook.toml").is_file():
+    if not any((project_dir / name).is_file() for name in ("chartbook.toml", "catalog.toml")):
         from chartbook.errors import no_manifest_said
 
         _say.error(no_manifest_said(project_dir))
@@ -5314,7 +5314,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         # message): its first says it
         not_built = list(getattr(e, "not_built", None) or ())
         for name, why in not_built[:10]:
-            click.echo(f"  not built: {name} ({(str(why).splitlines() or [''])[0]})", err=True)
+            click.echo(f"  not built: {_in_its_pipeline(name)} ({(str(why).splitlines() or [''])[0]})", err=True)
         if len(not_built) > 10:
             click.echo(f"  and {len(not_built) - 10} more", err=True)
         if isinstance(e, snapshots.NothingToSnapshot) and not_built:
@@ -5326,12 +5326,8 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             sent = _a_store_to_send_it_to(project_dir)
             if sent is not None:
                 way, other = sent
-                click.echo(
-                    f"  It is the catalog's first store, where a pipeline the catalog sends nowhere is written.\n"
-                    f"  {way}\n"
-                    f"  Or, for this one snapshot: `chartbook snapshot --store {other}{here}`.",
-                    err=True,
-                )
+                _say.line(f"It is the catalog's first store, where a pipeline the catalog sends nowhere is written.\n{way}", err=True)
+                _say.to_type("Or, for this one snapshot:", f"chartbook snapshot --store {other}{here}", err=True)
         marks = _a_merge_left_marks(project_dir)
         if marks is not None:
             click.echo(f"  {marks}", err=True)
@@ -5878,7 +5874,7 @@ def _echo_snapshot(report, upstream=False):
             f"No new snapshot: nothing has changed since the one made {_when(taken.made_at)}, of {_short_hash(taken.commit)}{where}."
         )
     for asset, declared_path in report.not_built:
-        click.echo(f"  not built: {asset} ({declared_path})")
+        click.echo(f"  not built: {_in_its_pipeline(asset)} ({declared_path})")
     for model, version in report.new_versions:
         click.echo(f"  {model}: new version {version}")
     for asset, why in getattr(report, "not_hashed", ()):
@@ -5959,7 +5955,7 @@ def _echo_snapshot(report, upstream=False):
         click.echo(f"  {_printable(kept.folder)}")
     if getattr(report, "new_store", ""):
         # A CHARTBOOK_STORE with a slip in it, or a shared folder that is not there, was made without a word
-        click.echo(f"There was no store at {_printable(report.new_store)}, so a new one was made there.")
+        click.echo(f"There was no store at {_near(report.new_store)}, so a new one was made there.")
     for name, other in getattr(report, "kept_otherwise", ()):
         # Each store decides for itself: one that keeps it the other way is named
         how, sizes, rest = _kept_said(other)
@@ -7621,10 +7617,12 @@ def _wrong_by_snapshot(the_store, problems) -> list:
     def pipeline(folder) -> str:
         return by_snapshot.get(folder) or by_pipeline_folder.get(folder.parent.name) or folder.parent.name
 
+    number = sum(counts.values())
     lines = [
-        f"{_counted(sum(counts.values()), 'file')} of {_counted(len(counts), 'snapshot')} are missing or are not what their records say. "
+        f"{_counted(number, 'file')} of {_counted(len(counts), 'snapshot')} {'is' if number == 1 else 'are'} missing, or not as recorded. "
         f"By snapshot, and then each file:"
     ]
+
     def whose(folder) -> str:
         """For a folder with no record: the snapshot whose record keeps its files there, which `store ls` says lacks them; the newest of several (a snapshot's folder is named by when it was made), and how many more."""
         keepers = sorted(no_record[folder], reverse=True)
@@ -9273,9 +9271,11 @@ def install_claude_skill(force, project):
 
         # Drop files from older skill layouts (e.g. REFERENCE.md) so the
         # installed copy exactly mirrors the bundled skill
+        gone = []
         for existing in _visible_files():
             if existing.name not in expected_names:
                 existing.unlink()
+                gone.append(existing.name)
         old_stamp.unlink(missing_ok=True)
 
         for src_file in skill_files:
@@ -9288,6 +9288,8 @@ def install_claude_skill(force, project):
         click.echo(f"Updated the skill in {shown} from ChartBook {before} to {__version__}")
     else:
         click.echo(f"Installed the skill in {shown} (ChartBook {__version__})")
+    if gone:
+        click.echo(f"Removed what this version's skill does not have: {', '.join(gone)}")
     found(changed=True)
 
 

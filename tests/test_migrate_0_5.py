@@ -890,7 +890,7 @@ class TestOnAMovedStore:
             result = CliRunner().invoke(main, ["store", "migrate", "--yes"])
             assert result.exit_code == 0 and "pipelines/ goes aside whole: nothing under it is moved in." in result.output.replace("\n", " "), result.output
             # The store has that snapshot: its record under pipelines/ is a second one, and nothing is to be made again
-            assert "1 second record(s) of a snapshot that was moved in went aside: acme+once/" in result.output
+            assert "1 second record of a snapshot that was moved in went aside: acme+once/" in result.output
             assert "without being moved in" not in result.output and "Run that pipeline again" not in result.output
             kept = root / "_chartbook" / "left-by-0.5" / ("pipelines" if number == 1 and not (root / "_chartbook" / "left-by-0.5" / "pipelines (2)").exists() else "pipelines (3)" if number == 2 else "pipelines (2)")
         aside = sorted(p.name for p in (root / "_chartbook" / "left-by-0.5").iterdir() if p.name.startswith("pipelines"))

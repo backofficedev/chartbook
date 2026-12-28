@@ -23,7 +23,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import config, data, hashing, lock, snapshot
+from chartbook import _say, config, data, hashing, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import _format_bytes, _when, main
 from chartbook.refs import AssetRef
@@ -1222,7 +1222,7 @@ class TestWhatAPersonSees:
         # 1. The first snapshot of a pipeline is complete
         assert first.stdout.splitlines() == [
             *_made_said(one),
-            f"There was no store at {store.root}, so a new one was made there.",
+            f"There was no store at {_say.near(store.root)}, so a new one was made there.",
             *PIN_LINES,
         ]
         # 2. A later one, where little changed, is kept as an increment: the chart was drawn again
@@ -1257,7 +1257,9 @@ class TestWhatAPersonSees:
         newest = max(_records(store.root), key=lambda record: record.made_at)
         base = min(_records(store.root), key=lambda record: record.made_at)
         assert not newest.increment and not set(_listed(newest).values()) & set(_listed(base).values())  # nothing of it is in the one before
-        assert _made(result) == [*_made_said(newest), *PIN_LINES]
+        said = _made(result)
+        assert said[:2] == _made_said(newest) and said[-2:] == PIN_LINES
+        assert re.fullmatch(r"  Since the one of [0-9a-f]{7}, made .* UTC:", said[2]), said
 
     def test_asked_for_complete_it_says_where_the_folder_is(self, rates, store):
         result = _snapshot("--complete")
@@ -1265,7 +1267,7 @@ class TestWhatAPersonSees:
         assert result.stdout.splitlines() == [
             *_made_said(one),
             f"  {store.root / 'snapshots' / 'acme+rates' / one.folder.name}",
-            f"There was no store at {store.root}, so a new one was made there.",
+            f"There was no store at {_say.near(store.root)}, so a new one was made there.",
         ]
 
     def test_a_store_that_keeps_it_the_other_way_is_named(self, catalog, rates):
@@ -1482,7 +1484,7 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
         _lose(made[0].kept.folder / "_data" / "history.parquet")
         pin = lambda *arguments: CliRunner().invoke(main, ["lock", "inputs", *arguments, "--project-dir", str(reader)])  # noqa: E731
         told = pin()
-        assert told.exit_code == 1 and "acme/rates:history" in told.output
+        assert told.exit_code == 1 and "  lost: history (" in told.output
         assert "chartbook lock inputs --update` moves to the newest one" not in told.output
         assert pin("--update").exit_code == 1  # and nothing moves: the newest lacks it too
         # Its owner builds the table anew and makes a snapshot: nothing is built on one with a hole, so it is complete, and whole
@@ -1732,10 +1734,11 @@ def _damage(path: Path) -> None:
 
 
 def _folder_named(result) -> Path:
-    """The folder `chartbook snapshot --complete` names: the line, two spaces in, that follows what it says of the snapshot."""
+    """The folder `chartbook snapshot --complete` names: the line, two spaces in, that is a path."""
     lines = _made(result)
-    assert len(lines) > 1 and lines[1].startswith("  ") and lines[1].strip(), result.output
-    return Path(lines[1].strip())
+    named = [line[2:] for line in lines[1:] if line.startswith("  ") and Path(line[2:]).is_absolute()]
+    assert len(named) == 1, result.output
+    return Path(named[0])
 
 
 class TestCompleteNamesAFolderThatHasBeenRead:

@@ -108,7 +108,7 @@ class TestRendering:
         assert result.exit_code == 0, result.output
         assert "ChartBook has not rendered this folder before:" in result.output
         assert "runs its manifest's SQL queries and reads the files it names" in result.output
-        assert "is not a pipeline you trust" not in result.output  # no warning: it is trusted now
+        assert "is not trusted" not in result.output  # no warning: it is trusted now
         assert [entry["level"] for entry in _recorded()] == ["run"]
 
     def test_docs_generate_r_renders_as_files_from_a_store(self, tmp_path, monkeypatch):

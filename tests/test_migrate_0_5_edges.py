@@ -633,7 +633,7 @@ class TestOnAMovedStoreASecondRecordComesWithTheFileItsSnapshotLacks:
     def test_with_its_record_beside_it_the_file_is_still_said(self, store, work):
         s = self._moved_and_then(store, work, with_record=True)
         again, said = typed("store", "migrate", "--yes")
-        assert again.exit_code == 0 and f"1 second record(s) of a snapshot that was moved in went aside: acme+p/{s}." in said
+        assert again.exit_code == 0 and f"1 second record of a snapshot that was moved in went aside: acme+p/{s}." in said
         assert (store / ASIDE / "pipelines (2)" / "acme+p" / s / "_data" / "b.parquet").read_bytes() == B
         assert read_through(store)[("acme/p", s, "_data/b.parquet")] == "FileNotFoundError"  # the snapshot still lacks it
         # The one its snapshot lacks is said as any late file is; the one it has is not
@@ -759,7 +759,7 @@ class TestAFolderThatIsNoPipelines:
         dry, said = typed("store", "migrate", "--dry-run")
         line = "  1 folder(s) under pipelines/ {are} named as no pipeline's folder is, and {go} aside whole with it: acme+p 2. ChartBook 0.5 read no record in such a folder, and nothing in it {isw} moved in."
         assert dry.exit_code == 0 and line.format(are="are", go="go", isw="is") in said
-        assert f"1 second record(s) of a snapshot that is moved in go aside: acme+p 2/{r}." in said
+        assert f"1 second record of a snapshot that is moved in go aside: acme+p 2/{r}." in said
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0 and line.format(are="were", go="went", isw="was") in said
         assert read_through(store) == {("acme/p", r, "_data/a.parquet"): sha(A)}
@@ -873,7 +873,7 @@ class TestASecondRecordIsNotAskedWhereBytesAre:
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0
         assert f"1 file(s) that a record names are missing or of another size, as before the move, in 1 snapshot(s):     acme+p/{r}: 1 of 2 file(s)     under _data/ (1) " in said
-        assert f"1 second record(s) of a snapshot that was moved in went aside: acme+p/{r2}." in said
+        assert f"1 second record of a snapshot that was moved in went aside: acme+p/{r2}." in said
         assert f"The old folder, with its records, is kept at {ASIDE}/pipelines: {self.LOOK}" in said
         assert (store / ASIDE / "pipelines" / "acme+p" / r2 / "_data" / "b.parquet").read_bytes() == B
 

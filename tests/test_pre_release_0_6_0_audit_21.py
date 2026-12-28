@@ -375,7 +375,7 @@ class TestAudit21ANewestSnapshotWithNoIndexHoldsWhatItHolds:
         _a_newest_snapshot_with_no_index(tmp_path, monkeypatch)
         result = CliRunner().invoke(main, ["ls"])
         assert result.exit_code == 0, result.output
-        assert "[dataframe] acme/upstream:dataframe/dataframe_0" in result.output and "[chart] acme/upstream:chart/chart_0_0" in result.output
+        assert "  dataframe/dataframe_0" in result.output and "  chart/chart_0_0" in result.output
         note = " ".join(result.output.split())
         assert "Note: the index of the newest snapshot of acme/upstream" in note
         assert "was not recorded when the snapshot was made, so its assets are listed by ID" in note
@@ -650,7 +650,7 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
             path.write_text(text + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{chosen.first_commit}"\n', encoding="utf-8", newline="\n")
             listed = CliRunner().invoke(main, ["ls"])
             assert listed.exit_code == 0, listed.output
-            assert "[dataframe] acme/upstream:dataframe/dataframe_0" in listed.output
+            assert "  dataframe/dataframe_0" in listed.output
             built = index.build_index(load_manifest(path.parent))
             own = next(r for r in built["records"] if r["kind"] == "Pipeline")
             assert [entry["commit"] for entry in own["snapshots"]] == [chosen.commit]

@@ -261,7 +261,7 @@ def test_a_review_of_a_whole_dependency_written_without_its_snapshot_is_stale_an
     assert not entry.current and entry.status == "stale"
     assert "names no snapshot" in entry.why and "`chartbook review add rates`" in entry.why
     text = audit.format_audit_report(audit.audit_claims(report, store=store))
-    assert "Whole-dependency review by" in text and "names no snapshot" in text
+    assert "eview of the whole dependency by" in text and "names no snapshot" in text
 
 
 @pytest.mark.parametrize("named", ["rates:claim/peak", "acme/rates:claim/peak"])

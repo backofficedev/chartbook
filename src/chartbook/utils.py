@@ -24,6 +24,8 @@ def and_also(error: object, more: str = "") -> str:
     its line, and works as it is typed.
     """
     lines = str(error).split("\n")
+    if more and len(lines) > 1 and lines[1].startswith("  "):  # its first line introduces what is listed: that comes first
+        return "\n".join([*lines, f"{more.rstrip('.')}."])
     if any(line.startswith("  ") for line in lines[1:]):  # one with a list or a command below it: after its first sentence
         first = lines[0].rstrip(".:")
         end = ":" if lines[0].endswith(":") and not more else "."

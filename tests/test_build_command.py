@@ -247,7 +247,7 @@ def test_docs_with_no_manifest_is_a_clean_error(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
     assert result.exit_code == 1
-    assert f"Error: No chartbook.toml in {Path.cwd()}." in result.output
+    assert "Error: No chartbook.toml in this folder." in result.output
     assert "Traceback" not in result.output and "ValueError" not in result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
     assert not (tmp_path / "docs").exists()

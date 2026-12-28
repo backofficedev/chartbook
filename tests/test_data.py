@@ -175,7 +175,7 @@ def test_no_catalog_is_made_over_the_store(fake_config_dir, capsys):
         data.load(pipeline="any", dataframe="any")
     made = fake_config_dir / "catalog.toml"
     assert made.is_file()
-    assert capsys.readouterr().err.splitlines() == [f"Made {made}: a catalog over your store at {config.get_store_url()}."]
+    assert capsys.readouterr().err.splitlines() == [f"Made a catalog, {made}, of your store at {config.get_store_url()}."]
     import tomli
 
     assert tomli.loads(made.read_text(encoding="utf-8"))["stores"] == {"default": {"url": config.get_store_url()}}

@@ -13,6 +13,7 @@ otherwise.
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -22,7 +23,7 @@ import tomli_w
 from click.testing import CliRunner
 
 from chartbook import store as store_module
-from chartbook import config, data, index, lock, snapshot
+from chartbook import _say, config, data, index, lock, snapshot
 from chartbook.cli import _format_bytes, main
 from chartbook.manifest import load_manifest
 from chartbook.snapshot import SnapshotError
@@ -413,7 +414,7 @@ class TestSeveral:
     def test_a_record_that_cannot_be_read_is_an_error(self, maker):
         taken = snapshot.make(maker).snapshot
         taken.path.write_text('{"schema": "chartbook/snapshot/v9"}', encoding="utf-8", newline="\n")
-        with pytest.raises(SnapshotError, match="Cannot read the snapshot"):
+        with pytest.raises(SnapshotError, match="was written by a later ChartBook than this one"):
             snapshot.find(default_store(), taken.commit, "maker")
 
 
@@ -1217,7 +1218,7 @@ class TestClearingOldSnapshots:
 
         done = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert done.exit_code == 0, done.output
-        assert done.output.splitlines()[-1] == f"Moved 2 snapshots, {freed}. To put them back: chartbook store gc --undo"
+        assert done.output.splitlines()[-2:] == [f"Moved 2 snapshots, {freed}. To put them back:", "  chartbook store gc --undo"]
         assert not first.path.exists() and third.path.exists()
         assert not first.path.parent.parent.exists() and not second.path.parent.parent.exists()  # no folder left behind
         assert snapshot.all_snapshots(default_store()) == [third]
@@ -1250,7 +1251,7 @@ class TestClearingOldSnapshots:
         done = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "100000"])
         assert done.exit_code == 0, done.output
         assert f"\nCan go: {size} of leftover files\n" in done.output
-        assert done.output.splitlines()[-1] == f"Moved {size} of leftover files. To put them back: chartbook store gc --undo"
+        assert done.output.splitlines()[-2:] == [f"Moved {size} of leftover files. To put them back:", "  chartbook store gc --undo"]
         assert not stray.exists() and kept.path.exists()
 
     def test_what_no_snapshot_and_no_lockfile_names_is_cleared(self, maker, work):
@@ -1264,7 +1265,7 @@ class TestClearingOldSnapshots:
     def test_a_record_that_cannot_be_read_stops_the_clearing(self, maker):
         taken = snapshot.make(maker).snapshot
         taken.path.write_text("not json", encoding="utf-8", newline="\n")
-        with pytest.raises(lock.LockError, match="Cannot read the snapshot"):
+        with pytest.raises(lock.LockError, match="was written by a later ChartBook than this one"):
             lock.plan_gc(default_store())
 
 
@@ -1280,13 +1281,14 @@ class TestCommands:
         (record,) = default_store().records()
         size = sum(file.size_bytes for asset in record.assets for file in asset.files)
         assert result.output.splitlines() == [
-            f"acme/maker at {commit[:7]}: 2 asset(s) in the store",
+            f"Snapshot made: acme/maker at {commit[:7]}",
             # The first of a pipeline is complete: its two assets, its manifest and its index
-            f"Snapshot made: 4 files, {_format_bytes(size)}.",
-            "A pipeline that depends on this one gets it with `chartbook lock inputs --update`.",
-            f"There was no store at {config.get_store_url()}, so a new one was made there.",
+            f"  2 assets; 4 files, {_format_bytes(size)}",
+            f"There was no store at {_say.near(config.get_store_url())}, so a new one was made there.",
+            "In a pipeline that depends on it, move to it with:",
+            "  chartbook lock inputs --update",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
-            f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
+            f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
         ]
         assert config.get_global_catalog_path().is_file()
@@ -1297,16 +1299,16 @@ class TestCommands:
         result = self._run("snapshot", "--as-is")
         assert result.exit_code == 0
         last = result.output.splitlines()[-1]  # and no line of which store, where there is one
-        assert last.startswith("No new snapshot: the same bytes and the same pins as the one made 20")
-        assert last.endswith(" UTC.")
+        assert last.startswith("No new snapshot: nothing has changed since the one made 20")
+        assert re.search(r" UTC, of [0-9a-f]{7}\.$", last)
 
     def test_snapshot_says_what_is_not_built(self, maker, work):
         (maker / "_output" / "curve.html").unlink()
         result = self._run("snapshot", "--as-is", "--project-dir", maker)
         assert result.exit_code == 0, result.output
         said = result.output.splitlines()
-        assert said[0].endswith(": 1 asset(s) in the store, 1 not built")
-        assert said[1] == "  not built: acme/maker:chart/curve (./_output/curve.html)"
+        assert said[0].startswith("Snapshot made: acme/maker at ") and said[1].startswith("  1 asset; ")
+        assert said[2] == "  not built: chart/curve (./_output/curve.html)"
 
     def test_snapshot_with_uncommitted_changes_is_refused(self, maker, monkeypatch):
         (maker / "pull.py").write_text("print('new')\n", encoding="utf-8", newline="\n")
@@ -1342,15 +1344,15 @@ class TestCommands:
         # says to build
         assert result.output.splitlines()[:7] == [
             "Wrote chartbook.lock.",
-            f"acme/user cannot be pinned yet: 1 pipeline it reads is not in the store at {default_store()}.",
-            "Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads.",
+            f"Error: acme/user cannot be pinned yet: 1 pipeline it reads is not in the store at {default_store()}.",
+            "Build it first, one command at a time:",
             "",
             f"1. acme/maker    {os.path.join('..', 'maker')} (a folder on this machine)",
             # It has no `build` script, and what it declares is not committed: taking its files as they are is typed
             f"     chartbook snapshot --as-is --project-dir {typed}",
             "",
         ]
-        assert "could not be pinned" not in result.output
+        assert "could not be made" not in result.output
 
     def test_pin_then_update(self, user, maker, monkeypatch):
         snapshot.make(maker)
@@ -1360,11 +1362,11 @@ class TestCommands:
         snapshot.make(maker)
 
         stays = self._run("lock", "inputs")
-        assert "acme/maker: 1 already pinned, 1 changed upstream since it was pinned" in (
+        assert "acme/maker: 1 already pinned, 1 changed upstream (rates)" in (
             stays.output
         )
         assert "chartbook.lock is unchanged." in stays.output
-        assert "`chartbook lock inputs --update` moves the pins." in stays.output
+        assert "To move the pins to what is newest:\n  chartbook lock inputs --update\n" in stays.output
 
         moves = self._run("lock", "inputs", "--update")
         assert moves.exit_code == 0, moves.output
@@ -1379,7 +1381,7 @@ class TestCommands:
         (maker / "_data" / "rates.parquet").write_bytes(b"rates-2")
         snapshot.make(maker)
         result = self._run("lock", "inputs", "--update")
-        assert "  let go: acme/maker:chart/curve (./_output/curve.html)" in result.output
+        assert "  let go: chart/curve (./_output/curve.html)" in result.output
         assert "  What was let go is not built in the snapshot this moved to." in result.output
 
     def test_gc_keeps_a_snapshot(self, maker):

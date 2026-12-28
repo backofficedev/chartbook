@@ -82,7 +82,7 @@ def test_a_gc_that_could_not_remove_everything_still_builds_and_exits_1(tmp_path
     monkeypatch.setattr(cli.store_gc, "callback", gc)
     result = CliRunner().invoke(cli.main, ["catalog", "build", "--gc"])
     assert result.exit_code == 1 and order == ["gc", "build"]
-    assert "Catalog site generated" in result.output
+    assert "Built the catalog's site: " in result.output
 
 
 def test_two_charts_of_one_pipeline_only_case_tells_apart_are_not_refused_here():

@@ -216,7 +216,10 @@ def _follow(work: Path, result, monkeypatch, start: Path = None):
         **os.environ, "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}",
         "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org",
     }
-    commands = [line.strip() for line in _said(result) if line.startswith("     ") and not line.startswith(("     What ", "     It could not "))]
+    said = _said(result)
+    # The one way there is without the list, and then a store that somebody shares: neither is a step of it
+    said = said[:next((i for i, line in enumerate(said) if line.startswith(("Or let ChartBook ", "If a store that you share "))), len(said))]
+    commands = [line.strip() for line in said if line.startswith("     ") and not line.startswith(("     What ", "     It could not "))]
     assert commands and commands[-1].startswith("chartbook run --project-dir ")
     # One command to a line, and none that enters a folder: what cmd.exe and PowerShell take as a POSIX shell does
     assert not any("&&" in command or ";" in command or command.startswith("cd ") for command in commands), commands
@@ -462,8 +465,7 @@ class TestALine:
         result = _run(work, monkeypatch, "run")
         assert result.exit_code == 1
         assert _said(result) == [
-            "acme/report: pinning what it depends on",  # a first lockfile, which lists it with nothing pinned
-            "Wrote chartbook.lock.",
+            "Wrote chartbook.lock.",  # a first lockfile, which lists it with nothing pinned
             _head(work, "1 pipeline it reads is", store="theirs"),
             *ONE,
             f"1. acme/rates    {_up('rates')} (a folder on this machine)",
@@ -622,7 +624,7 @@ class TestALine:
         _ready(_pipeline(work, "report", {"acme/mid": {}}), theirs)
         mine()
         said = _said(_run(work, monkeypatch, "run"))
-        assert said[3:5] == [
+        assert said[3:7] == [
             f"1. acme/mid at {commit[:7]}    its repository is not recorded",
             "     In a clone of it:", f"       git checkout {commit[:12]}", "       chartbook run --snapshot",
         ]
@@ -634,15 +636,14 @@ class TestALine:
         rename_when_let(work / "mid", work / "gone")
         mine()
         assert _numbered(_run(work, monkeypatch, "run")) == [
-            f"1. acme/mid at {commit[:7]}    its folder, ../mid, is not on this machine, and its repository is not recorded, "
-            f"so neither is what it reads in turn"
+            f"1. acme/mid at {commit[:7]}    its folder, ../mid, is not on this machine, and its repository is not recorded"
         ]
 
     def test_of_one_named_by_its_id_that_was_never_pinned(self, work, theirs, monkeypatch):
         """Any commit of it will do."""
         _pipeline(work, "report", {"acme/mid": {}})
         said = _said(_run(work, monkeypatch, "run"))
-        assert said[5:7] == [
+        assert said[4:7] == [
             "1. acme/mid    its repository is not recorded",
             "     In a clone of it:", "       chartbook run --snapshot",
         ]
@@ -1058,7 +1059,7 @@ class TestACloneOnThisMachine:
         mid = _pipeline(work, "mid")
         _pipeline(work, "report", {"acme/mid": {}})
         said = _said(_run(work, monkeypatch, "run"))
-        assert said[5:7] == [
+        assert said[4:6] == [
             f"1. acme/mid    {_up('mid')} (a clone of https://example.org/acme/mid)",
             f"     chartbook run --snapshot --project-dir {_q(mid)}",
         ]
@@ -1078,12 +1079,12 @@ class TestACloneOnThisMachine:
         _git(work, "init", "--quiet", "-b", "main", "mid")
         _git(mid, "remote", "add", "origin", "https://example.org/acme/mid")  # as the pull below is answered here
         result = _run(work, monkeypatch, "run")
-        assert _said(result)[5:8] == [
+        assert _said(result)[4:7] == [
             f"1. acme/mid    {_up('mid')} (a clone of https://example.org/acme/mid)",
             f"     git -C {_q(mid)} pull origin HEAD",
             f"     chartbook run --snapshot --project-dir {_q(mid)}",
         ]
-        assert _said(result)[8] == (
+        assert _said(result)[7] == (
             f"     What it reads in turn is not known: its clone, {mid}, has no commit yet; "
             "if it is not at the top of its repository, give its folder there to `--project-dir`. Its own `chartbook run` says."
         )
@@ -1144,7 +1145,7 @@ class TestInThePipelinesOwnRepository:
         result = CliRunner().invoke(main, ["run"])
         tree = work / f"mono-at-{commit[:12]}"
         assert _said(result) == [
-            f"acme/report cannot be built yet: 1 pipeline it reads is not in the store at {work / 'mine'}.",
+            _head(work, "1 pipeline it reads is"),
             *ONE,
             f"1. acme/mid at {commit[:7]}    {_up('mid')} (a folder of this repository, at another commit)",
             f"     git -C {_q(top)} worktree add {_q(tree)} {commit[:12]}",
@@ -1969,7 +1970,7 @@ class TestWhatIsNotOnIt:
         assert result.exit_code == 1
         assert "cannot be built yet" not in result.output and "does not match the pin" in result.output
         assert "To read your build instead: chartbook lock inputs --update acme/mid" in result.output
-        assert _said(result)[-1] == "Error: acme/report: what it depends on could not be pinned. Nothing after it was run."
+        assert _said(result)[-1] == "Error: acme/report: what it depends on could not be pinned."
 
     def test_what_a_run_gets_from_its_repository_by_itself(self, work, theirs, mine, monkeypatch):
         """A `git` dependency is fetched and built by the run, here and in what is read on the way up."""
@@ -2097,7 +2098,7 @@ class TestWhatIsNotOnIt:
         said = _said(_run(work, monkeypatch, "run"))
         assert _head(work, "1 pipeline it reads is").removeprefix("Error: ") in said  # another line is the error
         assert any(line.startswith("acme/other: ") for line in said) and not any(line.startswith("acme/mid: ") for line in said)
-        assert said[-1] == "Error: acme/report: what it depends on could not be pinned. Nothing after it was run."
+        assert said[-1] == "Error: acme/report: what it depends on could not be pinned."
         pinned = _said(_run(work, monkeypatch, "lock", "inputs"))
         assert _head(work, "1 pipeline it reads is", done="pinned") in pinned
         assert pinned[-1] == "1 other pin could not be made."
@@ -2276,7 +2277,7 @@ class TestNoOrder:
         assert manifest.read_bytes() == before
         # One like nothing there may be yet to be built: it is declared, and what the stores hold is said
         said = _run(work, monkeypatch, "add", "acme/inflation").output
-        assert "No store has a snapshot of acme/inflation (the stores hold acme/rates). If that is not the ID you meant, delete the line" in said, said
+        assert "\nIf acme/inflation is not the ID you meant, delete that line and add the right one.\nYour stores have: acme/rates\n" in said, said
         manifest.write_bytes(before.rstrip() + b'\n\n[dependencies]\n"Acme/rates" = {}\n')
         said = _run(work, monkeypatch, "add", "acme/rates").output
         assert "has 'Acme/rates', which differs from acme/rates in capitals alone" in said and "delete the line of 'Acme/rates'" in said, said
@@ -2465,16 +2466,15 @@ class TestAFolderGitWillNotRead:
 
     #: What a line says under the command that makes git trust its repository
     TOLD = (
-        "     Git does not trust the repository it is in, and reads nothing of it until the command above has been "
-        "typed. How to build it is said after that, by the last command here."
+        "     Git does not trust its repository until the command above is typed. The last command here then says how to build it."
     )
     #: And the list's second line then
     NOT_WHOLE = (
-        "Git does not trust a repository below, and reads nothing of it, so how to build what is in it is not known yet. "
-        "Do as the lines below say, one at a time: the last command then says the rest."
+        "Git does not trust a repository below, so how to build what is in it is not known yet. Type these one at a time, "
+        "and the last says the rest:"
     )
     #: What a line says that reads one that cannot be built yet
-    WAITS = "     It waits for what it reads above. How to build it is said after that, by the last command here."
+    WAITS = "     It waits for what it reads above. The last command here then says how to build it."
 
     def test_its_line_is_the_command_that_makes_git_trust_it_and_no_other(self, work, mid, monkeypatch):
         """Found on Windows, on a share, by typing the list's lines in their order: the list says "one at a
@@ -2529,8 +2529,7 @@ class TestAFolderGitWillNotRead:
             f"2. acme/b at ccccccc    {_up(os.path.join('mono', 'b'))} (a folder on this machine)",
         ]
         assert said[7] == (
-            "     It is in the repository that the command of line 1 makes git trust. How to build it is said after that, "
-            "by the last command here."
+            "     Its repository is the one of line 1. The last command here then says how to build it."
         )
         assert sum("safe.directory" in line for line in said) == 1
 
@@ -2661,7 +2660,7 @@ class TestAFolderGitWillNotRead:
         assert said[5:8] == [
             f"2. acme/a at ccccccc    {_up(os.path.join('mono', 'a'))} (a folder on this machine)", f"     {trust}", self.TOLD,
         ], said
-        assert said[9].startswith("     It is in the repository that the command of line 2 makes git trust. ")
+        assert said[9].startswith("     Its repository is the one of line 2. ")
 
     def test_one_that_was_never_pinned_is_told_the_same(self, work):
         """A line made by hand: the walk leaves out a folder that was never pinned and that git will not

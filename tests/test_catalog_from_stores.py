@@ -35,7 +35,7 @@ def test_catalog_site_builds_from_stores(tmp_path, monkeypatch):
     remove_tree(folder)
     result = CliRunner().invoke(main, ["catalog", "build", "-f", "--clean"])
     assert result.exit_code == 0, result.output
-    assert "Building the site of 1 version(s)" in result.output
+    assert "Building the pages of 1 snapshot, once each:" in result.output
     assert "1/1 acme/upstream at" in result.output
     docs = path.parent / "docs"
     assert (docs / "index.html").is_file()
@@ -143,7 +143,7 @@ def test_repository_note_selects_the_catalog_read_as_well_as_the_hub(tmp_path, m
     snapshot.make(first, a)
     snapshot.make(second, b)
     path = configure(tmp_path, monkeypatch, {"one": {"url": str(a)}, "two": {"url": str(b)}})
-    with pytest.raises(ValueError, match="Several repositories"):
+    with pytest.raises(ValueError, match="2 projects have this ID"):
         index.build_index(load_manifest(path.parent))
     doc = tomli.loads(path.read_text())
     doc["pipelines"] = {"acme/upstream": {"repository": "https://github.com/one/upstream"}}

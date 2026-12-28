@@ -504,7 +504,7 @@ class MissingSourceFilesError(Exception):
         :returns: A formatted string describing the error.
         :rtype: str
         """
-        return f"Found {len(self.missing_files)} missing source file(s) referenced in chartbook.toml"
+        return f"{len(self.missing_files)} of the files that chartbook.toml names {'is' if len(self.missing_files) == 1 else 'are'} not there"
 
     def format_cli_message(self) -> str:
         """Format a detailed, user-friendly message for CLI output.

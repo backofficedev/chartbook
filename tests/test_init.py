@@ -205,17 +205,15 @@ class TestPlainInit:
         assert result.exit_code == 0, result.output
         said = " ".join(result.output.split())
         assert (
-            f"the template's commit, {COMMIT[:12]}, is on no branch of a remote that is "
-            f"https://github.com/backofficedev/chartbook, and in no tag" in said
+            f"Note: the template's commit {COMMIT[:7]} may not be on GitHub yet, where `cruft update` looks for it." in said
         )
-        assert "may not be on GitHub" in said
 
     def test_a_folder_that_is_there_already_is_said_as_that(self, tools):
         (tools.cwd / tools.project_name).mkdir()
         result = _init()
         assert result.exit_code == 1
         said = " ".join(result.output.split())
-        assert f"{tools.cwd / tools.project_name} is there already, so nothing was changed" in said
+        assert f"{tools.project_name} is there already, so nothing was changed" in said
         assert "Error: Error" not in said
         assert "If the folder name was refused" not in said
 
@@ -411,7 +409,7 @@ class TestGitHub:
         result = _init("--github")
         assert result.exit_code == 1
         assert "Name already exists on this account" in result.output
-        assert f"first commit are in {tools.project}" in result.output
+        assert f"first commit are in {tools.project_name}" in result.output
         assert (
             "gh repo create my_data_science_project --private --source . "
             "--remote origin --push" in result.output

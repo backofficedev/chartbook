@@ -171,7 +171,7 @@ class TestASnapshotTypedIntoTheBuildThatRunRuns:
         assert "Take `chartbook snapshot` out of the build script" in said
         assert "`chartbook run --snapshot` builds and then makes it" in said
         assert "make it `chartbook snapshot --as-is` in the script" in said
-        assert "Build again: `chartbook run`" not in said
+        assert "To build again" not in said
 
     def _write(self) -> str:
         import sys

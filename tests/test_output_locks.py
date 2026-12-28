@@ -619,7 +619,7 @@ pl.DataFrame({"b": [3, 4]}).write_parquet("_data/opt.parquet")
     # --frozen fails pre-build when verifiable output is unlocked
     res_froz_pre = cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)])
     assert res_froz_pre.exit_code == 1
-    assert "unlocked output" in res_froz_pre.output
+    assert " not locked: " in res_froz_pre.output and "--frozen locks nothing." in res_froz_pre.output
     # A fresh clone has no run for `lock outputs --update` to go by: the command it names has to work there
     from chartbook.run import in_its_folder
 

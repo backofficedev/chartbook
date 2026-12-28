@@ -17,7 +17,7 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from chartbook import agents, claude_skill, cli
+from chartbook import _say, agents, claude_skill, cli
 from chartbook import data as chartbook_data
 from chartbook.__about__ import __version__
 from chartbook.cli import main
@@ -58,7 +58,10 @@ def _written_in(section: str) -> str:
 
 
 def _last(result) -> str:
-    return result.output.splitlines()[-1]
+    """The last thing it said: its last line, or an error with what follows it, in one line."""
+    said = result.output.splitlines()
+    begins = next((i for i, line in enumerate(said) if line.startswith("Error: ")), len(said) - 1)
+    return " ".join(said[begins:])
 
 
 class TestInAProject:
@@ -135,7 +138,7 @@ class TestInAProject:
 
         monkeypatch.setattr("chartbook.replacing.replace_when_let", full)
         result = _install()
-        assert result.exit_code == 1 and _last(result).startswith("Error: AGENTS.md could not be written, and is as it was: ")
+        assert result.exit_code == 1 and "Error: AGENTS.md could not be written, and is as it was: " in result.output
         assert (project / "AGENTS.md").read_text(encoding="utf-8") == OWN * 50
         assert sorted(path.name for path in project.iterdir()) == ["AGENTS.md", "chartbook.toml"]  # and nothing is left beside it
 
@@ -401,13 +404,13 @@ class TestAFileThatIsALink:
         (project / "AGENTS.md").symlink_to("notes")
         result = _install()
         assert result.exit_code == 1
-        assert _last(result) == f"Error: AGENTS.md is a link to {project / 'notes'}, which is a folder. Nothing was written."
+        assert _last(result) == f"Error: AGENTS.md is a link to notes, which is a folder. Nothing was written."
 
     def test_to_nothing_nothing_is_made(self, project):
         (project / "AGENTS.md").symlink_to(project / "not-there.md")
         result = _install()
         assert result.exit_code == 1 and not (project / "not-there.md").exists()
-        assert _last(result) == f"Error: AGENTS.md is a link to {project / 'not-there.md'}, which is not there. Nothing was written."
+        assert _last(result) == f"Error: AGENTS.md is a link to not-there.md, which is not there. Nothing was written."
 
 
 class TestTheTwoHalves:
@@ -544,10 +547,10 @@ class TestASectionOfAnOlderChartBook:
         assert agents.stale(project) == (project / "AGENTS.md", "0.5.1")
         said = agents.notice(project / "AGENTS.md", "0.5.1")
         assert "is for ChartBook 0.5.1" in said and "`chartbook install agents` in " in said
-        assert f"warning: {said}" in CliRunner().invoke(main, ["run", "--check"]).output.splitlines()
+        assert f"Warning: {_say.paths_near(said)}" in CliRunner().invoke(main, ["run", "--check"]).output.splitlines()
         # Of the project the check is asked of, wherever it is typed
         monkeypatch.chdir(tmp_path)
-        assert f"warning: {said}" in CliRunner().invoke(main, ["run", "--check", "--project-dir", str(project)]).output.splitlines()
+        assert f"Warning: {_say.paths_near(said)}" in CliRunner().invoke(main, ["run", "--check", "--project-dir", str(project)]).output.splitlines()
 
     @pytest.mark.parametrize("text", [
         "", OWN, agents.section(), _of("99.0.0"), agents.section().replace(f" version={__version__}", ""),
@@ -565,7 +568,7 @@ class TestASectionOfAnOlderChartBook:
         (project / "AGENTS.md").write_text(_of("0.5.1"), encoding="utf-8", newline="\n")
         monkeypatch.setattr(cli, "_stderr_is_a_terminal", lambda: True)
         result = CliRunner().invoke(main, ["ls", "--help"])
-        assert f"Note: {agents.notice(project / 'AGENTS.md', '0.5.1')}" in result.output.splitlines()
+        assert f"Note: {_say.paths_near(agents.notice(project / 'AGENTS.md', '0.5.1'))}" in result.output.splitlines()
 
 
 class TestWhatTheSectionSays:

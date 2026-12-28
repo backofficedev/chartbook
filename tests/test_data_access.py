@@ -637,7 +637,7 @@ class TestNotPinnedAcrossPipelines:
         assert e.value.reason == "not_built"
         with pytest.raises(AssetNotPinnedError, match="is a query in a source"):
             resolve("rates:slopes", start_dirs=[downstream])
-        with pytest.raises(AssetNotPinnedError, match="had no dataframe named 'nope'"):
+        with pytest.raises(AssetNotPinnedError, match="had no dataframe 'nope' when it was pinned"):
             resolve("rates:nope", start_dirs=[downstream])
 
     def test_a_tables_pin_from_a_snapshot_stays_when_the_dependency_becomes_a_repository(self, pipeline, tmp_path):

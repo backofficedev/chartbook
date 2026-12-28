@@ -5,11 +5,13 @@ over the store this machine uses: asked at a terminal, where Enter says yes;
 made and said on stderr where nothing can ask. A catalog the settings name,
 and an old one that wants ``catalog migrate``, are left as they are.
 """
+import re
+
 import tomli
 import pytest
 from click.testing import CliRunner
 
-from chartbook import cli, config, snapshot
+from chartbook import _say, cli, config, snapshot
 from chartbook.cli import main
 from chartbook.store import FolderStore, default_store
 from tests.snapshot_lines import COMPLETE, made_at, said_made
@@ -26,7 +28,7 @@ def stored(tmp_path):
 
 
 def _made_line() -> str:
-    return f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}."
+    return f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}."
 
 
 def _stores_of(path) -> dict:
@@ -40,7 +42,7 @@ class TestWhereNothingCanAsk:
         made = config.get_global_catalog_path()
         assert made.is_file()
         assert _made_line() in result.output
-        assert "[pipeline] acme/upstream" in result.output
+        assert "acme/upstream   Test Pipeline\n" in result.output
         assert _stores_of(made) == {"default": {"url": config.get_store_url()}}
         # Once: the next command finds it and says nothing
         again = CliRunner().invoke(main, ["ls"])
@@ -58,7 +60,7 @@ class TestWhereNothingCanAsk:
         assert result.exit_code == 1
         assert config.get_global_catalog_path().is_file()
         assert _made_line() in result.output
-        assert "Error: The catalog's site has not been built yet. `chartbook catalog build` builds it." in result.output
+        assert "Error: The catalog's site has not been built yet.\nTo build it:\n  chartbook catalog build\n" in result.output
 
     def test_snapshot_makes_it_after_the_snapshot(self, tmp_path, monkeypatch):
         folder = pipeline(tmp_path)
@@ -83,7 +85,7 @@ class TestAtATerminal:
         assert f"Create one over your store at {config.get_store_url()}? [Y/n]: " in result.output
         assert f"Made {config.get_global_catalog_path()}." in result.output
         assert config.get_global_catalog_path().is_file()
-        assert "[pipeline] acme/upstream" in result.output
+        assert "acme/upstream   Test Pipeline\n" in result.output
 
     def test_no_stops_a_command_that_needs_one(self, stored):
         result = CliRunner().invoke(main, ["ls"], input="n\n")
@@ -111,11 +113,12 @@ class TestLeftAlone:
         made = config.get_global_catalog_path()
         assert result.output.splitlines() == [
             _made_line(),
-            "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
+            "To build its site:",
+            "  chartbook catalog build",
         ]
         assert tomli.loads(made.read_text(encoding="utf-8"))["project"]["name"] == "My Catalog"
         again = CliRunner().invoke(main, ["catalog", "init"])
-        assert again.exit_code == 0 and "already exists" in again.output
+        assert again.exit_code == 0 and again.output.startswith("There is a catalog already: ")
         made.unlink()
         titled = CliRunner().invoke(main, ["catalog", "init", "--title", "Team"])
         assert titled.exit_code == 0, titled.output
@@ -129,7 +132,7 @@ class TestLeftAlone:
         result = CliRunner().invoke(main, ["ls"])
         assert result.exit_code == 0, result.output
         assert "Made " not in result.output
-        assert "[pipeline] acme/upstream" in result.output
+        assert "acme/upstream   Test Pipeline\n" in result.output
         assert named.is_file()
 
     def test_an_old_catalog_is_not_written_over(self, stored):
@@ -196,7 +199,7 @@ class TestWhatTheReviewFound:
         result = CliRunner().invoke(main, ["ls", "stores"])
         assert result.exit_code == 0, result.output
         assert _made_line() in result.output
-        assert f"default: {config.get_store_url()} (writable)" in result.output
+        assert re.search(r"^default +" + re.escape(_say.near(config.get_store_url())) + "$", result.output, re.M), result.output
 
     def test_two_at_once_make_one(self, stored):
         made = config.get_global_catalog_path()

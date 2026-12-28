@@ -830,25 +830,24 @@ class TestAPipelineFromTheStoreAlone:
         # And `chartbook ls`, in the tree and the flat lists
         tree = CliRunner().invoke(main, ["ls", "--catalog", str(root)])
         assert tree.exit_code == 0, tree.output
-        assert "[pipeline] pipeline_c: (stored snapshots)" in tree.output
-        assert "  [dataframe] pipeline_c:dataframe/dataframe_0: Dataframe 0\n  [chart] pipeline_c:chart/chart_0_0: Chart 0-0" in tree.output
+        assert "\npipeline_c " in "\n" + tree.output
+        assert "  dataframe/dataframe_0   Dataframe 0\n  chart/chart_0_0         Chart 0-0\n" in tree.output
         flat = CliRunner().invoke(main, ["ls", "--catalog", str(root), "dataframes"])
-        assert "pipeline_c:dataframe/dataframe_0: Dataframe 0" in flat.output
-        assert "pipeline_c:chart/chart_0_0: Chart 0-0" in CliRunner().invoke(main, ["ls", "--catalog", str(root), "charts"]).output
+        assert re.search(r"^pipeline_c:dataframe/dataframe_0 +Dataframe 0$", flat.output, re.M), flat.output
+        assert re.search(r"^pipeline_c:chart/chart_0_0 +Chart 0-0$", CliRunner().invoke(main, ["ls", "--catalog", str(root), "charts"]).output, re.M)
 
 
     def test_ls_writes_references_as_everything_else_does(self, catalog):
         """Found by a new-user test: `first_pipeline/rates` reads as a scoped pipeline ID."""
         root, first, second = catalog
         tree = CliRunner().invoke(main, ["ls", "--catalog", str(root)]).output
-        assert "  [dataframe] pipeline_a:dataframe/dataframe_0: Dataframe 0" in tree
-        assert "  [chart] pipeline_a:chart/chart_0_0: Chart 0-0" in tree
+        assert "\npipeline_a" in "\n" + tree and "  dataframe/dataframe_0   Dataframe 0\n  chart/chart_0_0         Chart 0-0\n" in tree
         assert "pipeline_a/" not in tree
-        assert "pipeline_b:dataframe/dataframe_0: Dataframe 0" in CliRunner().invoke(main, ["ls", "--catalog", str(root), "dataframes"]).output
+        assert re.search(r"^pipeline_b:dataframe/dataframe_0 +Dataframe 0$", CliRunner().invoke(main, ["ls", "--catalog", str(root), "dataframes"]).output, re.M)
         charts = CliRunner().invoke(main, ["ls", "--catalog", str(root), "charts"]).output
-        assert "pipeline_b:chart/chart_0_0: Chart 0-0" in charts and "pipeline_b/" not in charts
+        assert re.search(r"^pipeline_b:chart/chart_0_0 +Chart 0-0$", charts, re.M) and "pipeline_b/" not in charts
         single = CliRunner().invoke(main, ["ls", "--catalog", str(root / "pipelines" / "pipeline_a")]).output
-        assert "  [dataframe] pipeline_a:dataframe/dataframe_0: Dataframe 0" in single
+        assert "  dataframe/dataframe_0   Dataframe 0\n" in single
 
     def test_ls_json_has_a_list_for_each_kind(self, catalog, tmp_path, monkeypatch):
         """`chartbook ls --json`, for a script or an agent: a pipeline known from the store alone is described by its snapshot's index."""
@@ -1066,7 +1065,7 @@ class TestWhatTheStoreOnlyReviewFound:
             assert "D ‹script›alert(8)‹/script›" in html.unescape(page.read_text(encoding="utf-8")), page
             assert "\x1b" not in page.read_text(encoding="utf-8")
         listed = CliRunner().invoke(main, ["ls", "--catalog", str(root)]).output
-        assert "[dataframe] pipeline_c:dataframe/dataframe_0: D <script>alert(8)</script>" in listed and "\x1b" not in listed
+        assert re.search(r"^  dataframe/dataframe_0 +D <script>alert\(8\)</script>$", listed, re.M) and "\x1b" not in listed
 
     def test_a_web_address_is_a_link(self, catalog, tmp_path, monkeypatch):
         root, first, second = catalog
