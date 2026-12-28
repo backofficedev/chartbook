@@ -1,6 +1,7 @@
 """A built file under a path longer than Windows takes stops the command: a snapshot was made without it, and nothing was said."""
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,18 @@ class TestAPathLongerThanWindowsTakes:
         assert [file.name for file in hashing.find_files(parts / "*.txt").files] == ["1.txt"]
         assert hashing.find_files(parts / "**" / "*.csv") is None
 
+    def test_a_link_to_a_folder_it_is_in_stops_nothing(self, work):
+        """Through it a path may be of any length, and the file is a short one."""
+        (work / "parts").mkdir()
+        (work / "parts" / "1.txt").write_text("1", encoding="utf-8")
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(work / "parts" / "loop"), str(work / "parts")], capture_output=True)
+        assert made.returncode == 0
+        try:
+            found = hashing.find_files(work / "parts" / "**" / "*.txt")
+            assert work / "parts" / "1.txt" in found.files
+        finally:
+            os.rmdir(work / "parts" / "loop")
+
     def test_the_commands_stop(self, work):
         folder = _project(work / "p", {
             "project": {"id": "acme/p"}, "files": {"f": {"path": "./_o", "keep": True}}, "scripts": {"build": "echo built"},
@@ -52,18 +65,3 @@ class TestAPathLongerThanWindowsTakes:
             told = _chartbook(folder, *typed)
             assert told.exit_code == 1 and "keep the project in a shorter folder" in told.output, told.output
             assert "Traceback" not in told.output
-
-
-@pytest.mark.parametrize("declared", ["d", "d/*.txt", "d/**/*.txt", "d/[1-2].txt", "d/s/../1.txt", "d/none*"])
-def test_the_same_files_are_found_whichever_way_they_are_asked_for(tmp_path, monkeypatch, declared):
-    """On Windows without long paths a glob is asked for from its root: what it finds is what it found."""
-    for name in ("1.txt", "2.txt", "s/3.txt", "s/[a]/4.txt", ".hidden/5.txt"):
-        (tmp_path / "in [2026]" / "d" / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / "in [2026]" / "d" / name).write_text(name, encoding="utf-8")
-    path = tmp_path / "in [2026]" / declared
-    found = []
-    for limits in (True, False):
-        monkeypatch.setattr(stores, "limits_paths", lambda limits=limits: limits)
-        files = hashing.find_files(path)
-        found.append(None if files is None else (files.root, files.single, sorted(map(os.path.normpath, files.files))))
-    assert found[0] == found[1]

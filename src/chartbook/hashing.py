@@ -36,6 +36,7 @@ file rewritten with identical size and identical timestamp.
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import glob
 import hashlib
 import json
@@ -567,53 +568,88 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
         with nothing said, of what was hashed and of what was stored.
     """
     text = str(path)
+    limited = False
     if os.name == "nt":
-        from chartbook.store import limits_paths
+        from chartbook.store import limits_paths, refuse_an_output_too_long
 
-        if limits_paths():
-            return _find_files_of_any_length(text)
+        limited = limits_paths()
     if is_pattern(text):
+        if limited:
+            _refuse_too_long(text)
         root, pattern = split_glob(text)
-        return _matches(glob.glob(pattern, recursive=True), root)
-    if os.path.isdir(text):
-        return PathFiles(Path(text), tuple(directory_files(text)), single=False)
-    if os.path.isfile(text):
-        return PathFiles(Path(text).parent, (Path(text),), single=True)
-    return None
-
-
-def _matches(found: Iterable[str], root: Path) -> Optional[PathFiles]:
-    """What a glob found, without what is never part of an asset; None where no file is left."""
-    matches = tuple(Path(match) for match in found if os.path.isfile(match) and not is_ignored(match) and not under_arriving(match, root))
-    return PathFiles(root, matches, single=False) if matches else None
-
-
-def _find_files_of_any_length(text: str) -> Optional[PathFiles]:
-    """:func:`find_files` on Windows without long paths: a file whose path is too long stops it, where Python says that it is not there."""
-    from chartbook.store import WINDOWS_PATH_LIMIT, _any_length, _long_form, refuse_an_output_too_long
-
-    if is_pattern(text):
-        root, pattern = split_glob(text)
-        below = os.path.normpath(pattern[len(glob.escape(str(root))):].lstrip(os.sep)) if root != Path(".") else pattern
-        # Asked from the root in the form that takes any length, so that what is far below it is listed too
-        found = [os.path.join(str(root), match) for match in glob.glob(below, root_dir=_long_form(root), recursive=True)]
-        for match in found:
-            if len(match) >= WINDOWS_PATH_LIMIT and os.path.isfile(_any_length(match)) and not is_ignored(match) and not under_arriving(match, root):
-                refuse_an_output_too_long(match)
-        return _matches(found, root)
+        matches = tuple(
+            Path(match)
+            for match in glob.glob(pattern, recursive=True)
+            if os.path.isfile(match) and not is_ignored(match) and not under_arriving(match, root)
+        )
+        if not matches:
+            return None
+        return PathFiles(root, matches, single=False)
     if os.path.isdir(text):
         unlisted: list = []
         files = directory_files(text, unlisted)
-        for folder in unlisted:
-            refuse_an_output_too_long(folder, folder=True)
-        for file in files:
-            refuse_an_output_too_long(file)
+        for one, folder in [*((one, True) for one in unlisted), *((one, False) for one in files)] if limited else ():
+            refuse_an_output_too_long(one, folder)
         return PathFiles(Path(text), tuple(files), single=False)
     if os.path.isfile(text):
         return PathFiles(Path(text).parent, (Path(text),), single=True)
-    if len(text) >= WINDOWS_PATH_LIMIT and os.path.exists(_any_length(text)):
-        refuse_an_output_too_long(text)
+    if limited:
+        _refuse_too_long(text)
     return None
+
+
+def _refuse_too_long(text: str) -> None:
+    """Stop on Windows without long paths where a file of a declared path is there and its own path is too long: Python says that it is not there.
+
+    Looked for in a walk of its own, which no link leads: through one to a
+    folder it is in, a path may be of any length and the file is a short one.
+    """
+    from chartbook.store import WINDOWS_PATH_LIMIT, _any_length, _long_form, refuse_an_output_too_long
+
+    if not is_pattern(text):
+        if len(text) >= WINDOWS_PATH_LIMIT and os.path.exists(_any_length(text)):
+            refuse_an_output_too_long(text)
+        return
+    root, pattern = split_glob(text)
+    asked = os.path.normpath(pattern[len(glob.escape(str(root))):].lstrip(os.sep) if root != Path(".") else pattern).split(os.sep)
+    hidden, deep = any(part.startswith(".") for part in asked), "**" in asked
+    pending: list = [()]
+    while pending:
+        parts = pending.pop()
+        try:
+            with os.scandir(os.path.join(_long_form(root), *parts)) as listing:
+                entries = list(listing)
+        except OSError:
+            continue
+        for entry in entries:
+            below = (*parts, entry.name)
+            if is_arriving(entry.name) or (entry.name.startswith(".") and not hidden):
+                continue
+            if _is_a_folder_of_its_own(entry):
+                if deep or len(below) < len(asked):
+                    pending.append(below)
+            elif len(os.path.join(str(root), *below)) >= WINDOWS_PATH_LIMIT and not is_ignored(entry.name) and _globbed(below, asked):
+                refuse_an_output_too_long(os.path.join(str(root), *below))
+
+
+def _is_a_folder_of_its_own(entry: os.DirEntry) -> bool:
+    """Whether a folder's entry is a folder, and no link to one: a junction too is a link, which Python tells from 3.12 on."""
+    try:
+        return entry.is_dir(follow_symlinks=False) and not entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    except OSError:
+        return False
+
+
+def _globbed(parts: tuple, asked: list) -> bool:
+    """Whether a glob finds a path below its root, each in its parts, as :func:`glob.glob` does: ``**`` is any number of folders, and only a part that begins with a dot finds a hidden name."""
+    if not asked:
+        return not parts
+    if asked[0] == "**":
+        return _globbed(parts, asked[1:]) or (bool(parts) and not parts[0].startswith(".") and _globbed(parts[1:], asked))
+    return (
+        bool(parts) and (not parts[0].startswith(".") or asked[0].startswith("."))
+        and fnmatch.fnmatch(parts[0], asked[0]) and _globbed(parts[1:], asked[1:])
+    )
 
 
 def cut_short(path: Union[str, Path]) -> Optional[Path]:
