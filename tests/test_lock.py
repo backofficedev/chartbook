@@ -298,7 +298,7 @@ class TestFrozen:
         name_no_snapshot(downstream, "acme/rates")
         (problem,) = lock.verify(downstream, store).problems
         assert (
-            "or its owner's `chartbook snapshot` puts it back, then `chartbook lock inputs --update acme/rates` pins it."
+            f"or its owner's `chartbook snapshot` puts it back, then `chartbook lock inputs --update acme/rates{in_its_folder(downstream)}` pins it."
             in problem.message
         )
         # ...which is what puts it back
@@ -456,11 +456,13 @@ class TestPin:
 
     def test_what_was_not_built_is_pinned_by_update_once_a_snapshot_has_it(self, downstream, rates, store):
         """A dependency is pinned to one snapshot, whole: `pin` moves none of it."""
+        from chartbook.run import in_its_folder
+
         pin_from_snapshots(downstream, store)
         assert [e.detail for e in lock.pin(downstream, store).events if e.status == "not_built"] == ["./_models/ar1"]
         _train(rates)  # an asset that was declared and not built
         (event,) = [e for e in pin_from_snapshots(downstream, store).events if e.asset == "acme/rates:model/ar1"]
-        assert (event.status, event.detail) == ("not_built", "a newer snapshot has it: `chartbook lock inputs --update` pins it")
+        assert (event.status, event.detail) == ("not_built", f"a newer snapshot has it: `chartbook lock inputs --update{in_its_folder(downstream)}` pins it")
         report = update_from_snapshots(downstream, store=store)
         assert _statuses(report) == {
             "treasury": "kept",
@@ -502,6 +504,8 @@ class TestPin:
         assert store.has(HELLO)
 
     def test_a_pin_that_cannot_be_got_back_is_a_problem(self, downstream, rates, store):
+        from chartbook.run import in_its_folder
+
         pin_from_snapshots(downstream, store)
         before = (downstream / LOCK_FILE).read_bytes()
         store.delete(HELLO)
@@ -513,7 +517,7 @@ class TestPin:
         assert problem.status == "lost" and problem.asset == "acme/rates:treasury"
         assert problem.old == HELLO
         assert "it is not in the store at " in problem.detail and "a sync that has not finished" in problem.detail
-        assert "Otherwise a snapshot puts it there: `chartbook lock inputs --update`" in problem.detail
+        assert f"Otherwise a snapshot puts it there: `chartbook lock inputs --update{in_its_folder(downstream)}`" in problem.detail
         assert "build it yourself" not in problem.detail
         # The pin is not quietly moved to what the newest snapshot has
         assert (downstream / LOCK_FILE).read_bytes() == before

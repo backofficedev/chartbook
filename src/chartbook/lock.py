@@ -4068,6 +4068,9 @@ def companions_gone(
     :param declared: The dependency's entry in the manifest, as
         :func:`chartbook.manifest.validate_dependencies` gives it.
     """
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(project_dir)
     declared = declared or {}
     folder = declared.get("_resolved_path")
     pipeline = pinned_pipeline(entry)
@@ -4102,14 +4105,14 @@ def companions_gone(
                 name == which and _companion_away(store, theirs, name, its, newest.pipeline) is None
                 for name, its in record_companions(theirs)
             )
-            remedy, problem = _said_of_a_snapshots(entry, folder, yours, held, moves), not yours and held is not False
+            remedy, problem = _said_of_a_snapshots(entry, folder, yours, held, moves, there), not yours and held is not False
         else:
-            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs)
+            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs, there)
         found.append(CompanionGone(asset_id, which, part["path"], part["content_hash"], away == "in part", remedy, problem))
     return found
 
 
-def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool], moves: bool) -> str:
+def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool], moves: bool, there: str) -> str:
     """What to do about a display file of a snapshot's that the store cannot give (:func:`companions_gone`).
 
     :param yours: Whether your own build stands in for the snapshot pinned.
@@ -4119,7 +4122,7 @@ def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool],
     from chartbook.missing import _quoted
 
     commit = entry["location"]["commit"][:7]
-    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}`"
+    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}{there}`"
     sync = "If the store is in a synced folder, its sync may not have finished"
     if yours:
         return f"{sync}. Otherwise " + (
@@ -4142,7 +4145,7 @@ def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool],
     return f"{sync}. Otherwise {', or '.join(ways)}"
 
 
-def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool) -> tuple[str, bool]:
+def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool, there: str) -> tuple[str, bool]:
     """What to do about a display file pinned from git that the store cannot give, and whether a check fails for it (:func:`companions_gone`).
 
     :param asked: Whether git here has the commit pinned.
@@ -4152,23 +4155,23 @@ def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool
     from chartbook.missing import _quoted
 
     commit = entry["location"]["commit"][:7]
-    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}`"
+    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}{there}`"
     if held:
-        return f"`chartbook lock inputs` puts it back from git, at {commit}", True
+        return f"`chartbook lock inputs{there}` puts it back from git, at {commit}", True
     if results_from_path(entry):
         if folder is None or not Path(folder).is_dir():
-            return f"`chartbook lock inputs` puts it back once {folder or 'its folder'} is on this machine", True
+            return f"`chartbook lock inputs{there}` puts it back once {folder or 'its folder'} is on this machine", True
         if not asked:
             return f"Git in {folder} no longer has {commit}: {update} pins the commit it is at", True
         if in_lfs:
-            return f"It is kept in Git LFS: `git lfs pull` in {folder}, with {commit} checked out, and then `chartbook lock inputs`, put it back", True
+            return f"It is kept in Git LFS: `git lfs pull` in {folder}, with {commit} checked out, and then `chartbook lock inputs{there}`, put it back", True
     elif not asked:
-        return f"`chartbook lock inputs`, where it can reach the repository, puts it back if git holds it at {commit}", True
+        return f"`chartbook lock inputs{there}`, where it can reach the repository, puts it back if git holds it at {commit}", True
     if entry.get("mode") == "results":
         return f"Git holds another file at {commit}, so chartbook.lock was changed by hand, or merged from two: {update} pins it again", True
     return (
         f"Git does not hold it at {commit}: a build of ChartBook's own copy drew it, and a build may draw another each time. "
-        f"{update}, and then `chartbook run`, pin the one drawn here"
+        f"{update}, and then `chartbook run{there}`, pin the one drawn here"
     ), False
 
 
