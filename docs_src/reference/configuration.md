@@ -62,7 +62,7 @@ Every field is optional. Types and defaults:
 | `favicon` | path | bundled default |
 | `os_compatibility` | array of strings | `[]` |
 | `build` | string (multi-line allowed). The same as `build` in {ref}`[scripts] <scripts>` | `""` |
-| `requires_chartbook` | a version specifier, as a pip requirement has it after the name: `">=0.5.0"`, `">=0.5,<0.7"`. Every command that acts on the manifest (renders, builds, runs, locks, snapshots, restores, checks, reads data) stops first when the ChartBook running does not meet it, and says how to install one that does; a catalog leaves out the site of a snapshot whose manifest it does not meet, says so, and builds the rest. `chartbook trust`, `store gc` and `init` do not read it. A bare version (`"0.3.0"`) or the whole requirement (`"chartbook>=0.3"`) is refused with the specifier to write. `chartbook init` writes it. `chartbook lock inputs`, `lock inputs --update`, `lock outputs`, and `add` raise it when they leave a `chartbook.lock` that an earlier ChartBook cannot read (`chartbook/lock/v4`, which began with 0.8.0): `">=0.5.0"` becomes `">=0.8.0"`, in place, with the rest of the file as it was; the command says so. `chartbook run` and a read write no manifest, and say that `chartbook lock inputs` raises it; `chartbook run --check` fails on such a lockfile under a line that admits an earlier one. A manifest without the key is left without it, and so is one whose lockfile git ignores while it does not ignore the manifest. A ChartBook older than 0.2.0 does not know it and warns of an unknown key | `""` (any) |
+| `requires_chartbook` | a version specifier, as a pip requirement has it after the name: `">=0.5.0"`, `">=0.5,<0.7"`. Every command that acts on the manifest (renders, builds, runs, locks, snapshots, restores, checks, reads data) stops first when the ChartBook running does not meet it, and says how to install one that does ({ref}`its last line <update-notice>`); `chartbook run` also stops where the one in the project's own environment does not. A catalog leaves out the site of a snapshot whose manifest it does not meet, says so, and builds the rest. `chartbook trust`, `store gc` and `init` do not read it. A bare version (`"0.3.0"`) or the whole requirement (`"chartbook>=0.3"`) is refused with the specifier to write. `chartbook init` writes it. `chartbook lock inputs`, `lock inputs --update`, `lock outputs`, and `add` raise it when they leave a `chartbook.lock` that an earlier ChartBook cannot read (`chartbook/lock/v4`, which began with 0.8.0): `">=0.5.0"` becomes `">=0.8.0"`, in place, with the rest of the file as it was; the command says so. `chartbook run` and a read write no manifest, and say that `chartbook lock inputs` raises it; `chartbook run --check` fails on such a lockfile under a line that admits an earlier one. A manifest without the key is left without it, and so is one whose lockfile git ignores while it does not ignore the manifest. A ChartBook older than 0.2.0 does not know it and warns of an unknown key | `""` (any) |
 | `lock_outputs` | bool: whether `chartbook run` automatically locks this pipeline's own unlocked dataframes into the `outputs` half of `chartbook.lock` (even when `false`, per-asset `lock_output = true`/`"bytes"` and `[policy.locks] require_outputs = true` still apply) | `true` |
 | `site_dir` | path | `"./docs_src/site/"` when that directory exists |
 | `scratch` | path inside the pipeline: where `data.scratch()` puts throwaway files, which are not assets and ignore themselves in git. Not at or inside a declared dataset, files asset or model, nor where a glob's folders reach (`./_data/**/*.parquet` reaches `_data/_scratch`), whose files it would join and go to the store with; and not holding one, which deleting the scratch folder would delete. Such a value is refused, and so is `data.scratch()` when the default would be there (name one outside, e.g. `"./_scratch"`) | `"./_data/_scratch"` |
@@ -1117,7 +1117,7 @@ Where ChartBook was installed for itself, a script runs in the project's own `.v
 Where there is none, it says what to install and exits 1. An environment that has `chartbook-cli` itself always runs its own. In a project, `uv run chartbook --version` shows both versions.
 
 (update-notice)=
-**When there is a later ChartBook.** At most once a day, a command that you type says so when it ends:
+**Upgrading ChartBook.** You upgrade the command once for all your projects, with what installed it: `uv tool upgrade chartbook-cli`, `pipx upgrade chartbook-cli`, or `pip install -U chartbook-cli` in its environment. When there is a later one, a command that you type says so when it ends, at most once a day:
 
 ```text
 ChartBook 0.9.2 is available (you have 0.9.0)
@@ -1130,7 +1130,12 @@ To know, `chartbook-cli` asks PyPI for its list of releases, at most once a day 
 
 Nothing is asked or said in CI, in a script or a build, with `--json`, where the output goes to a file or another program, or for a ChartBook installed from a folder or a file. To turn it off, set `CHARTBOOK_NO_UPDATE_CHECK=1` (`NO_UPDATE_NOTIFIER=1` works too).
 
-The small `chartbook` package in a project never asks and never says it: which version a project uses is the project's choice. `requires_chartbook` in `chartbook.toml` says which ones will do.
+The small `chartbook` package in a project stays at the version the project has, and never asks or says that there is a later one. To move a project, type `uv add "chartbook>=0.10"` there, or change its `requirements.txt`. If the project asks for a later ChartBook than you have (`requires_chartbook`), or a file in it was written by a later one, the command stops and its last line is the one to type:
+
+```text
+Error: this project needs ChartBook 0.10 or later, and this is 0.9.0.
+Upgrade: uv tool upgrade chartbook-cli
+```
 
 Name every extra of the command in one line, as in `uv tool install "chartbook-cli[sphinx,databricks]"`: each `uv tool install` replaces what was asked for before.
 

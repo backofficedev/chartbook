@@ -26,7 +26,7 @@ chartbook --version
 - **It says 0.8.0:** another environment, often conda's base, has an old one that comes first on your `PATH`. In that environment, type `pip uninstall chartbook`, or `pip install -U chartbook` if something there uses it.
 - **The command is not found:** type `uv tool update-shell` (with pipx, `pipx ensurepath`), and open a new terminal. If you uninstalled the old one last, it took the new one's command with it: `uv tool install --force chartbook-cli` puts it back (with pipx, `pipx reinstall chartbook-cli`).
 
-Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a newer one. From 0.9.0 on, `chartbook` tells you when there is one, at most once a day ({ref}`how, and how to turn it off <update-notice>`).
+Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a newer one. From 0.9.0 on, `chartbook` tells you when there is one, at most once a day ({ref}`how, and how to turn it off <update-notice>`). The `chartbook` in a project stays as it is pinned there.
 
 ## Once in each project
 

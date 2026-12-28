@@ -175,6 +175,10 @@ What to do then:
 
 Only dataframes are locked. A chart or a model often comes out as different bytes from the same data. To lock one that does not, or a plain file, write `lock_output = true` in its entry.
 
+## When a project needs a later ChartBook
+
+If a coworker's ChartBook is later than yours, a project or its `chartbook.lock` may need that one. Your command then stops, and its last line is the one to type, such as `Upgrade: uv tool upgrade chartbook-cli`. The `chartbook` in each project stays as it is pinned there ({ref}`more <update-notice>`).
+
 ## When git cannot merge `chartbook.lock`
 
 If you and a coauthor both changed the lockfile, git leaves a conflict in it. Do not edit it by hand. Take one side (`--ours` or `--theirs`), and let ChartBook write the rest:
