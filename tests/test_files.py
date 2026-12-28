@@ -672,7 +672,7 @@ class TestWhatTheReviewFound:
         def too_deep(*args, **kwargs):
             raise RecursionError("maximum recursion depth exceeded")
 
-        monkeypatch.setattr(files.json, "dumps", too_deep)
+        monkeypatch.setattr(files.jsonfile, "dumps", too_deep)
         assert files.preview_text(tmp_path / "a.jsonl") == "[" * (files.PREVIEW_LINE_LENGTH - 1) + "…"
 
     @pytest.mark.parametrize("sums", ["sums", "a_sums"])

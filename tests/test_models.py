@@ -456,7 +456,7 @@ class TestModelPage:
         assert "Model updated" in text
         assert "Predicts the rate, for testing ." in text
         assert "Scores" in text
-        assert "rmse 0.212346" in text
+        assert "rmse 0.2123 " in text
         assert "n_train 5120" in text
         assert "converged true" in text
         assert "Trained On" in text

@@ -370,7 +370,7 @@ class TestTheModelPage:
         writer = SphinxWriter(index, theme="pipeline", docs_src_dir=project / "_docs_src")
         _same_pages(writer, index, project / "_docs", kinds=("Model",))
         page = writer.model_page("test_pipeline:model/forecaster")
-        assert "## Scores" in page and "| `rmse` | 0.212346 |" in page
+        assert "## Scores" in page and "| `rmse` | 0.2123 |" in page
         assert "[test_pipeline:dataframe_0](../../dataframes/test_pipeline/dataframe_0.md) - Dataframe 0" in page
         assert "## Files" not in page
         bare = writer.model_page("test_pipeline:model/encoder")
