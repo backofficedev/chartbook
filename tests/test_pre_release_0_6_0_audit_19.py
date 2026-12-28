@@ -840,6 +840,23 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         made = snapshot.make(other, made_at=LATER).snapshot
         assert made.path.is_relative_to(there["first"])
 
+    @pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0, reason="needs a folder that may not be opened")
+    def test_a_store_that_may_not_be_opened_stops_no_list_of_the_others(self, tmp_path, monkeypatch):
+        """A store whose folder this user has no right to was an error of every command that asks which stores can be reached."""
+        mine, theirs = tmp_path / "mine", tmp_path / "theirs"
+        _catalog(tmp_path, monkeypatch, {"mine": {"url": str(mine)}, "theirs": {"url": str(theirs)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        theirs.mkdir()
+        for name in ("mine", "theirs"):
+            snapshot.make(prod, store_names=[name], made_at=LONG_AGO)
+        assert _run("store", "ls").exit_code == 0
+        theirs.chmod(0)
+        try:
+            listed = _run("store", "ls")
+        finally:
+            theirs.chmod(0o755)
+        assert "acme/prod" in listed.output and "theirs: not read" in listed.output and "Permission denied" in listed.output, listed.output
+
     def test_a_store_named_through_a_link_can_be_started_again(self, tmp_path, monkeypatch):
         """Its folder was noted by its own path, and forgotten by the link's: every snapshot was refused, and the way out changed nothing."""
         (tmp_path / "drive" / "team").mkdir(parents=True)

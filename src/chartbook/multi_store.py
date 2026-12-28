@@ -127,7 +127,7 @@ def _nothing_of_a_store_in(root: Path) -> bool:
     """Whether a folder is missing, or is there with nothing of a store in it: what a mount point is while its drive is not mounted."""
     from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT
 
-    if (root / MARKER_FILE).is_file():
+    if os.path.isfile(root / MARKER_FILE):  # a folder that may not be opened raises of a Path, and says no here
         return False
     try:
         held = {name.casefold() for name in os.listdir(root)}
