@@ -578,6 +578,7 @@ def _answers(pinned: Mapping, theirs: Mapping) -> str:
             sorted(pinned["rows"].items()), theirs["content_hash"], theirs.get("location"),
         ],
         sort_keys=True, default=str,
+        allow_nan=True,
     )
     return hashlib.sha256(asked.encode("utf-8")).hexdigest()
 
@@ -622,7 +623,7 @@ def _write(path: Optional[Path], answers: str, compared: "rowhash.Compared") -> 
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
         with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(
+            jsonfile.dump(
                 {
                     "answers": answers, "differ": list(compared.differ), "outside": int(compared.outside),
                     "newer": int(compared.newer), "rows": int(compared.rows), "no_date": int(compared.no_date),

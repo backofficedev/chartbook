@@ -689,7 +689,7 @@ tags = ["Forecast", "Treasury"]
 
 The key (`rate_forecaster`) is the model's address, `model/rate_forecaster`, so it may only contain letters, digits, `.`, `_` and `-`.
 
-**The metrics file** is one flat JSON object. Values are numbers, strings or `true`/`false`:
+**The metrics file** is one flat JSON object. Values are numbers, strings or `true`/`false`. A `NaN` or `Infinity`, which Python's `json` writes, is read, and is shown and written in `index.json` as that word:
 
 ```json
 { "rmse": 0.214, "mae": 0.171, "n_train": 5120, "n_test": 1280 }

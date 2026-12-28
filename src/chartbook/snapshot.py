@@ -4127,6 +4127,7 @@ def _inputs_key(inputs: object) -> list:
             {k: v for k, v in entry.items() if k not in ("pinned_from", "stood_in")} if isinstance(entry, dict) else entry,
             sort_keys=True,
             default=str,
+            allow_nan=True,
         )
         for entry in listed
     )
@@ -5121,7 +5122,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         # Or a model's scores, computed again since from the same bytes: a snapshot is where they are kept
         same_scores = all(
             "metrics" not in record
-            or json.dumps(record["metrics"], sort_keys=True) == json.dumps((same.assets.get(name) or {}).get("metrics"), sort_keys=True)
+            or jsonfile.dumps(record["metrics"], sort_keys=True) == jsonfile.dumps((same.assets.get(name) or {}).get("metrics"), sort_keys=True)
             for name, record in snapshot.assets.items()
         )
         same_docs = True
@@ -6768,7 +6769,7 @@ def materialize(
     code_changed_at = _code_changed_at(taken, store)
     if code_changed_at:
         marker["code_changed_at"] = code_changed_at
-    (folder / VERSION_FILE).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8", newline="\n")
+    (folder / VERSION_FILE).write_text(jsonfile.dumps(marker, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     # Each document where the store keeps it; a file that is a link, or under one, the store never hands out
     kept = (
@@ -7549,6 +7550,8 @@ def restore(
 
 def _restore_scores(wanted: list, raw: dict, declared: dict, directory: Path, store: Store, snapshots: Optional[list], report: "Restored") -> None:
     """Write the scores of each model put back, or on disk, whose ``metrics_path`` is not: the build that made them trained the model, and one that finds it there makes neither again."""
+    from chartbook.models import metrics_text
+
     models = raw.get("models") if isinstance(raw.get("models"), dict) else {}
     for name in wanted:
         entry = models.get(name.partition("/")[2]) if name.startswith("model/") else None
@@ -7573,7 +7576,7 @@ def _restore_scores(wanted: list, raw: dict, declared: dict, directory: Path, st
         scores = ((holder.assets.get(name) if holder is not None else None) or {}).get("metrics")
         if not isinstance(scores, dict):
             continue
-        text = json.dumps(scores, indent=2) + "\n"
+        text = metrics_text(scores)
         try:
             (directory / plain).parent.mkdir(parents=True, exist_ok=True)
             with open(directory / plain, "x", encoding="utf-8", newline="\n") as file:
@@ -7951,6 +7954,7 @@ def cut_short_said(declared: str, left: Path) -> str:
 def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
     """What a build writes, git does not keep and the snapshot recorded: scores, and an empty site folder."""
     from chartbook.identity import VERSION_FILE
+    from chartbook.models import metrics_text
 
     try:
         raw = read_merged_manifest(folder)[0] if (folder / MANIFEST_NAME).is_file() else {}
@@ -7967,7 +7971,7 @@ def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
         try:
             target = folder / plain
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps(record["metrics"], indent=2) + "\n", encoding="utf-8", newline="\n")
+            target.write_text(metrics_text(record["metrics"]), encoding="utf-8", newline="\n")
         except OSError:
             report.left_out.append((f"model/{name}", f"its scores could not be written to {plain}"))
     project_table = raw.get("project")
@@ -8049,7 +8053,7 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
         temporary = file.with_name(f"{file.name}.{uuid.uuid4().hex}.tmp")
         try:
             file.parent.mkdir(parents=True, exist_ok=True)
-            temporary.write_text(json.dumps([[kind, name, tags] for (kind, name), tags in written.items()]), encoding="utf-8", newline="\n")
+            temporary.write_text(jsonfile.dumps([[kind, name, tags] for (kind, name), tags in written.items()]), encoding="utf-8", newline="\n")
             replace_when_let(temporary, file)
         except OSError:
             with contextlib.suppress(OSError):

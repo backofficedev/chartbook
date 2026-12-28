@@ -37,7 +37,6 @@ every pipeline and catalog one user or one organization builds
 """
 
 import functools
-import json
 import os
 import re
 import warnings
@@ -719,7 +718,7 @@ def get_machine_id(create: bool = True) -> str:
         temporary = path.with_name(f"{MACHINE_FILE}.{uuid.uuid4().hex}.tmp")
         try:
             if not path.exists():
-                temporary.write_text(json.dumps({"machines": {identity: uuid.uuid4().hex}}) + "\n", encoding="utf-8", newline="\n")
+                temporary.write_text(jsonfile.dumps({"machines": {identity: uuid.uuid4().hex}}) + "\n", encoding="utf-8", newline="\n")
                 try:
                     # The first of two made at once is the one: a link is not made over a file
                     os.link(temporary, path)
@@ -781,7 +780,7 @@ def _keep_machine(path: Path, identity: str, name: str) -> None:
 
     temporary = path.with_name(f"{MACHINE_FILE}.{uuid.uuid4().hex}.tmp")
     try:
-        temporary.write_text(json.dumps({"machines": {**_kept_machines(path), identity: name}}, indent=1) + "\n", encoding="utf-8", newline="\n")
+        temporary.write_text(jsonfile.dumps({"machines": {**_kept_machines(path), identity: name}}, indent=1) + "\n", encoding="utf-8", newline="\n")
         replace_when_let(temporary, path)
     finally:
         if temporary.exists():

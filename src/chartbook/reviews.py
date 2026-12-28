@@ -429,7 +429,7 @@ def deterministic_review_id(
         "fields": fields,
         "seq": seq,
     }
-    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True).encode("utf-8")
     digest = hashlib.sha256(encoded).hexdigest()[:16]
     return f"{pipeline_id}:review/{digest}"
 
@@ -667,6 +667,7 @@ class _ReviewReader:
                 sort_keys=True,
                 ensure_ascii=False,
                 separators=(",", ":"),
+                allow_nan=True,
             )
             seq = seen_fingerprints.get(fp_key, 0)
             seen_fingerprints[fp_key] = seq + 1

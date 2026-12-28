@@ -1092,7 +1092,6 @@ def _generate_docs_react(
     directory by copying what differs and removing what is gone. A tree of
     another ChartBook, or of another site tool, is emptied first.
     """
-    import json
 
 
     from chartbook import incremental as kept_tree
@@ -1152,7 +1151,7 @@ def _generate_docs_react(
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
         if incremental:
             _sweep(html_dir, writer.produced)
-            (_docs_dir / REACT_STATE_FILE).write_text(json.dumps(built_by), encoding="utf-8", newline="\n")
+            (_docs_dir / REACT_STATE_FILE).write_text(jsonfile.dumps(built_by), encoding="utf-8", newline="\n")
             _sync_site(html_dir, output_dir, project_dir, by_content=fresh)
         else:
             _install_site(html_dir, output_dir, should_remove_existing, project_dir)

@@ -15,6 +15,11 @@ Python's own reader does three things that nobody expects of a file:
 Everything that reads JSON reads it through here
 (``tests/test_source_rules.py``, ``tests/test_every_command_with_a_broken_file.py``).
 
+And what it writes, with :func:`dumps` and :func:`dump`. Python's own writer
+writes ``NaN`` and ``Infinity`` bare, which is no JSON: a browser, ``jq`` and
+DuckDB refuse the whole file for the one score of a model whose training
+diverged. Here each is the word, as text, ``"NaN"``, as a page shows it.
+
 And a file of a shared folder may be no file: a pipe, which is waited on
 for ever, or a link to a device, whose bytes do not end and fill the
 memory. What a store keeps is opened as a regular file or not at all
@@ -26,6 +31,7 @@ from __future__ import annotations
 
 import errno
 import json
+import math
 import os
 import re
 import stat
@@ -114,3 +120,32 @@ def record(text: str, keys: Optional[frozenset] = None) -> Any:
         except (UnicodeEncodeError, RecursionError):
             raise JSONDecodeError("A text in it holds half of a character", "", 0) from None
     return found
+
+
+def in_words(value: Any) -> Any:
+    """*value* with each number in it that JSON has no form for as its word: ``"NaN"``, ``"Infinity"``, ``"-Infinity"``."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
+    if isinstance(value, dict):
+        return {in_words(key): in_words(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [in_words(item) for item in value]
+    return value
+
+
+def dumps(value: Any, **options: Any) -> str:
+    """*value* as JSON that any reader takes, ``json.dumps`` with its *options* (:func:`in_words`)."""
+    try:
+        return json.dumps(value, allow_nan=False, **options)
+    except ValueError as error:
+        if "ircular" in str(error):
+            raise
+    try:
+        return json.dumps(in_words(value), allow_nan=False, **options)
+    except RecursionError:
+        raise ValueError("A value in circular reference, or nested too deep to be written") from None
+
+
+def dump(value: Any, stream: Any, **options: Any) -> None:
+    """Write *value* to a file open for text, as :func:`dumps` has it."""
+    stream.write(dumps(value, **options))

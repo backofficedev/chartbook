@@ -9807,12 +9807,11 @@ def _set_into(payload: dict, sets) -> dict:
         key, given = k.strip(), _parse_cli_set_value(v)
         if "." in key and key not in payload:
             # Never a key "ols.r2" made where a value in the group ols was meant
-            import json as _json
 
             from chartbook.missing import _quoted
 
             group, _, inner = key.partition(".")
-            whole = f"{group}=" + _json.dumps({inner: _parse_cli_set_value(v)}, default=str)
+            whole = f"{group}=" + jsonfile.dumps({inner: _parse_cli_set_value(v)}, default=str)
             raise ValueError(
                 f"--set {key}=...: --set takes a top-level key, and {key!r} is none; a '.' is not a path into a "
                 f"group. To set {inner!r} in the group {group!r}, write the whole group as JSON, "

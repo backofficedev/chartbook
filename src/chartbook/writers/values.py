@@ -10,9 +10,10 @@ Sphinx pages list the rows; both writers give a link to a value (a claim's
 
 from __future__ import annotations
 
-import json
 import math
 from typing import Any, Optional
+
+from chartbook import jsonfile
 
 
 def is_estimate(v: Any) -> bool:
@@ -78,7 +79,7 @@ def cell_text(v: Any) -> str:
         if is_vector(v):
             return cell_text(v["values"])
         try:
-            return json.dumps(v, ensure_ascii=False, default=str)
+            return jsonfile.dumps(v, ensure_ascii=False, default=str)
         except (TypeError, ValueError):
             return "—"
     return str(v)

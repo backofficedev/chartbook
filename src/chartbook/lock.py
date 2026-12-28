@@ -71,7 +71,6 @@ import contextlib
 import dataclasses
 import hashlib
 import errno
-import json
 import os
 import re
 import shutil
@@ -1353,7 +1352,7 @@ def write_lock(lock: Lock, path: Union[str, Path]) -> bool:
     :returns: True if the file was written; False if it already said this.
     """
     path = Path(path)
-    text = json.dumps(lock.to_document(), indent=2, ensure_ascii=False) + "\n"
+    text = jsonfile.dumps(lock.to_document(), indent=2, ensure_ascii=False) + "\n"
     try:
         if path.read_text(encoding="utf-8") == text:
             return False
@@ -7941,7 +7940,7 @@ def _refuse_a_cycle(project_dir: Path, root: str, store: Store, git_cache: Optio
         # holds back until the lockfile is let through is no change
         def pinned_from(entry: Optional[dict]) -> tuple:
             entry = entry or {}
-            return json.dumps(entry.get("location"), sort_keys=True, default=str), entry.get("snapshot"), entry.get("mode")
+            return jsonfile.dumps(entry.get("location"), sort_keys=True, default=str), entry.get("snapshot"), entry.get("mode")
 
         filed = {entry.get("id"): entry for entry in before.dependencies}
         new = {entry.get("id") for entry in after.dependencies if pinned_from(filed.get(entry.get("id"))) != pinned_from(entry)}

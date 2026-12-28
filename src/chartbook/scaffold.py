@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import contextlib
 import importlib.resources
-import json
 import logging
 import os
 import re
@@ -44,6 +43,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Optional
+
+from chartbook import jsonfile
 
 INITIAL_COMMIT_MESSAGE = "Initial commit from chartbook init"
 
@@ -371,7 +372,7 @@ class Rendered:
 
         command = [
             "cruft", "link", TEMPLATE_REPOSITORY, "--directory", TEMPLATE_DIRECTORY,
-            "--checkout", commit, "--no-input", "--extra-context", json.dumps(self.answers or {}),
+            "--checkout", commit, "--no-input", "--extra-context", jsonfile.dumps(self.answers or {}),
         ]
         # The placeholder stays as it is, for the reader to replace
         return " ".join(part if part == "<commit>" else shlex.quote(part) for part in command)
@@ -585,7 +586,7 @@ def write_cruft_file(project_dir: Path, context: dict, commit: str) -> Path:
     }
     path = Path(project_dir) / CRUFT_MARKER
     # cruft's own layout (cruft._commands.utils.cruft.json_dumps)
-    path.write_text(json.dumps(state, ensure_ascii=False, indent=2, separators=(",", ": ")) + "\n", encoding="utf-8", newline="\n")
+    path.write_text(jsonfile.dumps(state, ensure_ascii=False, indent=2, separators=(",", ": ")) + "\n", encoding="utf-8", newline="\n")
     return path
 
 

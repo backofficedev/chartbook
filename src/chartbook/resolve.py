@@ -58,7 +58,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Iterable, Mapping, Optional, Union
 
-from chartbook import _say
+from chartbook import _say, jsonfile
 from chartbook.config import get_default_catalog_path, make_default_catalog, said_catalog_made
 from chartbook.errors import (
     AssetNotDeclaredError,
@@ -2549,9 +2549,8 @@ def _note_an_undeclared_read(asset: "AssetRef", manifest_dir: Path) -> None:
     path = os.environ.get(UNDECLARED_ENV_VAR, "").strip()
     if not path:
         return
-    import json
 
-    line = json.dumps({
+    line = jsonfile.dumps({
         "pipeline": asset.pipeline_id, "reference": str(asset), "from": str(Path(manifest_dir).resolve()),
     }) + "\n"
     try:

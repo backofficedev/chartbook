@@ -83,7 +83,6 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
-import json
 import os
 import re
 import stat
@@ -818,7 +817,7 @@ class S3Store(Store):
                         f"finished), or was removed. Nothing is written to it. Wait for the copy; if store.json is gone, "
                         f"run `chartbook store migrate` once every machine that uses it has ChartBook 0.3."
                     )
-            self._write(self._key(MARKER_FILE), (json.dumps({**_new_marker(), "schema": SCHEMA}) + "\n").encode())
+            self._write(self._key(MARKER_FILE), (jsonfile.dumps({**_new_marker(), "schema": SCHEMA}) + "\n").encode())
             self._layout_checked = True
             return
         try:
@@ -1936,7 +1935,7 @@ class S3Store(Store):
         for content_hash in root.hashes:
             _split_hash(content_hash)
         self._check_layout(create=True)
-        self._write(self._key(ROOTS_DIR, root.note), (json.dumps(root_document(root), indent=1) + "\n").encode())
+        self._write(self._key(ROOTS_DIR, root.note), (jsonfile.dumps(root_document(root), indent=1) + "\n").encode())
 
     def note_named(self, name: str) -> Optional[Root]:
         self._check_layout()
@@ -1966,7 +1965,7 @@ class S3Store(Store):
         if marker is None:
             raise StoreError(f"There is no store at {self} yet: the first `chartbook snapshot` into it makes it.")
         document = {**jsonfile.loads(marker.decode("utf-8")), "owner": person}
-        self._write(self._key(MARKER_FILE), (json.dumps(document) + "\n").encode())
+        self._write(self._key(MARKER_FILE), (jsonfile.dumps(document) + "\n").encode())
 
     def roots(self) -> list[Root]:
         self._check_layout()
@@ -2355,9 +2354,9 @@ class _S3Pending(PendingSnapshot):
         self._confirm(seen)
         self._refill(seen)
         try:
-            body = (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            body = (jsonfile.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         except UnicodeEncodeError:
-            body = (json.dumps(document, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
+            body = (jsonfile.dumps(document, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
         key = self.store._key(PIPELINES_DIR, self.folder, self.name, _RECORD)
         if not self.store._put_new(key, body):
             raise StoreError(

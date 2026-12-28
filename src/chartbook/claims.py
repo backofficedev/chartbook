@@ -34,7 +34,6 @@ import contextlib
 import csv
 import difflib
 import io
-import json
 import math
 import os
 import re
@@ -1106,7 +1105,7 @@ def parse_csv_payload(
 def _toml_key(k: str) -> str:
     if re.fullmatch(r"[A-Za-z0-9_-]+", k):
         return k
-    return json.dumps(k)
+    return jsonfile.dumps(k)
 
 
 def _toml_scalar(v: Any) -> str:
@@ -1126,7 +1125,7 @@ def _toml_scalar(v: Any) -> str:
     if isinstance(v, date):
         return v.isoformat()
     if isinstance(v, str):
-        return json.dumps(v, ensure_ascii=False)
+        return jsonfile.dumps(v, ensure_ascii=False)
     raise ValueError(f"Unsupported scalar type {type(v).__name__} in claim TOML.")
 
 

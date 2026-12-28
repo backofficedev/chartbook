@@ -16,7 +16,6 @@ import copy
 import difflib
 import fnmatch
 import itertools
-import json
 import importlib.resources
 import os
 import re
@@ -29,7 +28,7 @@ from typing import Iterable, Mapping, Optional, Union
 
 import tomli
 
-from chartbook import tomlfile
+from chartbook import jsonfile, tomlfile
 from chartbook.identity import (
     ID_COMPONENT_PATTERN,
     RESERVED_ON_WINDOWS,
@@ -607,7 +606,7 @@ def with_requires_chartbook(text: str, value: str) -> Optional[str]:
         except tomli.TOMLDecodeError:
             return False
         # As text, so that nan, which equals nothing, compares; keys in any order
-        return json.dumps(got, sort_keys=True, default=str) == json.dumps(wanted, sort_keys=True, default=str)
+        return jsonfile.dumps(got, sort_keys=True, default=str) == jsonfile.dumps(wanted, sort_keys=True, default=str)
 
     is_the_line = (
         r"""(?m)^([ \t]*(?:project[ \t]*\.[ \t]*)?requires_chartbook[ \t]*=[ \t]*)"""
@@ -616,7 +615,7 @@ def with_requires_chartbook(text: str, value: str) -> Optional[str]:
     for line in re.finditer(is_the_line, text):
         # In the quotes it had, where they can hold it: a specifier has no quote of either kind
         literal = text[line.end(1)] == "'" and "'" not in value
-        candidate = text[:line.end(1)] + (f"'{value}'" if literal else json.dumps(value)) + text[line.end():]
+        candidate = text[:line.end(1)] + (f"'{value}'" if literal else jsonfile.dumps(value)) + text[line.end():]
         if gives_it(candidate):
             return candidate
     return None
@@ -753,7 +752,7 @@ def _require_string(value, where: str, key: str, example: str) -> None:
         # shown back in quotes, "2025": that is what was meant. Anything else
         # gets the example; "5" is no path
         number_like = isinstance(value, (int, float)) and not isinstance(value, bool) or hasattr(value, "year")
-        shown = json.dumps(str(value)) if number_like and re.fullmatch(r"[\d.-]+", example) else json.dumps(example)
+        shown = jsonfile.dumps(str(value)) if number_like and re.fullmatch(r"[\d.-]+", example) else jsonfile.dumps(example)
         raise ValueError(
             f"{where + ': ' if where else ''}{key} = {value!r} is {_toml_word(value)}, and {key} is a string. "
             f"Write {key} = {shown}."
@@ -774,7 +773,7 @@ def _require_list_of_strings(value, where: str, key: str, example: str) -> None:
     if isinstance(value, list) and all(isinstance(item, str) for item in value):
         return
     if isinstance(value, str):
-        what, shown = "a string", f"[{json.dumps(value)}]"  # the string given, as a list of one
+        what, shown = "a string", f"[{jsonfile.dumps(value)}]"  # the string given, as a list of one
     elif isinstance(value, list):
         what, shown = "an array with an item that is not a string", example
     else:
@@ -1499,8 +1498,8 @@ def _refuse_one_pipeline_twice(validated: dict) -> None:
 
 def dependency_line(key: str, entry: dict) -> str:
     """One ``[dependencies]`` entry as a line of TOML: ``"acme/rates" = { commit = "3f2a9c1" }``."""
-    inner = ", ".join(f"{name} = {json.dumps(value)}" for name, value in entry.items())
-    return f"{json.dumps(key)} = {{ {inner} }}" if inner else f"{json.dumps(key)} = {{}}"
+    inner = ", ".join(f"{name} = {jsonfile.dumps(value)}" for name, value in entry.items())
+    return f"{jsonfile.dumps(key)} = {{ {inner} }}" if inner else f"{jsonfile.dumps(key)} = {{}}"
 
 
 def with_dependency(text: str, key: str, entry: dict, there: str = "") -> str:
@@ -1535,7 +1534,7 @@ def with_dependency(text: str, key: str, entry: dict, there: str = "") -> str:
         except tomli.TOMLDecodeError:
             return False
         # As text, so that nan, which equals nothing, compares; keys in any order
-        return json.dumps(got, sort_keys=True, default=str) == json.dumps(wanted, sort_keys=True, default=str)
+        return jsonfile.dumps(got, sort_keys=True, default=str) == jsonfile.dumps(wanted, sort_keys=True, default=str)
 
     for header in re.finditer(r"(?m)^[ \t]*\[[ \t]*dependencies[ \t]*\][ \t]*(#[^\r\n]*)?\r?$", text):
         end = header.end()

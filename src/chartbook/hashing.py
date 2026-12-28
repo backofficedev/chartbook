@@ -269,7 +269,7 @@ class HashCache:
         temporary = self.path.with_name(f"{self.path.name}.{uuid.uuid4().hex}.tmp")
         try:
             with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(
+                jsonfile.dump(
                     {"version": CACHE_VERSION, "files": self._used},
                     f,
                     indent=1,
@@ -846,7 +846,7 @@ def claim_definition_bytes(
 ) -> bytes:
     """Canonical UTF-8 bytes of a claim's ``definition.json``."""
     defn = claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text)
-    return (json.dumps(defn, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    return (json.dumps(defn, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8")
 
 
 def claim_bundle_files(
@@ -893,7 +893,7 @@ def claim_bundle_files(
             raw_source = entry.get("data") if "data" in entry and entry["data"] is not None else entry.get("values")
             raw_vals = _json_canonical(raw_source or {})
             files["data.json"] = (
-                json.dumps(raw_vals, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n"
+                json.dumps(raw_vals, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n"
             ).encode("utf-8")
 
     # A claim's files are text git keeps: with LF line endings, whatever a checkout wrote
@@ -998,7 +998,7 @@ def table_bundle_files(
     base = Path(base_dir) if base_dir is not None else None
     definition = table_definition_dict(entry, base, docs_text=docs_text)
     files: dict[str, bytes] = {
-        "definition.json": (json.dumps(definition, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"),
+        "definition.json": (json.dumps(definition, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8"),
     }
     fmt = definition["data_format"]
     name = TABLE_BUNDLE_DATA_FILES.get(fmt)
@@ -1007,7 +1007,7 @@ def table_bundle_files(
             files[name] = payload_bytes
         elif fmt == "inline":
             files[name] = (
-                json.dumps(_json_canonical(entry.get("data") or {}), sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n"
+                json.dumps(_json_canonical(entry.get("data") or {}), sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n"
             ).encode("utf-8")
         elif base is not None:
             declared = table_data_file(entry)
@@ -1305,5 +1305,5 @@ def hash_asset_spec(
         docs_text=docs_text,
         inputs=inputs,
     )
-    raw = (json.dumps(spec, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    raw = (json.dumps(spec, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8")
     return format_hash(hashlib.sha256(raw).hexdigest())
