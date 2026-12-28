@@ -364,7 +364,7 @@ def copy_with_scripts(source: Path, destination: Path, scripts: dict, copies: Op
             continue
         copy = copies[written] if copies is not None else script_copy(script)
         target = Path(destination).parent / copy
-        if not target.is_file():
+        if not target.is_file() or target.stat().st_size != Path(script).stat().st_size:  # part of one: a build was stopped
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(script, target)
         named = re.compile(rb"(<script\b[^>]*?(?<![\w-])src\s*=\s*[\"']?)" + re.escape(written.encode("utf-8")) + rb"(?=[\"'\s>])", re.IGNORECASE)
@@ -1031,7 +1031,7 @@ def write_pasted_pictures(notebook: dict, copied: Path) -> int:
                 content = base64.b64decode("".join(data) if isinstance(data, list) else data)
             except (TypeError, ValueError):
                 continue
-            named = Path(_plain_path(unquote(name).replace("\\", "/").replace("/", "_"))).stem.lstrip(".") or "picture"
+            named = Path(_plain_path(unquote(name).replace("\\", "/").replace("/", "_"))).stem.lstrip(".")[:80] or "picture"
             plainly, again = named, 1
             while used.setdefault(f"{named}{_PASTED[kinds[0]]}".casefold(), content) != content:
                 again += 1
