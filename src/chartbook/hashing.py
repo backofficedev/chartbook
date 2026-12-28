@@ -388,7 +388,7 @@ def glob_root(pattern: Union[str, Path]) -> Path:
     return Path(*fixed) if fixed else Path(".")
 
 
-def directory_files(directory: Union[str, Path]) -> list[Path]:
+def directory_files(directory: Union[str, Path], unlisted: Optional[list] = None) -> list[Path]:
     """Every file under a directory that counts as part of it.
 
     That is all of them but the ones :func:`is_ignored` names, and a named
@@ -398,6 +398,8 @@ def directory_files(directory: Union[str, Path]) -> list[Path]:
     be listed is passed over, and a link to a folder is not followed. A
     folder that ``chartbook restore`` is still writing, or left when it was
     killed, is not walked (:func:`is_arriving`).
+
+    :param unlisted: A list that each folder passed over is added to.
     """
     found = []
     pending = [os.fspath(directory)]
@@ -407,6 +409,8 @@ def directory_files(directory: Union[str, Path]) -> list[Path]:
             with os.scandir(folder) as listing:
                 entries = list(listing)
         except OSError:
+            if unlisted is not None:
+                unlisted.append(folder)
             continue
         folders = []
         for entry in entries:
@@ -558,22 +562,57 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
     :param path: An absolute path, which may contain glob characters.
     :returns: The files, or None if nothing is there yet: the file does not
         exist, or the glob matches no file.
+    :raises chartbook.store.PathTooLongError: On Windows, where one of the
+        files is there under a path longer than it takes: it was left out,
+        with nothing said, of what was hashed and of what was stored.
     """
     text = str(path)
+    if os.name == "nt":
+        from chartbook.store import limits_paths
+
+        if limits_paths():
+            return _find_files_of_any_length(text)
     if is_pattern(text):
         root, pattern = split_glob(text)
-        matches = tuple(
-            Path(match)
-            for match in glob.glob(pattern, recursive=True)
-            if os.path.isfile(match) and not is_ignored(match) and not under_arriving(match, root)
-        )
-        if not matches:
-            return None
-        return PathFiles(root, matches, single=False)
+        return _matches(glob.glob(pattern, recursive=True), root)
     if os.path.isdir(text):
         return PathFiles(Path(text), tuple(directory_files(text)), single=False)
     if os.path.isfile(text):
         return PathFiles(Path(text).parent, (Path(text),), single=True)
+    return None
+
+
+def _matches(found: Iterable[str], root: Path) -> Optional[PathFiles]:
+    """What a glob found, without what is never part of an asset; None where no file is left."""
+    matches = tuple(Path(match) for match in found if os.path.isfile(match) and not is_ignored(match) and not under_arriving(match, root))
+    return PathFiles(root, matches, single=False) if matches else None
+
+
+def _find_files_of_any_length(text: str) -> Optional[PathFiles]:
+    """:func:`find_files` on Windows without long paths: a file whose path is too long stops it, where Python says that it is not there."""
+    from chartbook.store import WINDOWS_PATH_LIMIT, _any_length, _long_form, refuse_an_output_too_long
+
+    if is_pattern(text):
+        root, pattern = split_glob(text)
+        below = os.path.normpath(pattern[len(glob.escape(str(root))):].lstrip(os.sep)) if root != Path(".") else pattern
+        # Asked from the root in the form that takes any length, so that what is far below it is listed too
+        found = [os.path.join(str(root), match) for match in glob.glob(below, root_dir=_long_form(root), recursive=True)]
+        for match in found:
+            if len(match) >= WINDOWS_PATH_LIMIT and os.path.isfile(_any_length(match)) and not is_ignored(match) and not under_arriving(match, root):
+                refuse_an_output_too_long(match)
+        return _matches(found, root)
+    if os.path.isdir(text):
+        unlisted: list = []
+        files = directory_files(text, unlisted)
+        for folder in unlisted:
+            refuse_an_output_too_long(folder, folder=True)
+        for file in files:
+            refuse_an_output_too_long(file)
+        return PathFiles(Path(text), tuple(files), single=False)
+    if os.path.isfile(text):
+        return PathFiles(Path(text).parent, (Path(text),), single=True)
+    if len(text) >= WINDOWS_PATH_LIMIT and os.path.exists(_any_length(text)):
+        refuse_an_output_too_long(text)
     return None
 
 

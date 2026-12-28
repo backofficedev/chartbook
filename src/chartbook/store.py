@@ -811,15 +811,17 @@ def long_paths_enabled() -> bool:
         return False
 
 
-#: How to lift Windows' limit, or keep under it: said wherever a path is too long.
-LONG_PATHS_REMEDY = (
+_TURN_LONG_PATHS_ON = (
     "Either turn long paths on (an administrator sets LongPathsEnabled to 1 under "
     "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem, or turns on \"Enable Win32 long paths\" in Group "
-    "Policy), or use a store in a shorter folder ([store] url in your settings, or CHARTBOOK_STORE)"
+    "Policy), or "
 )
 
+#: How to lift Windows' limit, or keep under it: said wherever a path is too long.
+LONG_PATHS_REMEDY = _TURN_LONG_PATHS_ON + "use a store in a shorter folder ([store] url in your settings, or CHARTBOOK_STORE)"
 
-def too_long(path: Union[str, Path], folder: bool = False) -> Optional[str]:
+
+def too_long(path: Union[str, Path], folder: bool = False, remedy: str = LONG_PATHS_REMEDY) -> Optional[str]:
     """Why a path cannot be written or read on this machine, in a sentence; None when it can.
 
     Windows refuses a path of :data:`WINDOWS_PATH_LIMIT` characters or more,
@@ -828,6 +830,7 @@ def too_long(path: Union[str, Path], folder: bool = False) -> Optional[str]:
     in the ``\\\\?\\`` form has no limit.
 
     :param folder: Whether *path* is a folder to be made.
+    :param remedy: What to do, where *path* is not in a store.
     """
     text = str(path)
     limit = WINDOWS_FOLDER_LIMIT if folder else WINDOWS_PATH_LIMIT
@@ -835,8 +838,23 @@ def too_long(path: Union[str, Path], folder: bool = False) -> Optional[str]:
         return None
     return (
         f"{text} is {len(text)} characters long, and Windows refuses {'a folder' if folder else 'a path'} of {limit} "
-        f"or more unless long paths are turned on, which they are not on this machine. {LONG_PATHS_REMEDY}."
+        f"or more unless long paths are turned on, which they are not on this machine. {remedy}."
     )
+
+
+def limits_paths() -> bool:
+    """Whether this machine does not take a path past Windows' limit: some programs write one all the same (polars, DuckDB), and Python then says that it is not there."""
+    return not long_paths_enabled()
+
+
+def refuse_an_output_too_long(path: Union[str, Path], folder: bool = False) -> None:
+    """Stop where a built file, or a folder in an output, is there and Windows gives it to no program that asks as most do: the output would be taken without it.
+
+    :raises PathTooLongError: If its path is too long.
+    """
+    why = too_long(path, folder, _TURN_LONG_PATHS_ON + "keep the project in a shorter folder")
+    if why is not None:
+        raise PathTooLongError(why)
 
 
 def _check_length(path: Union[str, Path], folder: bool = False) -> None:
