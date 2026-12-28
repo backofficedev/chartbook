@@ -2174,7 +2174,7 @@ class ReactWriter(SphinxWriter):
             self._remembered[key] = [*stamp, target.stat().st_size]
 
     def _copy_exhibit(self, source: Path, target: Path, root: Optional[Path], inside: bool) -> Optional[str]:
-        """Copy a chart's or table's file into the site; an HTML one with the scripts it loads from files beside it.
+        """Copy a chart's or table's file into the site; an HTML one with the scripts, styles and pictures it loads from files beside it.
 
         :param root: The pipeline's folder, which a script is taken from.
         :param inside: Whether the scripts go into the copy, and not beside it for several charts to share.
@@ -2187,17 +2187,19 @@ class ReactWriter(SphinxWriter):
             return None
         stamp = _stamp(source)
         found, missing = sitefiles.scripts_beside(source, root, self._memo("scripts", [stamp], lambda: sitefiles.scripts_named(source)))
-        if not found:
+        files, lacking = sitefiles.files_beside(source, root)
+        missing = missing + lacking
+        if not found and not files:
             self._copy(source, target)
             return "missing" if missing else None
         copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
         beside = [] if inside else [target.parent / copy for copy in copies.values()]
         self._beside.update(copy.relative_to(self._html_dir).as_posix() for copy in beside)
-        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies])
+        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies, [[file.as_posix(), _stamp(file)] for file in files]])
         there = _stamp(target)
         if there is None or self._memory_of_copies.get(key) != [*stamp, there[1]] or not all(copy.is_file() for copy in beside):
             target.parent.mkdir(parents=True, exist_ok=True)
-            sitefiles.copy_with_scripts(source, target, found, copies, inside)
+            sitefiles.copy_with_scripts(source, target, found, copies, inside, root)
             there = _stamp(target)
         self._remembered[key] = [*stamp, there[1]]
         return "missing" if missing else None if inside else "beside"

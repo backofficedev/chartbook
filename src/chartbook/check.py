@@ -2283,8 +2283,8 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
 
 
 def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
-    """Say which HTML charts and tables load a script from a file that is not there: a browser shows an empty box for one."""
-    from chartbook.sitefiles import scripts_beside
+    """Say which HTML charts and tables load a script, a style or a picture from a file that is not there, and which show files that a catalog does not have."""
+    from chartbook.sitefiles import files_beside, scripts_beside
 
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
@@ -2299,6 +2299,23 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                     warnings.warn(
                         f"[{table}.{name}]: {display_path(file, base_dir)} loads {', '.join(missing[:3])}, which is not there, or is outside "
                         f"the pipeline's folder, so it may show an empty box. Have the build write the script beside it, or in it: for Plotly, `write_html(..., include_plotlyjs=True)`.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+                beside, lacking = files_beside(file, Path(pipeline_dir))
+                if lacking:
+                    warnings.warn(
+                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {', '.join(lacking[:3])}{f' and {len(lacking) - 3} more' if len(lacking) > 3 else ''}, "
+                        f"which is not there, or is outside the pipeline's folder, so a site shows it without its styles or pictures.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+                if beside:
+                    first = display_path(beside[0], base_dir)
+                    warnings.warn(
+                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {len(beside)} file(s) beside it, as {first}. This project's own site and `chartbook publish` "
+                        f"have them, and a catalog, which has the one file that is declared, shows it without them. For both, write the report as one file: "
+                        f"`embed-resources: true` in Quarto, `self_contained: true` in R Markdown.",
                         UserWarning,
                         stacklevel=2,
                     )

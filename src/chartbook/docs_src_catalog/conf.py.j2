@@ -88,11 +88,20 @@ nb_execution_timeout = 30
 nb_output_stderr = "show"
 numfig = True
 pygments_style = "sphinx"
-suppress_warnings = ["myst.domains"]
+# MyST says at each ~~word~~ that LaTeX has none, and says it on the page
+suppress_warnings = ["myst.domains", "myst.strikethrough"]
 use_jupyterbook_latex = True
 use_multitoc_numbering = True
 comments_config = {"hypothesis": False, "utterances": False}
 bibtex_bibfiles = ["../reports/bibliography.bib"]
+
+# ABlog's templates set the name of a tag or a category into every page as HTML: `<b>` in one was markup.
+# Its own title, which takes tags out and reads what is left, still says the name as written
+from html import escape
+
+from ablog.blog import Collection
+
+Collection.__str__ = lambda self: escape(str(self.name))
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ["_templates"]

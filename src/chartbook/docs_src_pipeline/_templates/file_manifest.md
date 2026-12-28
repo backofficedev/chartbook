@@ -1,4 +1,4 @@
-| Name                           | {{files_name | cell}}                                                                     |
+| Name                           | {{files_name | name | cell}}                                                                     |
 |--------------------------------|--------------------------------------------------------------------------------------|
 | Files ID                       | [`{{pipeline_id}}:file/{{files_id}}`]({{link_to_files_docs}})                          |
 | Description                    | {{files_manifest.description | cell}}                                                     |

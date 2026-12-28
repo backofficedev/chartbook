@@ -4,7 +4,7 @@ date: "{{chart_date | yaml_escape}}"
 {% endif %}{% if tags %}category: "{{(tag_pages or tags) | join(', ') | yaml_escape}}"
 {% endif %}---
 
-# {{name}}
+# {{name | heading}}
 
 ```{raw} html
 <span class="rp-dek-mark" hidden></span>

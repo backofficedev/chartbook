@@ -103,6 +103,7 @@ class TestWhichPictures:
 
 
 class TestThePipelinesSite:
+    @pytest.mark.a_dead_link("../.hidden/a.png", "elsewhere.png", "none.png", "table.csv", "untracked.png")
     def test_sphinx_copies_them_and_the_page_shows_them(self, pipeline_project, monkeypatch):
         project = pipeline_project.resolve()
         path = _add_notebook(project)
@@ -143,6 +144,7 @@ class TestThePipelinesSite:
 
 
 class TestAVersionsSite:
+    @pytest.mark.a_dead_link("../.hidden/a.png", "elsewhere.png", "none.png", "table.csv", "untracked.png")
     def test_the_snapshot_keeps_the_tracked_pictures_and_its_site_shows_them(self, pipeline_project, tmp_path, monkeypatch):
         project = pipeline_project.resolve()
         _add_notebook(project)
@@ -173,6 +175,7 @@ class TestAVersionsSite:
         assert len(shown) == 3 and all((page.parent / src).resolve().read_bytes() == PNG for src in shown), shown
 
 
+    @pytest.mark.a_dead_link("linked.png", "private.png")
     def test_a_copy_that_git_ignores_of_a_picture_it_tracks_is_kept_and_no_other(self, pipeline_project, tmp_path, monkeypatch):
         """A build copies ``assets/`` beside the notebook, where git ignores it: a broken picture in every catalog."""
         shown = "![a](./assets/figure.png)\n\n![b](./assets/private.png)\n\n![c](./assets/linked.png)\n"

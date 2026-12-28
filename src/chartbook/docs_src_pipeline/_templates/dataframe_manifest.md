@@ -1,6 +1,6 @@
-| Dataframe Name                 | {{dataframe_manifest.name | cell}}                                                        |
+| Dataframe Name                 | {{dataframe_manifest.name | name | cell}}                                                        |
 |--------------------------------|--------------------------------------------------------------------------------------|
-| Dataframe ID                   | [{{dataframe_id}}]({{link_to_dataframe_docs}})                                       |
+| Dataframe ID                   | [{{dataframe_id | literal}}]({{link_to_dataframe_docs}})                                       |
 {% if dataframe_manifest.sources %}| Sources                        | {{dataframe_manifest.sources | join(', ') | cell}}                                          |
 {% endif %}{% if dataframe_manifest.providers %}| Providers                      | {{dataframe_manifest.providers | join(', ') | cell}}                                        |
 {% endif %}{% if dataframe_manifest.provider_links %}| Provider Links                 | {{dataframe_manifest.provider_links | join(', ') | cell}}                                   |

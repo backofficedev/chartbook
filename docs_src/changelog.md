@@ -220,6 +220,14 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - On a Sphinx site, a README's own list of contents (`[Costs](#the-costs)`) goes to its headings, and the words between two prices are no formula. A formula has no space just inside its dollars, as on a React site and on GitHub: `$x$`, not `$ x $`.
 - A picture in a block of HTML (`<p align="center"><img src="figures/a.png"></p>`), as many a README begins, shows on a Sphinx site, where it was a broken picture.
 - A picture pasted into a notebook's cell shows on a Sphinx site, and one whose name has a space shows on every site.
+- **On a Sphinx or an MkDocs site, a link to the file of another page leads to that page** from a note, a write-up, a notebook and a site page too, and so does a `cb:` link to a column of a dataframe or a value of a claim or a table. They were dead links, and in an MkDocs site so was every `cb:` link in a notebook.
+- **A line break, `<!--` or a tag in the name of a chart, dataframe, model or files asset no longer breaks a Sphinx or an MkDocs site.** It ended the heading, hid the rest of the page, or left every page after it out of the list. A notebook with such a name was left out of Sphinx's menu.
+- `<b>` or `<!--` in a tag or a source was read as HTML on every page of a Sphinx site.
+- `~~words~~` in a heading put "System Message: WARNING" and a path of your computer in the menu of every page of a Sphinx site.
+- In a Sphinx or an MkDocs catalog, `&` in a pipeline's name was `and #58;` on the pages of its assets.
+- **An HTML report that keeps its files beside it, as Quarto and R Markdown write one (`report_files/`), has its pictures, styles and fonts** on every site a project builds, and `chartbook publish` stages them. They were left out, and nothing said so. A catalog has only the file that is declared, so `chartbook run --check` says so, and which files a report names that are not there.
+- `chartbook docs build --incremental`, `--watch` and `chartbook catalog build` with Sphinx show the new name of a chart or a dataframe in the menu of every page. Pages that did not change kept the old one, and the page of a tag that nothing has any more stayed.
+- A chart or a dataframe whose ID has `--` in it was shown with a dash on a Sphinx site.
 
 ## [0.8.0] - 2026-12-24
 

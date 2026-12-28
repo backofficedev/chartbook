@@ -248,15 +248,15 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                 publishing_plan[Path(os.path.abspath(candidate))] = dest
 
     def _add_scripts_of(base_dir, html_path):
-        """The scripts an ``.html`` exhibit loads from files in the project beside it: staged without them, it was an empty box."""
+        """The scripts, styles and pictures an ``.html`` exhibit loads from files in the project beside it: staged without them, it was an empty box, or a report with no pictures."""
         from chartbook import hashing
-        from chartbook.sitefiles import scripts_beside
+        from chartbook.sitefiles import files_beside, scripts_beside
 
         if not isinstance(html_path, str) or not html_path.lower().endswith((".html", ".htm")) or hashing.is_pattern(html_path):
             return
-        for script in scripts_beside(base_dir / html_path, base_dir)[0].values():
-            if hashing.escapes(script, base_dir) is None:
-                _add_file_to_plan(base_dir, os.path.relpath(script, base_dir))
+        for file in (*scripts_beside(base_dir / html_path, base_dir)[0].values(), *files_beside(base_dir / html_path, base_dir)[0]):
+            if hashing.escapes(file, base_dir) is None:
+                _add_file_to_plan(base_dir, os.path.relpath(file, base_dir))
 
     for pipeline_id in pipeline_ids:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)

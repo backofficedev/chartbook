@@ -262,8 +262,8 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
 
 
 def _scripts_loaded(pipeline_manifest: dict, base_dir: Path) -> set:
-    """The scripts that the pipeline's HTML charts and tables load from files beside them, which a site build copies with them."""
-    from chartbook.sitefiles import scripts_beside
+    """The scripts, styles and pictures that the pipeline's HTML charts and tables load from files beside them, which a site build copies with them."""
+    from chartbook.sitefiles import files_beside, scripts_beside
 
     found: set = set()
     for section in ("charts", "tables"):
@@ -272,6 +272,7 @@ def _scripts_loaded(pipeline_manifest: dict, base_dir: Path) -> set:
                 declared = entry.get(key) if isinstance(entry, dict) else None
                 if isinstance(declared, str) and declared.lower().endswith((".html", ".htm")) and not is_glob_pattern(declared):
                     found.update(scripts_beside(base_dir / declared, base_dir)[0].values())
+                    found.update(files_beside(base_dir / declared, base_dir)[0])
     return found
 
 

@@ -1,1 +1,1 @@
-# Dataframe: `{{pipeline_id}}:{{dataframe_id}}`{% if name %} - {{name}}{% endif %}
+# Dataframe: `{{pipeline_id}}:{{dataframe_id}}`{% if name %} - {{name | heading}}{% endif %}
