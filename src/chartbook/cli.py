@@ -4052,7 +4052,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                     + (f"; {summary}" if summary else "")
                 )
             elif event.status == "removed":
-                summary = "no longer a dependency; its pins are let go"
+                summary = f"no longer a dependency; {event.detail or 'its pins are let go'}"
             elif event.status == "held":
                 summary = f"no longer a dependency; its pins stay until {event.detail} can be pinned"
             elif event.status in ("unreachable", "unfetched", "no_snapshot"):

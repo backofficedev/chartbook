@@ -90,6 +90,45 @@ class TestADependencyByAnotherName:
         assert _chartbook(down, "lock", "inputs").exit_code == 0
         assert self._pins(down) == {"acme/up": had}
 
+    @pytest.mark.parametrize("slip, right", [
+        ({"acme/upp": {}}, {"acme/up": {}}), ({"rates": {"id": "acme/upp"}}, {"rates": {"id": "acme/up"}}),
+    ], ids=["in the key", "in the ID behind a key"])
+    def test_nor_does_one_that_is_run_twice(self, down, slip, right):
+        """The second run found the slip in the lockfile already, and let the pins go."""
+        had = self._pins(down)["acme/up"]
+        self._name(down, **slip)
+        for _ in range(2):
+            assert "its pins stay until" in _chartbook(down, "lock", "inputs").output
+        self._name(down, **right)
+        told = _chartbook(down, "lock", "inputs")
+        assert told.exit_code == 0 and "let go" not in told.output, told.output
+        assert self._pins(down) == {next(iter(right)): had}
+
+    def test_the_check_does_not_say_that_the_newest_will_be_pinned(self, down):
+        self._name(down, rates={"id": "acme/up"})
+        assert "not pinned yet" not in _chartbook(down, "run", "--check").output
+
+    def test_two_that_are_swapped_or_moved_along_keep_each_its_own(self, down, work):
+        """A key that named one pipeline and names another now kept the first one's data under the second one's name."""
+        other = _project(work / "other", {"project": {"id": "acme/other", "lock_outputs": False}, "dataframes": {"d": {"path": "./_o/d.csv", "date_col": "date"}}})
+        (other / "_o" / "d.csv").write_text(_csv(5), encoding="utf-8")
+        _commit(other)
+        assert _chartbook(other, "snapshot", "--as-is").exit_code == 0
+        names = {"a": {"id": "acme/up"}, "b": {"id": "acme/other"}}
+        self._name(down, **names)
+        assert _chartbook(down, "lock", "inputs").exit_code == 0
+        had = self._pins(down)
+        self._name(down, a=names["b"], b=names["a"])
+        told = _chartbook(down, "lock", "inputs")
+        assert told.exit_code == 0 and "It was b in chartbook.lock" in told.output and "It was a in chartbook.lock" in told.output, told.output
+        assert self._pins(down) == {"a": had["b"], "b": had["a"]}
+        self._name(down, b=names["b"], c=names["a"])
+        assert _chartbook(down, "lock", "inputs").exit_code == 0
+        assert self._pins(down) == {"b": had["b"], "c": had["a"]}
+        self._name(down, b=names["a"])
+        assert _chartbook(down, "lock", "inputs").exit_code == 0
+        assert self._pins(down) == {"b": had["a"]}
+
     def test_one_taken_out_is_let_go(self, down):
         self._name(down)
         told = _chartbook(down, "lock", "inputs")
