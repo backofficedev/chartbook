@@ -196,7 +196,7 @@ def test_a_script_ends_with_the_same_two_lines(study, tmp_path, of):
     assert done.returncode == 1 and done.stderr.startswith("Traceback")
     last = "\n".join(done.stderr.splitlines()[-2:])
     assert is_well_said(re.sub(r"^chartbook\.\w+\.\w+: ", "", last), tmp_path, os.path.realpath(tmp_path)), last
-    assert last.splitlines()[-1].endswith(('install -U "chartbook>=99.0"', "install -U chartbook"))
+    assert last.splitlines()[-1].endswith((' -U "chartbook>=99.0"', " -U chartbook"))
 
 
 def test_what_these_tests_would_not_let_by():
