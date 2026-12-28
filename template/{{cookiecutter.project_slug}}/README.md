@@ -96,7 +96,7 @@ A plain `{{ run }}doit` does not run them.
 {% if cookiecutter.include_chartbook %}
 You can render the documentation site, without running anything, with:
 ```
-{{ run }}chartbook docs build -f
+{{ run }}chartbook docs build
 ```
 `{{ run }}chartbook run` runs `doit`, including its final documentation task, and `{{ run }}chartbook run --check`
 says what `chartbook.toml` is missing.
