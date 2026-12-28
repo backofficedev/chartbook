@@ -156,13 +156,13 @@ chartbook catalog open
 The first time, it asks whether to build the catalog's site. Press **Enter**. ChartBook builds the site and opens it in your browser.
 
 ```{image} _static/screenshots/quickstart-site-light.png
-:alt: The catalog site showing the pipeline README, charts, and dataframes in the sidebar
+:alt: The catalog's home page, with the new pipeline, its chart, and what was worked on lately
 :class: only-light cb-screenshot
 :align: center
 ```
 
 ```{image} _static/screenshots/quickstart-site-dark.png
-:alt: The catalog site showing the pipeline README, charts, and dataframes in the sidebar
+:alt: The catalog's home page, with the new pipeline, its chart, and what was worked on lately
 :class: only-dark cb-screenshot
 :align: center
 ```

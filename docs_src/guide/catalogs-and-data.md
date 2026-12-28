@@ -68,13 +68,13 @@ Click **Snapshots** on any pipeline page to see every snapshot in the store by c
 ```
 
 ```{image} ../_static/screenshots/tutorial-versions-light.png
-:alt: Versions tab listing every snapshot of a pipeline in the store by commit and timestamp
+:alt: Snapshots tab listing every snapshot of a pipeline in the store by commit and timestamp
 :class: only-light cb-screenshot
 :align: center
 ```
 
 ```{image} ../_static/screenshots/tutorial-versions-dark.png
-:alt: Versions tab listing every snapshot of a pipeline in the store by commit and timestamp
+:alt: Snapshots tab listing every snapshot of a pipeline in the store by commit and timestamp
 :class: only-dark cb-screenshot
 :align: center
 ```
@@ -103,7 +103,7 @@ To send someone the snapshots themselves, write them into a folder:
 chartbook store export acme/rates --latest --to ~/for-lee
 ```
 
-It holds everything the snapshot does, assets marked `publish = false` too. The last line says which folder to send. Lee takes it into a store of theirs with `chartbook store import FOLDER`. Without `--latest`, every snapshot goes.
+It holds everything the snapshot does, assets marked `publish = false` too. It then says which folder to send. Lee takes it into a store of theirs with `chartbook store import FOLDER`. Without `--latest`, every snapshot goes.
 
 :::{warning} Never delete snapshot folders by hand
 Another project may still use an old snapshot. `chartbook store gc` knows which ones are in use, and it can be undone.

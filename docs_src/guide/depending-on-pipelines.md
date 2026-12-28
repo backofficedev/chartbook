@@ -23,12 +23,14 @@ In `treasury-rate-forecasts`, declare the dependency with `chartbook add`:
 
 ```console
 $ chartbook add backofficedev/us_treasury_curve
-backofficedev/us_treasury_curve: 1 pinned
-  From its snapshot at 02f4b43, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
+backofficedev/us_treasury_curve: 6 pinned
+  From its snapshot at 18b51f3, made 2026-12-28 10:50 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Added to [dependencies] in chartbook.toml: "backofficedev/us_treasury_curve" = {}
 ```
 
-`chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).
+`chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes the commit of its snapshot, and the hash of each thing in it, to `chartbook.lock` (commit both files in git). Six are pinned here: four dataframes, a model and a claim.
+
+The tutorial's own repositories declare this already, and keep `chartbook.lock` out of git. To follow along there, first take the entry out of `[dependencies]` in `chartbook.toml` and the line `chartbook.lock` out of `.gitignore`.
 
 If the snapshot is in someone else's store (a shared folder, say), name that store once on your machine, and `chartbook add` finds it there:
 
@@ -61,9 +63,14 @@ When `us_treasury_curve` has a new snapshot, `treasury_rate_forecasts` stays on 
 
 ```console
 $ chartbook lock inputs --update
-backofficedev/us_treasury_curve: 1 moved
-  fed_yield_curve: 22 new rows, through 2026-05-02; earlier rows unchanged
-  From its snapshot at b3500e4, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
+backofficedev/us_treasury_curve: 6 moved
+  claim/curve_at_end: c20debe -> 6f747dd
+  fed_yield_curve: 129 new rows, through 2026-06-30; earlier rows unchanged
+  model/term_premium_ar1: c6a2200 -> d2c9108
+  repo_public: 181 new rows, through 2026-06-30; earlier rows unchanged
+  term_premium: 129 new rows, through 2026-06-30; earlier rows unchanged
+  yield_slopes: 129 new rows, through 2026-06-30; earlier rows unchanged
+  From its snapshot at b5dd3e8, made 2026-12-28 10:58 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Wrote chartbook.lock.
 ```
 
@@ -89,7 +96,7 @@ git checkout HEAD~1 -- chartbook.lock
 chartbook run
 ```
 
-To stay on one snapshot whatever comes after it, name its commit in `chartbook.toml`, `"backofficedev/us_treasury_curve" = { commit = "b3500e4" }`, and run `chartbook lock inputs --update` once.
+To stay on one snapshot whatever comes after it, name its commit in `chartbook.toml`, `"backofficedev/us_treasury_curve" = { commit = "b5dd3e8" }`, and run `chartbook lock inputs --update` once.
 
 A dataset that is a folder has one hash there, and the number of its files. Where the store has both snapshots, `chartbook lock inputs --update` says how many of them changed and names the first few. For all of them, compare `files` in the two snapshots' records, `_chartbook/snapshot.json` in each snapshot's folder of the store.
 
@@ -116,7 +123,7 @@ $ chartbook run
 Error: backofficedev/treasury_rate_forecasts cannot be built yet: 1 pipeline it reads is not in the store at ~/.chartbook/store.
 Build it first, one command at a time:
 
-1. backofficedev/us_treasury_curve at b3500e4    ../us-treasury-curve (a clone of https://github.com/backofficedev/us-treasury-curve)
+1. backofficedev/us_treasury_curve at b5dd3e8    ../us-treasury-curve (a clone of https://github.com/backofficedev/us-treasury-curve)
      chartbook run --snapshot --project-dir /Users/you/us-treasury-curve
 
 Then here again:

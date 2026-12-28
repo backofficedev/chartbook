@@ -14,7 +14,7 @@ Type "chartbook run" Sleep 300ms Enter
 Wait+Screen@30s /Trust this folder/
 Sleep 1s
 Type "y" Enter
-Wait+Screen@60s /built\./
+Wait+Screen@60s /Built my_pipeline\./
 Sleep 2s
 Type `git add -A && git commit -qm "First pipeline" && chartbook snapshot` Sleep 300ms Enter
 Wait+Screen@60s /Create one over your store/

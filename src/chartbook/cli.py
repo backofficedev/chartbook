@@ -2991,7 +2991,7 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
     if ask and _answer is None and _can_ask():
         click.echo("No catalog yet" + (", to show it in." if to_show_a_snapshot else "."), err=True)
         try:
-            agreed = _confirm(f"Create one over your store at {store}?", default=True)
+            agreed = _confirm(f"Create one over your store at {_near(store)}?", default=True)
         except click.Abort:  # Ctrl-C, or the end of input
             if not required:
                 click.echo("", err=True)
@@ -3009,7 +3009,7 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
             path, _ = make_default_catalog()
         except (ValueError, OSError) as e:
             return _handle_catalog_error(e)
-        click.echo(f"Made {path}.", err=True)
+        click.echo(f"Made {_near(path)}.", err=True)
         return path
     from chartbook.config import said_catalog_made
 
