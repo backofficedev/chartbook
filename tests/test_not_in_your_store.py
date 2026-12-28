@@ -33,9 +33,9 @@ from chartbook.store import FolderStore
 from tests.test_lock_by_kind import _git
 
 #: The list's last line: the other way on
-SHARED = "Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has {}, or wait for its sync to finish."
-ONE = ["Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads.", ""]
-SEVERAL = ["Build them in this order, with the commands below, one at a time. Each ends with a snapshot, which is what the next one reads.", ""]
+SHARED = "If a store that you share has {}, point CHARTBOOK_STORE there, or wait for its sync."
+ONE = ["Build it first, one command at a time:", ""]
+SEVERAL = ["Build them in this order, one command at a time:", ""]
 NO_ORDER = "Error: acme/report: these pipelines depend on each other, so there is no order to build in."
 
 
@@ -193,7 +193,7 @@ def _up(name: str) -> str:
 
 
 def _head(work: Path, count: str, done: str = "built", store: str = "mine") -> str:
-    return f"acme/report cannot be {done} yet: {count} not in the store at {work / store}."
+    return f"Error: acme/report cannot be {done} yet: {count} not in the store at {work / store}."
 
 
 def _run(work: Path, monkeypatch, *words: str, where: str = "report"):
@@ -262,7 +262,7 @@ class TestTheList:
         _away(work, "rates", "mid")
         mine()
         done = _follow(work, _run(work, monkeypatch, "run"), monkeypatch)
-        assert "Ran build in 1 pipeline(s)." in done.stdout and (work / "report" / "build.log").exists()
+        assert "Built acme/report." in done.stdout and (work / "report" / "build.log").exists()
 
     def test_no_command_enters_a_folder_or_is_joined_to_another(self, work, theirs, mine, monkeypatch):
         """Found on Windows, 2026-11-20: the lines were `cd /d FOLDER && git checkout … && chartbook run --snapshot`, which PowerShell does not read.
@@ -297,7 +297,7 @@ class TestTheList:
         assert _said(result)[-3:-1] == ["Then here again:", f"     chartbook run --project-dir {_q(work / 'report')}"]
         # Typed there, each of them, and then the last: the pipeline builds
         done = _follow(work, result, monkeypatch, start=elsewhere)
-        assert "Ran build in 1 pipeline(s)." in done.stdout and (work / "report" / "build.log").exists()
+        assert "Built acme/report." in done.stdout and (work / "report" / "build.log").exists()
 
     def test_what_two_read_is_one_line(self, work, theirs, mine, monkeypatch):
         commits = {"rates": _ready(_pipeline(work, "rates"), theirs)}
@@ -400,7 +400,7 @@ class TestTheList:
         ]
         assert early and late
         done = _follow(work, result, monkeypatch)
-        assert "Ran build in 1 pipeline(s)." in done.stdout
+        assert "Built acme/report." in done.stdout
 
     def test_what_the_store_has_a_build_of_is_not_on_it(self, work, theirs, mine, monkeypatch):
         """mid is not there. What mid reads is, as a build of mine of the commit mid pinned: whether it meets mid's pins is for mid's own run to say."""
@@ -450,7 +450,7 @@ class TestTheList:
             NamedStore("team", str(work / "two"), FolderStore(work / "two"), create=True),
         ])
         found = missing.find(report, both)
-        assert missing.said(found)[0] == f"acme/report cannot be built yet: 1 pipeline it reads is not in your stores ({work / 'one'}, {work / 'two'})."
+        assert missing.said(found)[0] == f"acme/report cannot be built yet: 1 pipeline it reads is not in your stores.\nThey are: {work / 'one'}, {work / 'two'}"
 
 
 class TestALine:
@@ -471,7 +471,7 @@ class TestALine:
             "",
             "Then here again:",
             f"     chartbook run --project-dir {_q(work / 'report')}",
-            f"Or `chartbook run --upstream --project-dir {_q(work / 'report')}`, which builds and snapshots this folder itself.",
+            "Or let ChartBook build and snapshot this folder:", f"     chartbook run --upstream --project-dir {_q(work / 'report')}",
             SHARED.format("it"),
         ]
 
@@ -613,7 +613,7 @@ class TestALine:
         _pipeline(work, "report", {"acme/mid": {"commit": wanted[:10]}})
         _away(work, "mid")
         assert _numbered(_run(work, monkeypatch, "run")) == [
-            f"1. acme/mid at {wanted[:7]}    its repository is not recorded, so neither is what it reads in turn"
+            f"1. acme/mid at {wanted[:7]}    its repository is not recorded"
         ]
 
     def test_whose_repository_is_not_recorded(self, work, theirs, mine, monkeypatch):
@@ -623,8 +623,8 @@ class TestALine:
         mine()
         said = _said(_run(work, monkeypatch, "run"))
         assert said[3:5] == [
-            f"1. acme/mid at {commit[:7]}    its repository is not recorded, so neither is what it reads in turn",
-            f"     In a clone of it: `git checkout {commit[:12]}`, then `chartbook run --snapshot`",
+            f"1. acme/mid at {commit[:7]}    its repository is not recorded",
+            "     In a clone of it:", f"       git checkout {commit[:12]}", "       chartbook run --snapshot",
         ]
 
     def test_whose_folder_is_not_on_this_machine(self, work, theirs, mine, monkeypatch):
@@ -643,8 +643,8 @@ class TestALine:
         _pipeline(work, "report", {"acme/mid": {}})
         said = _said(_run(work, monkeypatch, "run"))
         assert said[5:7] == [
-            "1. acme/mid    its repository is not recorded, so neither is what it reads in turn",
-            "     In a clone of it: `chartbook run --snapshot`",
+            "1. acme/mid    its repository is not recorded",
+            "     In a clone of it:", "       chartbook run --snapshot",
         ]
 
     def test_of_one_whose_entry_names_its_repository(self, work, theirs, mine, monkeypatch):
@@ -724,7 +724,7 @@ class TestALine:
             f"     git -C {_q(work / 'mono')} checkout {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(work / 'mono' / 'b')}",  # cloned by the line before
         ]
-        assert "Ran build in 1 pipeline(s)." in _follow(work, result, monkeypatch).stdout
+        assert "Built acme/report." in _follow(work, result, monkeypatch).stdout
 
     def test_of_a_pipeline_that_reads_a_folder_of_its_own_repository(self, work, theirs, mine, monkeypatch):
         """Found by review: beta reads `../alpha`, in the repository beta was read from, and alpha's repository was "not recorded"."""
@@ -744,7 +744,7 @@ class TestALine:
             f"     git -C {_q(work / 'mono')} checkout {second[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(work / 'mono' / 'beta')}",
         ]
-        assert "Ran build in 1 pipeline(s)." in _follow(work, result, monkeypatch).stdout
+        assert "Built acme/report." in _follow(work, result, monkeypatch).stdout
 
     def test_of_a_pipeline_whose_id_is_its_place_in_its_repository(self, work, theirs, mine, monkeypatch):
         """Found by review: at the top of its repository with no `[project] id`, and another manifest below it, it was "not found"."""
@@ -856,7 +856,7 @@ class TestWhateverCommitACloneWasLeftOn:
             f"     git -C {_q(clone)} checkout {second[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(clone / 'beta')}",
         ]
-        assert "Ran build in 1 pipeline(s)." in _follow(work, result, monkeypatch).stdout
+        assert "Built acme/report." in _follow(work, result, monkeypatch).stdout
 
     def test_one_that_was_never_pinned_is_built_where_it_was_read(self, work, theirs, mine, monkeypatch):
         """After a line that leaves its clone on an old commit, a line with no pin had no checkout at all, and built whatever was there."""
@@ -882,7 +882,7 @@ class TestWhateverCommitACloneWasLeftOn:
             f"     chartbook run --snapshot --project-dir {_q(clone / 'gamma')}",
         ]
         done = _follow(work, result, monkeypatch)
-        assert "Ran build in 1 pipeline(s)." in done.stdout
+        assert "Built acme/report." in done.stdout
 
     def test_a_folder_that_is_built_is_not_called_so_once_a_line_above_moves_it(self, work, theirs, mine, monkeypatch):
         top = _several(work, "multi", {"old": None})
@@ -934,7 +934,7 @@ class TestACloneOnThisMachine:
             f"     git -C {_q(work / 'rates')} checkout {commits['rates'][:12]}",
             f"     chartbook run --snapshot --project-dir {_q(work / 'rates')}",
         ]
-        assert "Ran build in 1 pipeline(s)." in _follow(work, moved, monkeypatch).stdout
+        assert "Built acme/report." in _follow(work, moved, monkeypatch).stdout
 
     def test_a_pipeline_in_a_folder_of_it_is_found_there(self, work, theirs, mine, monkeypatch):
         """Found by review: with the clone beside, the list still fetched, and said to clone into the folder that was there."""
@@ -1067,7 +1067,7 @@ class TestACloneOnThisMachine:
         from chartbook import identity
 
         identity._git_remote_cache.clear()
-        assert "1. acme/mid    its repository is not recorded, so neither is what it reads in turn" in _said(_run(work, monkeypatch, "run"))
+        assert "1. acme/mid    its repository is not recorded" in _said(_run(work, monkeypatch, "run"))
 
     def test_one_with_no_commit_yet_is_pulled(self, work, theirs, monkeypatch):
         """`git init`, an `origin`, and nothing pulled: a fetch would leave its folder empty, and the build would find no pipeline there."""
@@ -1087,7 +1087,7 @@ class TestACloneOnThisMachine:
             f"     What it reads in turn is not known: its clone, {mid}, has no commit yet; "
             "if it is not at the top of its repository, give its folder there to `--project-dir`. Its own `chartbook run` says."
         )
-        assert "Ran build in 1 pipeline(s)." in _follow(work, result, monkeypatch).stdout
+        assert "Built acme/report." in _follow(work, result, monkeypatch).stdout
 
     def test_a_folder_a_clones_lockfile_names_outside_where_clones_are_kept_is_no_command(self, work, theirs, mine, monkeypatch):
         """Found by the second pass: a clone's `path` entry could aim `cd FOLDER && git checkout` at any folder of the machine."""
@@ -1156,7 +1156,7 @@ class TestInThePipelinesOwnRepository:
         ]
         head = _git(top, "rev-parse", "HEAD")
         done = _follow(work, result, monkeypatch, start=top / "report")
-        assert "Ran build in 1 pipeline(s)." in done.stdout
+        assert "Built acme/report." in done.stdout
         assert _git(top, "rev-parse", "HEAD") == head and _git(top, "symbolic-ref", "--short", "HEAD") == "main"
 
     def test_it_is_this_repository_whatever_its_folder_is_called(self, work, theirs, mine, monkeypatch):
@@ -1202,7 +1202,7 @@ class TestInThePipelinesOwnRepository:
             f"     git -C {_q(top)} worktree add {_q(second)} {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(second / 'mid')}",
         ]
-        assert "Ran build in 1 pipeline(s)." in _follow(work, result, monkeypatch, start=top / "report").stdout
+        assert "Built acme/report." in _follow(work, result, monkeypatch, start=top / "report").stdout
 
     def test_nor_is_a_worktree_of_that_name_that_somebody_moved(self, work, theirs, mine, monkeypatch):
         """It would have been built as it stands, at another commit, under the pinned one's line."""
@@ -1336,7 +1336,7 @@ class TestInThePipelinesOwnRepository:
         ]
         head = _git(report, "rev-parse", "HEAD")
         done = _follow(work, result, monkeypatch, start=report)
-        assert "acme/report: build" in done.stdout and "Ran build in 1 pipeline(s)." in done.stdout
+        assert "acme/report: build" in done.stdout and "Built acme/report." in done.stdout
         assert _git(report, "rev-parse", "HEAD") == head and _git(report, "symbolic-ref", "--short", "HEAD") == "main"
 
     def test_one_that_is_on_its_commit_is_built_where_it_is(self, work, theirs, mine, monkeypatch):
@@ -1383,7 +1383,7 @@ class TestWhoseTextThisIs:
         monkeypatch.setattr(GitCache, "fetch", lambda *a, **k: pytest.fail("fetched"))
         result = _run(work, monkeypatch, "run")
         assert "git clone" not in result.output and "\x1b" not in result.output and "PASTED" not in result.output
-        assert _numbered(result)[0].endswith("    its repository is not recorded, so neither is what it reads in turn")
+        assert _numbered(result)[0].endswith("    its repository is not recorded")
 
     def test_an_address_is_shown_without_what_signs_in(self, work, theirs, mine, monkeypatch):
         def change(entry):
@@ -1507,7 +1507,7 @@ class TestWhoseTextThisIs:
         result = _run(work, monkeypatch, "run")
         assert f"     chartbook run --snapshot --project-dir {_q(spaced)}" in _said(result) and _q(spaced) != str(spaced)
         done = _follow(work, result, monkeypatch)
-        assert "Ran build in 1 pipeline(s)." in done.stdout
+        assert "Built acme/report." in done.stdout
 
     @pytest.mark.parametrize("within", ["", "pipelines/rates"])
     def test_a_clone_named_in_another_letter_case_than_its_address_is_named_as_the_disk_names_it(self, work, theirs, mine, monkeypatch, within):
@@ -1543,7 +1543,7 @@ class TestWhoseTextThisIs:
             f"     chartbook run --snapshot --project-dir {_q(directory)}",  # as the disk names it, and on that commit already
         ]
         done = _follow(work, result, monkeypatch)
-        assert "Ran build in 1 pipeline(s)." in done.stdout
+        assert "Built acme/report." in done.stdout
         (taken,) = [one for one in snapshot.all_snapshots(store) if one.pipeline == "acme/rates"]
         assert taken.subdirectory == within
 
@@ -1902,13 +1902,13 @@ class TestEachKindOfLine:
         ]
 
     def test_one_whose_repository_is_not_recorded_is_said_in_words(self, work):
-        """No folder to name: the two commands are in a sentence, and joined by no sign a shell reads."""
+        """No folder to name: where to type the two commands is said above them, each on its own line."""
         assert self._commands(work, missing.Wanted("acme/mid", self.COMMIT)) == [
-            f"     In a clone of it: `git checkout {self.COMMIT[:12]}`, then `chartbook run --snapshot`"
+            "     In a clone of it:", f"       git checkout {self.COMMIT[:12]}", "       chartbook run --snapshot",
         ]
-        assert self._commands(work, missing.Wanted("acme/mid", None)) == ["     In a clone of it: `chartbook run --snapshot`"]
+        assert self._commands(work, missing.Wanted("acme/mid", None)) == ["     In a clone of it:", "       chartbook run --snapshot"]
         # An ID with no owner in it is the folder's name: built in a clone of another name, it was another pipeline
-        assert self._commands(work, missing.Wanted("bike_rides", None)) == ["     In a clone of it, in a folder named bike_rides: `chartbook run --snapshot`"]
+        assert self._commands(work, missing.Wanted("bike_rides", None)) == ["     In a clone of it, in a folder named bike_rides:", "       chartbook run --snapshot"]
 
 
 class TestARepositoryThatDoesNotHoldIt:
@@ -2095,25 +2095,25 @@ class TestWhatIsNotOnIt:
         (work / "other" / "out.csv").write_text("a,b\nelse,9\n", encoding="utf-8", newline="\n")
         snapshot.make(work / "other", store=store)
         said = _said(_run(work, monkeypatch, "run"))
-        assert _head(work, "1 pipeline it reads is") in said
+        assert _head(work, "1 pipeline it reads is").removeprefix("Error: ") in said  # another line is the error
         assert any(line.startswith("acme/other: ") for line in said) and not any(line.startswith("acme/mid: ") for line in said)
         assert said[-1] == "Error: acme/report: what it depends on could not be pinned. Nothing after it was run."
         pinned = _said(_run(work, monkeypatch, "lock", "inputs"))
         assert _head(work, "1 pipeline it reads is", done="pinned") in pinned
-        assert pinned[-1] == "1 other thing(s) could not be pinned."
+        assert pinned[-1] == "1 other pin could not be made."
 
 
 class TestUpstream:
     """`chartbook run --upstream` is offered where it would build all of the list, and only there."""
 
-    OFFER = "Or `chartbook run --upstream --project-dir {folder}`, which builds and snapshots {these} itself."
+    OFFER = "Or let ChartBook build and snapshot {these}:\n     chartbook run --upstream --project-dir {folder}\n"
 
     def test_it_is_offered_for_folders_that_were_never_pinned(self, work, theirs, monkeypatch):
         _pipeline(work, "rates")
         _pipeline(work, "mid", {"acme/rates": {"path": "../rates"}})
         _pipeline(work, "report", {"acme/mid": {"path": "../mid"}})
         result = _run(work, monkeypatch, "run")
-        assert self.OFFER.format(folder=_q(work / "report"), these="these folders") in _said(result)
+        assert self.OFFER.format(folder=_q(work / "report"), these="these folders") in result.output
         # And it does: the same run with it builds them, and this one
         monkeypatch.setenv("CHARTBOOK_TRUST", "all")
         for name in ("mid", "report"):
@@ -2706,7 +2706,7 @@ class TestAFolderGitWillNotRead:
             missing.Wanted("acme/mid", "c" * 40, folder=work / "mid"),
         ])
         assert missing.said(listing, here=work / "report")[1] == (
-            "Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads."
+            "Build it first, one command at a time:"
         )
 
     def test_one_that_was_never_pinned_is_refused_by_its_pin_which_says_the_command(self, work, theirs, mine, monkeypatch):

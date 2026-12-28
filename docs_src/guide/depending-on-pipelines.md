@@ -25,8 +25,7 @@ In `treasury-rate-forecasts`, declare the dependency with `chartbook add`:
 $ chartbook add backofficedev/us_treasury_curve
 backofficedev/us_treasury_curve: 1 pinned
   From its snapshot at 02f4b43, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
-Wrote chartbook.lock.
-Added to [dependencies] in /Users/you/treasury-rate-forecasts/chartbook.toml: "backofficedev/us_treasury_curve" = {}
+Added to [dependencies] in chartbook.toml: "backofficedev/us_treasury_curve" = {}
 ```
 
 `chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).
@@ -63,9 +62,7 @@ When `us_treasury_curve` has a new snapshot, `treasury_rate_forecasts` stays on 
 ```console
 $ chartbook lock inputs --update
 backofficedev/us_treasury_curve: 1 moved
-  backofficedev/us_treasury_curve:fed_yield_curve
-    sha256:68df49d4a2bd… -> sha256:5bcee1b41858…
-    22 new rows, through 2026-05-02; earlier rows unchanged
+  fed_yield_curve: 22 new rows, through 2026-05-02; earlier rows unchanged
   From its snapshot at b3500e4, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Wrote chartbook.lock.
 ```
@@ -116,15 +113,16 @@ If a teammate clones `treasury-rate-forecasts` on a machine without your store, 
 
 ```console
 $ chartbook run
-backofficedev/treasury_rate_forecasts cannot be built yet: 1 pipeline it reads is not in the store at /Users/you/.chartbook/store.
-Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads.
+Error: backofficedev/treasury_rate_forecasts cannot be built yet: 1 pipeline it reads is not in the store at ~/.chartbook/store.
+Build it first, one command at a time:
 
 1. backofficedev/us_treasury_curve at b3500e4    ../us-treasury-curve (a clone of https://github.com/backofficedev/us-treasury-curve)
      chartbook run --snapshot --project-dir /Users/you/us-treasury-curve
 
 Then here again:
      chartbook run --project-dir /Users/you/treasury-rate-forecasts
-Where a store is shared, nothing has to be built: add the one that has it to your catalog with `chartbook store add NAME FOLDER`, or wait for its sync to finish.
+If a store that you share has it, wait for its sync, or add that store:
+     chartbook store add NAME FOLDER
 ```
 
 For a dependency that names its folder (`path = "../us-treasury-curve"`) and is not in `chartbook.lock` yet, `chartbook run --upstream` does these steps for you.
@@ -141,16 +139,14 @@ You cannot always share the data, or a store. You can share its fingerprint. `ch
 ```console
 $ chartbook run
 acme/us_treasury_curve: build
-Locked 1 output(s) in chartbook.lock:
-  fed_yield_curve: 100 rows, through 2026-04-10
-Commit chartbook.lock so others can verify their pulls.
+Locked 1 output in chartbook.lock: fed_yield_curve (100 rows, through 2026-04-10)
 ```
 
 **Your coauthor.** She clones the project and builds with her own account. The run checks her data against yours:
 
 ```console
 $ chartbook run
-Verified against chartbook.lock:
+1 output matches chartbook.lock:
   ✓ fed_yield_curve: rows match through 2026-04-10 (+22 newer rows through 2026-05-02)
 ```
 
@@ -158,10 +154,11 @@ Newer rows are fine: the ones you both have are the same. (To tell newer rows fr
 
 ```console
 $ chartbook run
-Verified against chartbook.lock:
+The output does not match chartbook.lock:
   ✗ fed_yield_curve: the rows of 2026-01-01 to 2026-04-10 differ; 22 newer rows through 2026-05-02
-Warning: 1 output(s) differ from or could not be verified against chartbook.lock.
-  If this change is intended, run `chartbook lock outputs --update` to update chartbook.lock.
+Built acme/us_treasury_curve.
+If the data was meant to change:
+  chartbook lock outputs --update
 ```
 
 What to do then:

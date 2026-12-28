@@ -20,10 +20,12 @@ When `keep = true` is set:
 
 ```console
 $ chartbook run
-Error: acme/filings: filings_extracted is kept, and is not on disk (./_data/filings_extracted.parquet). The store has its version from 630dfac, made 2026-12-13 16:38 UTC.
-  chartbook restore           puts it back
-  chartbook run --remake      runs the build without it, which makes it again
-Nothing was built.
+Error: acme/filings: filings_extracted is kept, and is not on disk (./_data/filings_extracted.parquet).
+The store has its version from 630dfac, made 2026-12-13 16:38 UTC.
+Nothing was built. To put it back:
+  chartbook restore
+To make it again, which the build does:
+  chartbook run --remake
 ```
 
 The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again.

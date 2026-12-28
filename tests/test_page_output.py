@@ -83,7 +83,7 @@ def test_the_quickstart(tmp_path, monkeypatch, own_store):
     code = code.replace("import matplotlib.pyplot as plt\n", "") + "Path('_output/random_walks.png').write_bytes(b'a picture')\n"
     script.write_text(code, encoding="utf-8", newline="\n")
     _git("init")
-    _holds(_chartbook("run"), _shown(page, "Locked 1 output(s)"))
+    _holds(_chartbook("run"), _shown(page, "Locked 1 output in"))
     _git("add", "-A")
     _git("commit", "-m", "First pipeline")
     # Its last two lines are the question of a terminal
@@ -137,7 +137,7 @@ class TestDependingOnPipelines:
         _holds(_chartbook("lock", "inputs", "--update"), _shown(self.PAGE, "1 moved"))
 
     def test_a_coauthor_builds_the_same_data(self, curve):
-        _holds(_chartbook("run"), _shown(self.PAGE, "Locked 1 output(s)"))
+        _holds(_chartbook("run"), _shown(self.PAGE, "Locked 1 output in"))
         self.days(122)
         _holds(_chartbook("run"), _shown(self.PAGE, "✓ fed_yield_curve"))
         self.days(122, first="3.9")

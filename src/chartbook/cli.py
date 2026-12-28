@@ -4170,7 +4170,10 @@ def _a_few(names, most: int = 4) -> str:
 def _say_not_pinned(events: list, others: bool) -> None:
     """How many could not be pinned, where the list of what to build does not say it."""
     if events:
-        _say.error(f"{_counted(len(events), 'other pin' if others else 'pin')} could not be made.")
+        if others:  # the list has said what is wrong
+            click.echo(f"{_counted(len(events), 'other pin')} could not be made.", err=True)
+        else:
+            _say.error(f"{_counted(len(events), 'pin')} could not be made.")
 
 
 def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=None, again="chartbook lock inputs", slip=None, only=None):
@@ -5190,10 +5193,13 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                     click.echo(f"Your stores have: {', '.join(stored.ids[:8])}{' and more' if len(stored.ids) > 8 else ''}", err=True)
 
 
-def _say_not_in_store(said: list) -> None:
-    """The list of what is to be built first (:func:`chartbook.missing.said`): the error, and below it each pipeline with what to type."""
+def _say_not_in_store(said: list, is_the_error: bool = True) -> None:
+    """The list of what is to be built first (:func:`chartbook.missing.said`): the error, unless another follows, and below it each pipeline with what to type."""
     first, *rest = said
-    _say.error(first)
+    if is_the_error:
+        _say.error(first)
+    else:
+        _say.line(first, err=True)
     for line in rest:
         _say.line(line, err=True)
 
@@ -6142,7 +6148,7 @@ def _run_script(
                 ) if given
             )
             said = missing.said(report.not_in_store, again=again)
-            _say_not_in_store(said)
+            _say_not_in_store(said, report.reason == runner.NOT_IN_STORE)
             if _answer:
                 _answer.fail(*said)
             if report.reason == runner.NOT_IN_STORE:

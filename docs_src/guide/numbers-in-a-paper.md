@@ -126,7 +126,7 @@ Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and 
 
 ```console
 $ chartbook claims check-tex
-OK: 54 \cbcheck citation(s) verified.
+OK: 54 \cbcheck citations verified
 ```
 
 The check also fails where `paper/chartbook-values.tex` is older than the values it holds: run the build again.
@@ -137,7 +137,7 @@ If a number in `paper/main.tex` drifts from its source, the check fails with the
 $ chartbook claims check-tex
 FAIL [3] paper/main.tex:37: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct, stored 3.4717 pct).
 
-1 of 54 \cbcheck citation(s) failed.
+1 of 54 \cbcheck citations failed.
 ```
 
 When `--catalog-url` is passed to `chartbook export tex`, every `\cbcheck` and `\cbvallink` in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting `\cbLinksfalse` produces a clean, unlinked print PDF from the exact same `main.tex` (as in `us-rates-outlook`, which builds both `paper/main.pdf` for print and `paper/main-proofread.pdf` for review):
