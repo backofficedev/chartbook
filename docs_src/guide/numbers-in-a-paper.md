@@ -47,6 +47,8 @@ Error: backofficedev/us_rates_outlook: post-build check failed:
 
 Only the number and its unit go inside the brackets, `[4.31%](#ten_year)`: the words around it, as in "4.31% a year", stay outside.
 
+A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.
+
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
 
 ```{image} ../_static/screenshots/guide-claim-light.png
@@ -124,8 +126,10 @@ Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and 
 
 ```console
 $ chartbook claims check-tex
-OK: 24 \cbcheck citation(s) verified.
+OK: 54 \cbcheck citation(s) verified.
 ```
+
+The check also fails where `paper/chartbook-values.tex` is older than the values it holds: run the build again.
 
 If a number in `paper/main.tex` drifts from its source, the check fails with the exact line and expected value:
 
@@ -133,7 +137,7 @@ If a number in `paper/main.tex` drifts from its source, the check fails with the
 $ chartbook claims check-tex
 FAIL [3] paper/main.tex:37: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct, stored 3.4717 pct).
 
-1 of 24 \cbcheck citation(s) failed.
+1 of 54 \cbcheck citation(s) failed.
 ```
 
 When `--catalog-url` is passed to `chartbook export tex`, every `\cbcheck` and `\cbvallink` in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting `\cbLinksfalse` produces a clean, unlinked print PDF from the exact same `main.tex` (as in `us-rates-outlook`, which builds both `paper/main.pdf` for print and `paper/main-proofread.pdf` for review):

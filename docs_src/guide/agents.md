@@ -21,6 +21,8 @@ chartbook install agents
 
 This installs the ChartBook skill for Claude Code (`~/.claude/skills/chartbook/`) and adds a ChartBook section to `AGENTS.md` for Cursor, Codex, and other coding agents. Run it in the project's folder: the `AGENTS.md` half is written there, for everyone who works on the project, so commit it. Run it again after you upgrade ChartBook.
 
+For Claude Code alone, `chartbook install claude-skill` installs the skill and leaves `AGENTS.md` as it is. With `--project`, it goes into the project's own `.claude/skills/chartbook/`, to commit with it.
+
 ## How your agent uses ChartBook
 
 Once taught, an agent follows four steps before writing analysis code:

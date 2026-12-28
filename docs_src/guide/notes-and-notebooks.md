@@ -25,7 +25,7 @@ path = "./_output/scratch.ipynb"
 publish = false
 ```
 
-- **Notebooks (`[notebooks.<id>]`):** `name` is inferred from the notebook's first `# Heading` (set `name = "..."` to override). Set `publish = false` on scratch notebooks you want to keep local when publishing.
+- **Notebooks (`[notebooks.<id>]`):** The file is shown as you saved it, with the outputs in it: nothing runs it. Up to 40 MB is shown; clear a large output, or save a picture smaller, in one that is over. `name` is inferred from the notebook's first `# Heading` (set `name = "..."` to override). Set `publish = false` on scratch notebooks you want to keep local when publishing.
 
 ```{image} ../_static/screenshots/guide-notebook-light.png
 :alt: Rendered Jupyter notebook page in a ChartBook site showing Markdown prose, syntax-highlighted code cells, and outputs
