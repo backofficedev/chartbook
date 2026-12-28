@@ -83,11 +83,14 @@ the asset says whether it was marked. A rename says nothing of whether what the 
 without `keep`, make a snapshot (`chartbook snapshot --as-is`, since nothing builds it any more), and take it
 out again.
 
-Nor does the newest snapshot release what another branch marks, where its own branch never had the mark: the last
-snapshot of each branch, here or on a remote, is asked (*2026-12-28; before, a snapshot of `main` let go the versions of
-a branch that was not merged yet*). Once a snapshot before the newest has the mark, it was taken out since, and a branch
-left behind holds nothing. This is asked of git in the folders the snapshots were made from. Where none is on this
-machine, and once the branch is deleted, the newest snapshot alone speaks.
+Nor does the newest snapshot release what another branch marks. A snapshot with the mark holds the versions while a
+branch, here or on a remote, has its commit and the newest snapshot's history does not (*2026-12-28; before, a snapshot
+of `main` let go the versions of a branch that was not merged yet*). A later snapshot of that branch without the mark
+releases them, and so does a merge, after which the newest snapshot speaks. After a squash merge the branch left behind
+holds them until it is deleted; `--verbose` names it. This is asked of git in the folders the snapshots were made from.
+Where git there lacks the newest snapshot's commit, every branch with the mark counts. Where none of the folders is on this
+machine, and once the branch is deleted, the newest snapshot alone speaks. A branch that was rebased counts again from its
+next snapshot.
 
 `--aggressive` does not touch it. Aggressive means *names* keep nothing: tags, branches, labels. A
 keep mark is not a name; it is a cost. `--aggressive --keep-days 0` leaves pins, the newest of each
@@ -112,7 +115,7 @@ declares, and says which commit and date it came from. Of an asset that `chartbo
 takes the newest version that passes the lock and is whole in the store, and says so where it went
 past a newer one. Of any other, and where none passes, it takes the newest version of this commit, else of this
 branch. A commit of this branch that was amended or rebased since counts as this branch's, and that is
-said. After a rebase, what the branch itself made comes before what it was rebased onto, whichever snapshot is newer. One that a `git reset` took off does not, since that is how an experiment is moved to another branch or thrown
+said; one that a `git reset` took off does not, since that is how an experiment is moved to another branch or thrown
 away. Also said is a newer version of a commit that is not this branch's: another branch's, or one no branch has now. Only where this branch has none is another
 branch's put back (*2026-12-27; it was the newest of all, so a side branch's model came back on `main` and was
 snapshotted there*).

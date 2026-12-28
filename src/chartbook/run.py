@@ -2744,7 +2744,8 @@ def run(
                                 "; ".join(line.rstrip(".") for line in built.said_why(refusal, step.id))
                                 + ", so no snapshot was made"
                             ) from None
-                    snapshots.refuse_another_branchs(step.directory, store, f"chartbook snapshot --as-is{in_its_folder(step.directory)}")
+                    for one in snapshots.refuse_another_branchs(step.directory, store, f"chartbook snapshot --as-is{in_its_folder(step.directory)}"):
+                        echo(f"Warning: {one.name} is kept, and what is on disk is {one.said}.")
                     made = snapshots.make(
                         step.directory, store, built_by_run=True, ignoring=(lock.LOCK_FILE,), ask=False,
                         complete=complete and snapshot and step.source == "asked",

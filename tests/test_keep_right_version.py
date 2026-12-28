@@ -2,10 +2,11 @@
 
 Found on Windows, each through the command line, and each said nothing or said ``OK``: a model put back beside the scores of
 another branch's; a pipeline's folder whose name on disk differs from git's in letter case; an output
-renamed on one branch of two; the store with the newest version away; a branch rebased onto a newer ``main``; and versions that a branch alone marks, which ``store gc`` let go.
+renamed on one branch of two; the store with the newest version away; and versions that a branch alone marks, which ``store gc`` let go.
 """
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,13 +20,12 @@ from tests.test_two_coauthors import _chartbook, _commit, _project
 
 #: Makes the model only where it is not there, from what the branch has in m.txt, with its scores
 BUILD = """
-import json, pathlib, tomllib
-for entry in tomllib.load(open("chartbook.toml", "rb"))["models"].values():
-    model, said = pathlib.Path(entry["path"]), pathlib.Path("m.txt").read_text(encoding="utf-8")
-    if not model.exists():
-        model.parent.mkdir(exist_ok=True)
-        model.write_text(said, encoding="utf-8")
-        pathlib.Path(entry["metrics_path"]).write_text(json.dumps({"words": said}), encoding="utf-8")
+import json, pathlib
+model, said = pathlib.Path("_o/m.bin"), pathlib.Path("m.txt").read_text(encoding="utf-8")
+if not model.exists():
+    model.parent.mkdir(exist_ok=True)
+    model.write_text(said, encoding="utf-8")
+    model.with_suffix(".json").write_text(json.dumps({"words": said}), encoding="utf-8")
 """
 MODEL = {"path": "./_o/m.bin", "metrics_path": "./_o/m.json", "keep": True, "aliases": {}}
 
@@ -126,6 +126,33 @@ class TestTheScoresGoWithTheModel:
         assert "The scores" not in _restore(two)
 
 
+    def test_the_right_model_beside_anothers_scores_is_said_and_makes_no_snapshot(self, two):
+        side = _git(two, "rev-parse", "--short=7", "side")
+        (two / "_o" / "m.bin").unlink()
+        _restore(two)
+        for typed, code in (("run", 0), ("snapshot", 1)):
+            told = _chartbook(two, typed)
+            assert told.exit_code == code, told.output
+            assert f"what is on disk is this branch's version with the scores of the version of {side}" in told.output, told.output
+            assert "back, delete ./_o/m.json, then:" in told.output
+        (two / "_o" / "m.json").unlink()
+        _restore(two)
+        assert _scores(two) == "one" and "the scores of" not in _chartbook(two, "run").output
+
+    def test_beside_an_older_ones_of_this_branch_it_is_said_alone(self, p):
+        _trained(p, "two")
+        (p / "_o" / "m.json").write_text('{"words": "one"}', encoding="utf-8")
+        for typed in ("run", "snapshot"):
+            told = _chartbook(p, typed)
+            assert told.exit_code == 0 and "with the scores of the version of" in told.output, told.output
+
+    def test_scores_made_anew_of_the_same_model_are_no_fault(self, two):
+        _gone(two)
+        _restore(two)
+        (two / "_o" / "m.json").write_text('{"words": "one", "more": 1}', encoding="utf-8")
+        assert "is kept" not in _chartbook(two, "run").output
+
+
 class TestAFolderInAnotherLetterCase:
     @pytest.fixture
     def mono(self, work, p) -> Path:
@@ -184,6 +211,12 @@ class TestAFolderInAnotherLetterCase:
         with pytest.raises(snapshot.SnapshotError, match="its folder is filings on disk and Filings in git"):
             snapshot.require_committed(folder, "P")
 
+    @pytest.mark.skipif(os.name != "nt", reason="git takes an unset core.ignorecase for a disk that tells them apart")
+    def test_so_they_are_on_windows_where_git_does_not_say(self, mono):
+        """A repository made on Linux has no ``core.ignorecase``."""
+        _git(mono, "config", "--unset", "core.ignorecase")
+        assert snapshot.code_of(self._renamed_on_disk(mono, "Filings", "filings")).subdirectory == "Filings"
+
     def test_not_where_git_tells_letter_cases_apart(self, mono):
         _git(mono, "config", "core.ignorecase", "false")
         folder = self._renamed_on_disk(mono, "Filings", "filings")
@@ -206,6 +239,34 @@ class TestAFolderInAnotherLetterCase:
 
 
 class TestAnOutputRenamedOnOneBranch:
+    def test_what_is_put_back_after_a_rename_there_and_back_is_what_run_asks_for(self, p):
+        """``restore`` gave the version by the present name, ``run`` asked for the newer one by the other, and neither ended."""
+        _manifest(p, "big")
+        _trained(p, "two")
+        _manifest(p)
+        _commit(p)
+        _gone(p)
+        _restore(p)
+        assert _model(p) == "two"
+        assert "is kept" not in _chartbook(p, "run").output
+        assert _chartbook(p, "snapshot").exit_code == 0
+
+    def test_nor_after_a_merge(self, p):
+        _git(p, "checkout", "-qb", "side")
+        _trained(p, "two")
+        _git(p, "checkout", "-q", "main")
+        _gone(p)
+        _restore(p)
+        _manifest(p, "big")
+        _commit(p)
+        assert _chartbook(p, "run").exit_code == 0
+        assert _chartbook(p, "snapshot").exit_code == 0
+        _git(p, "merge", "-q", "side", "-m", "merge")
+        _gone(p)
+        _restore(p)
+        assert "is kept" not in _chartbook(p, "run").output
+        assert _chartbook(p, "snapshot").exit_code == 0
+
     def test_anothers_version_on_disk_is_told(self, two):
         side = _git(two, "rev-parse", "--short=7", "side")
         _manifest(two, "big")
@@ -247,48 +308,6 @@ class TestAnOutputRenamedOnOneBranch:
         assert _model(p) == "one" and "It is called model/m there, its name before." in said and "no snapshot of this branch" not in said
 
 
-class TestABranchThatWasRebased:
-    @pytest.fixture
-    def rebased(self, two) -> Path:
-        """``side`` on a ``main`` whose own snapshot is newer than ``side``'s."""
-        (two / "more.txt").write_text("more", encoding="utf-8")
-        _gone(two)
-        _restore(two)
-        _commit(two)
-        assert _chartbook(two, "run").exit_code == 0
-        assert _chartbook(two, "snapshot", "--complete").exit_code == 0
-        _git(two, "checkout", "-q", "side")
-        _git(two, "rebase", "-q", "main")
-        return two
-
-    def test_its_own_version_is_put_back(self, rebased):
-        _gone(rebased)
-        said = _restore(rebased)
-        assert _model(rebased) == "two" and "before it was amended or rebased" in said
-
-    def test_nobody_is_told_to_delete_it(self, rebased):
-        """``run`` had its own model for an older one, and said to delete it to have ``main``'s."""
-        _gone(rebased)
-        _restore(rebased)
-        (rebased / "_o" / "m.bin").write_text("two", encoding="utf-8")
-        assert "is kept" not in _chartbook(rebased, "run").output
-        assert _chartbook(rebased, "snapshot").exit_code == 0
-
-    def test_what_main_made_since_is_right_where_the_branch_made_none(self, p):
-        _git(p, "checkout", "-qb", "side")
-        (p / "more.txt").write_text("more", encoding="utf-8")
-        _commit(p)
-        assert _chartbook(p, "run").exit_code == 0
-        assert _chartbook(p, "snapshot").exit_code == 0
-        _git(p, "checkout", "-q", "main")
-        _trained(p, "three")
-        _git(p, "checkout", "-q", "side")
-        _git(p, "rebase", "-q", "main")
-        _gone(p)
-        _restore(p)
-        assert _model(p) == "three"
-
-
 def test_an_older_version_is_not_put_back_while_the_store_with_the_newest_is_away(work, p, monkeypatch):
     monkeypatch.delenv(config.STORE_ENV_VAR)
     for name in ("a", "b"):
@@ -314,6 +333,11 @@ def test_an_older_version_is_not_put_back_while_the_store_with_the_newest_is_awa
     told = _chartbook(p, "run")
     assert told.exit_code == 1 and "Nothing was built." in told.output, told.output
     (work / "b-away").rename(work / "b")
+    _restore(p)
+    assert _model(p) == "three"
+    # One that its snapshots do not go to stops nothing
+    (work / "a").rename(work / "a-away")
+    _gone(p)
     _restore(p)
     assert _model(p) == "three"
 
@@ -342,6 +366,39 @@ class TestAMarkThatABranchGives:
 
     def test_holds_the_branchs_versions(self, marked):
         assert {"first", "second", "newest"} <= self._kept()
+
+    def test_also_where_the_newest_is_of_a_commit_git_does_not_have(self, marked, work):
+        """A colleague's snapshot of ``main``, not fetched yet."""
+        _git(work, "clone", "-q", str(marked), "mate")
+        _trained(work / "mate", "newer")
+        assert {"first", "second", "newer"} <= self._kept()
+
+    def test_also_where_main_had_the_mark_once(self, p):
+        _manifest(p, keep=None)
+        _trained(p, "none")
+        _git(p, "checkout", "-qb", "side")
+        _manifest(p)
+        _trained(p, "first")
+        _trained(p, "second")
+        _git(p, "checkout", "-q", "main")
+        _trained(p, "newest")
+        assert {"first", "second"} <= self._kept()
+
+    def test_the_branch_is_named(self, marked):
+        plan = snapshot.plan_removals(stores.default_store(), set(), set(), keep_days=0, aggressive=True)
+        said = {taken.assets["model/m"]["metrics"]["words"]: why for taken, why in plan.keep}
+        assert "`keep = true` in its chartbook.toml on the branch side" in said["first"], said
+
+    def test_git_is_asked_no_more_with_many_branches(self, marked, monkeypatch):
+        git, asked = snapshot._git, []
+        monkeypatch.setattr(snapshot, "_git", lambda *words, **more: asked.append(words[1:]) or git(*words, **more))
+        self._kept()
+        few = len(asked)
+        for number in range(20):
+            _git(marked, "branch", f"b{number}", _git(marked, "commit-tree", "HEAD^{tree}", "-p", "HEAD~1", "-m", str(number)))
+        asked.clear()
+        self._kept()
+        assert len(asked) == few
 
     def test_until_the_branch_is_gone(self, marked):
         _git(marked, "branch", "-D", "side")

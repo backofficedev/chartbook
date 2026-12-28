@@ -5281,7 +5281,11 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             from chartbook import built
 
             with_options = _options_typed(deep, store_names, complete) + here
-            snapshots.refuse_another_branchs(project_dir, stores, f"chartbook snapshot {built.AS_IS}{with_options}")
+            mixed = snapshots.refuse_another_branchs(project_dir, stores, f"chartbook snapshot {built.AS_IS}{with_options}")
+            for one in mixed:
+                _say.warning(f"{one.name} is kept, and what is on disk is {one.said}.")
+            if mixed:
+                _say.to_type(*snapshots.put_back_said(mixed, project_dir), "chartbook snapshot" + with_options)
         # The stores the check asked, so that what it asked of each is not asked again
         report = snapshots.make(
             project_dir, store=stores, deep=deep, store_names=list(store_names) or None, complete=complete,

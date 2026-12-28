@@ -147,7 +147,7 @@ def _nothing_of_a_store_in(root: Path) -> bool:
     return not held & {MARKER_FILE, V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}
 
 
-def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot holds it") -> str:
+def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot holds it", written_to: bool = False) -> str:
     """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.
 
     With its drive not mounted, a store reads as one that holds nothing:
@@ -161,6 +161,8 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
     for the catalog that the settings name, where that is not there.
 
     :param what: What cannot be told, as the sentence begins.
+    :param written_to: Ask only of the stores that *pipeline*'s snapshots go
+        to, as :meth:`MultiStore.for_writing` chooses them: its newest is there.
     """
     from chartbook.config import without_credentials
 
@@ -171,6 +173,8 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
             f"is not mounted, a sync not started), so the stores it lists are not known"
         )
     entries = getattr(store, "entries", None)
+    if entries is not None and written_to:
+        entries = [entry for entry in entries if pipeline in entry.pipelines] or entries[:1]
     if entries is None:
         away = [str(store)] if seen_and_missing(store) else []
     else:
