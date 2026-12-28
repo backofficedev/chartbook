@@ -169,6 +169,159 @@ class Results:
             root=lineage_node(found.root.to_dict()),
         )
 
+    # --- The lockfile, a snapshot, a run ---
+
+    def pinned(self, report, listing) -> None:
+        """``lock inputs``: what became of each pin, and what has to be built first."""
+        self.give(**pins(report, listing))
+
+    def not_added(self, pipeline: str, manifest) -> None:
+        """``add`` that took its line out again: an error, with why the pin could not be made."""
+        found = self.taken()
+        if found is not None:
+            said = [one["detail"] for one in found["events"] if one["detail"] and one["id"] is None]
+            self.fail(f"{pipeline} was not added: {manifest} is as it was.", *said)
+
+    def lock_checked(self, folder, inputs, outputs, inputs_failed: bool, outputs_failed: bool, loop=None) -> None:
+        """``lock --check`` and its two halves."""
+        found = None
+        if inputs is not None:
+            problems = [{"status": one.kind or None, "dependency": one.dependency or None, "id": asset_id(one.asset) if one.asset else None, "message": one.message}
+                        for one in inputs.problems]
+            if loop is not None:
+                problems.append({"status": "cycle", "dependency": None, "id": None, "message": "The pipelines depend on each other in a circle, so there is no order to build in."})
+            found = {"passed": not inputs_failed, "dependency_count": inputs.dependencies, "pin_count": inputs.pins, "problems": problems}
+            self.warn(one.message for one in inputs.warnings)
+        self.give(
+            lockfile=(outputs or inputs).lockfile, passed=not inputs_failed and not outputs_failed, inputs=found,
+            outputs=verified_outputs(folder, outputs, outputs_failed) if outputs is not None else None,
+        )
+
+    def locked(self, folder, report) -> None:
+        """``lock outputs``."""
+        self.give(
+            lockfile=report.lockfile, written=report.written, deleted=report.deleted, up_to_date=report.up_to_date,
+            outputs=output_events(folder, report.events), pending=output_events(folder, report.pending_changes),
+            skipped_sources=list(report.skipped_sources), requires_chartbook=_raised(report),
+        )
+
+    def snapshotted(self, report) -> None:
+        self.give(**made_snapshot(report))
+
+    def ran(self, report, pinned: list) -> None:
+        """``run``: where the script ran, what was pinned and locked for it, and the snapshots it made."""
+        self.give(
+            script=report.script,
+            ran=[{"pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot} for one in report.ran],
+            skipped=[{"pipeline": one.id, "path": one.directory, "message": why} for one, why in report.skipped],
+            inputs=[{"pipeline": step.id, **pins(one, getattr(one, "not_in_store", None))} for step, one in pinned],
+            outputs=[line for step, one in report.output_locks for line in output_events(step.directory, one.events, step.id)],
+            snapshots=[made_snapshot(one) for one in report.snapshots],
+        )
+
+    def checked(self, manifest, problems: list, not_built: list) -> None:
+        """``run --check``."""
+        def line(one) -> dict:
+            return {"file": Path(one.file), "table": one.table or None, "field": one.field or None, "message": one.message}
+
+        self.give(path=manifest, passed=not problems, problems=[line(one) for one in problems], not_built=[line(one) for one in not_built])
+
+    def restored(self, folder, report) -> None:
+        pipeline = pipeline_of(folder)
+        self.give(
+            restored=[
+                {"id": asset_id(name, taken.pipeline), "path": Path(folder) / path, "commit": taken.commit, "made_at": taken.made_at, "size_bytes": size,
+                 "message": report.remarks.get(name)}
+                for name, path, taken, size in report.put_back
+            ],
+            not_restored=[{"id": asset_id(name, pipeline), "message": why} for name, why in report.left],
+            arriving=list(report.arriving),
+        )
+
+    def upgraded(self, plan, diff: str, written: bool, undecided) -> None:
+        self.give(
+            written=written, diff=diff, old_catalog=plan.old_catalog,
+            files=[{"path": one.path, "changed": one.changed, "by_hand": list(one.by_hand)} for one in plan.files],
+            undecided_notebooks=[{"path": path, "name": name} for path, name in undecided],
+        )
+
+
+def pipeline_of(folder) -> str:
+    """The ID of the pipeline in a folder; empty where its manifest does not say."""
+    from chartbook.snapshot import SnapshotError, pipeline_in
+
+    try:
+        return pipeline_in(Path(folder))
+    except (SnapshotError, OSError, ValueError):
+        return ""
+
+
+def _raised(report) -> Optional[str]:
+    """What ``requires_chartbook`` became, where the command wrote it."""
+    floor = getattr(report, "floor", None)
+    return floor.now if floor is not None and floor.written else None
+
+
+def pins(report, listing) -> dict:
+    """What a pin did: each dependency with the snapshot it is pinned to, each asset with what became of its pin."""
+    from chartbook.multi_store import with_dependencies
+
+    sources = with_dependencies(report.lockfile.parent) if report.snapshots else None
+    named = getattr(sources, "name_of", lambda path: None)
+    keys = dict.fromkeys(event.dependency for event in report.events)
+    return {
+        "lockfile": report.lockfile, "written": report.written, "requires_chartbook": _raised(report),
+        "dependencies": [{
+            "dependency": key, "linked": key in report.linked,
+            "snapshot": snapshot_line(report.snapshots[key], named(report.snapshots[key].path)) if key in report.snapshots else None,
+        } for key in keys],
+        "events": [{
+            "dependency": one.dependency, "id": asset_id(one.asset) if one.asset else None, "status": one.status, "old": one.old, "new": one.new,
+            "detail": one.detail or None,
+        } for one in report.events],
+        "to_build": [
+            {"pipeline": one.pipeline, "commit": one.commit, "repository": one.repository, "folder": one.folder} for one in (listing.wanted if listing else ())
+        ],
+    }
+
+
+def output_events(folder, events: Iterable, pipeline: Optional[str] = None) -> list:
+    pipeline = pipeline or pipeline_of(folder)
+    return [{"id": f"{pipeline}:{one.kind}/{one.name}", "kind": one.kind, "status": one.status, "detail": one.detail or None} for one in events]
+
+
+def verified_outputs(folder, report, failed: bool) -> dict:
+    """What ``lock --check`` says of the outputs, in the form an audit has it (:func:`output_locks`)."""
+    return output_locks(pipeline_of(folder), {
+        "ok": not failed, "require_outputs": report.require_outputs,
+        "checks": [{"kind": one.kind, "name": one.name, "status": one.status, "detail": one.detail or None, "drift_source": one.drift_source} for one in report.checks],
+        "orphans": [{"kind": kind, "name": name} for kind, name in report.orphans],
+        "unlocked": [{"kind": kind, "name": name} for kind, name in sorted({*report.unlocked, *report.optional_unlocked})],
+        "date_col_drift": [
+            {"kind": kind, "name": name, "lock_date_col": locked, "manifest_date_col": now} for kind, name, locked, now in report.date_col_drift
+        ],
+        "skipped_sources": list(report.skipped_sources),
+    })
+
+
+def made_snapshot(report) -> dict:
+    """A snapshot, whether it is new, and what of the pipeline is not in it."""
+    taken, kept = report.snapshot, report.kept
+
+    def left(found: Iterable, key: str = "message") -> list:
+        return [{"id": asset_id(asset, taken.pipeline), key: str(why)} for asset, why in found]
+
+    return {
+        "pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "made": report.made, "stores": list(report.stores),
+        "path": taken.path.parent.parent, "complete": None if kept is None else not kept.increment, "file_count": None if kept is None else kept.files,
+        "size_bytes": None if kept is None else kept.size_bytes, "added_bytes": None if kept is None else kept.own_bytes,
+        "assets": [asset_id(one, taken.pipeline) for one, record in taken.assets.items() if record.get("content_hash")],
+        "not_built": left(report.not_built, "declared_path"), "new_versions": left(report.new_versions, "version"),
+        "rows_not_hashed": left([*report.not_hashed, *report.not_hashed_now]),
+        "documents_skipped": [{"name": name, "message": why} for name, why in report.documents_skipped],
+        "index_skipped": report.index_skipped or None,
+    }
+
 
 def _about(found: dict, *keys: str) -> dict:
     """What an audit says of an asset, or of the whole pipeline."""

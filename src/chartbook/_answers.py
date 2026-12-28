@@ -131,11 +131,16 @@ class Answer(Results):
         self._open = False
         self._before = 0
         self._warned: list[str] = []
+        self._failure: Optional[tuple] = None
 
     def give(self, **found) -> None:
         """Say what the command found, by the keys of its ``result``. A second call adds to the first."""
         self.result = {**(self.result or {}), **found}
         self._before = len(self._said)
+
+    def fail(self, *lines: str) -> None:
+        """Say what stopped the command, where it is told in several lines and none begins with ``Error:``. No error said later takes its place."""
+        self._failure = _parted("\n".join(lines))
 
     def warn(self, said) -> None:
         """Warnings the command has and does not print one by one."""
@@ -171,6 +176,8 @@ class Answer(Results):
         None where the command has given its answer and said no error since:
         a check that found something is an answer.
         """
+        if self._failure is not None:
+            return self._failure
         errors = [(at, text) for at, text in self._of("error") if self.result is None or at >= self._before]
         if errors:
             at, text = errors[-1]
@@ -181,7 +188,8 @@ class Answer(Results):
 
     def errors_before(self) -> list:
         """The errors said before the last, as one for each store: they are listed with the warnings."""
-        return [text for at, text in self._of("error") if self.result is None or at >= self._before][:-1]
+        said = [text for at, text in self._of("error") if self.result is None or at >= self._before]
+        return said if self._failure is not None else said[:-1]
 
 
 def _parted(text: str) -> tuple:

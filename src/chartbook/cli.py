@@ -1763,6 +1763,8 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     for warning in [*caught, *unchecked]:
         click.echo(f"warning: {warning.message}", err=True)
 
+    if _answer:
+        _answer.checked(manifest_path, problems, not_built)
     for problem in problems:
         click.echo(problem.format(relative_to=Path.cwd()))
     # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
@@ -4224,6 +4226,8 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     if listing is not None:
         for line in missing.said(listing, again=again, done="pinned"):
             click.echo(line, err=True)
+    if _answer:
+        _answer.pinned(report, listing)
     others = [event for event in report.problems if event.dependency not in listed]
     if others:
         click.echo(
@@ -4477,6 +4481,8 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
         if strict_dates or strict_bytes:
             raise click.UsageError("--strict-dates and --strict-bytes go with --check.")
         click.echo(ctx.get_help())
+        if _answer:
+            _answer.give(help=ctx.get_help())
         return
     from chartbook import lock
     from chartbook.store import StoreError
@@ -4484,7 +4490,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
     folder = resolve_project_dir(project_dir)
     inputs_failed = False
     lock_corrupt = False
-    said = ""
+    said, in_report, loop = "", None, None
     try:
         in_report = lock.verify(folder, note=False)
     except (lock.LockError, StoreError, ValueError, OSError) as e:
@@ -4522,6 +4528,8 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     outputs_failed = _echo_output_verify_report(out_report, fail_unbuilt=False)
+    if _answer and (in_report is not None or not said):
+        _answer.lock_checked(folder, in_report, out_report, inputs_failed, outputs_failed, loop)
     if inputs_failed or outputs_failed:
         raise SystemExit(1)
 
@@ -4610,6 +4618,8 @@ def lock_inputs(names, project_dir, moving, check_only):
         click.echo("No dependencies to pin.")
         if report.unrooted:
             click.echo(report.unrooted, err=True)
+        if _answer:
+            _answer.pinned(report, None)
         return
     _echo_pin_report(report, listed=listed)
     if report.unrooted:
@@ -4620,6 +4630,8 @@ def lock_inputs(names, project_dir, moving, check_only):
     if listing is not None:
         for line in missing.said(listing, again="chartbook lock inputs", done="pinned"):
             click.echo(line, err=True)
+    if _answer:
+        _answer.pinned(report, listing)
     if report.problems:
         unlisted = [p for p in report.problems if p.dependency not in listed]
         if unlisted:
@@ -4710,6 +4722,8 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
             raise SystemExit(1)
         _echo_output_lock_report(report, asked_names=bool(names), cleared=True)
+        if _answer:
+            _answer.locked(folder, report)
         return
     if check_only:
         try:
@@ -4719,7 +4733,10 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         except (lock.LockError, ValueError, OSError, RuntimeError) as e:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
             raise SystemExit(1)
-        if _echo_output_verify_report(report, fail_unbuilt=True, asked=bool(names)):
+        failed = _echo_output_verify_report(report, fail_unbuilt=True, asked=bool(names))
+        if _answer:
+            _answer.lock_checked(folder, None, report, False, failed)
+        if failed:
             raise SystemExit(1)
         return
 
@@ -4755,6 +4772,8 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         click.echo(click.style("Error: ", fg="red", bold=True) + report.refused, err=True)
         raise SystemExit(1)
     _echo_output_lock_report(report, asked_names=bool(names), already_shown_pending=shown_pending)
+    if _answer:
+        _answer.locked(folder, report)
     if report.events and all(event.status == "skipped_unbuilt" for event in report.events):
         raise SystemExit(1)  # nothing is built, so nothing is locked
     if any(event.status == "skipped_lfs" for event in report.events):
@@ -4834,6 +4853,8 @@ def _run_check(project_dir):
             loop = None
     if loop is None:
         _echo_frozen_report(None, report)
+        if _answer:
+            _answer.lock_checked(resolve_project_dir(project_dir), report, None, bool(report.problems), False)
     if report.problems and loop is None:
         raise SystemExit(1)
     if loop is not None:
@@ -5154,6 +5175,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
             except Exception:
                 pass
         click.echo(f"{pipeline} was not added: {manifest_file} is as it was.", err=True)
+        if _answer:
+            _answer.not_added(pipeline, manifest_file)
         if relocked:
             click.echo(f"{lock_file} is put back as it was too.", err=True)
 
@@ -5170,6 +5193,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         # Said once it is so: a pin that is refused takes it out again, and one that failed later leaves it
         if not refused:
             click.echo(f"Added to [dependencies] in {manifest_file}: {dependency_line(key, entry)}")
+            if _answer and _answer.result is not None:
+                _answer.give(pipeline=pipeline, dependency=key, path=manifest_file, pins=_answer.taken())
             if near and not meant and not pinned:
                 click.echo(f"Did you mean {near}? A store that could not be read may have {pipeline}, so it is added.", err=True)
             try:
@@ -5324,6 +5349,8 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         raise SystemExit(1)
 
     _echo_snapshot(report)
+    if _answer:
+        _answer.snapshotted(report)
     for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
         click.echo(line, err=True)
     _say_another_repository_claims(report)
@@ -6054,7 +6081,10 @@ def _run_script(
     from chartbook import run as runner
     from chartbook.store import StoreError
 
+    pinned: list = []
+
     def show_pins(step, pins):
+        pinned.append((step, pins))
         # Said only when there is something to say: a pin that is not
         # simply still in place, or a lockfile that was written
         quiet = ("kept", "not_built")  # as they were the last time
@@ -6122,8 +6152,11 @@ def _run_script(
                     ("--upstream", upstream),
                 ) if given
             )
-            for line in missing.said(report.not_in_store, again=again):
+            said = missing.said(report.not_in_store, again=again)
+            for line in said:
                 click.echo(line, err=True)
+            if _answer:
+                _answer.fail(*said)
             if report.reason == runner.NOT_IN_STORE:
                 raise SystemExit(report.exit_code or 1)  # the list has said it
         click.echo(
@@ -6135,6 +6168,8 @@ def _run_script(
         )
         raise SystemExit(report.exit_code or 1)
     click.echo(f"Ran {script} in {len(report.ran)} pipeline(s).")
+    if _answer:
+        _answer.ran(report, pinned)
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
         _say_where_a_snapshot_shows()
@@ -6248,6 +6283,8 @@ def restore_command(names, project_dir):
         click.echo(f"{name}: not put back: {_printable(why)}", err=True)
     for path in report.arriving:
         click.echo(_printable(snapshots.arriving_said(path)), err=True)
+    if _answer:
+        _answer.restored(directory, report)
     if not names and not report.put_back and not report.left:
         click.echo("Nothing to restore: nothing marked `keep = true` is missing from disk. To put back one that is there, delete it first.")
     # Asked for by name and not put back: an error. Found missing on its own
@@ -6341,6 +6378,8 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
     if said:
         click.echo(said)
     nothing = not plan.changed and not plan.by_hand and not asked
+    if _answer:
+        _answer.upgraded(plan, upgrading.diff(plan), written=write and bool(plan.changed), undecided=plan.keyless if asked else ())
     if nothing and not plan.old_catalog:
         click.echo(f"Nothing to change: {upgrading.shown(plan.files[0].path)} is written as this ChartBook reads it.")
         return
