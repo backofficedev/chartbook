@@ -221,7 +221,7 @@ def test_a_model_says_the_hash_it_was_trained_on_and_every_score(two):
     writer._model(record, view)
     assert view["trained_with"] == {"acme/rates:yields": "sha256:ab", "acme/other:gdp": "sha256:cd"}
     scores = {"rmse": 25.0, "beats": False, "method": "OLS", "bad": float("nan"), "worse": [1]}
-    assert _typed({"kind": "Model", "metrics": scores})["metrics"] == {"rmse": 25.0, "beats": False, "method": "OLS"}
+    assert _typed({"kind": "Model", "metrics": scores})["metrics"] == {"rmse": 25.0, "beats": False, "method": "OLS", "bad": "NaN"}
 
 
 def test_a_files_asset_says_its_kinds_and_lists_its_first_files(tmp_path, monkeypatch):
