@@ -224,20 +224,20 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
 
     print(f"\n--- A coworker still on ChartBook {LAST_RELEASE}, with the same store and lockfiles")
     run("uv", "venv", "-q", str(root / "last"))
-    last = root / "last" / ("Scripts" if os.name == "nt" else "bin")
-    run("uv", "pip", "install", "-q", "--python", last / "python", f"chartbook=={LAST_RELEASE}" if LAST_RELEASE == "0.8.0" else f"chartbook-cli=={LAST_RELEASE}")  # 0.8.0 was one package
-    has(run(last / "python", "-c", READ_RATES, folder=report), "total 12.75 rows 3")  # what this version pinned
-    run(last / "chartbook", "lock", "--check", folder=report)
+    its = {name: root / "last" / (f"Scripts/{name}.exe" if os.name == "nt" else f"bin/{name}") for name in ("python", "chartbook")}
+    run("uv", "pip", "install", "-q", "--python", its["python"], f"chartbook=={LAST_RELEASE}" if LAST_RELEASE == "0.8.0" else f"chartbook-cli=={LAST_RELEASE}")  # 0.8.0 was one package
+    has(run(its["python"], "-c", READ_RATES, folder=report), "total 12.75 rows 3")  # what this version pinned
+    run(its["chartbook"], "lock", "--check", folder=report)
     (rates / "src" / "build.py").write_text(RATES.replace("4.0]", "3.0]"), encoding="utf-8")
-    run(last / "chartbook", "run", folder=rates)
-    run(last / "chartbook", "lock", "outputs", "--update", folder=rates)
+    run(its["chartbook"], "run", folder=rates)
+    run(its["chartbook"], "lock", "outputs", "--update", folder=rates)
     run("git", "commit", "-qam", "Made by the last release", folder=rates)
-    run(last / "chartbook", "snapshot", folder=rates)
+    run(its["chartbook"], "snapshot", folder=rates)
     if (report / "chartbook.lock").read_bytes() != lockfile:
         raise Failed(f"Reading with {LAST_RELEASE} changed chartbook.lock")
     run("chartbook", "lock", "inputs", "--update", folder=report)  # and this version reads what that one made
     has(run("uv", "run", "python", "-c", READ_RATES, folder=report), "total 11.75 rows 3")
-    has(run(last / "python", "-c", READ_RATES, folder=report), "total 11.75 rows 3")
+    has(run(its["python"], "-c", READ_RATES, folder=report), "total 11.75 rows 3")
 
     print("\n--- The tool builds a site")
     run("chartbook", "docs", "build", "-f", folder=report)
