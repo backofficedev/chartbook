@@ -414,6 +414,12 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) 
                 "`chartbook init`, `doit` runs the tasks defined above the `default_tasks` block "
                 "at the end of dodo.py."
             )
+        elif os.environ.get("CHARTBOOK_RUN_SCRIPT"):
+            # The build script ends with `chartbook docs build`, as a project of `chartbook init` has it
+            hint.append(
+                "The build script has come to its site, and nothing it ran before made the data, charts, notebooks or "
+                "models listed. Give it a step that does: in a project made by `chartbook init`, a task in dodo.py."
+            )
         elif manifest["project"].get("build"):
             hint.append(
                 "`chartbook run` runs the build script, which makes data, charts, notebooks "

@@ -317,6 +317,19 @@ def test_get_docs_of_a_name_the_snapshot_has_not(tmp_path, monkeypatch):
     assert "it has yields" in CliRunner().invoke(main, ["get-docs", "rates:prices"]).output
 
 
+def test_a_dataframe_that_no_step_of_the_build_makes(tmp_path, monkeypatch):
+    """The script's own `chartbook docs build` said to type `chartbook run`, which had just been typed."""
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    monkeypatch.setenv("CHARTBOOK_RUN_SCRIPT", "build")
+    (tmp_path / "chartbook.toml").write_text(
+        '[scripts]\nbuild = "doit"\n[dataframes.old]\npath = "./old.csv"\n[dataframes.gdp]\npath = "./gdp.csv"\n', encoding="utf-8", newline="\n"
+    )
+    (tmp_path / "README.md").write_text("# Rates\n", encoding="utf-8", newline="\n")
+    (tmp_path / "old.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    said = " ".join(CliRunner().invoke(main, ["docs", "build", "--project-dir", str(tmp_path)]).output.split())
+    assert "dataframes.gdp.path" in said and "a task in dodo.py" in said and "`chartbook run` runs the build script" not in said, said
+
+
 def test_completion_names_the_modules():
     """In a fresh Python: once `chartbook.data` is loaded the module names it anyway."""
     named = subprocess.run([sys.executable, "-c", "import chartbook; print(*dir(chartbook))"], capture_output=True, text=True, check=True).stdout
