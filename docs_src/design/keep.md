@@ -135,6 +135,17 @@ it. doit skips a task whose targets exist and whose inputs it has seen before; o
 has seen nothing and runs the task anyway. The guide gives the recipe for a costly task: targets,
 `uptodate: [True]` and no `file_dep`, so that it runs only when its file is missing.
 
+## After a switch of branches
+
+*2026-12-28.* A kept output is made once and a build leaves the file that is there, so after `git checkout main` it is
+the side branch's, and the note of the build (`chartbook run` leaves one) says that this build left it. The next snapshot
+would hold it as `main`'s, and `chartbook restore` would then put that one back. So `chartbook run` says it, and
+`chartbook snapshot` refuses it unless `--as-is`, where all of this holds: the output is kept and no lock covers it, this
+branch has a version of it in the store, and what is on disk is, by its hash, a version of a commit that another branch
+has and this one does not. Of a commit that no branch has now, a branch squashed and deleted, only the run says it, since
+that is mostly meant. A locked output is refused by its lock already, and the refusal names `chartbook restore` where the
+store has the version that passes. Only a file of the same size as such a version is hashed.
+
 ## The stop before a build
 
 `chartbook run`, before it runs the build script, looks at each kept asset of the pipeline about to

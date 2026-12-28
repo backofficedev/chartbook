@@ -50,7 +50,21 @@ chartbook restore
 :align: center
 ```
 
-## 3. Tell your build tool
+## 3. After you switch branches
+
+A build leaves a kept file that is there. So after `git checkout main`, the model on disk is still the one you trained on the other branch. `chartbook run` says so, and how to have this branch's version back:
+
+```console
+$ chartbook run
+Built acme/filings.
+Warning: model/forecaster is kept, and what is on disk is the version of 8d57e11, a commit of another branch.
+To have the version of 618a624 back, delete ./_data/forecaster.pt, then:
+  chartbook restore
+```
+
+Until then `chartbook snapshot` makes no snapshot, since it would say that this branch made the other one's model. Where the model is meant to be this branch's too, `chartbook snapshot --as-is` takes it. ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.
+
+## 4. Tell your build tool
 
 `chartbook restore` puts the file back, but your build tool decides whether to make it again. In `doit`, give the costly task its target and `uptodate`, and no `file_dep`. It then runs only when the file is missing:
 

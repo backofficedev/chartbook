@@ -4491,7 +4491,7 @@ def make(
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
     before = _outputs_as_they_are(directory, merged_for_check)
     code = require_committed(directory, pipeline, ignoring)
-    _check_output_locks_for_snapshot(directory, merged_for_check)
+    _check_output_locks_for_snapshot(directory, merged_for_check, store)
 
     def unchanged() -> None:
         """Refuse a snapshot of a folder that changed while it was made: part of one build and part of the next, or text that is in no commit."""
@@ -4612,7 +4612,7 @@ def _warn_if_derived_id_changed(directory: Path, pipeline: str, code: Code, stor
         )
 
 
-def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
+def _check_output_locks_for_snapshot(directory: Path, manifest: dict, store: Optional[Store] = None) -> None:
     """Refuse snapshot if locked outputs mismatch, are unverifiable, orphaned, drifted, or missing under policy."""
     from chartbook import lock
     from chartbook import manifest as manifest_mod
@@ -4662,9 +4662,13 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict) -> None:
     if problems:
         summary = "\n  ".join(problems[:10])
         more = f"\n  and {len(problems) - 10} more" if len(problems) > 10 else ""
+        back = ""
+        with contextlib.suppress(SnapshotError, lock.LockError, StoreError, OSError, ValueError):
+            back = put_back_said(kept_otherwise(directory, store, lock.differing(report)), directory)
         raise SnapshotError(
             f"Output lock check failed, so no snapshot was made:\n  {summary}{more}\n"
             f"If the change is meant, run `chartbook lock outputs --update`, commit chartbook.lock, and snapshot again."
+            + (f"\n{back[0]}\n  {back[1]}" if back else "")
         )
 
 
@@ -7117,6 +7121,13 @@ def _written_again(top: Path, before: frozenset) -> frozenset:
     return frozenset(found)
 
 
+def _whose(taken: Snapshot, line: Line) -> str:
+    """Whose commit a snapshot is of, where this branch does not have it."""
+    if taken.commit in line.elsewhere:
+        return "a commit of another branch"
+    return "a commit no branch has now, of one that was deleted, squashed, rebased or reset"
+
+
 def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str, line: Line) -> tuple[Optional[Snapshot], str]:
     """The snapshot an asset is put back from where no lock says which: this commit's newest, else this branch's, else the newest of all; with what a person is to know of it.
 
@@ -7128,11 +7139,6 @@ def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str,
     another branch or thrown away: where it is newer, that is said, and a
     person decides.
     """
-    def whose(taken: Snapshot) -> str:
-        if taken.commit in line.elsewhere:
-            return "a commit of another branch"
-        return "a commit no branch has now, of one that was deleted, squashed, rebased or reset"
-
     def holding(which) -> list:
         return [taken for taken in snapshots if which(taken.commit) and (taken.assets.get(name) or {}).get("content_hash")]
 
@@ -7143,11 +7149,11 @@ def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str,
     if found is None:
         return None, why
     if not near:
-        return found, f"It is of {found.commit[:7]}, {whose(found)}: no snapshot of this branch holds one."
+        return found, f"It is of {found.commit[:7]}, {_whose(found, line)}: no snapshot of this branch holds one."
     said = [] if found.commit in line.before else [f"It is of {found.commit[:7]}, a commit this branch had before it was amended or rebased."]
     newest = holding(lambda commit: True)[-1]
     if newest.made_at > found.made_at and newest.assets[name]["content_hash"] != found.assets[name]["content_hash"]:
-        own = "an older commit of this branch" if newest.commit in line.before or newest.commit in line.once else whose(newest)
+        own = "an older commit of this branch" if newest.commit in line.before or newest.commit in line.once else _whose(newest, line)
         said.append(f"One made later, on {newest.made_at[:10]}, is of {newest.commit[:7]}, {own}.")
     return found, " ".join(said)
 
@@ -7211,6 +7217,114 @@ def version_to_restore(
         else "No snapshot holds the version chartbook.lock has"
     )
     return found, f"{lacked}, so this is the newest one. {why}".strip(), False
+
+
+class KeptOtherwise(NamedTuple):
+    """A ``keep = true`` output that is on disk in another version than this branch's, which the store has."""
+
+    name: str  #: Its reference within the pipeline
+    path: str  #: Its path, as declared
+    own: Snapshot  #: The snapshot `chartbook restore` would put this branch's version back from
+    said: str  #: What is there instead, in a few words
+    of_a_branch: bool = False  #: Whether that is the version of a commit that another branch has now
+
+
+def kept_otherwise(directory: Union[str, Path], store: Optional[Store] = None, differs: Iterable[str] = ()) -> list:
+    """The ``keep = true`` outputs that are on disk in another version than the one this branch has in the store, each a :class:`KeptOtherwise`.
+
+    A kept output is made once, and a build leaves the file that is there.
+    So after a switch of branches it is still the other branch's, and
+    after a build that broke off it may be half of one, and the next
+    snapshot would say that this commit made it. For one that
+    ``chartbook.lock`` locks, its check tells (*differs*). For any other
+    the snapshots tell: what is on disk is a version of a commit that this
+    branch does not have, and no snapshot of this branch holds it. One
+    that was brought here on purpose (a branch squashed into this one) is
+    in a snapshot of this branch after the next one, and is said no more.
+
+    Only what may be such a version, by its size, is hashed: where no
+    branch had another, nothing is read. A structured table is not looked
+    at: its data is told by the lockfile and by git.
+
+    :param differs: The outputs that do not pass their lock, by their reference.
+    """
+    directory = Path(directory).resolve()
+    raw, _ = read_merged_manifest(directory)
+    marked, differs = keeps_of(raw), set(differs)
+    there = []
+    for local, path, absolute in declared_files(directory) if marked else ():
+        name = str(local)
+        if name in marked and structured_table_entry(raw, name) is None:
+            found = hashing.find_files(absolute)
+            if found is not None and found.files and hashing.cut_short(absolute) is None:
+                there.append((name, path, absolute, sum(file.stat().st_size for file in found.files)))
+    locked = locked_outputs(directory, raw) if there else {}
+    there = [one for one in there if one[0] not in locked or one[0] in differs]  # a store may be far: asked only where there is a question
+    if not there:
+        return []
+    store = store if store is not None else default_store()
+    pipeline = pipeline_in(directory)
+    snapshots, line = history(directory, store), history_line(directory)
+    if not line.head:
+        return []
+    otherwise = []
+    for name, path, absolute, size in there:
+        if name in locked:
+            own, _, passes = version_to_restore(snapshots, store, name, locked[name], pipeline=pipeline, line=line)
+            if own is not None and passes:
+                otherwise.append(KeptOtherwise(name, path, own, "not the version chartbook.lock has"))
+            continue
+        near: dict = {}
+        others: dict = {}
+        for taken in snapshots:
+            record = taken.assets.get(name) or {}
+            if record.get("content_hash"):
+                (near if taken.commit in line.before or taken.commit in line.once else others)[record["content_hash"]] = (taken, record.get("size_bytes"))
+        likely = {content_hash: taken for content_hash, (taken, bytes_) in others.items() if content_hash not in near and bytes_ == size}
+        if not near or not likely:
+            continue
+        held = hashing.hash_path(absolute, hashing.HashCache())
+        theirs = likely.get(held.content_hash) if held is not None else None
+        own, _ = newest_of_this_line(snapshots, store, name, pipeline, line) if theirs is not None else (None, "")
+        if own is not None:
+            said = f"the version of {theirs.commit[:7]}, {_whose(theirs, line)}"
+            otherwise.append(KeptOtherwise(name, path, own, said, theirs.commit in line.elsewhere))
+    return otherwise
+
+
+def put_back_said(otherwise: list, directory: Union[str, Path]) -> tuple:
+    """How the versions of :func:`kept_otherwise` are had again: what to do, and the command to type then; empty for none. Nothing puts a file over one that is there, so a person deletes that first."""
+    if not otherwise:
+        return ()
+    from chartbook.run import in_its_folder
+
+    commits, paths = sorted({one.own.commit[:7] for one in otherwise}), [one.path for one in otherwise]
+    which = f"version of {commits[0]}" if len(commits) == 1 else "store's versions"
+    listed = " and ".join(filter(None, (", ".join(paths[:-1]), paths[-1])))
+    return f"To have the {which} back, delete {listed}, then:", f"chartbook restore{in_its_folder(directory)}"
+
+
+def refuse_another_branchs(directory: Union[str, Path], store: Optional[Store], as_is: str = "chartbook snapshot --as-is") -> None:
+    """Refuse a snapshot that would say this commit made a kept output that another branch's commit made (:func:`kept_otherwise`).
+
+    Of a branch that is there now: one of a branch that was squashed into
+    this one, and deleted, is meant to be here, and the run says it.
+
+    :param as_is: The command that takes what is on disk as it is.
+    """
+    from chartbook.lock import LockError
+
+    try:
+        found = [one for one in kept_otherwise(directory, store) if one.of_a_branch]
+    except (SnapshotError, LockError, StoreError, OSError, ValueError):
+        return  # the snapshot itself, made next, says what is wrong: a store that is away, a lockfile that cannot be read
+    if found:
+        first, restore_ = put_back_said(found, directory)
+        said = "; ".join(f"{one.name} is kept, and what is on disk is {one.said}" for one in found)
+        raise SnapshotError(
+            f"{said}, so no snapshot was made.\n" + _say.then(first, restore_, restore_.replace("chartbook restore", "chartbook run", 1))
+            + "\n" + _say.then("If it is meant to be this branch's:", as_is)
+        )
 
 
 def _read_another_way(then: Mapping, now: Mapping, format_only: bool = False) -> bool:

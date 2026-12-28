@@ -1,6 +1,8 @@
 """The life of a project over months in git: dependencies that get another name, branches switched between, and what is not to be lost on the way."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -101,3 +103,118 @@ class TestADependencyByAnotherName:
         told = _chartbook(down, "run")
         assert told.exit_code == 0 and "acme/up: build" not in told.output, told.output
         assert "it stays pinned where it was" in told.output
+
+
+def _git(folder: Path, *words: str) -> str:
+    done = subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@t.t", *words], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+class TestAKeptOutputOfAnotherBranch:
+    """A build leaves a kept output that is there, so after a switch of branches it is the other branch's: said, and no commit is said to have made it."""
+
+    BUILD = (
+        "import pathlib\n"
+        "made = pathlib.Path('_o'); made.mkdir(exist_ok=True)\n"
+        "for name in ('m.bin', 'd.csv'):\n"
+        "    if not (made / name).exists():\n"
+        "        (made / name).write_bytes(pathlib.Path(name + '.txt').read_bytes())\n"
+    )
+
+    def _built(self, folder: Path, model: str, rows: str) -> None:
+        (folder / "m.bin.txt").write_text(model, encoding="utf-8", newline="\n")
+        (folder / "d.csv.txt").write_text(_csv(3, rows), encoding="utf-8", newline="\n")
+        for name in ("m.bin", "d.csv"):
+            (folder / "_o" / name).unlink(missing_ok=True)
+        _commit(folder)
+        for typed in (["run", "--remake"], ["lock", "outputs", "--update"]):
+            told = _chartbook(folder, *typed)
+            assert told.exit_code == 0, told.output
+        _git(folder, "add", "-A")
+        _git(folder, "commit", "--allow-empty", "-qm", "lock")
+        told = _chartbook(folder, "snapshot")
+        assert told.exit_code == 0, told.output
+
+    def _project(self, work: Path, **tables) -> Path:
+        """On ``main``, with the kept files that ``side`` made: each branch has a snapshot of its own."""
+        folder = _project(work / "p", {
+            "project": {"id": "acme/p"}, "scripts": {"build": f'"{Path(sys.executable).as_posix()}" build.py'}, **tables,
+        }, "/_o/\n")
+        (folder / "build.py").write_text(self.BUILD, encoding="utf-8", newline="\n")
+        _git(folder, "branch", "-M", "main")
+        self._built(folder, "one", "y")
+        _git(folder, "checkout", "-qb", "side")
+        self._built(folder, "two", "z")
+        _git(folder, "checkout", "-q", "main")
+        return folder
+
+    @pytest.fixture
+    def model(self, work) -> Path:
+        return self._project(work, models={"m": {"path": "./_o/m.bin", "keep": True, "aliases": {}}})
+
+    def test_the_run_says_so_and_what_it_prints_puts_it_back(self, model):
+        main, side = _git(model, "rev-parse", "--short=7", "main"), _git(model, "rev-parse", "--short=7", "side")
+        told = _chartbook(model, "run")
+        assert told.exit_code == 0, told.output
+        assert f"model/m is kept, and what is on disk is the version of {side}, a commit of another branch." in told.output
+        assert f"To have the version of {main} back, delete ./_o/m.bin, then:\n  chartbook restore" in told.output
+        (model / "_o" / "m.bin").unlink()
+        assert _chartbook(model, "restore").exit_code == 0
+        assert (model / "_o" / "m.bin").read_text(encoding="utf-8") == "one"
+        assert "is kept" not in _chartbook(model, "run").output
+        assert _chartbook(model, "snapshot").exit_code == 0
+
+    @pytest.mark.parametrize("typed", [["snapshot"], ["run", "--snapshot"]], ids=" ".join)
+    def test_no_snapshot_says_this_commit_made_it(self, model, typed):
+        assert _chartbook(model, "run").exit_code == 0
+        (model / "more.txt").write_text("more", encoding="utf-8")
+        _commit(model)
+        assert _chartbook(model, "run").exit_code == 0
+        told = _chartbook(model, *typed)
+        assert told.exit_code == 1 and "a commit of another branch, so no snapshot was made" in told.output, told.output
+        for command in ("restore", "run", "snapshot --as-is"):
+            assert f"\n  chartbook {command}" in told.output
+        taken = _chartbook(model, "snapshot", "--as-is")
+        assert taken.exit_code == 0, taken.output
+        assert "is kept" not in _chartbook(model, "run").output, "it is this branch's now"
+        assert _chartbook(model, "snapshot").exit_code == 0
+
+    def test_a_merge_makes_it_this_branchs(self, model):
+        _git(model, "merge", "-q", "side")
+        assert "is kept" not in _chartbook(model, "run").output
+        assert _chartbook(model, "snapshot").exit_code == 0
+
+    def test_a_branch_squashed_into_this_one_and_deleted_stops_no_snapshot(self, model):
+        _git(model, "merge", "-q", "--squash", "side")
+        _git(model, "commit", "-qm", "side")
+        _git(model, "branch", "-D", "side")
+        assert "a commit no branch has now" in _chartbook(model, "run").output
+        told = _chartbook(model, "snapshot")
+        assert told.exit_code == 0, told.output
+
+    def test_nothing_is_hashed_where_no_version_is_of_its_size(self, model, monkeypatch):
+        from chartbook import hashing, snapshot
+
+        (model / "_o" / "m.bin").write_text("a third one", encoding="utf-8")
+        monkeypatch.setattr(hashing, "hash_path", lambda *_, **__: pytest.fail("hashed"))
+        assert snapshot.kept_otherwise(model) == []
+
+    @pytest.mark.parametrize("on_disk", ["the other branch's", "half written"])
+    def test_a_locked_one_names_the_way_back(self, work, on_disk):
+        folder = self._project(work, dataframes={"d": {"path": "./_o/d.csv", "date_col": "date", "keep": True}})
+        file = folder / "_o" / "d.csv"
+        if on_disk == "half written":
+            file.write_text(_csv(1, "y"), encoding="utf-8")
+        told = _chartbook(folder, "run")
+        assert "d is kept, and what is on disk is not the version chartbook.lock has." in told.output, told.output
+        assert "delete ./_o/d.csv, then:\n  chartbook restore" in told.output
+        refused = _chartbook(folder, "snapshot")
+        assert refused.exit_code == 1 and "delete ./_o/d.csv, then:\n  chartbook restore" in refused.output, refused.output
+        file.unlink()
+        assert _chartbook(folder, "restore").exit_code == 0
+        assert "is kept" not in _chartbook(folder, "run").output
+        assert _chartbook(folder, "snapshot").exit_code == 0
+
+    def test_restore_of_one_that_is_on_disk_says_how(self, model):
+        told = _chartbook(model, "restore", "model/m")
+        assert "delete the file, and type this again" in told.output, told.output

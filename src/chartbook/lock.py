@@ -9574,6 +9574,11 @@ def _annotate_sample_drift(checks: list[standins.OutputCheck], manifest: dict) -
             queue.extend(deps_of.get(anc, ()))
 
 
+def differing(report: "OutputVerifyReport") -> set[str]:
+    """The outputs a check found to be another version than their lock, or not to be read, each by its reference within the pipeline."""
+    return {check.name if check.kind == "dataframe" else f"{check.kind}/{check.name}" for check in (*report.mismatches, *report.unverifiable)}
+
+
 def format_output_check(check: standins.OutputCheck) -> str:
     """Format one ``OutputCheck`` for terminal display."""
     if check.drift_source:

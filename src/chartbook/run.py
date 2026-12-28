@@ -482,6 +482,9 @@ class RunReport:
     not_in_git: list[str] = field(default_factory=list)
     #: Pipelines built whose outputs differ from chartbook.lock, of which a snapshot would be refused
     not_as_locked: list[str] = field(default_factory=list)
+    #: Of *to_snapshot*, by ID, the `keep = true` outputs that its build left in another version than this branch's
+    #: (:func:`chartbook.snapshot.kept_otherwise`)
+    kept_otherwise: dict = field(default_factory=dict)
     linked: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
@@ -2509,6 +2512,7 @@ def run(
 
             # Post-build output locking and verification (build script only)
             if building and step.directory is not None:
+                differs: set[str] = set()
                 is_linked_build = bool(linked) or (left is not None and built.linked(left) is not None)
                 # Another run of the folder began before this one ended: what is on disk may be half written by it
                 replaced = noted is not None and noted.replaced
@@ -2550,6 +2554,7 @@ def run(
                     beside = lock.outputs_said(out_ver, shown_checks, req_unlocked)
                     if beside:
                         echo(("" if out_ver.ok else "Warning: ") + "\n".join(beside))
+                    differs = lock.differing(out_ver)
                     if not out_ver.ok:
                         if frozen and step.source != "git":
                             report.failed, report.exit_code = step, 1
@@ -2582,6 +2587,13 @@ def run(
                         report.reason = f"could not verify outputs against {lock.LOCK_FILE}: {error}"
                         break
                     echo(f"Warning: {step.id}: could not verify outputs: {error}")
+                if step.source == "asked" and not snapshot:
+                    try:
+                        otherwise = snapshots.kept_otherwise(step.directory, store, differs)
+                    except (snapshots.SnapshotError, lock.LockError, StoreError, OSError, ValueError):
+                        otherwise = []  # in no repository, or a store that is away: what cannot be told is no fault of the build
+                    if otherwise:
+                        report.kept_otherwise[step.id] = otherwise
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
                 # A build that changes a committed file, or that commits, leaves
@@ -2639,6 +2651,7 @@ def run(
                                 "; ".join(line.rstrip(".") for line in built.said_why(refusal, step.id))
                                 + ", so no snapshot was made"
                             ) from None
+                    snapshots.refuse_another_branchs(step.directory, store, f"chartbook snapshot --as-is{in_its_folder(step.directory)}")
                     made = snapshots.make(
                         step.directory, store, built_by_run=True, ignoring=(lock.LOCK_FILE,), ask=False,
                         complete=complete and snapshot and step.source == "asked",
