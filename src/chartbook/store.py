@@ -375,9 +375,11 @@ class TrashRun:
                 json.dump(self._record(finished), f, indent=1)
                 f.write("\n")
             replace_when_let(temporary, target)
-        except OSError:
+        except BaseException as error:
             with contextlib.suppress(OSError):
                 os.remove(temporary)
+            if not isinstance(error, OSError):
+                raise
 
     def take(self, path: Union[str, Path]) -> None:
         """Move one file or folder of the store into this run's folder, at its path under the store's top.
@@ -3984,6 +3986,11 @@ class FolderStore(Store):
             _write_cleared(on_disk.parent / CLEARED_FILE, cleared)
         except OSError:
             pass
+        except KeyboardInterrupt:
+            # With neither a record nor this note the folder passes for a snapshot being made, which nothing clears
+            with contextlib.suppress(OSError):
+                _write_cleared(on_disk.parent / CLEARED_FILE, cleared)
+            raise
         if kept.readable and kept.made_by == "snapshot":
             from chartbook.snapshot import record_name
 
@@ -4555,19 +4562,17 @@ class FolderStore(Store):
             self.root.mkdir(parents=True, exist_ok=True)
             # Written whole or not at all, for another process reading it
             temporary = marker.with_name(f"{MARKER_FILE}.{uuid.uuid4().hex[:12]}.tmp")
-            with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(_new_marker(), f)
-                f.write("\n")
             try:
+                with open(temporary, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(_new_marker(), f)
+                    f.write("\n")
                 replace_when_let(temporary, marker)
-            except PermissionError:
-                # Windows does not replace a file that another thread or
-                # process has open: another made it first, and is reading it
-                try:
+            except BaseException as error:
+                # On an error and on Ctrl-C nothing of it is left. And Windows does not replace a file that another
+                # thread or process has open: another made it first, and is reading it
+                with contextlib.suppress(OSError):
                     os.remove(temporary)
-                except OSError:
-                    pass
-                if not marker.is_file():
+                if not isinstance(error, PermissionError) or not marker.is_file():
                     raise
                 return self._check_layout()
             for empty_name in (V2_LAYOUT.pipelines, V2_LAYOUT.roots, V2_LAYOUT.origins, V2_LAYOUT.tmp):

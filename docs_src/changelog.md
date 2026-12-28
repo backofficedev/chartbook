@@ -127,6 +127,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A Sphinx site prints whole, and fits a phone.** Each printed page lost its right edge, more of it where a table has a hash, and a page with a long ID or word scrolled to the side.
 - On an MkDocs site, the columns of a claim's or table's values no longer run together, and a chart in a note is as wide as the text.
 - A Sphinx build no longer warns once for each cell of a notebook that names no language, as jupytext writes them, and colours its code as Python.
+- A notebook in the site folder that `chartbook.toml` does not name is shown on a Sphinx or MkDocs site as one that it names is: its links to charts, its pasted pictures and its Plotly figures were left out.
 - On a React site, "through Jan 1" of data with times in a zone is the day that the data says, for every reader. East of that zone it was the next day, beside a preview that said the first.
 - The page of a dataframe with no name has no `-` left at the end of its title, on a Sphinx or an MkDocs site.
 
@@ -265,6 +266,20 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook snapshot` names both paths where two of them differ only in the case of their letters (`data/a.csv` and `Data/a.csv`) and the store is on a disk that takes them for one file, as those of macOS and Windows do. It said that the store had the file "with other bytes" than a temporary one.
 - `chartbook store own` of a store that you may read and not write to names the `store.json` it could not write, not a temporary file beside it.
 - `chartbook restore` in a folder that nobody trusted puts nothing back through a link that leads out of the folder, or into its `.git`: a cloned repository could hold such a link, and so choose where on your disk a file from a shared store was made. `chartbook docs build` there writes no site through one. In a folder you trust, a link to a larger disk is followed as before.
+- **A command that is stopped, or meets a full disk, leaves nothing of itself behind.** `chartbook store add` and `store remove` left half a file in `~/.chartbook`, `chartbook upgrade --write` a `.chartbook.toml.….upgrade` beside the manifest, and a new store a `store.json.….tmp`. A `store move` or `store gc` stopped at the wrong moment left a folder that the next `store move` refused.
+- `chartbook install agents` and `install claude-skill`, and `chartbook create-data-glimpses`, write each file whole or leave it as it was. One that was stopped left half a page of the skill, or of the report.
+- **On a full disk, `chartbook restore`, `chartbook init` and `chartbook claims check-tex --appendix` say so.** `restore` did not say why a file was not put back, and the other two ended in a traceback. An appendix is written whole or not at all.
+- **A file that you keep to yourself stays so.** `chartbook.lock`, `trust.toml`, and the files of claims, tables and reviews lost their mode (`chmod 600`) each time ChartBook wrote them again, and others on the computer could read them.
+- **A JSON file that is nested too deep, as a damaged record in a store can be, is said in words.** It ended every command that reads the store in a traceback. JSON that begins with a byte-order mark, as Windows PowerShell 5.1 writes it, is read.
+- **Where `~/.chartbook/catalog.toml` is a link to a file that is not there, the commands that need a store say so.** It was taken for no catalog, and `store move` said that the store you named is unknown.
+- **`chartbook get-docs` warns where the newest snapshot's record cannot be read.** It gave the page of an older one without a word.
+- **`chartbook publish` refuses a claim, a table or a model whose data or scores file is not there**, as it does a chart. It staged the claim and said so, and the folder had no numbers for it.
+- A `chartbook.lock` that is a folder, or a link to a file that is not there, is said. It was taken for no lockfile.
+- `chartbook get-docs` of a dataframe says when the rows, dates and columns are left out because the snapshot's index cannot be read.
+- `chartbook ls` and `chartbook search` name the store whose index has not come yet, and say that a sync may be bringing it.
+- A fault in a store's entry in `catalog.toml`, or in the file of `claims write --from-json` and `tables write --from-json`, names the file, and the value in it.
+- `chartbook add` of a pipeline that is in `[dependencies]` already says that `chartbook lock inputs` pins what `chartbook.lock` does not have of it.
+- `chartbook link`, `chartbook config`, and `chartbook catalog disable` or `enable`, typed again with nothing to change, leave their file as it is.
 
 ## [0.8.0] - 2026-12-24
 

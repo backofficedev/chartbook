@@ -1401,7 +1401,7 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
     raw = tomlfile.loads(text)
     dependencies = raw.get("dependencies")
     if isinstance(dependencies, dict) and key in dependencies:
-        raise ValueError(f"[dependencies] has {key!r} already.")
+        raise ValueError(f"[dependencies] has {key!r} already. `chartbook lock inputs` pins what chartbook.lock does not have of it.")
     line = dependency_line(key, entry)
     newline = "\r\n" if "\r\n" in text else "\n"
     wanted = {**raw, "dependencies": {**(dependencies if isinstance(dependencies, dict) else {}), key: dict(entry)}}

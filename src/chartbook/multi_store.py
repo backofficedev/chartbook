@@ -418,7 +418,7 @@ class Stores:
         entries, seen = [], {}
         for name, spec in definitions.items():
             if not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in (".", ".."):
-                raise ValueError(f"Invalid store name {name!r}")
+                raise ValueError(f"{where}: Invalid store name {name!r}")
             if not isinstance(spec, dict):
                 raise ValueError(
                     f"{where}: [stores.{name}] must be a table, e.g. [stores.{name}] on a line of its own, then url = \"…\""
@@ -431,16 +431,18 @@ class Stores:
             url = spec.get("url")
             if isinstance(url, dict):
                 if set(url) - {"unix", "windows"} or not all(isinstance(v, str) and v.strip() for v in url.values()):
-                    raise ValueError(f"[stores.{name}] platform URLs must be nonempty unix/windows strings")
+                    raise ValueError(f"{where}: [stores.{name}] platform URLs must be nonempty unix/windows strings")
                 platform_key = "windows" if os.name == "nt" else "unix"
                 if platform_key not in url:
-                    raise ValueError(f"[stores.{name}] has no URL for this platform ({platform_key})")
+                    raise ValueError(f"{where}: [stores.{name}] has no URL for this platform ({platform_key})")
                 url = url[platform_key]
             if not isinstance(url, str) or not url.strip():
                 raise ValueError(
                     f"{where}: [stores.{name}] needs a url, the store's folder or URL"
                     + (f"; it is {url!r}, not a string" if url is not None and not isinstance(url, str) else "")
                 )
+            if "\0" in url:
+                raise ValueError(f"{where}: [stores.{name}] url {url!r} can name no folder: it has a NUL character in it")
             if store_kind(url) == "folder":
                 from chartbook.config import _absolute_if_folder
                 url = str(Path(_absolute_if_folder(url, path)).resolve())
@@ -459,9 +461,9 @@ class Stores:
             read_only = spec.get("read_only", False)
             pipelines = spec.get("pipelines", [])
             if not isinstance(read_only, bool):
-                raise ValueError(f"[stores.{name}] read_only must be a boolean")
+                raise ValueError(f"{where}: [stores.{name}] read_only must be a boolean")
             if not isinstance(pipelines, list) or not all(isinstance(p, str) for p in pipelines):
-                raise ValueError(f"[stores.{name}] pipelines must be an array of IDs")
+                raise ValueError(f"{where}: [stores.{name}] pipelines must be an array of IDs")
             from chartbook.identity import validate_pipeline_id
             for pipeline in pipelines:
                 validate_pipeline_id(pipeline)
@@ -508,6 +510,11 @@ class Stores:
             return
         from chartbook.config import get_global_settings_path
 
+        if missing.is_symlink():
+            raise ValueError(
+                f"{missing} is a link to {os.readlink(missing)}, which is not there, so the stores the catalog lists are not known. "
+                f"If that is on a synced or network folder, mount it and try again; else delete the link."
+            )
         raise ValueError(
             f"{missing}, the catalog your settings name ([catalog] path), is not there, so the stores it lists "
             f"are not known. If it is on a synced or network folder, mount it and try again. `chartbook config` "
@@ -537,6 +544,7 @@ class Stores:
         for entry in self.entries:
             if entry.name == name:
                 return entry
+        self.refuse_a_missing_catalog()  # which may well list it
         raise ValueError(f"Unknown store {name!r}; choose {', '.join(e.name for e in self.entries)}")
 
     def for_writing(self, pipeline, names=None):

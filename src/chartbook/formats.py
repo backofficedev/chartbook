@@ -1109,7 +1109,8 @@ def _in_the_files_order(frame, files: list, length: int):
     the index then said at every run that the columns had changed.
     """
     import gzip
-    import json
+
+    from chartbook import jsonfile
 
     names = frame.collect_schema().names()
     if len(names) <= _KEPT_IN_ORDER:
@@ -1123,7 +1124,7 @@ def _in_the_files_order(frame, files: list, length: int):
             for _, line in zip(range(length), lines):
                 if not left:
                     break
-                for name in json.loads(line) if line.strip() else ():
+                for name in jsonfile.loads(line) if line.strip() else ():
                     if name in left:
                         left.remove(name)
                         order.append(name)

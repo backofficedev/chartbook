@@ -114,7 +114,7 @@ from chartbook.manifest import (
     with_requires_chartbook,
 )
 from chartbook.refs import KIND_TABLES, AssetRef
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import replace_when_let, rewrite_when_let
 from chartbook.resolve import MANIFEST_NAME, _same_directory, declared_files, locate_pipeline
 from chartbook.snapshot import asset_record as _asset_record
 from chartbook.store import LINKS as STORE_LINKS
@@ -565,9 +565,11 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
     :raises LockError: If the file is not a lockfile this version reads.
     """
     path = Path(path)
-    if path.is_dir():
+    if path.is_dir() and path.name != LOCK_FILE:
         path = path / LOCK_FILE
     if not path.is_file():
+        if os.path.lexists(path):  # taken for no lockfile, its pins were unknown to every command
+            raise LockError(f"Cannot read {path}: it is {'a folder' if path.is_dir() else 'a link to a file that is not there'}, not a lockfile")
         return None
     try:
         # As an editor may have saved it after a merge: a byte-order mark at its start is read past
@@ -1043,15 +1045,15 @@ def cannot_be_raised(manifest_file: Union[str, Path], text: str, now: str) -> st
     return ""
 
 
-#: A file that a write of the manifest or of a lockfile makes beside it, then moves over it
-_BESIDE = re.compile(r"chartbook(?:\.links)?\.(?:lock|toml)\.[0-9a-f]{32}\.tmp")
+#: A file that a write of the manifest, a catalog or a lockfile makes beside it, then moves over it
+_BESIDE = re.compile(r"(?:catalog|chartbook(?:\.links)?)\.(?:lock|toml)\.[0-9a-f]{32}\.tmp")
 
 #: How old such a file is before it is no write's own any more
 _LEFT_AFTER_SECONDS = 3600
 
 
 def left_by_a_write(path: Union[str, Path]) -> bool:
-    """Whether a file is what a write of ``chartbook.toml``, ``chartbook.links.toml`` or ``chartbook.lock`` makes beside it, which a killed one leaves."""
+    """Whether a file is what a write of ``chartbook.toml``, ``catalog.toml``, ``chartbook.links.toml`` or ``chartbook.lock`` makes beside it, which a killed one leaves."""
     return _BESIDE.fullmatch(os.path.basename(path)) is not None
 
 
@@ -1072,7 +1074,7 @@ def _write_in_its_place(path: Path, text: str) -> None:
     disk that fills then leaves it cut short. The file a link points at is
     the one replaced, so the link stays; its mode is kept. A file with a
     second name (a hard link), or in a folder that takes no new file, is
-    written over where it is.
+    written over where it is. One that says *text* already is left alone.
 
     :raises PermissionError: If the file is read-only.
     """
@@ -1080,6 +1082,8 @@ def _write_in_its_place(path: Path, text: str) -> None:
     target = Path(os.path.realpath(path))
     if not os.access(target, os.W_OK):
         raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
+    if target.read_bytes() == text.encode("utf-8"):
+        return
     if target.stat().st_nlink > 1 or not os.access(target.parent, os.W_OK):
         with open(target, "w", encoding="utf-8", newline="") as f:
             f.write(text)
@@ -1366,7 +1370,7 @@ def write_lock(lock: Lock, path: Union[str, Path]) -> bool:
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         temporary.write_text(text, encoding="utf-8", newline="\n")
-        replace_when_let(temporary, path)
+        rewrite_when_let(temporary, path)
     finally:
         if temporary.exists():
             from chartbook.replacing import unlink_when_let

@@ -50,7 +50,7 @@ from typing import Any, Optional, Union
 from chartbook import hashing, jsonfile, tomlfile, units
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.refs import AssetRef, parse_asset_ref
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import rewrite_when_let
 from chartbook.resolve import ClaimLocation, caller_start_dirs, resolve
 
 __all__ = [
@@ -1229,12 +1229,21 @@ def _atomic_write_text(target: Path, text: str) -> bool:
     tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8", newline=newline)
-        replace_when_let(tmp, target)
+        rewrite_when_let(tmp, target)
     except BaseException:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
         raise
     return True
+
+
+def _refuse_null(item: Any, where: str) -> None:
+    """:raises ValueError: Naming the place, if a value to be written is null or holds one: TOML has none."""
+    if item is None:
+        raise ValueError(f"{where}: null is no value. Give it one, or leave it out.")
+    inner = item.items() if isinstance(item, Mapping) else enumerate(item) if isinstance(item, (list, tuple)) else ()
+    for key, one in inner:
+        _refuse_null(one, f"{where}.{key}")
 
 
 def _normalize_write_payload(
@@ -1244,15 +1253,17 @@ def _normalize_write_payload(
     for key, item in payload.items():
         if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
             raise ValueError(f"{where}: invalid claim data key {key!r}. Keys must match [A-Za-z0-9._-]+.")
+        _refuse_null(item, f"{where}.{key}")
         if isinstance(item, (ClaimValue, ClaimVector, ClaimGroup)):
             normalized[key] = item
         elif isinstance(item, dict):
             parsed = parse_toml_payload({key: item}, where=where)
             normalized[key] = parsed[key]
-        elif isinstance(item, (list, tuple)):
-            normalized[key] = ClaimVector(values=list(item))
         else:
-            normalized[key] = ClaimValue(value=item)
+            try:
+                normalized[key] = ClaimVector(values=list(item)) if isinstance(item, (list, tuple)) else ClaimValue(value=item)
+            except ValueError as error:
+                raise ValueError(f"{where}.{key}: {error}") from None
     # Validate bounds before touching disk
     for key, item in normalized.items():
         if isinstance(item, ClaimValue):

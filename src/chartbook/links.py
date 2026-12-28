@@ -187,7 +187,8 @@ def add(folder, pipeline, target):
             raw[pipeline] = Path(os.path.relpath(target, folder)).as_posix()
         except ValueError:  # on another drive (Windows), where no relative path reaches it
             raw[pipeline] = target.as_posix()
-        path.touch()
+        if not path.exists():
+            path.touch()
         _write_in_its_place(path, tomli_w.dumps(raw))
     return path
 

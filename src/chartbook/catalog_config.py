@@ -187,12 +187,11 @@ def _edit_store(name, spec, path, said):
                     f"in sight; new snapshots go to {name}. `chartbook store remove default` takes it out."
                 )
     # Validate before replacement, including canonical duplicates and URLs.
-    import tempfile
+    import uuid
     from chartbook.store import StoreNotAvailableError
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
-        staged = Path(stream.name)
-        stream.write(tomlkit.dumps(doc))
+    staged = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
+        staged.write_text(tomlkit.dumps(doc), encoding="utf-8", newline="\n")
         try:
             Stores.configured(staged, named=path, ignore_env=True)
         except StoreNotAvailableError:

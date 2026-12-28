@@ -481,8 +481,8 @@ class _FilesOfAPage:
         plain, _, part = said.partition("#")
         plain = unquote(plain.split("?")[0])
         path = folder / plain
+        kind = _SHOWN_IN_A_PAGE.get(Path(plain).suffix.lower())
         try:
-            kind = _SHOWN_IN_A_PAGE.get(Path(plain).suffix.lower())
             there = kind is not None and not plain.startswith(("/", "\\")) and path.is_file()
             there = there and any(Path(os.path.realpath(path)).is_relative_to(inside) for inside in self.inside)
         except (OSError, ValueError):
@@ -709,19 +709,16 @@ def _read_notebook(copied: Path, record: dict) -> dict:
     return notebook
 
 
-def _as_a_current_notebook(copied: Path) -> None:
-    """Write the copy of a notebook from before nbformat 4 again as the site tools read it; any other file is left as it is."""
+def _whole_notebook(copied: Path) -> Optional[dict]:
+    """A copied notebook with all of its cells, as nbformat 4 has them; None for a file that is no notebook. :func:`read_notebook` keeps its text alone."""
     from chartbook.utils import current_notebook
 
     try:
-        written = json.loads(copied.read_text(encoding="utf-8"))
-    except (ValueError, RecursionError):
-        return
-    notebook = current_notebook(written)
-    if notebook is not written:
-        with open(copied, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(notebook, file, indent=1, ensure_ascii=False)
-            file.write("\n")
+        notebook = current_notebook(jsonfile.loads(Path(copied).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    return notebook if isinstance(cells, list) and all(isinstance(cell, dict) for cell in cells) else None
 
 
 def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
@@ -1337,6 +1334,33 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
         said.write_text(json.dumps(copied), encoding="utf-8", newline="\n")
 
 
+def _as_the_site_shows_it(notebook: dict, copied: Path, name: str, source: Optional[Path], folder: Optional[Path], pipeline: str, page: str, writer, size_threshold: float) -> bool:
+    """Change the copy of a notebook, *notebook*, into what a Sphinx or MkDocs site shows; whether anything changed.
+
+    Each notebook goes through here, one the manifest names and one of the site folder: what was mended for the
+    first alone left the second with dead links and empty charts.
+
+    :param source: The pipeline's own file, and *folder* the pipeline's, for what it names beside it; None where either is not here.
+    :param page: Where the copy is in the site's sources, from its root.
+    """
+    from chartbook.crosslinks import EmbedBudget
+
+    # Each of them, every time: `or` would skip the second once the first changed something
+    changed = [draw_plotly_outputs(notebook, name), edge_rules_as_html(notebook), settle_progress_bars(notebook), name_the_language(notebook), write_pasted_pictures(notebook, copied)]
+    if source is not None and folder is not None:
+        changed.append(copy_notebook_pictures(notebook, source, copied, folder, size_threshold))
+    budget = EmbedBudget()  # the cells are one page: it draws so many embeds in all
+    for number, cell_text in markdown_cells(notebook):
+        rewritten = cell_text
+        if source is not None and folder is not None:
+            rewritten = _rewritten(cell_text, writer.linked_pages([cell_text], source, writer.records.get(pipeline) or {}, folder, page))
+        rewritten = writer.rewrite_cb(rewritten, page, pipeline, budget=budget)
+        if rewritten != cell_text:
+            notebook["cells"][number]["source"] = rewritten
+            changed.append(1)
+    return any(changed)
+
+
 def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50, writer=None) -> None:
     """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
     each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), each progress bar as it
@@ -1366,26 +1390,10 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
         if not copied.exists():
             continue
         notebook = _read_notebook(copied, record)
-        # Both, every time: `or` would skip the second once the first changed something
-        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook), settle_progress_bars(notebook), name_the_language(notebook), write_pasted_pictures(notebook, copied)]
         source = location.get("resolved_path")
-        if source and record.get("pipeline") in folders:
-            changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))
-        cb_changed = 0
-        from chartbook.crosslinks import EmbedBudget
-
-        budget = EmbedBudget()  # the cells are one page: it draws so many embeds in all
-        for number, cell_text in markdown_cells(notebook):
-            rewritten = cell_text
-            if source and record.get("pipeline") in folders:
-                rewritten = _rewritten(cell_text, cb_writer.linked_pages(
-                    [cell_text], Path(source), cb_writer.records.get(record["pipeline"]) or {}, folders[record["pipeline"]], nb_rel))
-            rewritten = cb_writer.rewrite_cb(rewritten, nb_rel, record["pipeline"], budget=budget)
-            if rewritten != cell_text:
-                notebook["cells"][number]["source"] = rewritten
-                cb_changed += 1
-        changed.append(cb_changed)
-        if any(changed):
+        if _as_the_site_shows_it(
+            notebook, copied, record["id"], Path(source) if source else None, folders.get(record.get("pipeline")), record["pipeline"], nb_rel, cb_writer, size_threshold,
+        ):
             with open(copied, "w", encoding="utf-8", newline="\n") as file:
                 json.dump(notebook, file, indent=1, ensure_ascii=False)
                 file.write("\n")
@@ -1457,7 +1465,7 @@ def built_sites(folder: Path) -> list:
     return sorted({marker.parent for marker in Path(folder).rglob(OWN_FILE)})
 
 
-def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES, writer=None) -> None:
+def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES, writer=None, size_threshold: float = 50) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 
     Every file under the folder, but ``index_toc.md`` at its root, which the
@@ -1527,7 +1535,20 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
             if source.suffix.lower() == ".ipynb":
-                _as_a_current_notebook(destination)
+                written = _whole_notebook(destination)
+                if written is None:
+                    continue  # no notebook that can be read: left as it is, for the site's tool to name
+                if cb_writer is None:
+                    from chartbook.writers.sphinx import SphinxWriter
+
+                    cb_writer = SphinxWriter(index)
+                pipeline_folder = (record.get("location") or {}).get("value")
+                _as_the_site_shows_it(
+                    written, destination, relative.as_posix(), source, Path(pipeline_folder) if pipeline_folder else None, record["id"], relative.as_posix(), cb_writer, size_threshold,
+                )
+                with open(destination, "w", encoding="utf-8", newline="\n") as file:
+                    json.dump(written, file, indent=1, ensure_ascii=False)
+                    file.write("\n")
             if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
                 _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
             if source.suffix.lower() == ".md":
@@ -1732,7 +1753,7 @@ def write_site(
     own_pages = writer.own_page_paths()
     copy_theme_files(docs_src_dir, docs_build_dir, charts="cb/charts.md" not in own_pages, templates=writer.THEME_TEMPLATES_IN_SITE)
     if pipeline_theme == "pipeline":
-        copy_site_pages(built_index, docs_build_dir, getattr(writer, "RESERVED_PAGES", SPHINX_OWN_PAGES), writer)
+        copy_site_pages(built_index, docs_build_dir, getattr(writer, "RESERVED_PAGES", SPHINX_OWN_PAGES), writer, size_threshold)
     # The site's own pages last: the theme's static copy of a page the writer renders would overwrite it
     for page_path in own_pages:
         page = docs_build_dir / page_path

@@ -1,17 +1,19 @@
 """Reading JSON that may be anyone's: a snapshot's record, a lockfile, a notebook, a claim's data.
 
-Python's own reader raises two things that nobody expects of a file:
+Python's own reader does three things that nobody expects of a file:
 
 - ``RecursionError`` for lists nested tens of thousands deep. It is no
   ``ValueError``, so a command that reads each snapshot of a store ended in
   a traceback over one such record in it. It is a ``ValueError`` here, as
   any other JSON that cannot be read is.
-- Nothing at all for half of a character (``"\\ud800"``), which no file, no
+- A byte-order mark, which Windows PowerShell 5.1 begins a UTF-8 file with,
+  is no JSON to it. It is read past here.
+- It says nothing at all of half of a character (``"\\ud800"``), which no file, no
   hash and no terminal then takes. A record that ChartBook itself writes
   has none, so one that does is refused (:func:`record`).
 
 Everything that reads JSON reads it through here
-(``tests/test_source_rules.py``).
+(``tests/test_source_rules.py``, ``tests/test_every_command_with_a_broken_file.py``).
 
 And a file of a shared folder may be no file: a pipe, which is waited on
 for ever, or a link to a device, whose bytes do not end and fill the
@@ -27,7 +29,10 @@ import json
 import os
 import re
 import stat
-from typing import Any, Optional
+from typing import Any, Optional, Union
+
+#: What a text that is no JSON raises: a ``ValueError``.
+JSONDecodeError = json.JSONDecodeError
 
 #: The escape of half of a character. Two make a whole one, so what was read is looked at before it is refused
 _HALF = re.compile(r"\\u[dD][89a-fA-F]")
@@ -75,15 +80,18 @@ def read_text(path, errors: str = "strict") -> str:
         return f.read()
 
 
-def loads(text) -> Any:
-    """What a JSON text holds.
+def loads(text: Union[str, bytes, bytearray]) -> Any:
+    """What a JSON text holds, a byte-order mark at its start read past.
 
-    :raises ValueError: If it is not JSON, or is nested deeper than Python reads.
+    :raises JSONDecodeError: If it is not JSON, or is nested deeper than Python reads.
+    :raises UnicodeDecodeError: If it is bytes that are no text.
     """
+    if isinstance(text, str) and text.startswith("\ufeff"):
+        text = text[1:]
     try:
         return json.loads(text)
     except RecursionError:
-        raise json.JSONDecodeError("Nested too deep to be read", "", 0) from None
+        raise JSONDecodeError("Lists or tables nested too deep to be read", text if isinstance(text, str) else "", 0) from None
 
 
 def load(stream) -> Any:
@@ -104,5 +112,5 @@ def record(text: str, keys: Optional[frozenset] = None) -> Any:
             read = {key: value for key, value in found.items() if key in keys} if keys is not None and isinstance(found, dict) else found
             json.dumps(read, ensure_ascii=False).encode("utf-8")
         except (UnicodeEncodeError, RecursionError):
-            raise json.JSONDecodeError("A text in it holds half of a character", "", 0) from None
+            raise JSONDecodeError("A text in it holds half of a character", "", 0) from None
     return found

@@ -220,6 +220,29 @@ def _keep_out_of_the_real_store(tmp_path_factory):
         pass
 
 
+@pytest.fixture(scope="session")
+def _one_computer(tmp_path_factory):
+    """The scratch computer of the checks of every command, made once for each worker of a run (:mod:`tests.every_command`)."""
+    from tests.every_command import new_computer
+    from tests.fixtures import remove_tree
+
+    root = tmp_path_factory.mktemp("every").resolve()
+    yield new_computer(root)
+    try:
+        remove_tree(root)
+    except OSError:
+        pass
+
+
+@pytest.fixture
+def computer(_one_computer):
+    """:class:`tests.every_command.Computer`, as it was made, for a test to do anything to."""
+    with _one_computer.as_the_person():
+        _one_computer.put_back()
+        yield _one_computer
+        _one_computer.put_back()
+
+
 @pytest.fixture
 def pipeline_project(tmp_path):
     """Creates and returns path to a complete pipeline project.

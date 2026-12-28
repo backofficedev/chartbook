@@ -597,8 +597,9 @@ def main(
     if _same_but_for_time(Path(output_path), txt_content):
         print(f"Nothing in it has changed: {output_path} is left as it was.")
     else:
-        with open(output_path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(txt_content)
+        from chartbook.replacing import write_whole
+
+        write_whole(output_path, txt_content.encode("utf-8"))
         print(f"Report saved to: {output_path}")
 
     print(f"\nProcessed {len(dataframes)} dataframes")

@@ -2222,10 +2222,14 @@ def _say_no_index(pipeline_id, taken, store, *, why=None) -> None:
         why = snapshot.stored_index(taken, store)[1]
     if why:
         made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
+        advice = "`chartbook run --check` in the pipeline's folder says what keeps an index from being recorded."
+        if why == snapshot.INDEX_NOT_READ:
+            name = store.name_of(taken.path) if hasattr(store, "name_of") else None
+            why += f" in store {name or _said(store)}"
+            advice = "Where the store is a synced folder, the file may still be on its way."
         click.echo(
             f"Note: the index of the newest snapshot of {pipeline_id} ({taken.commit[:7]}, made {made}) {why}, so its "
-            f"assets are listed by ID, with no names or descriptions. `chartbook run --check` in the pipeline's folder "
-            f"says what keeps an index from being recorded.",
+            f"assets are listed by ID, with no names or descriptions. {advice}",
             err=True,
         )
 
@@ -8610,6 +8614,9 @@ def init(use_git, use_github, public):
     except scaffold.ScaffoldError as e:
         # A source checkout git cannot read, or a project folder there already
         fail(e)
+    except OSError as e:  # a disk with no room, a folder that takes nothing: cookiecutter's own words leave out why
+        why = getattr(e.__cause__, "strerror", None)
+        fail(f"{_said(e)}{f': {why}' if why else ''}")
     except CookiecutterException as e:
         from cookiecutter.exceptions import FailedHookException
 
@@ -9048,7 +9055,6 @@ def install_claude_skill(force, project):
         chartbook install claude-skill
         chartbook install claude-skill --project
     """
-    import shutil
 
     from chartbook import claude_skill
 
@@ -9103,6 +9109,8 @@ def install_claude_skill(force, project):
             raise SystemExit(0)
 
     try:
+        from chartbook.replacing import write_whole
+
         target_dir.mkdir(parents=True, exist_ok=True)
 
         # Drop files from older skill layouts (e.g. REFERENCE.md) so the
@@ -9114,7 +9122,7 @@ def install_claude_skill(force, project):
         old_stamp.unlink(missing_ok=True)
 
         for src_file in skill_files:
-            shutil.copyfile(src_file, target_dir / src_file.name)
+            write_whole(target_dir / src_file.name, src_file.read_bytes())
             click.echo(f"  {src_file.name}")
     except OSError as e:
         click.echo(
@@ -9527,6 +9535,14 @@ def _parse_cli_set_value(raw: str):
         return text
 
 
+def _payload_in(file):
+    """What the JSON file of ``--from-json`` holds. :raises ValueError: That names the file, where it is no JSON."""
+    try:
+        return jsonfile.loads(Path(file).read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{file} is not JSON: {error}") from None
+
+
 def _items_before(load, name: str, base: Path) -> dict:
     """What a claim's or table's data file holds now, for ``write --set`` to change: nothing when there is no file yet.
 
@@ -9603,7 +9619,7 @@ def claims_write(name, sets, from_json, project_dir):
     base = resolve_project_dir(project_dir)
     try:
         if from_json is not None:
-            payload = jsonfile.loads(Path(from_json).read_text(encoding="utf-8"))
+            payload = _payload_in(from_json)
         else:
             # --set changes the keys it names and keeps the rest of the file: a plain value set on
             # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
@@ -9837,7 +9853,7 @@ def tables_write(name, sets, from_json, project_dir):
     base = resolve_project_dir(project_dir)
     try:
         if from_json is not None:
-            payload = jsonfile.loads(Path(from_json).read_text(encoding="utf-8"))
+            payload = _payload_in(from_json)
         else:
             # As claims write: the rest of the file is kept, and a value's unit and statistics with it
             payload = None
@@ -9914,19 +9930,21 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
         click.echo(f"note: {where}:{note.line}: {note.message}", err=True)
     for appendix_path in appendices:
         out = Path(appendix_path)
-        out.parent.mkdir(parents=True, exist_ok=True)
         suffix = out.suffix.lower()
-        if suffix == ".xlsx":
-            from chartbook.factcheck_xlsx import write_factcheck_xlsx
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if suffix == ".xlsx":
+                from chartbook.factcheck_xlsx import write_factcheck_xlsx
 
-            try:
                 write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url)
-            except ValueError as error:
-                raise click.ClickException(_said(error)) from None
-        else:
-            # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
-            render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
-            out.write_text(render(results, base_dir=base), encoding="utf-8", newline="\n")
+            else:
+                # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
+                render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
+                claims_mod._atomic_write_text(out, render(results, base_dir=base))
+        except ValueError as error:
+            raise click.ClickException(_said(error)) from None
+        except OSError as error:
+            raise click.ClickException(f"{appendix_path} cannot be written: {_said(error)}") from None
 
     failures = [r for r in results if not r.ok]
     if as_json:
