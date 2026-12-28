@@ -75,6 +75,7 @@ from chartbook.identity import (
     match_pipeline_ref,
 )
 from chartbook.refs import DEFAULT_KIND, KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.utils import and_also
 
 MANIFEST_NAME = "chartbook.toml"
 
@@ -2915,9 +2916,11 @@ def _refuse_working_in_a_batch(asset: AssetRef, why: str, folder: Path) -> None:
         raise AssetNotPinnedError(
             str(asset),
             "working",
-            f"{asset} cannot be read: {why}. A batch run (`chartbook run`, or {BATCH_ENV_VAR}=1) "
-            f"does not read another pipeline's working folder, since nothing would record what "
-            f"was read. Its owner makes a snapshot with `chartbook snapshot` in {folder}.",
+            and_also(
+                f"{asset} cannot be read: {why}",
+                f"A batch run (`chartbook run`, or {BATCH_ENV_VAR}=1) does not read another pipeline's working folder, since "
+                f"nothing would record what was read. Its owner makes a snapshot with `chartbook snapshot` in {folder}.",
+            ),
         )
 
 
@@ -3030,7 +3033,7 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
     if location is not None:
         return location
     if settled:
-        raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.")
+        raise AssetNotPinnedError(str(asset), "no_snapshot", and_also(f"{asset} cannot be read: {why}"))
     store = default_store()
     away = getattr(store, "not_reached", lambda: [])()
     folder = getattr(store, "root", None)
@@ -3245,7 +3248,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
         location, why, newest, settled = _newest_snapshot_of(asset, store=store)
         if location is None:
             if settled:
-                raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.") from None
+                raise AssetNotPinnedError(str(asset), "no_snapshot", and_also(f"{asset} cannot be read: {why}")) from None
             return working(asset, why, error)
         from chartbook.manifest import validate_dependencies
 
@@ -3357,7 +3360,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
         # The pipeline's folder cannot be written: read what a pin would take, and say nothing was pinned
         location, newest, reason = _as_a_pin_would_take(real, entry, store, found)
         if location is None and has_snapshots:
-            raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", f"{not_pinned.asset!r} cannot be read: {reason or why}.")
+            raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", and_also(f"{not_pinned.asset!r} cannot be read: {reason or why}"))
         if location is not None:
             _warn(
                 UnrecordedReadWarning(

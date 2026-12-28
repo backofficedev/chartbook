@@ -2064,9 +2064,11 @@ def _load_catalog_for_cli(catalog_path=None):
     unreadable = newest_unreadable(*(manifest.get("_snapshots") or ((), ())))
     if unreadable:
         # Else its pipeline is missing from the list, or shown as it was, with no word why
-        why = unreadable[0][1].rstrip(".")  # names the record
-        others = f" So are {len(unreadable) - 1} more: `chartbook store verify` names each." if len(unreadable) > 1 else ""
-        click.echo(f"warning: a snapshot is left out: {why}.{others}", err=True)
+        from chartbook.utils import and_also
+
+        why = unreadable[0][1]  # names the record
+        others = f"So are {len(unreadable) - 1} more: `chartbook store verify` names each." if len(unreadable) > 1 else ""
+        click.echo("warning: a snapshot is left out: " + and_also(why, others), err=True)
     return manifest, resolved
 
 
@@ -6068,7 +6070,7 @@ def _run_script(
             # A reason that names the pipeline first already says whose it is
             + and_also(
                 report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}",
-                "Nothing after it was run.",
+                "Nothing after it was run",
             ),
             err=True,
         )
@@ -6219,6 +6221,9 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
     What no rule can decide is listed for you to do by hand. Exits 0 when
     there is nothing to change, and 1 when there is (or something is left).
 
+    This is about a project's files. ChartBook itself is upgraded by what
+    installed it: `uv tool upgrade chartbook-cli`, for one.
+
     \b
     Examples:
         chartbook upgrade
@@ -6229,12 +6234,21 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
 
     if private_notebooks and publish_notebooks:
         raise click.UsageError("Choose one: --private-notebooks or --publish-notebooks.")
+
+    def chartbook_itself() -> None:
+        """For somebody who typed this to upgrade the command, and has nothing here that it changes."""
+        from chartbook._installs import install_line
+
+        click.echo(f"To upgrade ChartBook itself: {install_line(upgrade=True)}", err=True)
+
     directory = resolve_project_dir(project_dir)
     notebooks = "private" if private_notebooks else "publish" if publish_notebooks else None
     try:
         plan = upgrading.plan(directory, notebooks)
     except (ValueError, OSError) as error:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+        if isinstance(error, FileNotFoundError):
+            chartbook_itself()
         raise SystemExit(1)
 
     def typed(*words) -> str:
@@ -6282,6 +6296,7 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
     nothing = not plan.changed and not plan.by_hand and not asked
     if nothing and not plan.old_catalog:
         click.echo(f"Nothing to change: {upgrading.shown(plan.files[0].path)} is written as this ChartBook reads it.")
+        chartbook_itself()
         return
     if plan.old_catalog:
         # An old catalog, in its chartbook.toml: 0.7.0 reads one only as catalog.toml
@@ -6372,7 +6387,7 @@ def store_ls(pipeline, store_name):
             unreachable += 1
             continue
         except StoreError as error:
-            click.echo(f"{label}: not read ({_said(error)})", err=True)
+            click.echo(f"{label}: not read. {_said(error)}", err=True)
             failed += 1
             continue
         found.sort(key=lambda r: (r.pipeline, r.made_at))

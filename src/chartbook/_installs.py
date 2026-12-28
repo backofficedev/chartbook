@@ -221,7 +221,7 @@ def _pip_line(environment: str, wanted: str, how: str = "") -> str:
     person's shell has, so there the environment is named too.
     """
     how = f"{how} " if how else ""
-    if _made_by_uv(environment):
+    if _made_by_uv(environment) and _uv_is_here():
         there = "" if _is_active(environment) else f"--python {_from_here(environment)} "
         return f"uv pip install {there}{how}{wanted}"
     how = how.replace("--reinstall", "--force-reinstall")
@@ -236,6 +236,11 @@ def _python_in(environment: str) -> str:
         return sys.executable
     places = [os.path.join(environment, *place) for place in (("bin", "python"), ("Scripts", "python.exe"), ("python.exe",))]
     return next((place for place in places if os.path.exists(place)), "")
+
+
+def _uv_is_here() -> bool:
+    """Whether there is a uv to type: on the ``PATH``, or the one that started this (which sets ``UV``)."""
+    return bool(shutil.which("uv") or os.environ.get("UV"))
 
 
 def _is_not_the_shells() -> bool:
@@ -323,7 +328,7 @@ def upgrade_said(name: str) -> str:
 
 def line_to_the_tool() -> str:
     """What installs the tool on a computer that has none: once for every project, by uv or by pipx, and else by pip in this environment, a client's."""
-    if shutil.which("uv") or os.environ.get("UV"):
+    if _uv_is_here():
         return f"uv tool install {TOOL_PACKAGE}"
     if shutil.which("pipx"):
         return f"pipx install {TOOL_PACKAGE}"

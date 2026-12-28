@@ -124,6 +124,7 @@ from typing import Callable, Iterable, Iterator, Optional, Union
 
 from chartbook import hashing
 from chartbook.replacing import rename_when_let, replace_when_free, replace_when_let
+from chartbook.utils import and_also
 
 #: The ways the store can hold a file, cheapest first. The order is the
 #: design's ("Links, not copies").
@@ -5280,8 +5281,10 @@ class FolderStore(Store):
                 # could not follow the record) is told which record, and why
                 unread.append(StoreProblem(
                     "", record.folder,
-                    f"The snapshot record {self._shown(record.path)} cannot be read: {why_not_read(record.path)}. "
-                    f"Nothing of its snapshot is checked.",
+                    and_also(
+                        f"The snapshot record {self._shown(record.path)} cannot be read: {why_not_read(record.path)}",
+                        "Nothing of its snapshot is checked.",
+                    ),
                     of_record=True,
                 ))
                 continue

@@ -174,7 +174,7 @@ def _is_the_first(folder: str, what: str, now: Optional[float] = None) -> bool:
         os.unlink(path)
     path = os.path.join(folder, f"{begins}{int(now // DAY)}")
     try:
-        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
     except FileExistsError:
         return False
     os.utime(path, (now, now))

@@ -1921,7 +1921,11 @@ def _from_document(path: Path, document: object) -> Snapshot:
     """
     try:
         if document.get("schema") not in READS:
-            later = later_form_said(f"The snapshot {path}", document.get("schema"), SCHEMA)
+            from chartbook.store import is_snapshot_folder
+
+            kept = path.parent.parent  # where a store has it, that says which one it is, and the whole path is long
+            which = f"Snapshot {kept.name} of {kept.parent.name.replace('+', '/')}" if is_snapshot_folder(kept.name) else f"The snapshot {path}"
+            later = later_form_said(which, document.get("schema"), SCHEMA)
             if later:
                 raise SnapshotError(later)
             raise ValueError(f"its schema is {document.get('schema')!r}, and this version of ChartBook reads {SCHEMA!r}")

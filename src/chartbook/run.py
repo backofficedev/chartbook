@@ -746,7 +746,7 @@ def _read_manifest(directory: Path) -> dict:
     try:
         merged, _ = read_merged_manifest(directory)
         return merged
-    except FileNotFoundError:
+    except (FileNotFoundError, RequiresChartbookError):
         raise
     except ValueError as error:
         manifest_path = str(directory / MANIFEST_NAME)
@@ -2261,9 +2261,9 @@ def run(
                 # Which one a project's own environment has is the project's choice, and nothing is said of it but where
                 # it is not one that the project asks for: its code would stop at the first read, half-way
                 require_client(_read_manifest(step.directory), used, str(step.directory / MANIFEST_NAME))
-            except (OSError, ValueError) as error:
+            except RequiresChartbookError as error:
                 report.failed, report.exit_code = step, 1
-                report.reason = str(error)
+                report.reason = str(RequiresChartbookError.of(step.id, error.needs))
                 break
             above = None
             if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):

@@ -794,7 +794,8 @@ def _lock_from_document(document: dict, where: str) -> Lock:
         if not isinstance(document, dict):
             raise TypeError(document)
         if document.get("schema") not in READS:
-            later = later_form_said(where, document.get("schema"), SCHEMA)
+            here = os.path.normcase(os.path.dirname(os.path.realpath(where))) == os.path.normcase(os.path.realpath(os.getcwd()))
+            later = later_form_said(os.path.basename(where) if here else where, document.get("schema"), SCHEMA)
             if later:
                 raise LockError(later)
             raise ValueError(f"its schema is {document.get('schema')!r}, and this version of ChartBook reads {SCHEMA!r}")
@@ -3285,8 +3286,8 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
             store, lock_path, pins or pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen, only_there=only_there,
         )
     except Exception as error:  # noqa: BLE001 - a note is best effort, whatever the store raised
-        said = without_credentials(str(error)).rstrip(".")
-        return False, f"The store's note that {locked.root or 'this project'} uses it could not be written ({said}). `chartbook store gc` goes by the note it has."
+        said = f"The store's note that {locked.root or 'this project'} uses it could not be written: {without_credentials(str(error))}"
+        return False, and_also(said, "`chartbook store gc` goes by the note it has.")
     return wrote, _unseen_said(unseen, locked.root)
 
 

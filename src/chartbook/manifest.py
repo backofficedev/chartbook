@@ -147,9 +147,12 @@ class RequiresChartbookError(ValueError):
     @classmethod
     def of(cls, whose: str, needs: str) -> "RequiresChartbookError":
         """One that says whose manifest it is: ``this project``, ``the git dependency 'rates'``."""
-        error = cls(f"{whose} needs {needs}")
-        error.needs = needs
-        return error
+        return cls(f"{whose} needs {needs}")
+
+    @property
+    def needs(self) -> str:
+        """What it needs, and what to type, to be said of it by another name (:meth:`of`)."""
+        return str(self).rpartition(" needs ")[2]
 
 
 def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> None:
