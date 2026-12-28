@@ -250,3 +250,22 @@ def test_text_between_two_rules_is_not_front_matter():
     assert without_front_matter(FRONT.replace("\n", "\r\n") + "# P\r\n") == "# P\r\n"
     for kept in ("---\nSome words.\n---\n\nMore\n", "---\n\n---\nx\n", "---\na: [\n---\nx\n", "---\na: 1\n", "# P\n\n---\na: 1\n---\n", "---\na: 2020-13-45\n---\n", ""):
         assert without_front_matter(kept) == kept
+
+
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_a_readmes_links_to_its_headings_and_its_dollars(tmp_path, writer):
+    """On a Sphinx site a README's own list of contents went nowhere, and the words between two prices were a formula."""
+    folder = _project(tmp_path, '[notes.found]\npath = "found.md"\n', {name: (
+        "# P\n\n- [One](#1-introduction)\n- [Two](#the-costs)\n\n## 1. Introduction\n\nIt cost $5 and $6 then, and $a_1 < b$ holds.\n\n### The costs\n\nmoney\n"
+    ) for name in ("README.md", "found.md")})
+    said = _chartbook(folder, "docs build", writer)
+    assert "1-introduction" not in said
+    for page in (folder / "docs" / "index.html", next((folder / "docs").rglob("found.html"), folder / "docs" / "cb" / "found" / "index.html")):
+        html = page.read_text(encoding="utf-8")
+        ids = set(re.findall(r'\bid="([^"]*)"', html))
+        for words in ("One", "Two"):
+            (to,) = re.findall(rf'<a [^>]*href="#([^"]*)"[^>]*>(?:<span[^>]*>)?{words}<', html)
+            assert to in ids, (page, words, to)
+        assert "It cost $5 and $6 then, and " in html
+        if writer == "sphinx":  # MkDocs draws no formula
+            assert len(re.findall(r'class="math', html)) == 1

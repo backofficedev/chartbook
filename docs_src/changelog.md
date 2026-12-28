@@ -198,6 +198,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A long word in a name, a tag or a text breaks on a React site, where it pushed the whole page to the side on a phone.
 - A progress bar in a notebook shows once, as it ended, as Jupyter shows it: a site drew every step of it, one after another.
 - The front matter of a README, a note, a write-up or a model card (`title: ...` between two lines of `---`) is no longer shown as its first lines.
+- On a Sphinx site, a README's own list of contents (`[Costs](#the-costs)`) goes to its headings, and the words between two prices are no formula. A formula has no space just inside its dollars, as on a React site and on GitHub: `$x$`, not `$ x $`.
 
 ## [0.8.0] - 2026-12-24
 
