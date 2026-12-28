@@ -269,3 +269,37 @@ def test_a_readmes_links_to_its_headings_and_its_dollars(tmp_path, writer):
         assert "It cost $5 and $6 then, and " in html
         if writer == "sphinx":  # MkDocs draws no formula
             assert len(re.findall(r'class="math', html)) == 1
+
+
+@pytest.mark.parametrize(("writer", "build"), [("sphinx", "docs build"), ("sphinx", "docs build --incremental"), ("mkdocs", "docs build")])
+def test_a_picture_in_a_block_of_html_is_in_the_site(tmp_path, writer, build):
+    """``<p align="center"><img src="figures/a.png"></p>``, as many a README begins, was a broken picture on a Sphinx site."""
+    block = '<p align="center">\n  <img src="%s" width="200">\n</p>\n'
+    folder = _project(tmp_path, '[notes.found]\npath = "notes/found.md"\n[tables.picture]\npath = "./t.png"\ndocs_path = "table.md"\n', {
+        "README.md": "# P\n\n" + block % "figures/a.png", "notes/found.md": "# Found\n\n" + block % "../figures/b.png", "table.md": "Words\n\n" + block % "figures/c.png",
+        "site/method.md": "# Method\n\n" + block % "figs/d%20e.png", "site/index_toc.md": "```{toctree}\nmethod\n```\n",
+        "figures/a.png": PICTURE + b"a", "figures/b.png": PICTURE + b"b", "figures/c.png": PICTURE + b"c", "site/figs/d e.png": PICTURE + b"d", "t.png": PICTURE,
+    })
+    text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(text.replace("[scripts]", 'site_dir = "./site/"\n[scripts]', 1), encoding="utf-8")
+
+    def shown():
+        ends, broken = set(), []
+        for page in (folder / "docs").rglob("*.html"):
+            for src in re.findall(r'<img src="([^"]*)" width="200"', page.read_text(encoding="utf-8")):
+                picture = page.parent / src.replace("%20", " ")
+                if picture.is_file():
+                    ends.add(picture.read_bytes()[len(PICTURE):])
+                else:
+                    broken.append((page.name, src))
+        assert not broken
+        return ends
+
+    _chartbook(folder, build, writer)
+    assert shown() == {b"a", b"b", b"c", b"d"}
+    (folder / "figures" / "a.png").write_bytes(PICTURE + b"again")  # changed, with the page as it was
+    (folder / "table.md").write_text("Words\n", encoding="utf-8")
+    _chartbook(folder, build, writer)
+    assert shown() == {b"again", b"b", b"d"}
+    if writer == "sphinx":
+        assert not [p for p in (folder / "docs").rglob("c*.png") if p.read_bytes() == PICTURE + b"c"]

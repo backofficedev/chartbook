@@ -11,8 +11,10 @@ the index says what the site has.
 
 from __future__ import annotations
 
+import html
 import json
 import math
+import os
 import re
 import shutil
 import warnings
@@ -741,7 +743,6 @@ def notebook_pictures(notebook: dict, notebook_path: Path, root: Path, untrusted
 
 def markdown_pictures(texts: Iterable[str], path: Path, root: Path, untrusted: bool = False) -> dict:
     """The pictures markdown read from *path* names by a path relative to it, inside *root*: :func:`notebook_pictures`, for any markdown."""
-    import os
 
     from chartbook.writers.react import as_the_page_reads, link_targets, relative_target
 
@@ -971,6 +972,50 @@ def copy_notebook_pictures(notebook: dict, source: Path, copied: Path, root: Pat
     return changed
 
 
+#: A picture written as HTML, and the address it names
+_PICTURE_IN_HTML = re.compile(r"""<(?:img|source)\b[^<>]{0,2000}?\ssrc\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)'|([^\s"'<>]+))""", re.IGNORECASE)
+
+
+def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
+    """Copy into a built Sphinx site each picture that its pages name in HTML of their own (``<p><img src="_files/a.png"></p>``).
+
+    Sphinx copies the pictures of its own nodes alone, and leaves a block of
+    HTML as it is: the picture was in the sources of the site, and the page
+    showed none. One that no page names since, or that is gone, is taken away.
+    """
+    from urllib.parse import unquote
+
+    from chartbook.versions import VERSIONS_DIR
+
+    said = Path(html_dir).parent / "pictures_in_html.json"  # what the build before this one copied
+    try:
+        before = [str(name) for name in json.loads(said.read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):
+        before = []
+    for name in before:
+        (Path(html_dir) / name).unlink(missing_ok=True)
+    allowed = PICTURES - {".svg"} if untrusted_source() else PICTURES
+    copied: list = []
+    for page in sorted(Path(html_dir).rglob("*.html")):
+        folder = page.relative_to(html_dir).parent
+        if folder.parts[:1] == (VERSIONS_DIR,):
+            continue  # each version's site is built on its own
+        for found in _PICTURE_IN_HTML.finditer(page.read_text(encoding="utf-8", errors="replace")):
+            split = html.unescape(next(group for group in found.groups() if group is not None)).split("#")[0].split("?")[0]
+            name = os.path.normpath(folder / unquote(split)) if split and ":" not in split and "\x00" not in split else ".."
+            relative = Path(name)
+            if relative.is_absolute() or relative.parts[:1] in ((), ("..",)) or relative.suffix.lower() not in allowed:
+                continue
+            source, target = Path(docs_dir) / relative, Path(html_dir) / relative
+            if target.exists() or not source.is_file():
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            copied.append(relative.as_posix())
+    if copied or before:
+        said.write_text(json.dumps(copied), encoding="utf-8", newline="\n")
+
+
 def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
     """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
     each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), each progress bar as it
@@ -1179,8 +1224,6 @@ def _plain_site_pictures(source: Path, copied: Path, site_folder: Path, pipeline
     the pages. Each goes to ``_files/+site/<its path in the pipeline's folder>``
     beside the copy (the front page has ``_files/<pipeline>/``); the rest are left as written.
     """
-    import os
-
     try:
         text = copied.read_text(encoding="utf-8")
         site = Path(os.path.relpath(site_folder, pipeline_folder)).as_posix()

@@ -199,6 +199,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A progress bar in a notebook shows once, as it ended, as Jupyter shows it: a site drew every step of it, one after another.
 - The front matter of a README, a note, a write-up or a model card (`title: ...` between two lines of `---`) is no longer shown as its first lines.
 - On a Sphinx site, a README's own list of contents (`[Costs](#the-costs)`) goes to its headings, and the words between two prices are no formula. A formula has no space just inside its dollars, as on a React site and on GitHub: `$x$`, not `$ x $`.
+- A picture in a block of HTML (`<p align="center"><img src="figures/a.png"></p>`), as many a README begins, shows on a Sphinx site, where it was a broken picture.
 
 ## [0.8.0] - 2026-12-24
 

@@ -201,6 +201,9 @@ def run_sphinx_build(_docs_dir: Path):
     if result.returncode != 0:
         raise RuntimeError(f"Sphinx build failed:\n{result.stderr}")
     _echo_sphinx_warnings(result.stderr, _docs_dir)
+    from chartbook.sitefiles import copy_pictures_in_html
+
+    copy_pictures_in_html(Path(_docs_dir), Path(_docs_dir) / "_build" / "html")
     return result.stdout
 
 
