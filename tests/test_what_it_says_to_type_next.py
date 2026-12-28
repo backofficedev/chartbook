@@ -182,3 +182,23 @@ class TestHundredsOfThem:
                 "Put them there, or correct the paths in chartbook.toml.", "To build the data, charts, notebooks and models, and then the site:",
                 f"  chartbook run{folder}", f"  chartbook docs build{folder}",
             ]
+
+
+class TestRecordsThatCannotBeRead:
+    @pytest.fixture
+    def damaged(self, computer):
+        for record in [*computer.default.rglob("snapshot.json"), *computer.team.rglob("snapshot.json")]:
+            record.chmod(0o644)
+            record.write_text("{not json", encoding="utf-8")
+        return computer
+
+    @pytest.mark.parametrize("args", ["ls versions", "store ls", "catalog build"])
+    def test_what_to_do_is_said_once(self, damaged, args):
+        said = _typed(damaged, args)
+        assert said.count("_chartbook") == 7 and said.count("sync") == 1, said
+
+    def test_with_one_of_them_it_is_a_sentence(self, computer):
+        record = next(computer.team.rglob("snapshot.json"))
+        record.chmod(0o644)
+        record.write_text("{not json", encoding="utf-8")
+        assert _typed(computer, "ls versions").count("Warning: Cannot read the snapshot") == 1

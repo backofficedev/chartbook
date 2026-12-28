@@ -1962,6 +1962,25 @@ def forget(path: Union[str, Path]) -> None:
     _read_snapshots.pop(str(Path(path)), None)
 
 
+#: What is said of a record that is no JSON, after its file and what is wrong with it
+_OF_ONE_UNREAD = (
+    "A sync that has not finished is the likeliest cause (a file there before its bytes): run this again once it has finished. "
+    "If it stays unreadable, remove the file; it is the record of one snapshot, and the store then has that snapshot no more"
+)
+
+
+def unread_said(unreadable: Iterable[tuple[Path, str]]) -> tuple[list[str], str]:
+    """Records that cannot be read (:func:`readable_snapshots`), each on a line with why; and what to do about them, said once: empty where each line says it for itself."""
+    lines, advise = [], False
+    for path, why in unreadable:
+        lead, end = f"Cannot read the snapshot {path}: ", f". {_OF_ONE_UNREAD}"
+        if why.startswith(lead) and why.endswith(end):
+            why, advise = f"{_say.near(path)}: {why[len(lead):-len(end)]}", True
+        lines.append(why)
+    advice = "Most likely a sync has not finished: run this again once it has. If one stays unreadable, remove its file; the store then has that snapshot no more."
+    return lines, advice if advise else ""
+
+
 def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
     """Open one snapshot record and read it (:func:`read`)."""
     from chartbook.store import _PARSED_RECORD_MAX_BYTES, RECORD_KEYS, _any_length, _take_parsed_record, summarize_record, unreadable_detail
@@ -1975,12 +1994,7 @@ def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
         except (OSError, ValueError) as error:
             # Not JSON, or not readable: in a store a sync service keeps, a file
             # there before its bytes, most likely
-            raise SnapshotError(
-                f"Cannot read the snapshot {path}: {unreadable_detail(path, error)}. A sync that has not finished is the "
-                f"likeliest cause (a file there before its bytes): run this again once it has finished. If it stays "
-                f"unreadable, remove the file; it is the record of one snapshot, and the store then has that snapshot "
-                f"no more"
-            ) from None
+            raise SnapshotError(f"Cannot read the snapshot {path}: {unreadable_detail(path, error)}. {_OF_ONE_UNREAD}") from None
     taken = _from_document(path, document)
     if stamp is not None and stamp[1] > _PARSED_RECORD_MAX_BYTES:
         summarize_record(path, stamp, document)  # the next read of a large record reads its summary

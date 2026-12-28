@@ -6484,7 +6484,8 @@ def store_ls(pipeline, store_name):
     except (ValueError, OSError, StoreError) as e:
         _say.error(_said(e))
         raise SystemExit(1)
-    shown = unreachable = unread = failed = 0
+    shown = unreachable = unread = failed = empty = 0
+    advice = ""
     if _answer:
         _answer.give(pipeline=pipeline, stores=[], snapshots=[], not_listed=[])
     said_complete = said_shared = said_lacking = False
@@ -6532,6 +6533,7 @@ def store_ls(pipeline, store_name):
                 _say.error(_said(e))
                 raise SystemExit(1)
 
+        unlisted = []
         for record in every:
             if record.readable or (target_folder is not None and record.folder.parent.name != target_folder):
                 continue
@@ -6540,10 +6542,16 @@ def store_ls(pipeline, store_name):
                 why = f"the snapshot record {record.path} is not where a record of what it says is kept"
             except snapshots.SnapshotError as error:
                 why = _said(error)
-            click.echo(f"  not listed: {why}", err=True)
-            unread += 1
+            unlisted.append((record.path, why))
             if _answer:
                 _answer.add(not_listed={"store": name or "default", "path": record.path, "message": why})
+        lines, advised = snapshots.unread_said(unlisted)
+        for line in _say.first(f"  not listed: {line}" for line in lines):
+            click.echo(line, err=True)
+        unread, advice = unread + len(unlisted), advice or advised
+        if not every and (len(stores) > 1 or name) and pipeline is None and Path(getattr(the_store, "root", None) or ".").is_dir():
+            click.echo("  No snapshots yet.")
+            empty += 1
         current = None
         asked: dict = {}  # what the disk said of each file of this store: one that several snapshots name is asked about once
         for record in found:
@@ -6571,6 +6579,10 @@ def store_ls(pipeline, store_name):
                 from chartbook._answer_results import kept_line
 
                 _answer.add(snapshots=kept_line(record, name or "default", here, elsewhere, lacking))
+    if advice:
+        _say.line(advice, err=True)
+    if not shown and empty == len(stores):
+        return  # said of each
     if not shown:
         said = "No snapshots" if pipeline is None else f"No snapshot of {pipeline}"
         if unread:
@@ -7598,7 +7610,7 @@ def store_verify():
     for line in _wrong_by_snapshot(the_store, problems):
         click.echo(line)
     for problem in problems:
-        click.echo(_plain(problem.format()))
+        _say.line(_plain(problem.format()))
     if problems:
         # A record that cannot be read is no object, and its snapshot's objects are not among those counted: said by itself
         unread = sum(1 for problem in problems if getattr(problem, "of_record", False))
@@ -9582,7 +9594,7 @@ def ls_stores(ctx):
 def ls_versions(ctx):
     """List every snapshot, newest first, with its store."""
     from chartbook.multi_store import Stores
-    from chartbook.snapshot import readable_snapshots
+    from chartbook.snapshot import readable_snapshots, unread_said
     catalog_arg = ctx.obj.get("catalog")
     if catalog_arg is None:
         _catalog_or_make_one()
@@ -9605,8 +9617,12 @@ def ls_versions(ctx):
                 indent=0,
             ):
                 click.echo(line)
-    for _, why in unreadable:
-        _say.warning(f"{why}")
+    if len(unreadable) == 1:
+        _say.warning(unreadable[0][1])
+    elif unreadable:
+        lines, advice = unread_said(unreadable)
+        shown = "\n".join(f"  {line}" for line in _say.first(lines))
+        _say.warning(f"{_counted(len(unreadable), 'snapshot record')} cannot be read, and are not listed:\n{shown}" + (f"\n{advice}" if advice else ""))
 
 
 @ls.command("claims", short_help="List this pipeline's claims")
