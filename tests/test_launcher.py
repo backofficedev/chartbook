@@ -352,6 +352,20 @@ class TestHandingOver:
         code = _launcher._start_and_wait(["x"], {})
         assert code < 0 and code & 0xFFFFFFFF == 0xC000013A
 
+    def test_on_windows_one_whose_python_is_gone_is_not_started(self, tmp_path):
+        """It does start there, and all that was said is `No Python at ...`, with no answer for `--json`."""
+        command = Path(_launcher.command_in(str(tmp_path)))
+        command.parent.mkdir()
+        command.write_text("", encoding="utf-8", newline="\n")
+        (tmp_path / "uv-receipt.toml").write_text('[tool]\nrequirements = [{ name = "chartbook-cli" }]\n', encoding="utf-8", newline="\n")
+        (tmp_path / "pyvenv.cfg").write_text(f"home = {tmp_path / 'gone'}\n", encoding="utf-8", newline="\n")
+        with pytest.raises(_launcher.NotTheToolError) as raised:
+            _launcher.hand_over(str(command), [], "win32")
+        assert str(raised.value) == (
+            f"The ChartBook tool at {command} cannot start: the Python it was installed with is gone.\n"
+            "Install it again:\n\n    uv tool install --reinstall chartbook-cli"
+        )
+
     def test_one_that_does_not_start_is_said(self, tmp_path, monkeypatch):
         """uv's tool whose Python has been removed: the command is there, and what runs it is not."""
         command = tmp_path / "chartbook"

@@ -176,7 +176,15 @@ def _its_python_is_gone(environment: str, platform: str = sys.platform) -> bool:
             home = next((line.partition("=")[2].strip() for line in said if line.partition("=")[0].strip().lower() == "home"), "")
     except OSError:
         return False  # no virtual one
-    return bool(home) and not os.path.isdir(home)
+    if not home:
+        return False
+    try:
+        os.stat(home)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        pass  # there, and not for everybody to look in, as a Python of the Microsoft Store is
+    return False
 
 
 def _has_the_tools_package(environment: str, python: Optional[str] = None) -> bool:
@@ -366,6 +374,8 @@ def hand_over(command: str, arguments: list, platform: str = sys.platform) -> in
     :raises NotTheToolError: If it cannot be started.
     """
     environment = _told(command)
+    if platform == "win32":
+        _check_its_python(command)
     try:
         if platform == "win32":
             return _start_and_wait([command, *arguments], environment)
@@ -379,6 +389,18 @@ def hand_over(command: str, arguments: list, platform: str = sys.platform) -> in
             f"The ChartBook tool at {command} could not be started ({error.strerror or error}).\n{_mend_said(_environment_of(command))}"
         ) from None
     raise AssertionError("os.execve returned")  # pragma: no cover - it replaces the process or raises
+
+
+def _check_its_python(command: str) -> None:
+    """Stop where a tool's own Python was uninstalled: on Windows its command starts all the same, and says only "No Python at ...".
+
+    :raises NotTheToolError: If it was.
+    """
+    environment = _environment_of(command)
+    if _its_python_is_gone(environment, "win32"):
+        raise NotTheToolError(
+            f"The ChartBook tool at {command} cannot start: the Python it was installed with is gone.\n{_mend_said(environment)}"
+        )
 
 
 def _start_and_wait(command: list, environment: Mapping[str, str]) -> int:
@@ -463,6 +485,8 @@ def _say_versions(command: Optional[str]) -> int:
         return 0
     from chartbook import _newer
 
+    if sys.platform == "win32":
+        _check_its_python(command)
     # The tool writes to this process, which is to read what it says of a later one to whoever is there
     a_person = {_newer.FOR_A_CLIENT_ENV_VAR: "1"} if _newer.at_a_terminal() else {}
     try:
