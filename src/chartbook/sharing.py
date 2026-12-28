@@ -24,6 +24,7 @@ exported: it is the pinning machine's, not the pipeline's.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -354,16 +355,26 @@ def _is_or_is_in(path: Path, folder: Path) -> bool:
     return False
 
 
-def _take_back(made: list) -> None:
-    """Remove files and folders that were made for nothing, in the order given; a folder with anything in it stays."""
+def _take_back(to: Path, before: set, made: list) -> None:
+    """Remove a store that was begun in a folder and holds nothing: all of it, or none of it.
+
+    With its ``store.json`` gone and a folder of it left, it would pass for a
+    store that a sync is still bringing, and the next export would not write one.
+
+    :param before: The names that were in the folder before.
+    :param made: What goes last, in this order: files of the store's own, and
+        the folders made to hold it. A folder with anything in it stays.
+    """
+    begun = [to / name for name in (os.listdir(to) if to.is_dir() else ()) if name not in before and name not in (MARKER_FILE, README_FILE)]
+    for tree in begun:
+        for folder, _, _ in os.walk(tree, topdown=False):
+            with contextlib.suppress(OSError):
+                os.rmdir(folder)
+    if any(os.path.lexists(tree) for tree in begun):
+        return
     for path in made:
-        try:
-            if path.is_dir():
-                path.rmdir()
-            else:
-                path.unlink(missing_ok=True)
-        except OSError:
-            continue
+        with contextlib.suppress(OSError):
+            path.rmdir() if path.is_dir() else path.unlink(missing_ok=True)
 
 
 def export(
@@ -437,10 +448,11 @@ def export(
     if there.exists() and any(there.iterdir()):
         raise SharingError(f"{there} is there already: export into another folder.")
     makes_it = target.layout() is None
+    before = set(os.listdir(to)) if to.is_dir() else set()
     not_there = [path for path in (to / MARKER_FILE, to / README_FILE, to, *to.parents) if not os.path.lexists(path)]
     done = copy_snapshots(records, target, echo)
     if makes_it and not done.copied:
-        _take_back(not_there)  # every one was refused: a folder with no snapshot in it is nothing to send
+        _take_back(to, before, not_there)  # every one was refused: a folder with no snapshot in it is nothing to send
     if makes_it and target.layout() is not None:
         target.set_owner("")  # it is to be sent to someone: it says nothing of who made it
     return done
