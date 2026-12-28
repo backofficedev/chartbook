@@ -263,7 +263,7 @@ def _date_range(resolved: str, date_col: str, entry: Optional[dict] = None) -> O
         elif not schema[date_col].is_temporal():
             return None
         first, last = (
-            frame.select(column.min().alias("first"), column.max().alias("last")).collect().row(0)
+            frame.select(column.min().alias("first"), column.max().alias("last")).collect(engine="streaming").row(0)
         )
     except (Exception, pl.exceptions.PanicException):  # noqa: BLE001 - polars raises many types for "not readable", and panics
         return None

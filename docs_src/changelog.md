@@ -289,6 +289,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A fault in a store's entry in `catalog.toml`, or in the file of `claims write --from-json` and `tables write --from-json`, names the file, and the value in it.
 - `chartbook add` of a pipeline that is in `[dependencies]` already says that `chartbook lock inputs` pins what `chartbook.lock` does not have of it.
 - `chartbook link`, `chartbook config`, and `chartbook catalog disable` or `enable`, typed again with nothing to change, leave their file as it is.
+- **A site is built in little memory, however many rows a small file has.** `chartbook docs build` and `chartbook snapshot` read a dataframe of up to 50 MB whole to preview it, and a well compressed file of 18 MB can hold 20 million rows: building its site took 1.9 GB, and takes 0.4.
+- A dataframe with a column that has values only in rows with no date shows its preview. The site left the whole preview out.
 
 ## [0.8.0] - 2026-12-24
 

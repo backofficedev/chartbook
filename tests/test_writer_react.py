@@ -108,6 +108,16 @@ class TestReadingFiles:
         assert late["start"] == pytest.approx(15 / 29, abs=1e-3) and late["end"] == 1 and late["fill"] == 0.5
         assert set(shown["sparks"]) == {"a", "late"}
 
+    def test_a_column_with_values_only_where_there_is_no_date_leaves_the_rest_of_the_page(self, tmp_path):
+        """One such column stopped the whole preview: `None - datetime`."""
+        path = tmp_path / "d.parquet"
+        days = [None, *pl.date_range(pl.date(2000, 1, 1), pl.date(2000, 1, 5), eager=True)]
+        pl.DataFrame({"date": days, "a": [0, 1, 2, 3, 4, 5], "undated": [7, None, None, None, None, None]}).write_parquet(path)
+        shown = describe_frame(path, "date")
+        assert [row[1] for row in shown["preview"]["rows"]] == [5, 4, 3, 2, 1, 0]  # the row with no date is last
+        assert shown["coverage"]["columns"][1] == {"name": "undated", "start": None, "end": None, "fill": 0.1667}
+        assert set(shown["sparks"]) == {"a"}
+
     def test_the_shape_of_data_with_several_rows_a_date_is_each_dates_mean(self, tmp_path):
         """Every nth row of three towns jumped from one to another: a straight rise was drawn as a zigzag."""
         path = tmp_path / "towns.parquet"
