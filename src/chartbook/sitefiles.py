@@ -1017,7 +1017,8 @@ def write_pasted_pictures(notebook: dict, copied: Path) -> int:
     changed = 0
     for number, text in markdown_cells(notebook):
         attached = notebook["cells"][number].get("attachments")
-        moved = {}
+        moved: dict = {}
+        used: dict = {}  # the name each picture of the cell has here: image.png and image.jpg may both be PNGs
         for written in link_targets(text) if isinstance(attached, dict) else []:
             target = as_the_page_reads(written)
             name = target[len("attachment:"):]
@@ -1031,6 +1032,10 @@ def write_pasted_pictures(notebook: dict, copied: Path) -> int:
             except (TypeError, ValueError):
                 continue
             named = Path(_plain_path(unquote(name).replace("\\", "/").replace("/", "_"))).stem.lstrip(".") or "picture"
+            plainly, again = named, 1
+            while used.setdefault(f"{named}{_PASTED[kinds[0]]}".casefold(), content) != content:
+                again += 1
+                named = f"{plainly}-{again}"
             plain = f"{NOTEBOOK_FILES_DIR}/+pasted/{_plain_path(copied.stem)}/{number}/{named}{_PASTED[kinds[0]]}"
             target_file = copied.parent / plain
             target_file.parent.mkdir(parents=True, exist_ok=True)
@@ -1068,8 +1073,8 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
     copied: list = []
     for page in sorted(Path(html_dir).rglob("*.html")):
         folder = page.relative_to(html_dir).parent
-        if folder.parts[:1] == (VERSIONS_DIR,):
-            continue  # each version's site is built on its own
+        if folder.parts[:1] in ((VERSIONS_DIR,), ("_static",)):
+            continue  # each version's site is built on its own, and a chart's own file, often of megabytes, is no page
         for found in _PICTURE_IN_HTML.finditer(page.read_text(encoding="utf-8", errors="replace")):
             split = html.unescape(next(group for group in found.groups() if group is not None)).split("#")[0].split("?")[0]
             name = os.path.normpath(folder / unquote(split)) if split and ":" not in split and "\x00" not in split else ".."
@@ -1077,7 +1082,7 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
             if relative.is_absolute() or relative.parts[:1] in ((), ("..",)) or relative.suffix.lower() not in allowed:
                 continue
             source, target = Path(docs_dir) / relative, Path(html_dir) / relative
-            if target.exists() or not source.is_file():
+            if os.path.exists(target) or not os.path.isfile(source):  # which say no for a name no disk takes, and a Path raises
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
