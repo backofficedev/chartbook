@@ -128,17 +128,14 @@ class TestAtATerminal:
         assert said[asked + 1] == f"  acme/rates   (in your store: 1 snapshot, the newest of {commit[:7]})"
         assert said[asked + 2].startswith(ASKS)
         # What `chartbook add` says and does
-        assert f'Added to [dependencies] in {report / "chartbook.toml"}: "acme/rates" = {{}}' in said
-        assert "acme/rates: 1 pinned" in said and "Wrote chartbook.lock." in said
+        assert 'Added to [dependencies] in chartbook.toml: "acme/rates" = {}' in said
+        assert "acme/rates: 1 pinned" in said
         assert _declared(report) == {"acme/rates": {}}
         # And the build again, which reads what was pinned
         assert said.count("acme/report: build") == 2 and _built(report) == 1
-        assert "Ran build in 1 pipeline(s)." in said and "Error" not in result.output
+        assert "Built acme/report." in said and "Error" not in result.output
         # It ends as any run does: built, with the command that makes a snapshot, and nothing of what is not committed
-        assert said[-2:] == [
-            "acme/report: built.",
-            "  For other pipelines and the catalog: commit, then `chartbook snapshot`.",
-        ]
+        assert said[-3:] == ["Built acme/report.", "For other pipelines to read it, commit, then:", "  chartbook snapshot"]
 
     def test_enter_is_yes(self, work, store, monkeypatch, at_a_terminal):
         _stored(work, store, "acme/rates")
@@ -155,7 +152,7 @@ class TestAtATerminal:
         before = (report / "chartbook.toml").read_bytes()
         result = CliRunner().invoke(main, ["run"], input=answer)
         assert result.exit_code == 1
-        assert "Error: acme/report: its 'build' script exited with 1. Nothing after it was run." in result.output.splitlines()
+        assert "Error: acme/report: its 'build' script exited with 1." in result.output.splitlines()
         assert (report / "chartbook.toml").read_bytes() == before and not (report / "chartbook.lock").exists()
         assert _built(report) == 0
 
@@ -187,7 +184,7 @@ class TestAtATerminal:
         result = CliRunner().invoke(main, ["run"], input="n\n")
         assert result.exit_code == 1
         assert "acme/report: its code reads from a pipeline that chartbook.toml does not declare:" in result.output.splitlines()
-        assert "its build did not write 1 thing chartbook.toml declares: out (./out.csv)" in result.output
+        assert "its build did not write 1 thing chartbook.toml declares.\n  out (./out.csv)\n" in result.output
 
     def test_the_build_again_is_the_same_run_but_for_force(self, work, store, monkeypatch, at_a_terminal):
         """Found by review: with --force, each yes built every git dependency once more. What --force rebuilds was rebuilt a moment before."""
@@ -217,7 +214,7 @@ class TestAtATerminal:
         finally:
             (report / "chartbook.toml").chmod(0o644)
         assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
-        assert f"Error: {report / 'chartbook.toml'} could not be written: " in result.output
+        assert "Error: chartbook.toml could not be written: " in result.output
         assert _declared(report) == {}
 
     def test_a_build_that_is_another_script_of_the_run(self, work, store, monkeypatch, at_a_terminal):
@@ -260,7 +257,7 @@ class TestAtATerminal:
         result = CliRunner().invoke(main, ["run"], input="y\ny\n")
         assert result.exit_code == 3
         assert result.output.count("its code reads from a pipeline that chartbook.toml does not declare:") == 1
-        assert "Error: acme/report: its 'build' script exited with 3. Nothing after it was run." in result.output.splitlines()
+        assert "Error: acme/report: its 'build' script exited with 3." in result.output.splitlines()
         assert _declared(report) == {"acme/rates": {}}  # what was added at the yes stays
 
 
@@ -308,7 +305,7 @@ class TestWhereYesCannotWork:
 
     def _refused(self, result, report) -> None:
         assert result.exit_code == 1 and isinstance(result.exception, SystemExit), result.output
-        assert "Nothing after it was run." in result.output  # the build's own failure, said as ever
+        assert "\nError: acme/report: " in result.output  # the build's own failure, said as ever
         assert "does not declare:" not in result.output and ASKS not in result.output
         assert _declared(report) == {} and _built(report) == 0
 
@@ -503,9 +500,8 @@ class TestTheReadsOwnError:
         with pytest.raises(DependencyNotDeclaredError) as raised:
             data.path("acme/rates:out")
         said = str(raised.value).splitlines()
-        assert "To read from another pipeline, declare it. Your store has snapshots of this one:" in said
-        assert "    $ chartbook add acme/rates" in said
-        assert "(`chartbook run`, typed at a terminal, offers to.) Or say by hand where it is, then pin it:" in said
+        assert "To declare it, and pin its newest snapshot in your store:" in said
+        assert "  chartbook add acme/rates" in said
 
     def test_names_it_under_the_name_the_store_has(self, work, store, monkeypatch):
         """A read that spells the ID in another letter case is told the ID to add, not the spelling it used."""
@@ -517,7 +513,7 @@ class TestTheReadsOwnError:
         monkeypatch.setenv(resolve.BATCH_ENV_VAR, "1")
         with pytest.raises(DependencyNotDeclaredError) as raised:
             data.path("Acme/Rates:out")
-        assert "    $ chartbook add acme/rates" in str(raised.value).splitlines()
+        assert "  chartbook add acme/rates" in str(raised.value).splitlines()
 
     def test_does_not_name_it_for_a_pipeline_the_store_does_not_have(self, work, store, monkeypatch):
         """Found by review: followed, `chartbook add acme/nowhere` left an entry that stopped every later run at the pin."""
@@ -530,4 +526,4 @@ class TestTheReadsOwnError:
         with pytest.raises(DependencyNotDeclaredError) as raised:
             data.path("acme/nowhere:out")
         said = str(raised.value)
-        assert "chartbook add" not in said and "To read from another pipeline, say where it is, then pin it:" in said.splitlines()
+        assert "chartbook add" not in said and "Then pin it:\n  chartbook lock inputs" in said

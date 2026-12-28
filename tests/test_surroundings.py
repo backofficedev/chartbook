@@ -228,7 +228,7 @@ class TestTheProjectsOwnEnvironment:
         (project / "say.py").write_text("import sys\nopen('said', 'w', encoding='utf-8').write(sys.prefix)\n", encoding="utf-8", newline="\n")
         said = []
         assert run.run(project, "build", echo=said.append).exit_code == 0
-        assert "acme/apart: build    with the project's .venv" in said and not any(line.startswith("note:") for line in said)
+        assert "acme/apart: build    with the project's .venv" in said and not any(line.startswith("Note:") for line in said)
         assert os.path.samefile((project / "said").read_text(encoding="utf-8"), project / ".venv")
         (project / ".venv").rename(project / "elsewhere")
         report = run.run(project, "odd", echo=said.append)
@@ -433,7 +433,7 @@ class TestAnEnvironmentLeftUnused:
         _write_toml(project / "chartbook.toml", {"project": {"id": "acme/shared"}, "scripts": {"build": script}})
         said = []
         assert run.run(project, "build", echo=said.append).exit_code == 0
-        return [line for line in said if line.startswith("note:")]
+        return [line for line in said if line.startswith("Note:")]
 
     def test_a_build_says_which_python_it_runs_with(self, shared):
         project, own, base = shared

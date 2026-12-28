@@ -26,7 +26,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import tomlfile
+from chartbook import _say, tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import build_diagnostics
 from chartbook.identity import get_git_remote_url, strip_url_credentials
@@ -102,12 +102,9 @@ def not_built_hint(manifest: dict, there: str = "") -> str:
     :param there: `` --project-dir FOLDER`` where the pipeline is not in the
         folder the check was typed in (:func:`chartbook.run.in_its_folder`).
     """
-    build = (
-        f"`chartbook run{there}` builds it"
-        if manifest["project"].get("build")
-        else "build its outputs (it has no build script for `chartbook run` to run)"
-    )
-    return f"Nothing is built yet: {build}."
+    if manifest["project"].get("build"):
+        return f"Nothing is built yet. To build it:\n  chartbook run{there}"
+    return "Nothing is built yet, and there is no build script for `chartbook run` to run."
 
 
 @dataclass(frozen=True)
@@ -136,6 +133,15 @@ class Problem:
         if not self.field:  # a fault of the whole table: no key to name
             return f"{shown}: [{self.table}] {self.message}"
         return f"{shown}: [{self.table}] {self.field}: {self.message}"
+
+
+class Recommended(UserWarning):
+    """A field that the policy recommends and an entry does not have: one warning each, which a person is shown an entry a line."""
+
+    def __init__(self, file, table: str, field: str):
+        super().__init__(f"{file}: [{table}] {field}: recommended, but missing or empty")
+        self.table = table
+        self.field = field
 
 
 def display_path(path: Path, relative_to: Optional[Path] = None) -> Path:
@@ -236,11 +242,7 @@ def check_required_fields(
     for toml_file, table, field in missing(("required",)):
         problems.append(Problem(toml_file, table, field, f"required by {policy_label}, but missing or empty"))
     for toml_file, table, field in missing(("recommended",)):
-        warnings.warn(
-            f"{display_path(toml_file, base_dir)}: [{table}] {field}: recommended, but missing or empty",
-            UserWarning,
-            stacklevel=2,
-        )
+        warnings.warn(Recommended(display_path(toml_file, base_dir), table, field), stacklevel=2)
     return problems
 
 
@@ -904,7 +906,7 @@ def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
         locked = lock.read_lock(pipeline_dir)
     except lock.LockError as error:
         detail = str(error).removeprefix(f"Cannot read {lock_path}: ")
-        warnings.warn(f"{lock_path}: not checked. {detail}", UserWarning, stacklevel=3)
+        warnings.warn(f"{lock_path}: not checked. {detail[:1].upper()}{detail[1:]}", UserWarning, stacklevel=3)
         return None
     if locked is None:
         return set()
@@ -2320,7 +2322,7 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                 if beside:
                     first = display_path(beside[0], base_dir)
                     warnings.warn(
-                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {len(beside)} file(s) beside it, as {first}. This project's own site and `chartbook publish` "
+                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {_say.count(len(beside), 'file')} beside it, as {first}. This project's own site and `chartbook publish` "
                         f"have them, and a catalog, which has the one file that is declared, shows it without them. For both, write the report as one file: "
                         f"`embed-resources: true` in Quarto, `self_contained: true` in R Markdown.",
                         UserWarning,

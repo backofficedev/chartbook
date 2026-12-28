@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
-from chartbook import _surroundings
+from chartbook import _say, _surroundings
 from chartbook import check as check_mod
 from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
@@ -924,7 +924,7 @@ def _check_cone_licenses(
                     asset_id=asset_id,
                     expiration=exp_str,
                     expired=True,
-                    message=f"license expired on {exp_date.isoformat()} ({-delta} day(s) ago).",
+                    message=f"license expired on {exp_date.isoformat()} ({_say.count(-delta, 'day')} ago).",
                 )
             )
         elif delta <= within_days:
@@ -933,7 +933,7 @@ def _check_cone_licenses(
                     asset_id=asset_id,
                     expiration=exp_str,
                     expired=False,
-                    message=f"license expires on {exp_date.isoformat()} (in {delta} day(s)).",
+                    message=f"license expires on {exp_date.isoformat()} (in {_say.count(delta, 'day')}).",
                 )
             )
 
@@ -1069,10 +1069,10 @@ def evaluate_review_policies(
                         asset=aid,
                         severity=severity,
                         message=(
-                            f"{label}: requires >= {min_count} current {scope} review(s)"
+                            f"{label}: requires >= {min_count} current {scope} {'review' if min_count == 1 else 'reviews'}"
                             + (f" matching {match_desc}" if match_desc else "")
                             + f", found {len(reviewers)}"
-                            + (f" ({len(matched)} reviews, by {len(reviewers)} reviewer(s); min_count counts "
+                            + (f" ({len(matched)} reviews, by {_say.count(len(reviewers), 'reviewer')}; min_count counts "
                                f"distinct reviewers)" if len(matched) > len(reviewers) else "")
                             + "."
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
@@ -1536,7 +1536,7 @@ def _audit(
                 where="chartbook claims audit" if tuple(kinds) == ("Claim",) else "chartbook audit",
             )
         if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != noun:
-            raise TargetNotFoundError(f"{noun} {target!r} (resolved to {_shown(canon_target)!r}) not found.")
+            raise TargetNotFoundError(f"No {noun.lower()} is named {_shown(canon_target)}.")
         target_ids = [canon_target]
     else:
         target_ids = sorted(
@@ -1813,7 +1813,7 @@ def _audit(
             trust_level = None if config.untrusted_source() else config.trust_of(base)
             if trust_level is None:
                 msg = (
-                    f"Skipping auto-enabled settings.toml auditor(s) ({', '.join(auto_names)}) "
+                    f"Skipping auto-enabled settings.toml {'auditor' if len(auto_names) == 1 else 'auditors'} ({', '.join(auto_names)}) "
                     f"on untrusted folder {base}. Run `chartbook trust` or pass --auditor explicitly."
                 )
                 report_warnings.append(msg)
@@ -2143,13 +2143,6 @@ def impact_analysis(
 # ---------------------------------------------------------------------------
 
 
-def _short_hash(h: Optional[str]) -> str:
-    if not h:
-        return "none"
-    body = h.split(":", 1)[1] if ":" in h else h
-    return f"{body[:8]}…"
-
-
 def _by_reviewer(revs: Sequence[Mapping[str, Any]]) -> list:
     """*revs* with one review per reviewer (:func:`_reviewer_of`), their latest: a person is counted and named once, with what they said last."""
     kept: dict = {}
@@ -2176,175 +2169,142 @@ def _stale_pipeline_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
     said = []
     for r in revs:
         why = str(r.get("why") or "the pin is not what it reviewed.")
-        said.append(f"whole-dependency review by {_format_review_tags([r])} is STALE: {why}")
+        said.append(f"the review of the whole dependency by {_format_review_tags([r])} is out of date: {why}")
     return said
 
 
+def _reviews_said(of) -> str:
+    """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
+    said = []
+    if of.current_value:
+        said.append(f"numbers reviewed by {_format_review_tags(of.current_value)}")
+    if of.current_definition:
+        said.append(f"definition reviewed by {_format_review_tags(of.current_definition)}")
+    if of.value_refreshed_since_review and not of.current_value:
+        said.append("the review of its numbers is out of date: they changed since")
+    return "; ".join(said) or "not reviewed"
+
+
+def _of_one_audited(c) -> list[str]:
+    """What the report says of one claim or table below its line: what is wrong, and what is upstream that a reader should know."""
+    lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors, *c.lock_errors, *c.unresolved_upstream)]
+    lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
+    own = c.own_reviews
+    if own is not None:
+        # A review recorded before 0.7.0 is out of date for that alone: said, with the line that records it again
+        old = [r for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why")]
+        lines += [f"! the review by {_format_review_tags([r])} is out of date: {r['why']}" for r in old]
+        if own.open_hole:
+            lines += [f"! {said}" for said in _stale_pipeline_said(own.stale_pipeline)]
+    for v in c.verifiers:
+        mark = "✓" if v.status in ("passed", "static_ok") else "✗" if v.status in ("failed", "static_error") else "-"
+        lines.append(f"{mark} [{v.tool}] {v.target}: {v.status}" + (f", {v.message}" if v.message else ""))
+    not_reviewed, no_origin = [], []
+    for a in c.cone_assets:
+        shown = _shown(a.asset_id)
+        if any(said.startswith((f"{shown} ", f"{shown}:")) for said in c.unresolved_upstream):
+            continue  # said above
+        stale = _stale_pipeline_said(a.stale_pipeline) if not a.current_value and not a.current_definition else []
+        lines += [f"! {shown}: {said}" for said in stale]
+        if a.value_refreshed_since_review and not a.current_value:
+            lines.append(f"! {shown}: {_reviews_said(a)}")
+        elif a.open_hole and not stale:
+            not_reviewed.append(shown)
+        if a.unprovenanced:
+            no_origin.append(shown)
+    for which, what in ((not_reviewed, "not reviewed"), (no_origin, "with no `depends_on`")):
+        if which:
+            more = f" and {len(which) - 3} more" if len(which) > 3 else ""
+            lines.append(f"- upstream, {what}: {', '.join(which[:3])}{more}")
+    lines += [f"- {len(sh.shared_by)} claims rest on {sh.source_id}: {', '.join(sh.shared_by)}" for sh in c.shared_sources]
+    return lines
+
+
 def format_audit_report(report: AuditReport) -> str:
-    """Format an :class:`AuditReport` as crisp human-readable terminal text."""
+    """An :class:`AuditReport` as a person reads it: whether all is well, a line for each claim and table, and below each what is not."""
+
     lines: list[str] = []
-    if not report.claims:
-        lines.append(f"No claims declared in {report.root}.")
-    for c in report.claims:
-        lines.append(f"{_shown(c.claim_id)}  (spec: {_short_hash(c.spec_hash)}  val: {_short_hash(c.content_hash)})")
-        if c.inline_ok:
-            lines.append("  Inline checks:  OK")
-        else:
-            lines.append(f"  Inline checks:  FAILED ({len(c.inline_errors)} issue(s))")
-            for err in c.inline_errors:
-                lines.append(f"    ! {err}")
-        if c.tex_checks_total or c.tex_errors:
-            if not c.tex_errors:
-                lines.append(f"  LaTeX checks:   OK ({c.tex_checks_total} \\cbcheck)")
-            else:
-                lines.append(f"  LaTeX checks:   FAILED ({len(c.tex_errors)} of {c.tex_checks_total})")
-                for err in c.tex_errors:
-                    lines.append(f"    ! {err}")
-        if c.own_reviews is not None:
-            own = c.own_reviews
-            cur_count = len(_by_reviewer(own.current_definition)) + len(_by_reviewer(own.current_value))
-            if own.open_hole:
-                lines.append(
-                    "  Reviews:        0 current (OPEN HOLE — val: STALE, the claim changed since its last value review)"
-                    if own.value_refreshed_since_review else "  Reviews:        0 current (OPEN HOLE — unreviewed)"
-                )
-                for said in _stale_pipeline_said(own.stale_pipeline):
-                    lines.append(f"    ! {said}")
-            else:
-                bits: list[str] = []
-                if own.current_definition:
-                    bits.append(f"def: {_format_review_tags(own.current_definition)}")
-                if own.current_value:
-                    bits.append(f"val: {_format_review_tags(own.current_value)}")
-                elif own.value_refreshed_since_review:
-                    bits.append("val: STALE (value refreshed since last value review)")
-                lines.append(f"  Reviews:        {cur_count} current  " + "  ".join(bits))
-            # A review recorded before 0.7.0 is stale for that alone: said, with the line that records it again
-            for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value else ():
-                if r.get("why"):
-                    lines.append(f"    ! review by {_format_review_tags([r])} is STALE: {r['why']}")
-        if c.cone_assets:
-            counts: dict[str, int] = {}
-            for a in c.cone_assets:
-                k = a.kind.lower()
-                counts[k] = counts.get(k, 0) + 1
-            count_str = ", ".join(f"{n} {k}{'s' if n != 1 else ''}" for k, n in sorted(counts.items()))
-            lines.append(f"  Upstream cone:  {count_str}")
-            for a in c.cone_assets:
-                missing = any(said.startswith(f"{_shown(a.asset_id)} ") or said.startswith(f"{_shown(a.asset_id)}:") for said in c.unresolved_upstream)
-                mark = "!" if (missing or a.open_hole or a.value_refreshed_since_review or a.unprovenanced) else "✓"
-                notes: list[str] = []
-                if missing:
-                    notes.append("NOT FOUND upstream")
-                if a.current_definition:
-                    notes.append(f"def-review: {_format_review_tags(a.current_definition)}")
-                if a.current_value:
-                    notes.append(f"val-review: {_format_review_tags(a.current_value)}")
-                elif a.value_refreshed_since_review:
-                    notes.append("val-review: STALE (hash moved)")
-                if a.open_hole:
-                    notes.append("0 current reviews (OPEN HOLE)")
-                if not a.current_value and not a.current_definition:
-                    notes.extend(_stale_pipeline_said(a.stale_pipeline))
-                if a.unprovenanced:
-                    notes.append("unprovenanced (no depends_on)")
-                suffix = "  " + "  ".join(notes) if notes else ""
-                lines.append(f"    {mark} {_shown(a.asset_id)}{suffix}")
-        if c.shared_sources:
-            for sh in c.shared_sources:
-                lines.append(
-                    f"  Shared source:  {sh.source_id} is shared by {len(sh.shared_by)} claims ({', '.join(sh.shared_by)})"
-                )
-        if c.verifiers:
-            for v in c.verifiers:
-                mark = "✓" if v.status in ("passed", "static_ok") else "!"
-                extra = f" — {v.message}" if v.message else ""
-                lines.append(f"  Verifier:       {mark} [{v.tool}] {v.target} ({v.status}){extra}")
-        if c.license_issues:
-            for li in c.license_issues:
-                lines.append(f"  License:        ! {li.asset_id}: {li.message}")
-        else:
-            lines.append("  Licenses:       OK (0 expired)")
-        if c.lock_errors:
-            for lerr in c.lock_errors:
-                lines.append(f"  Lockfile:       ! {lerr}")
-        for said in c.unresolved_upstream:
-            lines.append(f"  Upstream:       ! {said}")
+    if report.claims:
+        kinds: dict[str, int] = {}
+        for c in report.claims:
+            kind = c.to_dict()["kind"]
+            kinds[kind] = kinds.get(kind, 0) + 1
+        has = ", ".join(_say.count(number, kind) for kind, number in kinds.items())
+        cited = sum(c.tex_checks_total for c in report.claims)
+        has += f", {_say.count(cited, f'{chr(92)}cbcheck citation')}" if cited else ""
+        lines.append(f"Audit of {report.root}: {_say.good('OK') if report.ok else _say.bad('FAILED')} ({has})")
+        shown = [(_shown(c.claim_id).removeprefix(f"{report.root}:"), c) for c in report.claims]
+        widest = max(len(name) for name, _ in shown)
+        for name, c in shown:
+            reviews = "" if c.own_reviews is None else _reviews_said(c.own_reviews)
+            lines.append(f"  {'✓' if c.ok else '✗'} {name.ljust(widest) if reviews else name}{'   ' + reviews if reviews else ''}")
+            lines += [f"      {said}" for said in _of_one_audited(c)]
+    else:
+        lines.append(f"Nothing to audit: {report.root} declares no claim and no table.")
 
     if report.output_locks is not None:
-        ol = report.output_locks
-        checks = ol.get("checks") or []
-        orphans = ol.get("orphans") or []
-        drift = ol.get("date_col_drift") or []
-        unlocked = ol.get("unlocked") or []
-        if ol.get("error") or checks or orphans or drift or (ol.get("require_outputs") and unlocked):
-            lines.append("")
-            lines.append(f"Output locks: {'OK' if ol.get('ok', True) else 'FAILED'}")
-            if ol.get("error"):
-                lines.append(f"  ! {ol['error']}")
-            def _cone_tag(entry: dict) -> str:
-                if "in_cone" not in entry:
-                    return ""
-                return " [in cone]" if entry.get("in_cone") else " [outside cone]"
-
-            for item in checks:
-                mark = "✓" if item["status"] in ("EXACT", "MATCH", "APPENDED") else (
-                    "-" if item["status"] == "UNBUILT" else "!"
-                )
-                fallback = f"{mark} {item['name']}: {item['detail']}"
-                lines.append(f"  {item.get('message') or fallback}{_cone_tag(item)}")
-            for orph in orphans:
-                lines.append(f"  ✗ {orph['name']} ({orph['kind']}): locked in chartbook.lock but no longer declared{_cone_tag(orph)}")
-            for dr in drift:
-                lines.append(
-                    f"  ✗ {dr['name']} ({dr['kind']}): date_col is {dr['manifest_date_col']!r} in chartbook.toml "
-                    f"but {dr['lock_date_col']!r} in chartbook.lock{_cone_tag(dr)}"
-                )
-            if ol.get("require_outputs") and unlocked:
-                for u in unlocked:
-                    lines.append(f"  ! {u['name']} ({u['kind']}): unlocked ([policy.locks] require_outputs = true){_cone_tag(u)}")
-
+        lines += _output_locks_said(report.output_locks)
     if report.problems:
-        lines.append("")
-        lines.append(f"Problems: {len(report.problems)} not owned by an audited claim or table")
-        for said in report.problems:
-            lines.append(f"  ! {said}")
-
+        lines.append(f"{_say.count(len(report.problems), 'problem')} of no one claim or table:")
+        lines += [f"  ✗ {said}" for said in report.problems]
     if report.policy_violations:
-        lines.append("")
-        lines.append(f"Policy: {len(report.policy_violations)} finding(s)")
-        for v in report.policy_violations:
-            lines.append(f"  [{v.severity}] {v.asset}: {v.message}")
-
+        lines.append(f"{_say.count(len(report.policy_violations), 'finding')} of the policy:")
+        lines += [f"  {'✗' if v.severity == 'error' else '!'} {_shown(v.asset) if v.asset else ''}: {v.message}" for v in report.policy_violations]
     for pr in report.plugin_results:
-        lines.append("")
-        lines.append(f"Auditor [{pr.auditor}]: {'OK' if pr.ok else 'FAILED'} — {pr.summary}")
-        for f in pr.findings:
-            prefix = f"{f.asset}: " if f.asset else ""
-            lines.append(f"  [{f.severity}] ({f.code}) {prefix}{f.message}")
-
-    for w in report.warnings:
-        lines.append(f"Warning: {w}")
-
+        lines.append(f"Auditor {pr.auditor}: {'OK' if pr.ok else 'FAILED'}. {pr.summary}")
+        lines += [f"  [{f.severity}] ({f.code}) {f'{f.asset}: ' if f.asset else ''}{f.message}" for f in pr.findings]
+    lines += [f"Warning: {said}" for said in report.warnings]
     return "\n".join(lines)
+
+
+def _output_locks_said(locks: Mapping) -> list[str]:
+    """How the outputs stand beside chartbook.lock: how many match, and a line for each that does not."""
+
+    checks = locks.get("checks") or []
+    fine = [one for one in checks if one["status"] in ("EXACT", "MATCH", "APPENDED")]
+
+    def reach(one: Mapping) -> str:
+        # Asked of one claim: whether what it says of an output bears on it
+        return "" if "in_cone" not in one else " (upstream of this)" if one["in_cone"] else " (not upstream of this)"
+
+    wrong = [f"  ✗ {locks['error']}"] if locks.get("error") else []
+    for one in checks:
+        if one not in fine:
+            said = one.get("message") or f"{'-' if one['status'] == 'UNBUILT' else '✗'} {one['name']}: {one['detail']}"
+            wrong.append(f"  {said}{reach(one)}")
+    wrong += [f"  ✗ {one['name']} ({one['kind']}): locked, and no longer declared{reach(one)}" for one in locks.get("orphans") or []]
+    wrong += [
+        f"  ✗ {one['name']} ({one['kind']}): date_col is {one['manifest_date_col']!r} in chartbook.toml but {one['lock_date_col']!r} in chartbook.lock{reach(one)}"
+        for one in locks.get("date_col_drift") or []
+    ]
+    if locks.get("require_outputs"):
+        wrong += [f"  ✗ {one['name']} ({one['kind']}): not locked, and [policy.locks] asks for it{reach(one)}" for one in locks.get("unlocked") or []]
+    lines = [f"{_say.count(len(fine), 'output')} {'matches' if len(fine) == 1 else 'match'} chartbook.lock."] if fine else []
+    if wrong:
+        lines += ["Outputs beside chartbook.lock:" if locks.get("ok", True) else "The outputs do not match chartbook.lock:", *wrong]
+    return lines
+
+
+#: What an edge of the graph is called where a person reads it
+_HOW_IT_IS_REACHED = {"depends_on": "", "cb_link": "by a link", "provenance": "as its source"}
 
 
 def format_impact_report(report: ImpactReport) -> str:
     """Format an :class:`ImpactReport` as concise terminal text."""
-    lines = [f"Downstream impact of {_shown(report.source)}:"]
+
     if not report.impacted_assets and not report.impacted_tex:
-        lines.append("  No downstream assets, claims, or citations in the LaTeX paper depend on it.")
-        return "\n".join(lines)
-    if report.impacted_assets:
-        lines.append(f"  Assets ({len(report.impacted_assets)}):")
-        for item in report.impacted_assets:
-            # A pipeline's ID is no asset's: read as one, `rates_paper` would show as dataframe/rates_paper
-            shown = item["id"] if item["kind"] == "Pipeline" else _shown(item["id"])
-            lines.append(f"    - {item['kind']} {shown} (via {item['via']}, depth {item['depth']})")
+        return f"Nothing depends on {_shown(report.source)}: no asset of this project, and no citation in its paper."
+    reached = [_say.count(len(report.impacted_assets), "asset")] if report.impacted_assets else []
     if report.impacted_tex:
-        lines.append(f"  LaTeX citations ({len(report.impacted_tex)}):")
-        for hit in report.impacted_tex:
-            lines.append(f"    - {hit['file']}:{hit['line']}: {hit['macro']}")
+        reached.append(_say.count(len(report.impacted_tex), "citation in the paper", "citations in the paper"))
+    alone = len(report.impacted_assets) + len(report.impacted_tex) == 1
+    lines = [f"{' and '.join(reached)} {'depends' if alone else 'depend'} on {_shown(report.source)}:"]
+    # A pipeline's ID is no asset's: read as one, `rates_paper` would show as dataframe/rates_paper
+    lines += _say.rows(
+        (item["id"] if item["kind"] == "Pipeline" else _shown(item["id"]), _HOW_IT_IS_REACHED.get(item["via"], item["via"]) if item["depth"] == 1 else f"{item['depth']} steps away")
+        for item in report.impacted_assets
+    )
+    lines += _say.rows((f"{hit['file']}:{hit['line']}", hit["macro"]) for hit in report.impacted_tex)
     if report.depth_capped:
-        lines.append(f"  (Traversal capped at depth {DEEPEST}.)")
+        lines.append(f"What is more than {DEEPEST} steps away was not looked for.")
     return "\n".join(lines)

@@ -217,7 +217,7 @@ class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
         assert f"`chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}` moves it" in said and "`chartbook store remove team`" in said
         assert "1 already pinned" in said and "moved," not in said
         # As for anything an update could not take: said, counted, and the command fails
-        assert result.exit_code == 1 and "1 thing(s) could not be pinned." in said
+        assert result.exit_code == 1 and "1 pin could not be made." in said
 
     def test_a_snapshot_newer_than_the_pin_is_still_taken(self, pinned_in_a_store_that_goes_away):
         consumer, prod = pinned_in_a_store_that_goes_away["consumer"], pinned_in_a_store_that_goes_away["prod"]
@@ -257,7 +257,7 @@ class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
 
 
 class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
-    """Finding 3: ``store move`` passed over a source it could not reach, said "Moved 0 snapshot(s)", and sent the pipeline's next snapshots to the target."""
+    """Finding 3: ``store move`` passed over a source it could not reach, said "Moved 0 snapshots", and sent the pipeline's next snapshots to the target."""
 
     @pytest.mark.parametrize("options", [[], ["--dry-run"], ["--keep"]])
     def test_an_unreachable_store_is_named_and_nothing_moves_or_is_rerouted(self, tmp_path, monkeypatch, options):
@@ -284,7 +284,7 @@ class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
         (tmp_path / "team.not-mounted").rename(team)
         moved = _run("store", "move", "acme/prod", "--to", "default")
         assert moved.exit_code == 0, moved.output
-        assert "Moved 1 snapshot(s)" in moved.output
+        assert "Moved 1 snapshot" in moved.output
         assert any(taken.same_moment(newest.commit, newest.made_at) for taken in snapshot.all_snapshots(FolderStore(local)))
 
     def test_a_snapshot_that_several_stores_hold_is_counted_once(self, tmp_path, monkeypatch):
@@ -304,7 +304,7 @@ class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
         assert transfer.move("acme/prod", Stores.configured(), "three", dry_run=True) == (2, size)
         result = _run("store", "move", "acme/prod", "--to", "three")
         assert result.exit_code == 0, result.output
-        assert "Moved 2 snapshot(s)" in result.output
+        assert "Moved 2 snapshots" in result.output
         assert len(snapshot.all_snapshots(FolderStore(three))) == 2
         assert not snapshot.all_snapshots(FolderStore(one)) and not snapshot.all_snapshots(FolderStore(two))
 
@@ -338,7 +338,7 @@ class TestAudit19StoreAddReadsARelativeFolderFromWhereItIsTyped:
         here, catalog = typed_in
         result = _run("store", "add", "team", "./nonesuch")
         assert result.exit_code != 0
-        assert "Store folder does not exist" in result.output and str(Path("nonesuch").resolve()) in result.output
+        assert "There is no folder nonesuch." in result.output
         assert "team" not in tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]
 
     def test_a_folder_under_the_home_folder_is_written_as_typed(self, typed_in, tmp_path, monkeypatch):
@@ -392,7 +392,7 @@ class TestAudit19StoreExportRefusesTheStoreItComesFrom:
         snapshot.make(prod, FolderStore(root), made_at=LONG_AGO)
         result = _run("store", "export", "acme/prod", "--to", str(tmp_path / "store-sent"))  # beside it, its name beginning alike
         assert result.exit_code == 0, result.output
-        assert "Exported 1 snapshot(s)" in result.output
+        assert "Exported 1 snapshot" in result.output
 
 
 def _store_commands() -> list:
@@ -631,7 +631,7 @@ class TestAudit19TheFirstStoreCanBeAwayToo:
         assert result.exit_code == 0 and "not moved" not in result.output, result.output
         assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)
         moved = _run("store", "move", "acme/prod", "--to", "third")
-        assert moved.exit_code == 0 and "Moved 1 snapshot(s)" in moved.output, moved.output
+        assert moved.exit_code == 0 and "Moved 1 snapshot" in moved.output, moved.output
 
 
 @pytest.mark.filterwarnings("ignore:Store .* is unreachable")
@@ -697,7 +697,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     def test_pin_check_says_beside_its_advice_that_a_store_is_away(self, from_a_colleague):
         consumer = from_a_colleague["consumer"]
         lines = _run("lock", "inputs", "--check", "--project-dir", str(consumer)).output.splitlines()
-        offered = lines.index(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/prod --project-dir {consumer}")
+        offered = lines.index(f"    chartbook lock inputs --update acme/prod --project-dir {consumer}")
         beside = " ".join(lines[offered + 1].split())
         assert beside == (
             "(The store second cannot be reached now: while it cannot, the update moves a pin only to a snapshot newer "
@@ -737,8 +737,8 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     def test_with_no_store_away_the_advice_is_as_it_was(self, from_a_colleague, tmp_path):
         (tmp_path / "second.not-mounted").rename(tmp_path / "second")
         lines = _run("lock", "inputs", "--check", "--project-dir", str(from_a_colleague["consumer"])).output.splitlines()
-        offered = lines.index(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/prod --project-dir {from_a_colleague['consumer']}")
-        assert "cannot be reached" not in lines[offered + 1]
+        offered = lines.index(f"    chartbook lock inputs --update acme/prod --project-dir {from_a_colleague['consumer']}")
+        assert not any("cannot be reached" in line for line in lines[offered + 1:])
 
 
 class TestAudit19TheStoreIsToldByWhatTheDiskSaysNotByItsSpelling:
@@ -833,7 +833,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         with pytest.raises(StoreError, match="nothing of a store is in its folder.*chartbook store remove first.*chartbook store add first "):
             snapshot.make(other, made_at=LATER)
         removed = _run("store", "remove", "first")
-        assert removed.exit_code == 0 and "New snapshots go to store second now" in removed.output
+        assert removed.exit_code == 0 and "New snapshots go to second now, the first in " in removed.output
         assert _run("store", "add", "first", str(there["first"])).exit_code == 0
         second = _run("store", "remove", "second"), _run("store", "add", "second", str(there["second"]))
         assert [done.exit_code for done in second] == [0, 0]
@@ -922,7 +922,7 @@ class TestAudit19AMoveIntoANewFirstStoreMakesIt:
         snapshot.make(prod, store_names=["team"], made_at=LONG_AGO)
         result = _run("store", "move", "acme/prod", "--to", "mine", *options)
         assert result.exit_code == 0, result.output
-        assert ("Would move 1 snapshot(s)" if options else "Moved 1 snapshot(s)") in result.output
+        assert ("Would move 1 snapshot" if options else "Moved 1 snapshot") in result.output
         assert first.is_dir() is not bool(options)
 
 

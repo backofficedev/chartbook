@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from chartbook import hashing, jsonfile
+from chartbook import _say, hashing, jsonfile
 from chartbook.replacing import rename_when_let, write_whole
 from chartbook.store import (
     holds_v1,
@@ -303,7 +303,7 @@ def _switched_whole(root: Path, journal: "_Journal") -> bool:
     missing = sorted(name for name in [*journal.moved.values(), *journal.records.values()] if not os.path.lexists(root / name))
     if missing:
         raise MigrateError(
-            f"The journal of a migrate of the store at {root} ({TMP_DIR}/{JOURNAL}) says {len(missing)} file(s) were "
+            f"The journal of a migrate of the store at {root} ({TMP_DIR}/{JOURNAL}) says {_say.count(len(missing), 'file')} were "
             f"moved that are not there, such as {missing[0]}: another machine moved the store, and a sync has not "
             f"brought them yet. Nothing was moved or removed. Wait for the sync, then run this again."
         )

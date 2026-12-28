@@ -310,8 +310,8 @@ def test_multistore_verify_goes_on_after_a_failure_and_gc_moves_nothing(tmp_path
     broken_file.unlink()
     verify_res = CliRunner().invoke(main, ["store", "verify"])
     assert verify_res.exit_code != 0
-    assert "Store broken:" in verify_res.output
-    assert "Store healthy:" in verify_res.output
+    assert "\nbroken   " in f"\n{verify_res.output}"  # its name, over what is wrong in it
+    assert "healthy: OK (" in verify_res.output
     assert "Maintenance failed in stores: broken" in verify_res.output
 
     # An unreadable note in `broken` may name what is in `healthy`: `store gc` stops, and says which file
@@ -473,7 +473,7 @@ def test_store_info_says_beside_a_store_what_gc_would_move(tmp_path, monkeypatch
     _configure_catalog(tmp_path, monkeypatch, {"one": {"url": str(s1.root)}, "two": {"url": str(s2.root)}})
     result = CliRunner().invoke(main, ["store", "info"])
     assert result.exit_code == 0, result.output
-    assert "`chartbook store gc` would move 1 snapshot, " in result.output
+    assert "`chartbook store gc` can clear 1 snapshot, " in result.output
 
 
 def _omit_snapshot_list(store: FolderStore, lockfile: Path, machine: str) -> None:

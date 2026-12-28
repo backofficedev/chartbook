@@ -106,7 +106,7 @@ def test_the_command(paper, monkeypatch):
     monkeypatch.chdir(paper)
     result = CliRunner().invoke(main, ["export", "tex", "paper/values.tex"])
     assert result.exit_code == 0, result.output
-    assert "value(s), 2 exhibit(s)." in result.output
+    assert " values, 2 exhibits\n" in result.output
     assert (paper / "paper" / "values.tex").is_file()
 
 

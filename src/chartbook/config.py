@@ -304,7 +304,7 @@ def _normalized(settings: dict, origin: Path) -> dict:
         unknown_a = sorted(set(auditors) - {"enabled", "options"})
         if unknown_a:
             raise ValueError(
-                f"{origin}: [auditors] has unknown key(s) {', '.join(unknown_a)}. "
+                f"{origin}: [auditors] has unknown {'key' if len(unknown_a) == 1 else 'keys'} {', '.join(unknown_a)}. "
                 f"Allowed: enabled, options."
             )
         enabled = auditors.get("enabled", [])
@@ -1601,7 +1601,8 @@ def describe_site_look() -> str:
         look = get_site_look(where)
     except ValueError:
         return ""
-    parts = [f"writer {look['writer']} ({where['writer']})", f"theme {look['theme']} ({where['theme']})"]
+    # What nobody set is what everybody has, and is not said
+    parts = [f"{what} {look[key]} ({where[key]})" for what, key in (("writer", "writer"), ("theme", "theme")) if where[key] != "the default"]
     if look["accent_color"]:
         parts.append(f"accent colour {look['accent_color']} ({where['accent_color']})")
     try:
@@ -1609,7 +1610,7 @@ def describe_site_look() -> str:
             parts.append(f"no reviews ({where['show_reviews']})")
     except ValueError:
         return ""
-    return "Site look: " + ", ".join(parts)
+    return "Site look: " + ", ".join(parts) if parts else ""
 
 
 def site_look_of(manifest: dict) -> dict:
@@ -1912,4 +1913,6 @@ def make_default_catalog() -> tuple[Path, bool]:
 
 def said_catalog_made(path: Path) -> str:
     """The one line that says a catalog was made for you, and over which store."""
-    return f"Made {path}: a catalog over your store at {shown_store_url(get_store_url())}."
+    from chartbook._say import near
+
+    return f"Made a catalog, {near(path)}, of your store at {near(shown_store_url(get_store_url()))}."

@@ -178,10 +178,10 @@ class TestAudit20TheLinkCommandAReadPrintsCanBePasted:
         monkeypatch.chdir(demo)
         result = _link("acme/up", str(work / "empty"))
         assert result.exit_code == 1
-        assert "holds no pipeline: there is no chartbook.toml in it" in result.output and "None" not in result.output
+        assert "No chartbook.toml in " in result.output and "None" not in result.output
         # And the pipeline that is to read it is one too
         result = _link("acme/up", str(work / "up"), "--project-dir", str(work / "empty"))
-        assert result.exit_code == 1 and "holds no pipeline" in result.output and "--project-dir" in result.output
+        assert result.exit_code == 1 and "No chartbook.toml in " in result.output and "--project-dir" in result.output
         assert not (work / "empty" / links.NAME).exists()
 
     def test_a_pipeline_this_one_does_not_depend_on_is_not_linked_nor_is_itself(self, work, monkeypatch):
@@ -191,7 +191,7 @@ class TestAudit20TheLinkCommandAReadPrintsCanBePasted:
         monkeypatch.chdir(demo)
         result = _link("acme/other", str(other))
         assert result.exit_code == 1
-        assert "acme/other is not a pipeline this one depends on" in result.output and "`chartbook add acme/other`" in result.output
+        assert "acme/other is not declared in [dependencies]" in result.output and "\n  chartbook add acme/other\n" in result.output
         result = _link("acme/demo", str(demo))
         assert result.exit_code == 1 and "acme/demo is this pipeline itself" in result.output
         assert not (demo / links.NAME).exists()
@@ -211,7 +211,7 @@ class TestAudit20ARunHonorsALinkForADependencyWithNoSnapshot:
         result = _run()
         assert result.exit_code == 0, result.output
         assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n5,6\n"
-        assert f"1 link(s) in use (chartbook.links.toml): the build reads {key} from its working folder, not from its pin." in result.output
+        assert f"Note: the build reads {key} from its working folder (chartbook.links.toml), not as pinned.\n" in result.output
         assert "not used here" not in result.output and "cannot be built yet" not in result.output
         # Its last lines do not name a command that would be refused
         assert "is not a build to snapshot" in result.output
@@ -229,7 +229,7 @@ class TestAudit20ARunHonorsALinkForADependencyWithNoSnapshot:
         monkeypatch.chdir(demo)
         assert _link("acme/up", str(upstream)).exit_code == 0
         frozen = _run("--frozen")
-        assert frozen.exit_code == 1 and "--frozen pins nothing" in frozen.output
+        assert frozen.exit_code == 1 and "cannot be built from its lockfile alone (--frozen)" in frozen.output
         monkeypatch.setenv("CI", "true")
         in_ci = _run()
         assert in_ci.exit_code == 1 and "acme/demo cannot be built yet" in in_ci.output
@@ -259,7 +259,7 @@ class TestAudit20ARunHonorsALinkForADependencyWithNoSnapshot:
         assert _link("acme/up", str(upstream)).exit_code == 0
         result = CliRunner().invoke(main, ["lock", "inputs"])
         assert result.exit_code == 1
-        assert "1 link(s) in place, not used here." in result.output and "acme/demo cannot be pinned yet" in result.output
+        assert "Note: 1 link in chartbook.links.toml, not used here.\n" in result.output and "acme/demo cannot be pinned yet" in result.output
 
 
 class TestAudit20AGitDependencysCheckoutHasItsCommitsBytesOnEveryMachine:
@@ -331,10 +331,10 @@ class TestAudit20ALinkNoReadFollowsMarksNoBuild:
         assert result.exit_code == 0, result.output
         assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n1,2\n"
         assert "links" not in _note(demo)
-        # What it says of the link is one thing, and true
-        assert "1 link(s) in place, not used here." in result.output
+        # Nothing is said of a link that changes nothing
+        assert "link" not in result.output
         assert "read working files" not in result.output and "not a build to snapshot" not in result.output
-        assert "commit, then `chartbook snapshot`" in result.output
+        assert "commit, then:\n  chartbook snapshot\n" in result.output
         (demo / links.NAME).unlink()
         _committed(demo)
         made = _snapshot()
@@ -500,8 +500,8 @@ class TestAudit20WhatALinkedBuildMadeIsNoSnapshotsUntilItIsMadeAgain:
         assert (
             "Error: acme/demo: these were made by a build that read working files in place of pins, by "
             "chartbook.links.toml (acme/up), and no build since has made them again: out.csv, so no snapshot was made. "
-            "Delete them, and run this again:"
-        ) in result.output
+            "Delete them, and "
+        ) in " ".join(result.output.split())
         assert not [taken for taken in _snapshots(store) if taken.pipeline == "acme/demo"]
         assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n777,777\n"
 

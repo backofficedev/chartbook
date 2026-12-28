@@ -1,6 +1,7 @@
 """`chartbook publish`: a pipeline's publishable files, staged into a directory, from wherever it is run."""
 
 import json
+import re
 from pathlib import Path
 
 import tomli
@@ -80,7 +81,7 @@ class TestPublishFromAnotherDirectory:
         assert result.exit_code == 0, result.output
         assert int((out / "rates" / data).stat().st_mtime) == 1_709_290_800
         assert "1 link in what is staged names a file that is not, and will not work there:\n  README.md: src/fit.py" in result.output, result.output
-        assert "Notebooks staged (1): explore." in result.output
+        assert re.search(r"\n  1 notebook +explore\n", result.output)
 
     def test_a_review_of_what_is_not_published_is_not_staged_however_it_names_it(self, tmp_path):
         project = _project_with_notebooks(tmp_path)

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from chartbook import cli, config, snapshot, versions
+from chartbook import _say, cli, config, snapshot, versions
 from chartbook.cli import main
 from chartbook.store import StoreError, default_store
 from tests.test_lock_by_kind import _git
@@ -138,27 +138,27 @@ class TestAtATerminal:
         index = _catalog().parent / "docs" / "index.html"
         said = result.output.splitlines()
         assert said[0] == NEVER + ASKS
-        assert f"Catalog site generated: {index}" in said and said[-1] == f"Opening {index}"
-        assert "Run 'chartbook catalog open' to open it in your browser." not in said  # it is being opened
+        assert f"Built the catalog's site: {_say.near(index)}" in said and said[-1] == f"Opening {_say.near(index)}"
+        assert "To open it:" not in said  # it is being opened
         assert opened == [index.as_uri()]
         assert not versions.behind(_catalog())
         # Up to date now: nothing is asked
         again = CliRunner().invoke(main, ["catalog", "open"], input="")
-        assert again.exit_code == 0 and again.output.splitlines() == [f"Opening {index}"]
+        assert again.exit_code == 0 and again.output.splitlines() == [f"Opening {_say.near(index)}"]
         # Until the stores move on
         _another(stored, "2026-11-02T10:00:00Z")
         behind = CliRunner().invoke(main, ["catalog", "open"], input="n\n")
         assert behind.exit_code == 0
         assert behind.output.splitlines() == [
             "The catalog's site is behind your stores: 1 snapshot is not in it yet." + ASKS + "n",
-            f"Opening {index}",  # as it is
+            f"Opening {_say.near(index)}",  # as it is
         ]
         assert versions.behind(_catalog()).missing == 1 and len(opened) == 3
 
     def test_no_with_nothing_built_opens_nothing(self, stored, opened):
         result = CliRunner().invoke(main, ["catalog", "open"], input="n\n")
         assert result.exit_code == 0
-        assert result.output.splitlines() == [NEVER + ASKS + "n", "Nothing to open. `chartbook catalog build` builds it."]
+        assert result.output.splitlines() == [NEVER + ASKS + "n", "Nothing to open. To build the site:", "  chartbook catalog build"]
         assert opened == [] and not (_catalog().parent / "docs").exists()
 
     def test_with_stores_that_cannot_be_read_and_nothing_built_it_still_asks(self, stored, opened, monkeypatch):
@@ -168,7 +168,7 @@ class TestAtATerminal:
         monkeypatch.setattr(versions, "behind", away)
         result = CliRunner().invoke(main, ["catalog", "open"], input="n\n")
         assert result.exit_code == 0 and opened == []
-        assert result.output.splitlines() == [NEVER + ASKS + "n", "Nothing to open. `chartbook catalog build` builds it."]
+        assert result.output.splitlines() == [NEVER + ASKS + "n", "Nothing to open. To build the site:", "  chartbook catalog build"]
 
     def test_the_end_of_input_stops_it(self, stored, opened):
         _site()
@@ -189,16 +189,16 @@ class TestWhereNothingCanAsk:
         index = _catalog().parent / "docs" / "index.html"
         assert result.exit_code == 0
         assert result.output.splitlines() == [
-            "The catalog's site is behind your stores: 1 snapshot is not in it yet. Opening it as it is: "
-            "`chartbook catalog build` brings it up to date.",
-            f"Opening {index}",
+            "The catalog's site is behind your stores: 1 snapshot is not in it yet. Opening it as it is. To bring it up to date:",
+            "  chartbook catalog build",
+            f"Opening {_say.near(index)}",
         ]
         assert opened == [index.as_uri()]
 
     def test_with_nothing_built_it_says_what_builds_it(self, stored, opened):
         result = CliRunner().invoke(main, ["catalog", "open"])
         assert result.exit_code == 1 and opened == []
-        assert result.output.splitlines() == ["Error: The catalog's site has not been built yet. `chartbook catalog build` builds it."]
+        assert result.output.splitlines() == ["Error: The catalog's site has not been built yet.", "To build it:", "  chartbook catalog build"]
 
     @pytest.mark.parametrize("kind", [StoreError, OSError, ValueError])
     def test_stores_that_cannot_be_read_now_do_not_stop_it(self, stored, opened, monkeypatch, kind):
@@ -212,14 +212,14 @@ class TestWhereNothingCanAsk:
         result = CliRunner().invoke(main, ["catalog", "open"])
         assert result.exit_code == 0 and len(opened) == 1
         assert result.output.splitlines() == [
-            "Whether the catalog's site is behind your stores cannot be told now: the store cannot be reached. Opening it as it is.",
-            f"Opening {_catalog().parent / 'docs' / 'index.html'}",
+            "Opening the site as it is. Whether it shows what is in your stores cannot be told: the store cannot be reached.",
+            f"Opening {_say.near(_catalog().parent / 'docs' / 'index.html')}",
         ]
 
     def test_what_it_says_of_the_site_is_on_stderr_and_what_it_does_on_stdout(self, stored, opened):
         _site()
         result = CliRunner().invoke(main, ["catalog", "open"])
-        assert result.stdout.splitlines() == [f"Opening {_catalog().parent / 'docs' / 'index.html'}"]
+        assert result.stdout.splitlines() == [f"Opening {_say.near(_catalog().parent / 'docs' / 'index.html')}"]
         assert result.stderr.startswith("The catalog's site is behind your stores: 1 snapshot is not in it yet. Opening it as it is")
 
 
@@ -246,8 +246,8 @@ class TestWhatCannotBeTold:
         result = CliRunner().invoke(main, ["catalog", "open"])
         assert result.exit_code == 0 and len(opened) == 1
         assert result.output.splitlines()[0] == (
-            f"Whether the catalog's site is behind your stores cannot be told now: the store at {default_store().root} "
-            "is not there now. Opening it as it is."
+            f"Opening the site as it is. Whether it shows what is in your stores cannot be told: the store at {default_store().root} "
+            "is not there now."
         )
         assert (_catalog().parent / "docs" / "index.json").read_bytes() == before
 
@@ -281,7 +281,7 @@ class TestWhatCannotBeTold:
         _another(stored, "2026-11-02T10:00:00Z")
         snapshot.make(other, default_store(), made_at="2026-11-03T10:00:00Z")
         found = versions.behind(_catalog())
-        assert not found and found.unknown.startswith("Several repositories claim 'acme/upstream'")
+        assert not found and found.unknown == "acme/upstream: 2 projects have this ID"
         # Told which, the catalog shows that one's, and the site is behind by it
         path = _catalog()
         path.write_text(
@@ -322,7 +322,7 @@ class TestOddThings:
         monkeypatch.setattr(cli, "_catalog_or_make_one", lambda *a, **k: _catalog().with_name("nowhere.toml"))
         result = CliRunner().invoke(main, ["catalog", "open"])
         assert result.exit_code == 1 and opened == []
-        assert result.output.splitlines()[0] == f"Error: the settings name a catalog at {_catalog().with_name('nowhere.toml')}, and there is no file there."
+        assert result.output.splitlines()[0] == f"Error: There is no catalog at {_say.near(_catalog().with_name('nowhere.toml'))}, where the settings say it is."
 
     def test_settings_that_name_a_pipelines_own_manifest(self, stored, opened, monkeypatch):
         """Its site is its own, of no stores: opened as before, and never called behind."""
@@ -337,4 +337,4 @@ class TestOddThings:
         _site()
         _catalog().write_text("not [toml", encoding="utf-8", newline="\n")
         result = CliRunner().invoke(main, ["catalog", "open"])
-        assert len(opened) == 1 and "cannot be told now" in result.output.splitlines()[0]
+        assert len(opened) == 1 and "cannot be told" in result.output.splitlines()[0]

@@ -22,7 +22,7 @@ from typing import Optional
 
 import polars as pl
 
-from chartbook import formats
+from chartbook import _say, formats
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest, load_manifest
 from chartbook.utils import is_glob_pattern
 
@@ -537,27 +537,18 @@ def main(
     :raises NotADirectoryError: If ``output_dir`` is there, is not a directory, and does not end in ``.md``.
     """
     project_dir = Path(project_dir) if project_dir is not None else Path.cwd()
-    print(f"Reading declared dataframes from {project_dir / 'chartbook.toml'}...")
-
     manifest = load_manifest(base_dir=project_dir)
     declared = find_declared_dataframes(manifest)
     dataframes = [d for d in declared if d.data_files()]
 
-    print(
-        f"Found {len(declared)} declared dataframes, "
-        f"{len(dataframes)} with data on disk"
-    )
     if manifest["project"]["type"] != "catalog":
         in_a_source = sorted(name for name, entry in (manifest.get("dataframes") or {}).items() if entry.get("source") and not entry.get("path"))
         if in_a_source:
-            print(f"  - Not among them, being tables or queries in a database: {', '.join(in_a_source)}")
+            print(f"Left out, in a database and not a file: {', '.join(in_a_source)}")
     with_data = {id(dataframe) for dataframe in dataframes}
     for dataframe in declared:
         if id(dataframe) not in with_data:
-            print(
-                f"  - Skipping {dataframe.pipeline_id}:{dataframe.dataframe_id} "
-                f"(no data at {dataframe.path})"
-            )
+            print(f"Left out, not built yet: {dataframe.pipeline_id}:{dataframe.dataframe_id} ({_say.near(dataframe.path)})")
 
     # Determine output directory: a directory, made below if it does not
     # exist yet, unless it names the report itself
@@ -580,14 +571,8 @@ def main(
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Generate and save TXT report
-    print("\nGenerating report...")
     include_samples = not no_samples
     include_stats = not no_stats
-
-    if no_samples:
-        print("  - Excluding sample values sections")
-    if no_stats:
-        print("  - Excluding numeric statistics sections")
 
     txt_content = create_txt_report(
         dataframes,
@@ -598,15 +583,12 @@ def main(
 
     changed = not _same_but_for_time(Path(output_path), txt_content)
     if not changed:
-        print(f"Nothing in it has changed: {output_path} is left as it was.")
+        print(f"{_say.near(output_path)} is up to date: {_say.count(len(dataframes), 'dataframe')}.")
     else:
         from chartbook.replacing import write_whole
 
         write_whole(output_path, txt_content.encode("utf-8"))
-        print(f"Report saved to: {output_path}")
-
-    print(f"\nProcessed {len(dataframes)} dataframes")
-    print("Report generated successfully!")
+        print(f"Wrote {_say.near(output_path)}: {_say.count(len(dataframes), 'dataframe')}.")
     return output_path, changed, dataframes
 
 

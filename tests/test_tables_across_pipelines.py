@@ -258,7 +258,7 @@ class TestAnotherPipelineReadsThem:
         monkeypatch.chdir(rates)
         made = CliRunner().invoke(main, ["snapshot", "--as-is"])
         assert made.exit_code == 0, made.output
-        assert "3 asset(s) in the store" in made.output
+        assert "\n  3 assets; 6 files, " in made.output
         monkeypatch.chdir(forecast)
         pinned = CliRunner().invoke(main, ["lock", "inputs"])
         assert pinned.exit_code == 0, pinned.output

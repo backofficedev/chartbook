@@ -8,6 +8,7 @@ pandas makes of an index with no name is told, by ``chartbook run --check`` and
 by ``chartbook snapshot``, with the two ways out.
 """
 
+import re
 import warnings
 from datetime import date, timedelta
 from pathlib import Path
@@ -105,14 +106,13 @@ class TestUpdate:
         found = lock.update(report, store=store)
         assert found.rows_said == {"acme/rates:treasury": "16 new rows, through 2026-01-17; earlier rows unchanged"}
 
-    def test_the_command_prints_it_under_the_two_hashes(self, rates, report, store):
+    def test_the_command_prints_it_beside_the_name(self, rates, report, store):
         _again(rates, store, _yields(48))
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(report)])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        at = lines.index("  acme/rates:treasury")
-        assert " -> sha256:" in lines[at + 1]
-        assert lines[at + 2] == "    16 new rows, through 2026-01-17; earlier rows unchanged"
+        at = next(i for i, line in enumerate(lines) if re.fullmatch(r"  treasury: .*", line))
+        assert lines[at] == "  treasury: 16 new rows, through 2026-01-17; earlier rows unchanged"
 
     def test_earlier_rows_changed_names_the_period(self, rates, report, store):
         _again(rates, store, _yields(48, revised=date(2025, 12, 14)))
@@ -135,7 +135,7 @@ class TestUpdate:
         more = pl.concat([CODES, pl.DataFrame({"code": ["c"], "name": ["Gamma"]})])
         _again(rates, store, codes=more)
         found = lock.update(report, store=store)
-        assert found.rows_said == {"acme/rates:codes": "its rows changed (2 rows before, 3 now); it has no date column to tell new rows by"}
+        assert found.rows_said == {"acme/rates:codes": "its rows changed (2 rows before, 3 now)"}
 
     def test_nothing_is_said_of_a_pin_that_did_not_move(self, rates, report, store):
         _again(rates, store, _yields(48))
@@ -194,8 +194,8 @@ class TestSnapshot:
         lines = result.output.splitlines()
         # Named by its commit and its time: the one before may be another branch's
         commit = snapshot.history(rates, store)[0].commit[:7]
-        at = next(i for i, line in enumerate(lines) if line.startswith(f"  Beside the snapshot before it, of {commit}, made "))
-        assert lines[at + 1] == "    acme/rates:treasury: 2 new rows, through 2026-01-10; earlier rows unchanged"
+        at = next(i for i, line in enumerate(lines) if line.startswith(f"  Since the one of {commit}, made "))
+        assert lines[at + 1] == "    treasury: 2 new rows, through 2026-01-10; earlier rows unchanged"
 
     def test_a_refactor_that_changed_no_number(self, rates, store):
         """Another writer, another order, and a new day of data between the two builds: no earlier row changed."""
@@ -211,7 +211,7 @@ class TestSnapshot:
         made = snapshot.make(rates, store=store)
         assert not made.made and made.rows_said == []
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(rates), "--no-gc-reminder"])
-        assert "No new snapshot: the same bytes and the same pins as the one made " in result.output
+        assert "No new snapshot: nothing has changed since the one made " in result.output
 
     def test_a_first_snapshot_has_nothing_before_it(self, work, store):
         directory = work / "new"
@@ -340,7 +340,7 @@ class TestNothingSaidStopsACommand:
         monkeypatch.setattr(standins, "reads_here", lambda store: False)
         found = lock.update(report, store=store)
         assert read == []
-        assert found.rows_said == {"acme/rates:codes": "its rows changed (2 rows before, 3 now); it has no date column to tell new rows by"}
+        assert found.rows_said == {"acme/rates:codes": "its rows changed (2 rows before, 3 now)"}
         assert not found.problems
 
 
@@ -402,7 +402,7 @@ class TestWhatIsSaidIsTrue:
         commit_pipeline(directory)
         _yields(48).write_parquet(directory / "t.parquet")
         assert snapshot.make(directory, store=store).rows_said == [
-            ("acme/plain:t", "its rows changed (80 rows before, 96 now); the earlier record had no date column to tell new rows by")
+            ("acme/plain:t", "its rows changed (80 rows before, 96 now); it had no date column before")
         ]
 
     def test_a_table_that_had_no_rows(self, work, store):

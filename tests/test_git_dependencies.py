@@ -937,7 +937,7 @@ class TestCommands:
         assert result.output.splitlines() == [
             f"acme/upstream: fetched ../upstream at {commit[:7]}",
             "acme/upstream: 1 pinned, 1 not built",
-            "  not built: acme/upstream:ignored (./_data/ignored.parquet)",
+            "  not built: ignored (./_data/ignored.parquet)",
             "  A git dependency has only what its repository commits.",
             "Wrote chartbook.lock.",
         ]
@@ -959,8 +959,8 @@ class TestCommands:
         result = self._run("lock", "inputs")
         assert result.exit_code == 0, result.output
         assert (
-            "  [dependencies] now says ../upstream at main. It stays pinned where "
-            "it was: `chartbook lock inputs --update acme/upstream` follows it."
+            "  [dependencies] now says ../upstream at main, and it stays pinned where it was. To follow it:\n"
+            "    chartbook lock inputs --update acme/upstream\n"
         ) in result.output
 
     def test_a_repository_that_cannot_be_reached_fails_without_its_token(

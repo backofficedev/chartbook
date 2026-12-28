@@ -816,7 +816,7 @@ class TestRebuildingOnlyWhatChanged:
         _plotly_html(sorted((project / "_output").rglob("*.html"))[0])
         monkeypatch.chdir(project)
         first = self._build(project)
-        assert "file(s) written" in first
+        assert "files written" in first
         read = []
         monkeypatch.setattr(react, "describe_frame", lambda *a, **k: read.append("frame") or {})
         monkeypatch.setattr(react, "figure_from_html", lambda *a, **k: read.append("chart"))
@@ -826,7 +826,7 @@ class TestRebuildingOnlyWhatChanged:
         written = [f for f in (project / "docs").rglob("*") if f.is_file() and f.stat().st_mtime_ns != before.get(f)]
         # site.js says when it was built; index.json and llms.txt are written by every build, as for Sphinx
         assert {f.name for f in written} <= {react.DATA_FILE, "index.json", "llms.txt", ".nojekyll"}
-        assert re.search(r"Site: [01] file\(s\) written, 0 removed", second), second
+        assert re.search(r"^Site: (1 file written|nothing changed)\.$", second, re.M), second
 
     def test_a_changed_chart_is_read_again_and_a_removed_one_leaves_the_site(self, pipeline_project, shell, monkeypatch):
         project = pipeline_project.resolve()
@@ -936,7 +936,7 @@ class TestWhatTheReviewOfTheIncrementalBuildFound:
         assert result.exit_code == 0, result.output
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
         assert result.exit_code == 0, result.output
-        assert re.search(r"Site: [01] file\(s\) written", result.output), result.output
+        assert re.search(r"^Site: (1 file written|nothing changed)", result.output, re.M), result.output
 
     def test_a_file_renamed_only_in_case_stays_in_the_site(self, pipeline_project, shell, monkeypatch):
         """On a disk that ignores case, the copy kept the old spelling and was then removed as a file gone."""

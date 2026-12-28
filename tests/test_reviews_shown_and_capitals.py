@@ -158,7 +158,7 @@ def test_a_pipelines_site_shows_its_reviews_or_holds_none(tmp_path, monkeypatch,
     assert _said_in(site, "Maya Example", "acme/rates:review/") == []
     # The file in git is as it was, and the audit reads it
     assert "Maya Example" in (folder / "reviews" / "peak.toml").read_text(encoding="utf-8")
-    assert "1 current" in CliRunner().invoke(main, ["audit", "claim/peak", "--project-dir", str(folder)]).output
+    assert "reviewed by Maya Example" in CliRunner().invoke(main, ["audit", "claim/peak", "--project-dir", str(folder)]).output
 
 
 def test_a_catalog_shows_the_reviews_of_the_pipelines_that_do_not_say_no(tmp_path, monkeypatch):

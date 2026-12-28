@@ -229,10 +229,10 @@ class TestWhatIsMissing:
         assert error.manifest_path == pinned / "chartbook.toml"
         assert error.declared == ["acme/rates"]
         message = str(error)
-        assert "names an asset of the pipeline 'macro', which is not declared" in message
-        assert '    "macro" = { path = "../macro" }' in message
-        assert "    $ chartbook lock inputs" in message
-        assert "Declared dependencies: acme/rates" in message
+        assert message.startswith("'macro' is not declared in [dependencies] of ")
+        assert '\n  "macro" = { path = "../macro" }\n' in message
+        assert "\n  chartbook lock inputs\n" in message
+        assert "Declared now: acme/rates" in message
         assert isinstance(error, LookupError)
 
     def test_a_misspelt_dependency_is_suggested(self, pinned):
@@ -251,7 +251,7 @@ class TestWhatIsMissing:
         with pytest.raises(DependencyNotDeclaredError) as e:
             data.path("pipeline_a:dataframe_0", project_dir=pinned)
         message = str(e.value)
-        assert '"pipeline_a" = { id = "pipeline_a" }' in message
+        assert "To declare it, and pin its newest snapshot in your store:\n  chartbook add pipeline_a\n" in message
 
     def test_a_dependency_that_has_not_been_pinned(self, downstream, store, monkeypatch):
         monkeypatch.setenv("CHARTBOOK_BATCH", "1")  # a batch run does not pin on first read
@@ -286,15 +286,15 @@ class TestWhatIsMissing:
             data.path("rates:treasuri", project_dir=pinned)
         assert e.value.reason == "not_in_lockfile"
         message = str(e.value)
-        assert "had no dataframe named 'treasuri' when it was pinned" in message
+        assert "had no dataframe 'treasuri' when it was pinned" in message
         assert "Did you mean 'treasury'?" in message
-        assert "are: by_year, not_built, treasury." in message
-        assert "If it has declared one since, `chartbook lock inputs --update` pins it." in message
+        assert ": by_year, not_built, treasury.\n" in message
+        assert message.endswith("If it has one since:\n  chartbook lock inputs --update")
 
     def test_it_looks_among_assets_of_the_kind_asked_for(self, pinned):
-        with pytest.raises(AssetNotPinnedError, match="had no chart named 'treasury'") as e:
+        with pytest.raises(AssetNotPinnedError, match="had no chart 'treasury'") as e:
             assets.path("rates:chart/treasury", project_dir=pinned)
-        assert "Its charts in" in str(e.value) and "are: curve." in str(e.value)
+        assert "Its charts in" in str(e.value) and ": curve.\n" in str(e.value)
 
     def test_an_asset_that_was_not_built_when_it_was_pinned(self, pinned):
         with pytest.raises(AssetNotPinnedError) as e:
@@ -474,7 +474,7 @@ class TestLoad:
 
     def test_an_undeclared_pipeline_says_what_to_add(self, with_data):
         reader, _ = with_data
-        with pytest.raises(DependencyNotDeclaredError, match="\\$ chartbook lock inputs"):
+        with pytest.raises(DependencyNotDeclaredError, match=r"Then pin it:\n  chartbook lock inputs"):
             data.load("macro:gdp", project_dir=reader)
 
     @pytest.mark.parametrize(

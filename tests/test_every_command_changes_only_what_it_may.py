@@ -143,7 +143,7 @@ def test_an_id_that_is_nearly_one_is_not_written(computer):
         computer.put_back()
         for args in _nearly(line):
             ended = computer.run(line._replace(args=args))
-            said = not ended.code and (written() == meant or "No store" in ended.said)
+            said = not ended.code and (written() == meant or "no store" in ended.said.lower())
             if ended.crash or (computer.changed() and not said):
                 wrong.append(f"chartbook {args}, in {line.where}: exit {ended.code}, and changed {computer.changed()[:5]}: {ended.crash or ended.said[-300:]!r}")
             computer.put_back()

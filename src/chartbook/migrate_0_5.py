@@ -110,7 +110,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from chartbook import hashing, jsonfile
+from chartbook import _say, hashing, jsonfile
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.replacing import replace_when_free, replace_when_let
 from chartbook.store import (
@@ -441,7 +441,7 @@ def _read(record: Path, name: str) -> tuple[dict, frozenset]:
     if others:
         way_out = (
             f"if it is no snapshot of yours, move that record out of the store and leave its folder where it is: "
-            f"{len(others)} file(s) in the folder are named by other snapshots of the pipeline, and are moved with those"
+            f"{_say.count(len(others), 'file')} in the folder are named by other snapshots of the pipeline, and are moved with those"
         )
     else:
         way_out = (

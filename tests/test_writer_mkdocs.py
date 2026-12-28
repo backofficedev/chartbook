@@ -216,7 +216,7 @@ class TestTheBuild:
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--keep-build-dirs"])
         assert result.exit_code == 0, result.output
-        assert "warning: guide.md uses Sphinx syntax" in result.output
+        assert "Warning: guide.md uses Sphinx syntax" in result.output
         front = (project / "_docs" / "pages" / "index.md").read_text(encoding="utf-8")
         assert front.index("[More](more.md)") < front.index("[A Guide](guide.md)")  # index_toc.md's order, titles from the pages
         nav = (project / "_docs" / "mkdocs.yml").read_text(encoding="utf-8")

@@ -319,7 +319,7 @@ class TestResolveLocal:
 
     def test_empty_manifest_declares_nothing(self, tmp_path):
         (tmp_path / "chartbook.toml").write_text("", encoding="utf-8", newline="\n")
-        with pytest.raises(AssetNotDeclaredError, match=r"Declared assets: \(none\)"):
+        with pytest.raises(AssetNotDeclaredError, match=r"Nothing is declared yet\."):
             resolve("anything", start_dirs=[tmp_path])
 
     def test_close_match_is_looked_for_among_assets_of_the_same_kind(self, project):
@@ -345,7 +345,7 @@ class TestResolveLocal:
         message = str(excinfo.value)
         assert "No dataframe named 'chart_0_0' is declared" in message
         assert "It is declared as a chart: refer to it as 'chart/chart_0_0'" in message
-        assert "To register it" not in message
+        assert "To declare it" not in message
 
     def test_only_dataframes_resolve_through_a_catalog(self, catalog_project):
         with pytest.raises(UnsupportedReferenceError, match="Only dataframes"):
@@ -734,8 +734,8 @@ class TestPathCommand:
         result = self._invoke("other_pipeline:dataframe/dataframe_0")
         assert result.exit_code == 1
         assert result.stdout == ""
-        assert "which is not declared in [dependencies]" in result.stderr
-        assert "$ chartbook lock inputs" in result.stderr
+        assert "is not declared in [dependencies]" in result.stderr
+        assert "Then pin it:\n  chartbook lock inputs\n" in result.stderr
 
     def test_outside_any_project(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
@@ -851,7 +851,7 @@ class TestAHeldObjectIsReadInsideItself:
         assert location.files == ()
         assert location.listed == ("part-1.csv", "schema.json")
         said = resolve_module.nothing_to_read(location)
-        assert "holds the 2 file(s) its record lists (part-1.csv, schema.json), and none is a parquet table" in said
+        assert "holds the 2 files its record lists (part-1.csv, schema.json), and none is a parquet table" in said
         assert "data.files() lists them" in said
         with pytest.raises(ValueError, match="none is a parquet table"):
             ParquetBackend.ref(location)

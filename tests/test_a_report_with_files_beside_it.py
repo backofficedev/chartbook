@@ -87,7 +87,7 @@ def _said(folder: Path) -> str:
 
 def test_check_says_that_a_catalog_has_none_of_them_and_which_are_not_there(project):
     said = _said(project)
-    assert "shows 7 file(s) beside it" in said and "embed-resources: true" in said
+    assert "shows 7 files beside it" in said and "embed-resources: true" in said
     (project / "out/report_files/figure-html/fig-1.png").unlink()
     assert "shows report_files/figure-html/fig-1.png, which is not there" in _said(project)
     sites.put(project, "out/report.html", "<p>one file</p>")

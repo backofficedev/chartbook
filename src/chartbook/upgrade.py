@@ -55,7 +55,7 @@ SECTIONS = ("dataframes", "charts", "tables", "notebooks", "notes", "models", "f
 
 
 def upgrade_said(folder: Union[str, Path]) -> str:
-    """The sentence every refusal of an old key ends with: the command that shows the changes, and the one that makes them.
+    """What every refusal of an old key ends with: the command that shows the changes. That one names the one that makes them.
 
     ``--project-dir`` is named only where the project is not the current
     folder, and then as the folder is from here where it is inside it.
@@ -68,12 +68,9 @@ def upgrade_said(folder: Union[str, Path]) -> str:
     except OSError:
         here = False
     if here:
-        return "`chartbook upgrade` shows the changes for the whole file, and `chartbook upgrade --write` makes them."
+        return "To see the changes for the whole file: `chartbook upgrade`"
     shown = display_path(Path(folder), relative_to=Path.cwd())
-    return (
-        f"`chartbook upgrade --project-dir {_quoted(shown)}` shows the changes for the whole file, and "
-        f"`chartbook upgrade --write --project-dir {_quoted(shown)}` makes them."
-    )
+    return f"To see the changes for the whole file: `chartbook upgrade --project-dir {_quoted(shown)}`"
 
 
 @dataclass

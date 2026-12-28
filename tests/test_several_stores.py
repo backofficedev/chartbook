@@ -294,7 +294,7 @@ def test_a_dependency_that_names_a_bucket_as_its_store_is_refused_with_the_line(
     consumer = tmp_path / "consumer"
     consumer.mkdir()
     (consumer / "chartbook.toml").write_text('[project]\nid="acme/consumer"\n[dependencies]\n"acme/upstream"={store="s3://chartbook-public-test/data"}\n')
-    with pytest.raises(StoreNotAvailableError, match="a store in a bucket is not available in ChartBook 0.6"):
+    with pytest.raises(StoreNotAvailableError, match="is in a bucket, which is not available in ChartBook 0.6"):
         lock.pin(consumer, clone_missing=False)
 
 
@@ -390,7 +390,7 @@ def test_maintenance_unknown_selection_is_an_actionable_error(tmp_path, monkeypa
     for command in ("verify", "info"):
         result = CliRunner().invoke(main, ["store", command, "--store", "typo"])
         assert result.exit_code != 0
-        assert "Unknown store 'typo'; choose mine" in result.output
+        assert "No store is named 'typo'." in result.output and "You have: mine." in result.output
 
 
 def test_an_unavailable_remote_does_not_hide_a_second_copy(tmp_path):
@@ -506,7 +506,7 @@ def test_the_commands_snapshot_into_one_store_a_pipeline_pinned_from_another(tmp
     monkeypatch.chdir(consumer)
     result = CliRunner().invoke(main, command)
     assert result.exit_code == 0, result.output
-    assert "Stores: mine" in result.output
+    assert ", in store mine\n" in result.output
     assert len(FolderStore(tmp_path / "mine").all_snapshot_files()) == 1
 
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 import os
 from pathlib import Path
-from chartbook import jsonfile, snapshot
+from chartbook import _say, jsonfile, snapshot
 from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length, pipeline_folder, snapshot_parts
 
 
@@ -326,7 +326,7 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     if not sources:
         held = _readable_snapshots(target)
         if not any(t.pipeline == pipeline for t in held):
-            raise StoreError(f"No reachable store has a snapshot of {pipeline!r}")
+            raise StoreError(f"No store has a snapshot of {pipeline}.")
         # Every snapshot is in the target already. The catalog is rewritten only where it sends the pipeline's
         # next snapshots somewhere else: a move with nothing to move, to where they go, changes nothing
         if sends_to(stores, pipeline) == [to]:
@@ -379,7 +379,7 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             set_route(pipeline, [to], stores.catalog)
         except (OSError, ValueError) as error:
             raise StoreError(
-                f"{count} snapshot(s) of {pipeline} are copied to {to!r}, and the catalog could not be rewritten to "
+                f"{_say.count(count, 'snapshot')} of {pipeline} are copied to {to!r}, and the catalog could not be rewritten to "
                 f"send it there ({str(error).rstrip('.')}). Nothing was removed from where they came from, and the "
                 f"catalog's routing is as it was: put {stores.catalog} right and move again."
             ) from None
@@ -397,11 +397,11 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             held = {(t.commit, t.made_at) for t in _readable_snapshots(target)
                     if t.pipeline == pipeline}
         except (snapshot.SnapshotError, ValueError, StoreError, OSError) as error:
-            raise StoreError(f"Moved {count} snapshot(s) of {pipeline}, but {to!r} could not be read again ({error}); "
+            raise StoreError(f"Moved {_say.count(count, 'snapshot')} of {pipeline}, but {to!r} could not be read again ({error}); "
                              f"the sources' files are left as they are") from None
         missing = [t for _, chosen in sources for t in chosen if (t.commit, t.made_at) not in held]
         if missing:
-            raise StoreError(f"Moved {count} snapshot(s) of {pipeline}, but {to!r} no longer lists one made {missing[0].made_at}; "
+            raise StoreError(f"Moved {_say.count(count, 'snapshot')} of {pipeline}, but {to!r} no longer lists one made {missing[0].made_at}; "
                              f"the sources' files are left as they are")
         for entry, _ in sources:
             try:
@@ -409,5 +409,5 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             except (StoreError, OSError) as error:
                 stuck.append(f"{entry.name}: {error}")
     if stuck:
-        raise StoreError(f"Moved {count} snapshot(s) of {pipeline} to {to}, but some of their files are left behind. {' '.join(stuck)}")
+        raise StoreError(f"Moved {_say.count(count, 'snapshot')} of {pipeline} to {to}, but some of their files are left behind. {' '.join(stuck)}")
     return count, total

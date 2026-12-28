@@ -1169,7 +1169,7 @@ class TestANameInAnotherCase:
             data.load("Acme/Rates:treasury")
         message = str(raised.value)
         assert "Did you mean 'acme/rates'?" in message
-        assert '"acme/rates" = { path = "../rates" }' in message  # the line to add names the ID as the store has it
+        assert message.endswith("\n  chartbook add acme/rates") or "\n  chartbook add acme/rates\n" in message  # the command to type names the ID as the store has it
 
     def test_a_pipeline_the_store_has_by_this_very_name_is_not_taken_for_a_declared_one(self, elsewhere, monkeypatch):
         """Found in a hunt: a batch read of acme/rates, which the store has, asked "Did you mean 'acme/rate'?"."""
@@ -1181,7 +1181,7 @@ class TestANameInAnotherCase:
             data.load("acme/rates:treasury")
         message = str(raised.value)
         assert "Did you mean" not in message
-        assert "Your store has snapshots of this one" in message and "$ chartbook add acme/rates" in message
+        assert "To declare it, and pin its newest snapshot in your store:\n  chartbook add acme/rates\n" in message
 
     def test_a_part_or_a_revision_alone_names_no_asset(self, together, monkeypatch):
         work, forecast, taken = together

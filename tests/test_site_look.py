@@ -210,23 +210,24 @@ def test_a_theme_that_gave_way_is_said_in_the_look_line(no_environment, monkeypa
     assert "theme classic (the writer's first (" in line and 'theme = "navy" is a look of another writer' in line
 
 
-def test_the_build_prints_the_look_line(pipeline_project, shell, no_environment, monkeypatch):  # noqa: F811
+def test_the_build_says_nothing_of_the_look_nobody_chose(pipeline_project, shell, no_environment, monkeypatch):  # noqa: F811
     monkeypatch.chdir(pipeline_project)
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
     assert result.exit_code == 0, result.output
-    assert "Site look: writer react (the default), theme mono (the default)" in result.output
+    assert "Site look" not in result.output and "docs/index.html" in result.output
 
 
 def test_a_warning_is_said_once_per_command(capsys):
     """The settings are read more than once in one command; a fault of theirs is said once (pytest takes warnings itself, so the CLI's printer is called here)."""
     from chartbook import cli
 
-    cli._warnings_shown.clear()
-    for _ in range(3):
-        cli._show_warning(UserWarning('org.toml: [site] writer = "hugo" names a site tool'), UserWarning, "x", 1)
-    cli._show_warning(UserWarning("another"), UserWarning, "x", 1)
-    err = capsys.readouterr().err
-    assert err.count("hugo") == 1 and err.count("another") == 1
+    for _ in range(2):  # and in the next command once again
+        with main.make_context("chartbook", ["ls"]):
+            for _ in range(3):
+                cli._show_warning(UserWarning('org.toml: [site] writer = "hugo" names a site tool'), UserWarning, "x", 1)
+            cli._show_warning(UserWarning("another"), UserWarning, "x", 1)
+        err = capsys.readouterr().err
+        assert err.count("hugo") == 1 and err.count("another") == 1
 
 
 def test_two_tables_that_disagree_are_said_and_a_bad_value_is_marked(pipeline_project):

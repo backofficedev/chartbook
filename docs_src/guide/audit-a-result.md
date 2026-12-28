@@ -8,7 +8,7 @@
 
 ```console
 $ chartbook review add claim/error_growth --scope definition --set reviewer=maya --set reviewer_type=human --set verdict=approved
-Added definition review backofficedev/us_rates_outlook:review/75e0ed6b8057911d for backofficedev/us_rates_outlook:claim/error_growth (sha256:c0d4acf6bf9c…) in reviews/error_growth.toml
+Added a review of the definition of backofficedev/us_rates_outlook:claim/error_growth, at c0d4acf: reviews/error_growth.toml
 ```
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
@@ -24,22 +24,20 @@ The asset's page on your site and in a catalog shows its reviews, with the names
 
 ```console
 $ chartbook audit
-backofficedev/us_rates_outlook:claim/error_growth  (spec: c0d4acf6…  val: 72c1add4…)
-  Inline checks:  OK
-  LaTeX checks:   OK (2 \cbcheck)
-  Reviews:        1 current  def: maya (approved)
-  Upstream cone:  1 table
-    ✓ backofficedev/treasury_rate_forecasts:table/forecast_eval
-  Licenses:       OK (0 expired)
+Audit of backofficedev/us_rates_outlook: OK (2 claims, 1 table, 54 \cbcheck citations)
+  ✓ claim/error_growth        definition reviewed by maya (approved)
+  ✓ claim/mae_to_rmse_ratio   not reviewed
+  ✓ table/rmse_by_horizon     not reviewed
 ```
+
+A claim or table that fails has a line below it for each thing that is wrong: a number in its text, a citation in the paper, a review, a license, or something it is made from.
 
 If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold.
 The audit reports, and exits 0 whatever it finds. In CI, type `chartbook audit --check`, which exits 1 where a check or a policy fails.
-The audit prints one such entry for each claim and table. If the project locks its outputs, it ends with whether the data on disk is the data in `chartbook.lock`:
+If the project locks its outputs, it ends with whether the data on disk is the data in `chartbook.lock`:
 
 ```console
-Output locks: OK
-  ✓ filings_extracted: exact match
+1 output matches chartbook.lock.
 ```
 
 ```{image} ../_static/screenshots/guide-claim-light.png
@@ -60,17 +58,15 @@ Before editing an upstream table or dataset, ask what downstream claims and tabl
 
 ```console
 $ chartbook audit --impact table/rmse_by_horizon
-Downstream impact of backofficedev/us_rates_outlook:table/rmse_by_horizon:
-  Assets (3):
-    - Chart backofficedev/us_rates_outlook:chart/rmse_by_horizon (via depends_on, depth 1)
-    - Claim backofficedev/us_rates_outlook:claim/mae_to_rmse_ratio (via depends_on, depth 1)
-    - Note backofficedev/us_rates_outlook:note/yield_outlook (via cb_link, depth 1)
-  LaTeX citations (5):
-    - paper/main.tex:168: \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
-    - paper/main.tex:169: \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
-    - paper/main.tex:171: \cbcheck{0.757}{claim/mae_to_rmse_ratio#ratio_20d}
-    - paper/main.tex:183: \cbtable{rmse_by_horizon}
-    - paper/main.tex:215: \cbchart[width=0.82\linewidth]{rmse_by_horizon}
+3 assets and 5 citations in the paper depend on backofficedev/us_rates_outlook:table/rmse_by_horizon:
+  backofficedev/us_rates_outlook:chart/rmse_by_horizon
+  backofficedev/us_rates_outlook:claim/mae_to_rmse_ratio
+  backofficedev/us_rates_outlook:note/yield_outlook        by a link
+  paper/main.tex:168   \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
+  paper/main.tex:169   \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
+  paper/main.tex:171   \cbcheck{0.757}{claim/mae_to_rmse_ratio#ratio_20d}
+  paper/main.tex:183   \cbtable{rmse_by_horizon}
+  paper/main.tex:215   \cbchart[width=0.82\linewidth]{rmse_by_horizon}
 ```
 
 ## 4. Trace upstream pins with `chartbook lineage`
@@ -82,7 +78,7 @@ $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
 ├── backofficedev/treasury_rate_forecasts: pinned from its git clone at c9b694b; not walked further
 └── backofficedev/us_treasury_curve: pinned from its git clone at 18b51f3; not walked further
-0 snapshot(s) upstream; no gaps.
+No gaps: 0 snapshots upstream.
 ```
 
 This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.

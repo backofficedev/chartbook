@@ -42,7 +42,7 @@ def test_undo_of_a_read_only_run_moves_nothing(rates, store):
         for folder in folders:
             folder.chmod(stat.S_IRWXU)
     assert refused.exit_code == 1, refused.output
-    assert "is read-only, and its files cannot be moved out of it. Nothing was put back." in refused.output
+    assert "is read-only, and its files cannot be moved out of it. Nothing was put back." in " ".join(refused.output.split())
     assert "chmod -R u+w" in refused.output and "What was put back before" not in refused.output
     assert _tree(run) == before and not first.path.exists()
     undone = _gc("--undo")
@@ -79,7 +79,7 @@ def test_a_trash_that_is_a_file_is_said_and_nothing_is_removed(rates, store):
     trash.write_text("not a folder\n", encoding="utf-8")
     refused = _gc("--yes")
     assert refused.exit_code == 1, refused.output
-    assert "cannot be used" in refused.output and "is not a folder. Nothing was removed." in refused.output
+    assert "cannot be used" in refused.output and "is not a folder. Nothing was removed." in " ".join(refused.output.split())
     assert "Traceback" not in refused.output
     assert first.path.is_file()
 

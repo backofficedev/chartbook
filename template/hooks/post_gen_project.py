@@ -77,7 +77,6 @@ include_crsp_compustat = is_truthy("{{ cookiecutter.include_crsp_compustat }}")
 # Environment manager
 environment_manager = "{{ cookiecutter.environment_manager }}"
 
-print("Configuring project based on selections...")
 
 # Remove environment files based on environment manager choice
 if environment_manager == "pip":
@@ -205,8 +204,7 @@ for chosen, script in (
     if not chosen or not include_chartbook:
         remove_file(f"src/{script}")
 
-print("Project configuration complete!")
-print("\nNext steps:")
+print("Made {{ cookiecutter.project_slug }}. To begin:")
 print("  cd {{ cookiecutter.project_slug }}")
 # `uv run` needs no environment made or activated first
 typed = "uv run chartbook" if environment_manager == "uv" else "chartbook"

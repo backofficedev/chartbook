@@ -236,11 +236,10 @@ class TestTheCommands:
         }}), encoding="utf-8")
         said = CliRunner().invoke(main, ["store", "export", "acme/rates", "--latest", "--to", str(tmp_path / "out")])
         assert said.exit_code == 0, said.output
-        assert "Store mine:" in said.output and "Exported 1 snapshot(s)" in said.output
+        assert "Exported 1 snapshot from mine, " in said.output
         # Nobody holds it: the old advice, with where it looked
         said = CliRunner().invoke(main, ["store", "export", "acme/none", "--to", str(tmp_path / "out2")])
         assert said.exit_code != 0 and "No store holds a snapshot of acme/none (looked in other, mine)" in said.output, said.output
-        assert "--store NAME" in said.output
         # A copy a pin made from a clone is not one the owner made, and export writes only those: it does not count
         shutil.copytree(store.root, other, dirs_exist_ok=True)
         records = list(other.glob("snapshots/*/*/_chartbook/snapshot.json"))
@@ -251,7 +250,7 @@ class TestTheCommands:
             document["made_by"] = "pin"
             record.write_text(json.dumps(document), encoding="utf-8")
         said = CliRunner().invoke(main, ["store", "export", "acme/rates", "--latest", "--to", str(tmp_path / "out-pins")])
-        assert said.exit_code == 0 and "Store mine:" in said.output, said.output
+        assert said.exit_code == 0 and "Exported 1 snapshot from mine, " in said.output, said.output
         # Both hold it: say which, and ask
         for record in records:
             document = json.loads(record.read_text(encoding="utf-8"))
@@ -266,13 +265,13 @@ class TestTheCommands:
         store, first, second, rates = two_snapshots
         said = CliRunner().invoke(main, ["store", "export", "acme/rates", "--latest", "--to", str(tmp_path / "out")])
         assert said.exit_code == 0, said.output
-        assert "Exported 1 snapshot(s)" in said.output and "store import" in said.output
+        assert "Exported 1 snapshot" in said.output and "store import" in said.output
         monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path.resolve() / "theirs"))
         said = CliRunner().invoke(main, ["store", "import", str(tmp_path / "out")])
         assert said.exit_code == 0, said.output
-        assert "Imported 1 snapshot(s)" in said.output
+        assert "Imported 1 snapshot" in said.output
         again = CliRunner().invoke(main, ["store", "import", str(tmp_path / "out")])
-        assert again.exit_code == 0 and "1 snapshot(s) were there already" in again.output
+        assert again.exit_code == 0 and "Nothing new: 1 snapshot was there already." in again.output
 
     def test_an_export_that_holds_an_increment_says_to_send_the_whole_of_it(self, two_snapshots, tmp_path, monkeypatch):
         """An increment's files are in two folders of the export, `snapshots/` and `increments/`: `snapshots/` alone, sent, would be the complete ones without it."""
@@ -280,18 +279,18 @@ class TestTheCommands:
         out = (tmp_path / "out").resolve()
         said = CliRunner().invoke(main, ["store", "export", "acme/rates", "--to", str(out)])
         assert said.exit_code == 0, said.output
-        assert said.output.splitlines()[-1] == f"Send {out}; `chartbook store import` there takes it in."
+        assert said.output.splitlines()[-3:] == [f"Send this folder: {out}", "To take it in, where it arrives:", f"  chartbook store import {out.name}"]
         assert (out / "increments" / "acme+rates").is_dir() and (out / "snapshots" / "acme+rates").is_dir()
         # Taken in as it is told to be sent, both are there, the increment on the complete one as it was
         theirs = tmp_path.resolve() / "theirs"
         monkeypatch.setenv("CHARTBOOK_STORE", str(theirs))
         taken = CliRunner().invoke(main, ["store", "import", str(out)])
-        assert taken.exit_code == 0 and "Imported 2 snapshot(s)" in taken.output, taken.output
+        assert taken.exit_code == 0 and "Imported 2 snapshots" in taken.output, taken.output
         assert FolderStore(theirs).verify() == []
         assert [(record.made_at, record.increment) for record in FolderStore(theirs).records()] == [(first.made_at, False), (second.made_at, True)]
         # The newest alone is written complete, and the folder of complete snapshots is then all there is to send
         monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
         latest = (tmp_path / "latest").resolve()
         said = CliRunner().invoke(main, ["store", "export", "acme/rates", "--latest", "--to", str(latest)])
-        assert said.exit_code == 0 and said.output.splitlines()[-1] == f"Send {latest / 'snapshots'}; `chartbook store import` there takes it in."
+        assert said.exit_code == 0 and said.output.splitlines()[-1] == "  chartbook store import snapshots" and f"Send this folder: {latest / 'snapshots'}\n" in said.output
         assert not (latest / "increments").exists()

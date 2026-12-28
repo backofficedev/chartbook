@@ -353,7 +353,7 @@ def test_the_catalog_builds_a_site_for_the_newest_and_for_every_one_when_asked(t
     path, first, second = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
     result = CliRunner().invoke(main, ["catalog", "build", "-f", "--clean", "--no-gc-reminder"])
     assert result.exit_code == 0, result.output
-    assert "Building the site of 1 version(s)" in result.output
+    assert "Building the pages of 1 snapshot, once each:" in result.output
     docs = path.parent / "docs"
     (only,) = (docs / "versions" / "acme--upstream").iterdir()
     assert only.name.startswith(second.commit[:7])

@@ -1,18 +1,19 @@
-"""The lines ``chartbook snapshot`` and ``chartbook run --snapshot`` end with when a snapshot is made, for the tests that look for them.
+"""The lines ``chartbook snapshot`` and ``chartbook run --snapshot`` say when a snapshot is made, for the tests that look for them.
 
 Since the store decides how it keeps a snapshot
 (``docs_src/design/snapshots-and-increments.md``, "What you see"), the
-line says so, in one of three forms, with a count of files and a size that
-are not the same from one test to the next::
+second line says so, in one of two forms, with counts and a size that are
+not the same from one test to the next::
 
-    Snapshot made: 5 files, 23.0 MB.
-    A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
+    Snapshot made: acme/rates at 4f2a91c
+      2 assets; 5 files, 23.0 MB
+    In a pipeline that depends on it, move to it with:
+      chartbook lock inputs --update
 
-    Snapshot made, kept as an increment: 2 of 5 files, 409.6 KB. The rest is in the snapshot made 2026-11-16 09:15 UTC.
-    A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
-
-    Snapshot made: 5 files, 23.0 MB. The increments since the last complete one had added up to its size.
-    A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
+    Snapshot made: acme/rates at 4f2a91c
+      2 assets; 2 of 5 files new, 409.6 KB (the rest is in the one made 2026-11-16 09:15 UTC)
+    In a pipeline that depends on it, move to it with:
+      chartbook lock inputs --update
 
 ``tests/test_snapshot_decides.py`` holds each of them to the byte. What is
 here tells a test whose subject is something else that a snapshot was said
@@ -27,8 +28,8 @@ files in an increment's own folder are fewer than all of its files.
 import re
 from typing import Optional
 
-#: The line that follows, whichever way the snapshot is kept
-PIN_UPDATE = "A pipeline that depends on this one gets it with `chartbook lock inputs --update`."
+#: The line that follows, whichever way the snapshot is kept, before the command alone on its own
+PIN_UPDATE = "In a pipeline that depends on it, move to it with:"
 
 #: How many files a snapshot's record lists: at least one, and "1 file" for one
 _FILES = r"(?P<files>1 file|(?:[2-9]|[1-9]\d+) files)"
@@ -41,22 +42,14 @@ _WHEN = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC"
 COMPLETE = "complete"
 #: One kept as an increment on a complete snapshot
 INCREMENT = "increment"
-#: A complete one that the increments since the last complete one, with this one, added up to
-ADDED_UP = "added up"
+#: The first line, of any
+FIRST = re.compile(r"Snapshot made: \S+ at [0-9a-f]{7}(, in store .+)?")
+_ASSETS = r"  (?:1 asset|(?:0|[2-9]|[1-9]\d+) assets); "
 
-#: What is said of how the snapshot is kept, for each form: after "Snapshot made", and after the sentence's full stop
-_SAID = {
-    COMPLETE: (rf": {_FILES}, {_SIZE}", r""),
-    INCREMENT: (rf", kept as an increment: {_OWN} of {_FILES}, {_SIZE}", rf" The rest is in the snapshot made {_WHEN}\."),
-    ADDED_UP: (rf": {_FILES}, {_SIZE}", r" The increments since the last complete one had added up to its size\."),
-}
-
-#: The line of each form
-MADE = {form: re.compile(rf"Snapshot made{how}\.{after}") for form, (how, after) in _SAID.items()}
-
-#: What `chartbook run --upstream` says of a pipeline it snapshotted so that the run could pin it, in each form: the same first words, and no line of `pin --update`
-MADE_FOR_THIS_RUN = {
-    form: re.compile(rf"Snapshot made{how}, for what depends on it in this run to pin\.{after}") for form, (how, after) in _SAID.items()
+#: The second line of each form
+MADE = {
+    COMPLETE: re.compile(rf"{_ASSETS}{_FILES}, {_SIZE}"),
+    INCREMENT: re.compile(rf"{_ASSETS}{_OWN} of {_FILES} new, {_SIZE} \(the rest is in the one made {_WHEN}\)"),
 }
 
 
@@ -69,19 +62,20 @@ def _is(pattern: "re.Pattern", line: str) -> bool:
     return own is None or int(own) < int(found["files"].split()[0])
 
 
+def _made(lines: list, form: str) -> list:
+    return [number for number, line in enumerate(lines[:-1]) if FIRST.fullmatch(line) and _is(MADE[form], lines[number + 1])]
+
+
 def made_at(lines: list, form: str) -> Optional[int]:
-    """Where a command's lines say that a snapshot was made and kept in *form* (:data:`COMPLETE`, :data:`INCREMENT` or :data:`ADDED_UP`): the index of the line that says so, which the line of ``pin --update`` follows; None if they do not say so."""
-    for number, line in enumerate(lines[:-1]):
-        if _is(MADE[form], line) and lines[number + 1] == PIN_UPDATE:
-            return number
-    return None
+    """Where a command's lines say that a snapshot was made and kept in *form* (:data:`COMPLETE` or :data:`INCREMENT`): the index of the first of the two that say so, which :data:`PIN_UPDATE` and its command follow; None if they do not say so."""
+    return next((number for number in _made(lines, form) if PIN_UPDATE in lines[number + 2:]), None)
 
 
 def said_made(output: str, form: str) -> bool:
-    """Whether a command's output says that a snapshot was made and kept in *form*, in the two lines it ends such a snapshot with."""
+    """Whether a command's output says that a snapshot was made and kept in *form*, and how another pipeline moves to it."""
     return made_at(output.splitlines(), form) is not None
 
 
 def said_made_for_this_run(output: str, form: str) -> bool:
-    """Whether a command's output says, in one line, that a snapshot was made in *form* for what depends on it in this run to pin."""
-    return any(_is(MADE_FOR_THIS_RUN[form], line) for line in output.splitlines())
+    """Whether a command's output says that a snapshot was made in *form*, as it does of one that the run made to pin."""
+    return bool(_made(output.splitlines(), form))

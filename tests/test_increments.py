@@ -16,6 +16,7 @@ older ones increments on it.
 
 import json
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -216,7 +217,7 @@ class TestGc:
         listed = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--verbose", *arguments]).output.splitlines()
         assert len([line for line in listed if line.endswith("   an increment that stays builds on it")]) == 1, listed
         result = CliRunner().invoke(main, ["store", "gc", "--yes", *arguments])
-        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Moved 1 snapshot, "), result.output
+        assert result.exit_code == 0 and result.output.splitlines()[-2].startswith("Moved 1 snapshot, "), result.output
         assert not middle.exists() and newest.is_dir() and _files(complete) == before
         fresh = FolderStore(store.root)
         assert [record.folder for record in fresh.records()] == [complete, newest] and fresh.verify() == []
@@ -226,7 +227,7 @@ class TestGc:
         complete, increments = with_increments(store.root, "newest")["acme+rates"]
         before = _files(complete)
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Moved 2 snapshots, "), result.output
+        assert result.exit_code == 0 and result.output.splitlines()[-2].startswith("Moved 2 snapshots, "), result.output
         assert not any(folder.exists() for folder in increments) and _files(complete) == before
         fresh = FolderStore(store.root)
         assert [record.folder for record in fresh.records()] == [complete] and fresh.verify() == []
@@ -243,8 +244,15 @@ class TestGc:
         size = sum(path.stat().st_size for folder in going for path in folder.rglob("*") if path.is_file() and path.name != "snapshot.json")
         assert plan.freed_bytes == size
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert f", {_format_bytes(size)}. To put " in result.output.splitlines()[-1], result.output
+        assert f", {_format_bytes(size)}. To put " in result.output.splitlines()[-2], result.output
         assert not any(folder.exists() for folder in going)
+
+
+def _line_of(folder: Path, lines: list) -> str:
+    """The line of `store ls` for the snapshot in a folder: it begins with its commit and its time."""
+    made, _, commit = folder.name.partition("_")  # 2026-01-01T091500Z_bb6f3ef88274
+    (line,) = [line for line in lines if line.startswith(f"  {commit[:7]}   {made[:10]} {made[11:13]}:{made[13:15]} UTC   ")]
+    return line
 
 
 class TestStoreLs:
@@ -255,19 +263,16 @@ class TestStoreLs:
         result = CliRunner().invoke(main, ["store", "ls"])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        assert lines[0] == "acme/rates (3 snapshot(s))"
-        kinds = {line.split()[0]: line.split()[5] for line in lines[1:4]}
-        assert kinds == {complete.name: "complete", **{folder.name: "increment" for folder in increments}}
+        assert lines[0] == "acme/rates"
+        assert re.search(r" UTC   complete +\S", _line_of(complete, lines))
         for folder in increments:
             own = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file() and p.name not in ("snapshot.json", "INCREMENT.txt"))
-            (line,) = [line for line in lines if line.split()[:1] == [folder.name]]
-            assert f"  increment  {_format_bytes(own)} here, " in line and line.endswith(f" file(s) in {complete.name}"), line
-        assert lines[4:] == [
-            "A complete snapshot's folder holds every file of its version; an increment's holds what the one it builds on does not.",
-        ]
+            line = _line_of(folder, lines)
+            assert re.search(rf" UTC   increment +{re.escape(_format_bytes(own))}$", line), line
+        assert lines[4:] == ["An increment needs the snapshot before it, so delete none by hand. To clear what can go:", "  chartbook store gc"]
 
     #: What follows the listing where a snapshot lacks a file, once
-    VERIFY_NAMES_EACH = "What a snapshot lacks is a file its record names that is not in the store, or not at its size: `chartbook store verify` names each one."
+    VERIFY_NAMES_EACH = ["Some snapshots lack files. To see which:", "  chartbook store verify"]
 
     @staticmethod
     def _names(folder: Path) -> int:
@@ -286,11 +291,11 @@ class TestStoreLs:
         result = CliRunner().invoke(main, ["store", "ls"])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        (was,) = [line for line in before if line.split()[:1] == [holed.name]]
-        assert f"{was}, lacks 1 of its {self._names(holed)} file(s)" in lines
+        was = _line_of(holed, before)
+        assert f"{was}, lacks 1 of its {self._names(holed)} files" in lines
         # Every other line is as it was, and the command that names each file is named once, below the listing
-        assert [line for line in lines if line not in before] == [f"{was}, lacks 1 of its {self._names(holed)} file(s)", self.VERIFY_NAMES_EACH]
-        assert lines[-1] == self.VERIFY_NAMES_EACH and len(lines) == len(before) + 1
+        assert [line for line in lines if line not in before] == [f"{was}, lacks 1 of its {self._names(holed)} files", *self.VERIFY_NAMES_EACH]
+        assert lines[-2:] == self.VERIFY_NAMES_EACH and len(lines) == len(before) + 2
 
     def test_a_complete_one_and_an_increment_on_it_say_it_in_the_same_words(self, kept, store):
         """A file missing from the complete snapshot's folder is one each increment that keeps it there lacks too."""
@@ -299,10 +304,10 @@ class TestStoreLs:
         _lose(complete / "_data" / "treasury.parquet")
         lines = CliRunner().invoke(main, ["store", "ls"]).output.splitlines()
         for folder in (complete, *increments):
-            (was,) = [line for line in before if line.split()[:1] == [folder.name]]
-            (now,) = [line for line in lines if line.split()[:1] == [folder.name]]
-            assert now == f"{was}, lacks 1 of its {self._names(folder)} file(s)"
-        assert lines.count(self.VERIFY_NAMES_EACH) == 1 and lines[-1] == self.VERIFY_NAMES_EACH
+            was = _line_of(folder, before)
+            now = _line_of(folder, lines)
+            assert now == f"{was}, lacks 1 of its {self._names(folder)} files"
+        assert lines.count(self.VERIFY_NAMES_EACH[0]) == 1 and lines[-2:] == self.VERIFY_NAMES_EACH
 
     def test_the_disk_is_asked_about_a_file_once_however_many_snapshots_name_it(self, kept, store, monkeypatch):
         """Found by review: each snapshot that names a file asked the disk about it again, 60,066 questions for 3,000 files that 20 snapshots name, and on a synced folder each question is a trip.
@@ -341,7 +346,7 @@ class TestStoreLs:
         # Shorter than its record says, as a sync that has brought part of it leaves it: not there at its size
         damaged.write_bytes(b"half")
         lines = CliRunner().invoke(main, ["store", "ls"]).output.splitlines()
-        assert len([line for line in lines if line.endswith(" file(s)") and ", lacks 1 of its " in line]) == 3 and lines[-1] == self.VERIFY_NAMES_EACH
+        assert len([line for line in lines if line.endswith(" files") and ", lacks 1 of its " in line]) == 3 and lines[-2:] == self.VERIFY_NAMES_EACH
 
 
 class TestForAPersonWhoOpensTheFolders:
@@ -402,8 +407,8 @@ class TestDamaged:
         # And counted once, ahead of that line, for the snapshot whose folder it is missing from
         said = CliRunner().invoke(main, ["store", "verify"]).output.splitlines()
         assert said[:2] == [
-            "1 file(s) of 1 snapshot(s) are missing or are not what their records say. By snapshot, and then each file:",
-            f"  acme/rates  {complete.name}  1 file(s)",
+            "1 file of 1 snapshot is missing, or not as recorded. By snapshot, and then each file:",
+            f"  acme/rates  {complete.name}  1 file",
         ]
         assert said[2].endswith(", and 2 snapshots kept as increments on it keep it there") and said[3] == ""
         for reader in readers:
@@ -445,12 +450,12 @@ class TestDamaged:
         # are the ones `store ls` says lack them, so a reader who goes from the one command to the other finds the name
         newest = max(folder.name for folder in increments)
         assert lines[:2] == [
-            f"{len(of_files)} file(s) of 1 snapshot(s) are missing or are not what their records say. By snapshot, and then each file:",
-            f"  acme/rates  {complete.name} (a folder with no record; the records of {newest} and 1 more keep them there)  {len(of_files)} file(s)",
+            f"{len(of_files)} files of 1 snapshot are missing, or not as recorded. By snapshot, and then each file:",
+            f"  acme/rates  {complete.name} (a folder with no record; the records of {newest} and 1 more keep them there)  {len(of_files)} files",
         ]
         assert lines[2:2 + len(of_files)] == of_files and len(of_files) > 1 and "(the snapshot " not in result.output
         listed = CliRunner().invoke(main, ["store", "ls"]).output.splitlines()
-        assert sorted(line.split()[0] for line in listed if ", lacks " in line) == sorted(folder.name for folder in increments)
+        assert [line for line in listed if ", lacks " in line] == [_line_of(folder, listed) for folder in sorted(increments, key=lambda one: one.name)]
 
     def test_a_file_there_at_its_size_with_other_bytes(self, kept, store):
         complete, increments, taken, readers = kept
@@ -865,5 +870,4 @@ class TestAfterTheReviewOfIncrements:
         (record,) = [one for one in FolderStore(store.root).records() if one.folder == increment]
         assert record.increment and all(file.location.is_relative_to(increment) for asset in record.assets for file in asset.files)
         result = CliRunner().invoke(main, ["store", "ls"])
-        (line,) = [line for line in result.output.splitlines() if line.split()[:1] == [increment.name]]
-        assert line.split()[5] == "increment", line
+        assert " UTC   increment " in _line_of(increment, result.output.splitlines())

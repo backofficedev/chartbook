@@ -275,7 +275,7 @@ def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", y
     parts = []
     if rowhash.ALL in compared.differ:
         # One hash of all its rows: with no date column, a row more is a difference like any other
-        parts.append(f"its rows differ ({than} has no date column, so a row more is a difference like any other)")
+        parts.append("its rows differ (it has no date column, so a new row counts too)")
     if periods:
         shown = periods[:3]
         more = len(periods) - len(shown)
@@ -367,13 +367,13 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
         # Neither is dated: one hash each, of all the rows, and the two records say it
         if was == now:
             return "the same rows, in other bytes"
-        return f"its rows changed{counted}; it has no date column to tell new rows by"
+        return f"its rows changed{counted}"
     if rowhash.ALL in was:
         # It is dated now and was not then: all its rows are compared, and none can be told to be new
         compared = rows_compared(before, after, taken, store, read, at_hand)
         if compared.same:
             return f"the same rows, in other bytes; now dated by {after.get('date_col')!r}"
-        return f"its rows changed{counted}; the earlier record had no date column to tell new rows by"
+        return f"its rows changed{counted}; it had no date column before"
     # The earlier record is dated: its periods are compared, up to its last date
     compared = rows_compared(before, after, taken, store, read, at_hand)
     if compared.undated:

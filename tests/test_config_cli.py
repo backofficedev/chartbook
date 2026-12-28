@@ -33,7 +33,7 @@ def test_config_prompts_and_writes(fake_config_dir, catalog_project):
     runner = CliRunner()
     result = runner.invoke(main, ["config"], input=str(catalog_project) + "\n")
     assert result.exit_code == 0
-    assert "Catalog path set to:" in result.output
+    assert "To see what is in it:\n  chartbook ls\n" in result.output
     assert config.get_default_catalog_path() is not None
 
 
@@ -43,7 +43,7 @@ def test_config_shows_current_if_set(fake_config_dir, catalog_project):
     runner = CliRunner()
     result = runner.invoke(main, ["config"], input=str(catalog_project) + "\n")
     assert result.exit_code == 0
-    assert "Current catalog path:" in result.output
+    assert "Your catalog: " in result.output
 
 
 def test_config_rejects_nonexistent_path(fake_config_dir, tmp_path):

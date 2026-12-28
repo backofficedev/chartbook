@@ -545,7 +545,7 @@ class Stores:
             if entry.name == name:
                 return entry
         self.refuse_a_missing_catalog()  # which may well list it
-        raise ValueError(f"Unknown store {name!r}; choose {', '.join(e.name for e in self.entries)}")
+        raise ValueError(f"No store is named {name!r}. You have: {', '.join(e.name for e in self.entries)}.")
 
     def for_writing(self, pipeline, names=None):
         self.refuse_a_missing_catalog()

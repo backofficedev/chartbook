@@ -275,10 +275,10 @@ class TestOneRowIsARow:
             return {"content_hash": content_hash, **rowhash.hash_rows(Table(str(Path(scratch) / "t.parquet")), date_col).fields()}
 
     @pytest.mark.parametrize("before, now, said", [
-        (1, 1, "its rows changed (1 row before, 1 now); it has no date column to tell new rows by"),
-        (1, 3, "its rows changed (1 row before, 3 now); it has no date column to tell new rows by"),
-        (2, 1, "its rows changed (2 rows before, 1 now); it has no date column to tell new rows by"),
-        (1_000, 1_001, "its rows changed (1,000 rows before, 1,001 now); it has no date column to tell new rows by"),
+        (1, 1, "its rows changed (1 row before, 1 now)"),
+        (1, 3, "its rows changed (1 row before, 3 now)"),
+        (2, 1, "its rows changed (2 rows before, 1 now)"),
+        (1_000, 1_001, "its rows changed (1,000 rows before, 1,001 now)"),
     ])
     def test_a_table_with_no_date_column(self, before, now, said):
         was = self._record(pl.DataFrame({"x": list(range(before))}), "sha256:" + "a" * 64)

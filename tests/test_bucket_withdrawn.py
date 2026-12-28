@@ -23,11 +23,16 @@ from chartbook.store import StoreNotAvailableError
 
 URL = "s3://team-bucket/chartbook"
 LINE = (
-    f"The store {URL} is a store in a bucket, and a store in a bucket is not available in ChartBook 0.6 or later: it has not been "
-    f"brought to this version's store layout yet, and is on the roadmap. Use a store in a folder ([store] url in your "
-    f"settings, or CHARTBOOK_STORE; in a catalog, that store's url): one on a network drive or in a synced folder is "
-    f"shared between machines. Nothing is lost: the bucket is as it was, and ChartBook 0.5 still reads and writes it."
+    f"The store {URL} is in a bucket, which is not available in ChartBook 0.6 or later. Use a store in a folder: one on a "
+    f"network drive or in a synced folder is shared between machines. Name it in [store] url of your settings, or in "
+    f"CHARTBOOK_STORE; in a catalog, in that store's url. Nothing is lost: the bucket is as it was, and ChartBook 0.5 still "
+    f"reads and writes it."
 )
+
+
+def _joined(said) -> str:
+    """What was said, on one line."""
+    return " ".join(str(said).split())
 
 
 @pytest.fixture(autouse=True)
@@ -51,7 +56,7 @@ class TestWhereAUrlBecomesAStore:
     def test_the_one_place_refuses_it_with_what_why_what_to_do_and_that_nothing_is_lost(self):
         with pytest.raises(StoreNotAvailableError) as refused:
             store_module.store_for_url(URL)
-        assert str(refused.value) == LINE
+        assert _joined(refused.value) == LINE
 
     def test_a_password_in_its_url_is_not_shown(self):
         with pytest.raises(StoreNotAvailableError) as refused:
@@ -65,14 +70,14 @@ class TestThroughTheEnvironment:
         monkeypatch.setenv(config.STORE_ENV_VAR, URL)
         result = CliRunner().invoke(main, typed)
         assert result.exception is None or isinstance(result.exception, SystemExit), repr(result.exception)
-        assert result.exit_code == 1 and LINE in result.output.replace("\n", ""), result.output
+        assert result.exit_code == 1 and LINE in _joined(result.output), result.output
 
     def test_run_check_stops(self, reader, monkeypatch):
         """A pipeline with dependencies used to exit 0: the check swallowed the refusal and printed nothing."""
         monkeypatch.setenv(config.STORE_ENV_VAR, URL)
         result = CliRunner().invoke(main, ["run", "--check"])
         assert result.exception is None or isinstance(result.exception, SystemExit), repr(result.exception)
-        assert result.exit_code == 1 and LINE in result.output.replace("\n", ""), result.output
+        assert result.exit_code == 1 and LINE in _joined(result.output), result.output
         assert ": OK" not in result.output
 
     def test_catalog_open_stops_and_does_not_open_a_site(self, tmp_path, monkeypatch):
@@ -88,21 +93,21 @@ class TestThroughTheEnvironment:
         (site / "index.html").write_text("<p>old</p>", encoding="utf-8")
         result = CliRunner().invoke(main, ["catalog", "open"])
         assert result.exception is None or isinstance(result.exception, SystemExit), repr(result.exception)
-        assert result.exit_code == 1 and LINE in result.output.replace("\n", ""), result.output
+        assert result.exit_code == 1 and LINE in _joined(result.output), result.output
         assert "Opening it as it is" not in result.output
 
     def test_catalog_init_does_not_write_a_catalog_over_a_bucket(self, monkeypatch):
         monkeypatch.setenv(config.STORE_ENV_VAR, URL)
         result = CliRunner().invoke(main, ["catalog", "init"])
         assert result.exception is None or isinstance(result.exception, SystemExit), repr(result.exception)
-        assert result.exit_code == 1 and LINE in result.output.replace("\n", ""), result.output
+        assert result.exit_code == 1 and LINE in _joined(result.output), result.output
         assert not config.get_global_catalog_path().is_file()
 
     def test_a_read_by_the_library_says_it(self, reader, monkeypatch):
         monkeypatch.setenv(config.STORE_ENV_VAR, URL)
         with pytest.raises(Exception) as refused:
             data.path("acme/rates:treasury", project_dir=reader)
-        assert "is a store in a bucket, and a store in a bucket is not available in ChartBook 0.6" in str(refused.value)
+        assert "is in a bucket, which is not available in ChartBook 0.6" in str(refused.value)
 
 
 class TestThroughTheSettingsFile:
@@ -112,9 +117,9 @@ class TestThroughTheSettingsFile:
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(tomli_w.dumps({"store": {"url": URL}}), encoding="utf-8", newline="\n")
         result = CliRunner().invoke(main, ["store", "info"])
-        assert result.exit_code == 1 and LINE in result.output.replace("\n", ""), result.output
+        assert result.exit_code == 1 and LINE in _joined(result.output), result.output
         result = CliRunner().invoke(main, ["lock", "inputs"])
-        assert result.exit_code == 1 and LINE in result.output.replace("\n", ""), result.output
+        assert result.exit_code == 1 and LINE in _joined(result.output), result.output
 
 
 class TestThroughACatalog:
@@ -136,7 +141,7 @@ class TestThroughACatalog:
     def test_it_names_the_store_and_the_way_to_take_it_out(self, catalog):
         with pytest.raises(StoreNotAvailableError) as refused:
             Stores.configured()
-        assert str(refused.value) == (
+        assert _joined(refused.value) == (
             f"{LINE} It is the store 'team' of the catalog {catalog}: `chartbook store remove team` takes it out of the "
             f"catalog, and leaves the bucket as it is."
         )
@@ -145,7 +150,7 @@ class TestThroughACatalog:
     def test_no_command_ends_in_a_traceback(self, catalog, typed):
         result = CliRunner().invoke(main, typed)
         assert result.exception is None or isinstance(result.exception, SystemExit), (typed, repr(result.exception))
-        assert result.exit_code == 1 and "`chartbook store remove team` takes it out" in result.output.replace("\n", ""), (typed, result.output)
+        assert result.exit_code == 1 and "`chartbook store remove team` takes it out" in _joined(result.output), (typed, result.output)
 
     def test_the_way_out_carried_out_lets_the_others_be_used(self, catalog):
         result = CliRunner().invoke(main, ["store", "remove", "team"])
@@ -156,7 +161,7 @@ class TestThroughACatalog:
     def test_adding_one_to_a_catalog_is_refused_with_the_line(self, catalog):
         result = CliRunner().invoke(main, ["store", "add", "other", "s3://another-bucket/x"])
         assert result.exception is None or isinstance(result.exception, SystemExit), repr(result.exception)
-        assert result.exit_code != 0 and "is a store in a bucket, and a store in a bucket is not available in ChartBook 0.6" in result.output.replace("\n", "")
+        assert result.exit_code != 0 and "is in a bucket, which is not available in ChartBook 0.6" in _joined(result.output)
 
     def test_two_buckets_in_a_catalog_are_taken_out_one_by_one_as_each_line_says(self, tmp_path, monkeypatch):
         """A removal is not stopped because another store of the catalog is not available."""
@@ -174,7 +179,7 @@ class TestThroughACatalog:
         )
         for name, left in (("team", ["mine", "public"]), ("public", ["mine"])):
             listed = CliRunner().invoke(main, ["store", "ls"])
-            assert listed.exit_code == 1 and f"`chartbook store remove {name}` takes it out" in listed.output.replace("\n", ""), listed.output
+            assert listed.exit_code == 1 and f"`chartbook store remove {name}` takes it out" in _joined(listed.output), listed.output
             removed = CliRunner().invoke(main, ["store", "remove", name])
             assert removed.exit_code == 0 and removed.output == f"Removed {name}; its files are untouched.\n", removed.output
             assert sorted(tomli.loads(path.read_text(encoding="utf-8"))["stores"]) == left
@@ -191,7 +196,7 @@ class TestThroughACatalog:
         settings.write_text(tomli_w.dumps({"store": {"url": URL}}), encoding="utf-8", newline="\n")
         assert CliRunner().invoke(main, ["store", "remove", "default"]).exit_code == 0
         listed = CliRunner().invoke(main, ["store", "ls"])
-        assert listed.exit_code == 1 and LINE in listed.output.replace("\n", "") and "store remove" not in listed.output  # now the settings' own
+        assert listed.exit_code == 1 and LINE in _joined(listed.output) and "store remove" not in listed.output  # now the settings' own
         settings.write_text(tomli_w.dumps({"store": {"url": str(tmp_path.resolve() / "local")}}), encoding="utf-8", newline="\n")
         assert CliRunner().invoke(main, ["store", "ls"]).exit_code == 0
 
@@ -199,8 +204,8 @@ class TestThroughACatalog:
         """Not the temporary copy of the catalog that the change is checked in."""
         (tmp_path / "second").mkdir()
         result = CliRunner().invoke(main, ["store", "add", "second", str(tmp_path / "second")])
-        said = result.output.replace("\n", "")
-        assert result.exit_code != 0 and f"It is the store 'team' of the catalog {catalog}: `chartbook store remove team` takes it out" in said, result.output
+        said = _joined(result.output)
+        assert result.exit_code != 0 and "It is the store 'team' of the catalog ~/.chartbook/catalog.toml: `chartbook store remove team` takes it out" in said, result.output
         assert sorted(tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]) == ["mine", "team"]
         assert [p.name for p in catalog.parent.iterdir() if p.suffix == ".toml" and p.name not in ("catalog.toml", "settings.toml")] == []
 
@@ -223,10 +228,10 @@ class TestADependencyThatNamesItsOwnStore:
         monkeypatch.chdir(folder)
         return folder
 
-    def _where(self, project: Path) -> str:
+    def _where(self, manifest) -> str:
         return (
             f"{LINE} It is the store that the dependency 'acme/rates' names, `[dependencies.\"acme/rates\"] store` in "
-            f"{project / 'chartbook.toml'}: take that line out, and the dependency is read from the stores this machine is "
+            f"{manifest}: take that line out, and the dependency is read from the stores this machine is "
             f"set to use."
         )
 
@@ -235,12 +240,12 @@ class TestADependencyThatNamesItsOwnStore:
         result = CliRunner().invoke(main, typed)
         assert result.exception is None or isinstance(result.exception, SystemExit), (typed, repr(result.exception))
         # (`lineage` exits 2 for a walk that could not be made, as for any other error of the store)
-        assert result.exit_code == (2 if typed == ["lineage"] else 1) and self._where(project) in result.output.replace("\n", ""), (typed, result.output)
+        assert result.exit_code == (2 if typed == ["lineage"] else 1) and self._where("chartbook.toml") in _joined(result.output), (typed, result.output)
 
     def test_the_library_says_it_too(self, project):
         with pytest.raises(Exception) as refused:
             data.path("acme/rates:treasury", project_dir=project)
-        assert self._where(project) in str(refused.value)
+        assert self._where(project / "chartbook.toml") in _joined(refused.value)
 
     def test_the_way_out_carried_out_the_dependency_is_read_from_this_machines_store(self, project):
         (project / "chartbook.toml").write_text(

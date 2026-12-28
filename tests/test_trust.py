@@ -439,7 +439,7 @@ class TestTheCommand:
         assert result.exit_code == 0, result.output
         # The fixture's manifest sets its ID, which comes before the remote's scope
         assert result.output.strip() == (
-            f"Trusted to run: {pipeline_project.resolve()} (test_pipeline, https://github.com/acme/test_pipeline)"
+            f"Trusted to run: {pipeline_project.name} (test_pipeline)"
         )
         (entry,) = config.read_trust()
         assert entry["id"] == "test_pipeline" and entry["repository"] == "https://github.com/acme/test_pipeline"
@@ -450,7 +450,7 @@ class TestTheCommand:
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == [
             f"Trusted to run: {work}",
-            f"There is no chartbook.toml in {work}, so this trusts every pipeline in the folders inside it.",
+            "It has no chartbook.toml, so this trusts every pipeline in the folders inside it.",
         ]
         assert config.trust_of(work / "deep" / "pipeline") == "run"
 
@@ -459,7 +459,7 @@ class TestTheCommand:
         monkeypatch.chdir(work)
         result = _trust("nowhere")
         assert result.exit_code == 1
-        assert result.output.strip() == f"Error: {work / 'nowhere'} is not a folder."
+        assert result.output.strip() == "Error: nowhere is not a folder."
         assert not isinstance(result.exception, Exception) or isinstance(result.exception, SystemExit)
 
     def test_the_repository(self, pipeline_project, work, monkeypatch):
@@ -468,8 +468,7 @@ class TestTheCommand:
         result = _trust("--repository")
         assert result.exit_code == 0, result.output
         assert result.output.strip() == (
-            f"Trusted to run: https://github.com/acme/test_pipeline (every clone whose origin remote is it; "
-            f"this one is {pipeline_project.resolve()})"
+            "Trusted to run: https://github.com/acme/test_pipeline, every clone of it"
         )
         clone = _repository(work / "clone", "https://github.com/acme/test_pipeline")
         assert config.trust_of(clone) == "run"
@@ -479,7 +478,7 @@ class TestTheCommand:
         monkeypatch.chdir(pipeline_project)
         result = _trust("--repository")
         assert result.exit_code == 1
-        assert "has no origin remote, so there is no repository to trust. `chartbook trust` trusts the folder itself." in result.output
+        assert "has no origin remote, so there is no repository to trust.\n`chartbook trust` trusts the folder itself." in result.output
 
 
 
@@ -489,19 +488,17 @@ class TestTheCommand:
         monkeypatch.chdir(work)
         result = _trust("--list")
         assert result.exit_code == 0, result.output
-        assert result.output.startswith("Nothing is recorded in ")
-        assert "`chartbook trust` in a pipeline's folder trusts it" in result.output
+        assert result.output == "No folder is trusted yet.\nTo trust one, in the pipeline's folder:\n  chartbook trust\n"
 
         config.record_trust(pipeline_project, "render", id="test_pipeline")
         config.record_repository_trust("https://github.com/acme/rates", "run")
         result = _trust("--list")
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        assert lines[0] == f"{config.get_trust_path()}:"
-        assert lines[1] == "Pipelines (each covers the folders inside it):"
-        assert lines[2].startswith(f"  render  {pipeline_project.resolve()}  (test_pipeline)  since ")
-        assert lines[3] == "Repositories (every clone whose origin remote is it):"
-        assert lines[4].startswith("  run     https://github.com/acme/rates  since ")
+        assert lines[0] == "Trusted, each with the folders inside it:"
+        assert lines[1].split()[:3] == [pipeline_project.name, "render", "test_pipeline"]
+        assert lines[2] == "Trusted repositories, every clone of each:"
+        assert lines[3].split()[:2] == ["https://github.com/acme/rates", "run"]
 
     def test_list_says_when_the_environment_trusts_everything(self, work, monkeypatch):
         monkeypatch.chdir(work)
@@ -524,12 +521,12 @@ class TestTheCommand:
         config.record_trust(pipeline_project, "run")
         result = _trust("--forget")
         assert result.exit_code == 0, result.output
-        assert result.output.strip() == f"No longer trusted: {pipeline_project.resolve()} (1 entry removed)."
+        assert result.output.strip() == f"No longer trusted: {pipeline_project.resolve()}"
         assert config.trust_of(pipeline_project) is None
         result = _trust("--forget")
         assert result.exit_code == 0, result.output
         assert result.output.strip() == (
-            f"Nothing was recorded for {pipeline_project.resolve()}; `chartbook trust --list` shows what is."
+            f"{pipeline_project.resolve()} has no entry of its own: nothing to take out."
         )
 
     def test_forget_a_folder_that_is_gone(self, work, monkeypatch):
@@ -539,7 +536,7 @@ class TestTheCommand:
         monkeypatch.chdir(work)
         result = _trust("--forget", "gone")
         assert result.exit_code == 0, result.output
-        assert result.output.startswith(f"No longer trusted: {gone}")
+        assert result.output.startswith("No longer trusted: gone")
         assert config.read_trust() == []
         assert _trust("gone").exit_code == 1  # trusting it still needs the folder to be there
 
@@ -549,7 +546,7 @@ class TestTheCommand:
         config.record_repository_trust("https://github.com/acme/rates", "run")
         result = _trust("--forget", "--repository")
         assert result.exit_code == 0, result.output
-        assert result.output.strip() == "No longer trusted: https://github.com/acme/rates (1 entry removed)."
+        assert result.output.strip() == "No longer trusted: https://github.com/acme/rates"
         assert config.read_trust() == []
 
     def test_forget_takes_no_level(self, work, monkeypatch):
@@ -598,8 +595,7 @@ class TestDocsOfAnUntrustedPipeline:
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
         assert "Warning: " in result.output
-        assert f"{leaky_project} is not a pipeline you trust, so it is read as files from a store are" in result.output
-        assert "`chartbook trust` here trusts it; `chartbook trust --render` trusts it to render only." in result.output
+        assert "is not trusted, so no query is run and no file from outside it is read.\nIf it is yours:\n  chartbook trust\n" in result.output
         assert (leaky_project / "docs" / "index.html").is_file()
         pages = _pages(leaky_project / "docs")
         assert "HUNTER2_LEAKED_SECRET" not in pages
@@ -613,7 +609,7 @@ class TestDocsOfAnUntrustedPipeline:
         monkeypatch.chdir(leaky_project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
-        assert "not a pipeline you trust" not in result.output
+        assert "is not trusted" not in result.output
         assert "HUNTER2_LEAKED_SECRET" in _pages(leaky_project / "docs")
         assert os.environ.get(config.UNTRUSTED_ENV_VAR) is None
 
@@ -625,7 +621,7 @@ class TestDocsOfAnUntrustedPipeline:
         monkeypatch.chdir(pipeline_project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 1, result.output
-        assert "is not a pipeline you trust" in result.output
+        assert "is not trusted, so no query is run" in result.output
         assert "[project] logo = '../elsewhere.png' is not a plain path inside the pipeline's folder" in result.output
         assert "`chartbook trust` in a folder trusts the pipeline there" in result.output
         copied = [p for p in pipeline_project.rglob("*") if p.is_file() and b"TRUST-TEST-LOGO-BYTES" in p.read_bytes()]
@@ -654,7 +650,7 @@ class TestDocsOfAnUntrustedPipeline:
         arguments = ["create-data-glimpses", "--project-dir", str(reaching_project), "-o", str(out)]
         result = CliRunner().invoke(main, arguments)
         assert result.exit_code == 1, result.output
-        assert "is not a pipeline you trust" in result.output
+        assert "is not trusted, so no query is run" in result.output
         assert "[dataframes.leak] path" in result.output and "is not a plain path inside the pipeline's folder" in result.output
         assert not out.exists() or "HUNTER2_LEAKED_SECRET" not in _pages(out)
 
@@ -669,7 +665,7 @@ class TestDocsOfAnUntrustedPipeline:
         arguments = ["publish", "--project-dir", str(reaching_project), "--publish-dir", str(published)]
         result = CliRunner().invoke(main, arguments)
         assert result.exit_code == 1, result.output
-        assert "is not a pipeline you trust" in result.output
+        assert "is not trusted, so no query is run" in result.output
         assert result.output.count("Error: ") == 1 and "[dataframes.leak] path" in result.output
         assert isinstance(result.exception, SystemExit)
         assert not published.exists() or "HUNTER2_LEAKED_SECRET" not in _pages(published)
@@ -691,7 +687,7 @@ class TestBuildAndRun:
             run.run(pipeline)
         said = str(refused.value)
         assert said.startswith("rates is not trusted, so its 'build' script was not run.")
-        assert f"`chartbook trust` in {pipeline} trusts it." in said
+        assert "A script is code. If it is yours to run:\n  chartbook trust" in said
         assert _order(work) == []
 
     def test_run_refuses_a_pipeline_trusted_to_render_only(self, work):
@@ -716,7 +712,7 @@ class TestBuildAndRun:
             result = CliRunner().invoke(main, arguments)
             assert result.exit_code == 1, result.output
             assert result.output.startswith("Error: rates is not trusted, so its 'build' script was not run.")
-            assert f"`chartbook trust` in {pipeline} trusts it." in result.output
+            assert "A script is code. If it is yours to run:\n  chartbook trust\n" in result.output
         assert _order(work) == []
         assert not (pipeline / "docs").exists()
 
@@ -772,7 +768,7 @@ class TestCatalogBuildOfAPipeline:
         monkeypatch.chdir(leaky_project)
         result = CliRunner().invoke(main, ["catalog", "build", "-f"])
         assert result.exit_code == 0, result.output
-        assert "not a pipeline you trust" in result.output
+        assert "is not trusted, so no query is run" in result.output
         assert "HUNTER2_LEAKED_SECRET" not in _pages(leaky_project / "docs")
         assert os.environ.get(config.UNTRUSTED_ENV_VAR) is None
 
@@ -799,17 +795,17 @@ class TestCheck:
     def test_it_says_the_folder_is_not_trusted_last(self, pipeline_project, monkeypatch):
         monkeypatch.chdir(pipeline_project)
         result = CliRunner().invoke(main, ["run", "--check"])
-        last = result.output.strip().splitlines()[-1]
-        assert last.startswith("This pipeline is not trusted: `chartbook run` refuses to run the build script, and `chartbook docs build` renders the site as one from a store is")
-        assert "`chartbook trust` here trusts it; `chartbook trust --list` shows what is trusted." in last
+        assert result.output.strip().splitlines()[-2:] == [
+            "This pipeline is not trusted: `chartbook run` refuses its build script. If it is yours:",
+            "  chartbook trust",
+        ]
 
     def test_render_only_is_said_as_that(self, pipeline_project, monkeypatch):
         config.record_trust(pipeline_project, "render")
         monkeypatch.chdir(pipeline_project)
         result = CliRunner().invoke(main, ["run", "--check"])
-        last = result.output.strip().splitlines()[-1]
-        assert last.startswith("This pipeline is trusted to render, not to run: `chartbook run` refuses")
-        assert "`chartbook docs build`" not in last
+        *_, why, typed = result.output.strip().splitlines()
+        assert why.startswith("This pipeline is trusted to render, not to run: `chartbook run` refuses") and typed == "  chartbook trust"
 
     def test_a_trusted_folder_draws_no_line(self, pipeline_project, monkeypatch):
         config.record_trust(pipeline_project, "run")
@@ -844,7 +840,7 @@ class TestInit:
     def test_it_records_the_new_project(self, rendered):
         result = CliRunner().invoke(main, ["init"])
         assert result.exit_code == 0, result.output
-        assert "  Trusted: this folder (chartbook trust --list)" in result.output
+        assert "The folder is trusted, as you made it: `chartbook run` does not ask." in result.output
         (entry,) = config.read_trust()
         assert entry["path"] == str(rendered.resolve())
         assert entry["level"] == "run"
@@ -860,7 +856,7 @@ class TestInit:
         assert result.exit_code == 0, result.output
         assert f"Note: {rendered} could not be recorded as trusted (" in result.output
         assert "until `chartbook trust` in that folder records it." in result.output
-        assert "Trusted: this folder" not in result.output
+        assert "The folder is trusted" not in result.output
         assert rendered.is_dir()
 
 

@@ -1213,7 +1213,7 @@ def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Op
             if all(name in a_build_writes for name in names) else ""
         )
         raise ValueError(
-            f"{folder} holds files that ChartBook did not write ({shown}): it is not {is_not}, and a build "
+            f"{folder} holds files that ChartBook did not write ({shown}). It is not {is_not}, and a build "
             f"{what_happens}. Nothing was changed. Move them elsewhere, or {advice[kind]}.{leftover}"
         )
 

@@ -94,7 +94,7 @@ def test_an_entry_whose_folder_became_a_link_is_forgotten_by_the_path_it_lists(w
     monkeypatch.chdir(work)
     result = _trust("--forget", "linkmini")
     assert result.exit_code == 0, result.output
-    assert "1 entry removed" in result.output
+    assert "No longer trusted: " in result.output
     assert config.read_trust() == []
 
 
@@ -128,7 +128,7 @@ def test_forget_through_a_link_and_dotdot_never_takes_the_parent_entry(work, mon
     monkeypatch.chdir(work)
     result = _trust("--forget", "lnk/..")
     assert result.exit_code == 0, result.output
-    assert "Nothing was recorded" in result.output
+    assert "has no entry of its own: nothing to take out." in result.output
     assert len(config.read_trust()) == 1
 
 
@@ -142,4 +142,4 @@ def test_a_nul_in_a_parent_part_of_a_recorded_path_does_not_stop_trust_or_forget
         assert _trust(str(work / "real")).exit_code == 0
         result = _trust("--forget", str(work / "real"))
     assert result.exit_code == 0, result.output
-    assert "1 entry removed" in result.output
+    assert "No longer trusted: " in result.output

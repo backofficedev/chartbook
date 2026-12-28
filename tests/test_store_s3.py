@@ -1494,7 +1494,7 @@ class TestASnapshotHalfUploaded:
         frozen = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(forecast)])
         assert frozen.exit_code == 1 and "not fully uploaded yet" in frozen.output
         updated = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
-        assert updated.exit_code == 1 and "not fully synced: rates:parts" in updated.output
+        assert updated.exit_code == 1 and "not fully synced: parts" in updated.output
         monkeypatch.chdir(forecast)
         with pytest.raises((AssetNotPinnedError, StoreError), match="not fully uploaded yet"):
             data.load("rates:parts").collect()

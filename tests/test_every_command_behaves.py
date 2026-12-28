@@ -385,7 +385,7 @@ def test_an_id_that_two_repositories_claim_is_said_and_no_traceback(world, monke
     try:
         for line in READS:
             result = CliRunner().invoke(main, line.split())
-            said += "Several repositories claim 'acme/up'" in result.output
+            said += "2 projects have this ID" in result.output or "2 projects have the ID acme/up" in result.output
             if result.exception is not None and not isinstance(result.exception, SystemExit):
                 wrong.append(f"chartbook {line}: {result.exception!r:.160}")
     finally:

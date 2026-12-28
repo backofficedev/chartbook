@@ -90,21 +90,21 @@ If you need temporary space for intermediate files that are not declared assets,
 ```console
 $ chartbook run
 us_macro_indicators: build
-Locked 1 output(s) in chartbook.lock:
-  fred: 316 rows, through 2025-10-01
-Commit chartbook.lock so others can verify their pulls.
-Ran build in 1 pipeline(s).
-us_macro_indicators: built.
-  For other pipelines and the catalog: commit, then `chartbook snapshot`.
+Locked 1 output in chartbook.lock: fred (316 rows, through 2025-10-01)
+Built us_macro_indicators.
+For other pipelines to read it, commit, then:
+  chartbook snapshot
 
 $ git add chartbook.lock
 $ chartbook run --check
-warning: chartbook.toml: [charts.gdp_chart] frequency: recommended, but missing or empty
-...
-chartbook.toml: OK (1 pipeline(s), 1 dataframes, 1 charts, 0 notebooks)
+chartbook.toml: OK (1 dataframe, 1 chart)
+9 recommended fields are empty, which is no problem:
+  [project]            maintainer, contributors, os_compatibility
+  [dataframes.fred]    tags, pull_method
+  [charts.gdp_chart]   tags, frequency, observation_period, release_lag
 ```
 
-A warning is advice, and the check still passes. A misspelled key is one: the warning names the key that is closest. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either. A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
+An empty field stops nothing. A warning is advice, and the check still passes. A misspelled key is one: the warning names the key that is closest. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either. A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
 
 To see what is in the data, type `chartbook create-data-glimpses`. It writes `data_glimpses.md` in the current folder, with the columns, their types, sample values and statistics of each dataframe that you declared. It is for you, or for an assistant, to read: `--no-samples` leaves the values out.
 

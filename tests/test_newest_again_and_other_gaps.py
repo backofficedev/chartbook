@@ -10,6 +10,7 @@
 - ``chartbook audit`` named who reviewed a claim, and not that they rejected it.
 """
 
+import re
 import warnings
 from pathlib import Path
 
@@ -689,9 +690,9 @@ class TestSmallThings:
             "charts": {"fig": {"path": "./fig.png", "depends_on": ["dataframe/x"]}}, "dataframes": {"x": {"path": "./x.csv", "docs": "d"}},
         })
         _commit(up)
-        for asset, line in (("chart/fig", "paper.tex:1: \\cbchart{fig}"), ("dataframe/x", "paper.tex:1: \\cbchart{fig}"), ("table/t", "paper.tex:2: \\cbval{table/t}{a}")):
+        for asset, line in (("chart/fig", "paper.tex:1   \\cbchart{fig}"), ("dataframe/x", "paper.tex:1   \\cbchart{fig}"), ("table/t", "paper.tex:2   \\cbval{table/t}{a}")):
             said = CliRunner().invoke(main, ["audit", "--impact", asset, "--project-dir", str(up)]).output
-            assert "LaTeX citations (1):" in said and line in said, said
+            assert re.search(r"1 citation in the paper depends? on ", said) and line in said, said
 
     def test_publish_does_not_count_what_is_in_a_database(self):
         from chartbook.publish import in_a_source, staged_asset_summary
@@ -734,6 +735,6 @@ class TestSmallThings:
         assert "Run `chartbook lock inputs` first" in _said(early.output)
         lock.pin(down)
         said = _said(CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/X", "--project-dir", str(down)]).output)
-        assert "is not an asset chartbook.lock pins from" in said and "did you mean" in said and "No downstream" not in said
+        assert "is not an asset chartbook.lock pins from" in said and "did you mean" in said and "Nothing depends on" not in said
         fine = CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/x", "--project-dir", str(down)])
         assert fine.exit_code == 0, fine.output

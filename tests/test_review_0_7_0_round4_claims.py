@@ -78,7 +78,7 @@ def test_a1_a_cbcheck_of_no_declared_claim_fails_the_audit(tmp_path):
     assert any("claim/nn#n" in said for said in report.problems)
     assert any("\\cbcheck{1}{n#n}" in said for said in report.problems)
     text = audit.format_audit_report(report)
-    assert "Problems: 2" in text and "OK (1 \\cbcheck)" in text
+    assert "2 problems" in text and "(1 claim, 1 \\cbcheck citation)" in text
     for command in (["claims", "audit", "--check"], ["audit", "--check"]):
         result = CliRunner().invoke(main, [*command, "--project-dir", str(folder)])
         assert result.exit_code == 1, result.output
@@ -259,7 +259,7 @@ def _review(rid: str, who: str) -> dict:
 def test_a10_min_count_counts_reviewers_not_reviews():
     policy = {"reviews": [{"kinds": ["claim"], "scope": "value", "min_count": 2, "match": {}}]}
     same = audit.evaluate_review_policies([_claim_record(), _review("a", "jeremy"), _review("b", " Jeremy ")], policy)
-    assert len(same) == 1 and "found 1 (2 reviews, by 1 reviewer(s)" in same[0].message
+    assert len(same) == 1 and "found 1 (2 reviews, by 1 reviewer;" in same[0].message
     two = audit.evaluate_review_policies([_claim_record(), _review("a", "jeremy"), _review("b", "ana")], policy)
     assert two == []
 
@@ -277,7 +277,7 @@ def test_a12_a_stale_whole_dependency_review_is_listed_with_why():
         cone_assets=[summary],
     )])
     text = audit.format_audit_report(report)
-    assert "0 current reviews (OPEN HOLE)  whole-dependency review by desk is STALE: refreshed since review" in text
+    assert "! acme/rates:claim/peak: the review of t" in text and "desk is out of date: refreshed since review" in text
 
 
 # A13, A20 --------------------------------------------------------------------------------------
