@@ -224,7 +224,7 @@ def test_ls_tree_lists_tables_and_claims_and_run_check_counts_tables(tmp_path, m
     assert "  table/t2     Table 2\n" in tree.output
     assert "  claim/peak   Peak\n" in tree.output
     checked = CliRunner().invoke(main, ["run", "--check", "--allow-untracked"])
-    assert "1 table, 1 claim)" in checked.output, checked.output
+    assert "OK (1 table, 1 claim; " in checked.output, checked.output
 
 
 def test_help_texts_say_0_7_0():

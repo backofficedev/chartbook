@@ -1335,7 +1335,7 @@ class TestTheRowsLineReadsTheFolder:
         for found in asked.values():
             assert found.table_reads == Counter(), found.table_reads
             last = FIRST_DAY + timedelta(days=found.files - 1)
-            said = f"    acme/daily:daily: {3 * NEW} new rows, through {last.isoformat()}; earlier rows unchanged"
+            said = f"    daily: {3 * NEW} new rows, through {last.isoformat()}; earlier rows unchanged"
             assert said in found.output.splitlines(), found.output
 
     #: What the second snapshot says of the table: seven days where there were five

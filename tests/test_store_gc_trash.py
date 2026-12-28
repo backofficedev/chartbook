@@ -12,6 +12,7 @@ good the runs older than :data:`chartbook.snapshot.TRASH_DAYS` days; and
 
 import json
 import os
+import re
 import time
 from pathlib import Path
 

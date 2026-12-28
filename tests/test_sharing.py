@@ -250,7 +250,7 @@ class TestTheCommands:
             document["made_by"] = "pin"
             record.write_text(json.dumps(document), encoding="utf-8")
         said = CliRunner().invoke(main, ["store", "export", "acme/rates", "--latest", "--to", str(tmp_path / "out-pins")])
-        assert said.exit_code == 0 and "Store mine:" in said.output, said.output
+        assert said.exit_code == 0 and "Exported 1 snapshot from mine, " in said.output, said.output
         # Both hold it: say which, and ask
         for record in records:
             document = json.loads(record.read_text(encoding="utf-8"))

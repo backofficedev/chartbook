@@ -149,7 +149,13 @@ def error(said: str) -> None:
 
 
 def warning(said: str) -> None:
-    """What the person should know and can do something about. Once, and never of what they meant to do."""
+    """What the person should know and can do something about. Once in a command, however many places find it, and never of what they meant to do."""
+    context = click.get_current_context(silent=True)
+    if context is not None:  # at the command line; a build called from Python says it each time it is called
+        already = context.find_root().meta.setdefault("chartbook.warned", set())
+        if said in already:
+            return
+        already.add(said)
     _begun("Warning", "yellow", in_parts(said))
 
 

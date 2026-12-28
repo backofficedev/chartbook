@@ -370,7 +370,6 @@ def main(ctx):
     # A warning from the settings or a manifest is one line for a person,
     # not Python's file, line and source line
     warnings.showwarning = _show_warning
-    _warnings_shown.clear()
     # A question about trust is asked once per command, never carried to the next one in this process
     _trust_answers.clear()
     from chartbook.multi_store import settings_warnings
@@ -565,17 +564,9 @@ def _say_if_the_skill_is_stale():
         pass
 
 
-#: The warnings said in this command: the settings are read more than once in one, and a fault of
-#: theirs is said once
-_warnings_shown: set = set()
-
-
 def _show_warning(message, category, filename, lineno, file=None, line=None):
-    text = str(message)
-    if text in _warnings_shown:
-        return
-    _warnings_shown.add(text)
-    _say.warning(f"{text}")
+    """What a warning of the library's is at the command line: a sentence, once (:func:`chartbook._say.warning`), for a fault of the settings that are read more than once."""
+    _say.warning(str(message))
 
 
 def _say_site_look() -> None:
