@@ -268,8 +268,8 @@ def _scripts_loaded(pipeline_manifest: dict, base_dir: Path) -> set:
     found: set = set()
     for section in ("charts", "tables"):
         for entry in (pipeline_manifest.get(section) or {}).values():
-            for field in ("path", "preview_path"):
-                declared = entry.get(field) if isinstance(entry, dict) else None
+            for key in ("path", "preview_path"):
+                declared = entry.get(key) if isinstance(entry, dict) else None
                 if isinstance(declared, str) and declared.lower().endswith((".html", ".htm")) and not is_glob_pattern(declared):
                     found.update(scripts_beside(base_dir / declared)[0].values())
     return found

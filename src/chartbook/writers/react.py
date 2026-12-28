@@ -303,6 +303,11 @@ def _scripts_of(html: str) -> tuple[list[str], list[str]]:
     return tags, texts
 
 
+def _from_the_web(html: str) -> bool:
+    """Whether a page has a ``<script src="https://...">``."""
+    return any(re.search(r"""\bsrc\s*=\s*["']?\s*(?:https?:|//)""", tag, re.IGNORECASE) for tag in _scripts_of(html)[0])
+
+
 def _loads_scripts(html: str) -> bool:
     """Whether a page has a ``<script src="...">``: a script that is not in the page."""
     return any(_EXTERNAL_SCRIPT_RE.match(tag) for tag in _scripts_of(html)[0])
