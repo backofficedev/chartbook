@@ -421,6 +421,17 @@ class TestWhatIsSaidIsTrue:
             ("acme/rates:treasury", "earlier rows changed: it has 2 rows with no date, and the earlier one had none")
         ]
 
+    def test_a_table_that_starts_later_and_ends_sooner_lacks_the_rows_and_does_not_gain_them(self, rates, store):
+        """The two are compared the other way round there, and the rows that are gone were said to be ones it has more of."""
+        ((_, told),) = _again(rates, store, _yields(20, start=date(2025, 12, 6))).rows_said
+        assert "the earlier one had 10 rows up to 2025-12-25 that it does not have" in told and "did not have" not in told
+
+    def test_the_rows_with_no_date_that_are_gone_where_it_ends_sooner(self, rates, store):
+        undated = pl.DataFrame({"ds": [None, None], "unique_id": ["T8", "T9"], "y": [0.5, 0.6]}, schema=_yields(1).schema)
+        _again(rates, store, pl.concat([_yields(40), undated]))
+        ((_, told),) = _again(rates, store, _yields(30)).rows_said
+        assert told.endswith("the earlier one had 2 rows with no date, and it has none")
+
     def test_the_index_column_is_named_where_earlier_rows_changed(self, rates, store):
         """Row positions: they shift when a pull has more rows, and every earlier row is then another."""
         def melted(days: int):
