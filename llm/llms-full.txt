@@ -37,7 +37,7 @@ uv tool upgrade chartbook-cli     # the command, for every project; or: pipx upg
 uv add "chartbook>=0.10"          # one project's own, which otherwise stays as pinned
 ```
 
-At a terminal, the command says at most once a day that there is a later version, in two lines; the second is `Upgrade: ` and the command for how it was installed. It asks PyPI for that, never in CI, a script, a build or with `--json`; `CHARTBOOK_NO_UPDATE_CHECK=1` turns it off. An error about versions ends the same way (`this project needs ChartBook 0.10 or later, and this is 0.9.0.`). As an assistant, tell the person and give them the line; do not run it unasked.
+At a terminal, the command says at most once a day that there is a later version, in two lines; the second is `Upgrade: ` and the command for how it was installed. It asks PyPI for that, never in CI, a build or a notebook, with `--json`, or where a program reads its output; `CHARTBOOK_NO_UPDATE_CHECK=1` turns it off. An error about versions ends the same way (`this project needs ChartBook 0.10 or later, and this is 0.9.0.`). As an assistant, tell the person and give them the line; do not run it unasked.
 
 ### Development Installation
 ```bash

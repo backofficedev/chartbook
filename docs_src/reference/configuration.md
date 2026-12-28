@@ -1138,7 +1138,7 @@ The second line is the one for how yours was installed. ChartBook never upgrades
 
 To know, `chartbook-cli` asks PyPI for its list of releases, at most once a day and in the background, so no command waits for it. It sends what any download sends, and the version you have (`User-Agent: chartbook/0.9.0`): nothing of you, your projects or your computer. The answer is kept in `~/.chartbook/cache/tool-updates/`.
 
-Nothing is asked or said in CI, in a script or a build, with `--json`, where the output goes to a file or another program, or for a ChartBook installed from a folder or a file. To turn it off, set `CHARTBOOK_NO_UPDATE_CHECK=1` (`NO_UPDATE_NOTIFIER=1` works too).
+Nothing is asked or said in CI, in a build or a notebook, with `--json`, where the output goes to a file or another program, or for a ChartBook installed from a folder or a file. To turn it off, set `CHARTBOOK_NO_UPDATE_CHECK=1` (`NO_UPDATE_NOTIFIER=1` works too).
 
 The small `chartbook` package in a project stays at the version the project has, and never asks or says that there is a later one. To move a project, type `uv add "chartbook>=0.10"` there, or change its `requirements.txt`. If the project asks for a later ChartBook than you have (`requires_chartbook`), or a file in it was written by a later one, the command stops and its last line is the one to type:
 

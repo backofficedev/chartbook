@@ -6431,8 +6431,10 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
 
     def chartbook_itself() -> None:
         """For somebody who typed this to upgrade the command, and has nothing here that it changes."""
+        from chartbook import _newer
         from chartbook._installs import install_line
 
+        _newer.not_now()  # it would say the same line again
         click.echo(f"To upgrade ChartBook itself: {install_line(upgrade=True)}", err=True)
 
     directory = resolve_project_dir(project_dir)

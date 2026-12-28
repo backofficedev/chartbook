@@ -352,6 +352,17 @@ def client_version(prefix: Union[str, Path]) -> Optional[str]:
     return found[0].name[len("chartbook-"):-len(".dist-info")] if len(found) == 1 else None
 
 
+def locked_clients(prefix: Union[str, Path]) -> list:
+    """The versions of ``chartbook`` in the ``uv.lock`` beside an environment, which ``uv run`` puts there: one, but for a project that has forks; none where it says none."""
+    from chartbook import tomlfile
+
+    try:
+        packages = tomlfile.read(os.path.join(os.path.dirname(os.path.abspath(prefix)), "uv.lock"))["package"]
+        return [one["version"] for one in packages if one["name"] == "chartbook"]
+    except (OSError, ValueError, TypeError, KeyError):
+        return []
+
+
 def passed_over(directory: Union[str, Path]) -> Optional[Path]:
     """The folder above *directory* whose environment would be the project's, were that folder trusted to run; None where there is none."""
     from chartbook import config

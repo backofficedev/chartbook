@@ -39,6 +39,8 @@ OFF_ENV_VARS = ("CHARTBOOK_NO_UPDATE_CHECK", "NO_UPDATE_NOTIFIER")
 #: Set for what runs in a build, or in the pages of another's snapshot: chartbook.run.RUN_DIR_ENV_VAR and
 #: chartbook.resolve.BATCH_ENV_VAR (a test holds them together), which would take long to import from there
 _IN_A_BUILD = ("CHARTBOOK_RUN_DIR", "CHARTBOOK_BATCH", "CHARTBOOK_UNTRUSTED_SOURCE")
+#: Set for a Jupyter kernel, and so for `!chartbook ls` in a cell. That has a terminal, though what is said is kept in the notebook
+_IN_A_NOTEBOOK = "JPY_PARENT_PID"
 #: Set by a client for the tool whose version it asks (``chartbook._launcher._say_versions``): there is a terminal,
 #: though the tool writes to the client
 FOR_A_CLIENT_ENV_VAR = "CHARTBOOK_SAYS_VERSION_FOR_A_CLIENT"
@@ -90,7 +92,7 @@ def at_the_end(arguments: list) -> None:
 
 def _nobody_to_tell(arguments: list, environ: Mapping[str, str]) -> bool:
     """Whether nobody is there to read a notice, or somebody said that they want none."""
-    if any(environ.get(name) for name in (*OFF_ENV_VARS, *_IN_A_BUILD, "_CHARTBOOK_COMPLETE")):
+    if any(environ.get(name) for name in (*OFF_ENV_VARS, *_IN_A_BUILD, _IN_A_NOTEBOOK, "_CHARTBOOK_COMPLETE")):
         return True
     if environ.get("CI", "").strip().lower() not in ("", "0", "false", "no", "off"):  # as chartbook.config.in_ci
         return True

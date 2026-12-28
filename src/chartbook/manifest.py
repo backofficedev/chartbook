@@ -216,19 +216,25 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         raise RequiresChartbookError.of(_whose(source), f"{_in_words(value)}, and this is {__version__}.\n{how}")
 
 
-def require_client(raw_manifest: dict, environment: Optional[Union[str, Path]], source: str = "chartbook.toml") -> None:
+def require_client(raw_manifest: dict, environment: Optional[Union[str, Path]], source: str = "chartbook.toml", script: str = "") -> None:
     """Stop where the environment that a project's code runs in has a ``chartbook`` that is not one the project asks for.
 
     :param environment: Its folder; None where nothing is known of it.
+    :param script: What is to run in it. One of ``uv run`` first brings the
+        environment to what ``uv.lock`` has, which after a ``git pull`` is a
+        later one than is there yet.
     :raises RequiresChartbookError: If that is so. One that has none says so when the code imports it.
     """
     from chartbook._installs import line_in
-    from chartbook._surroundings import client_version
+    from chartbook._surroundings import client_version, locked_clients, makes_its_own
 
     project = raw_manifest.get("project")
     value = project.get("requires_chartbook", "") if isinstance(project, dict) else ""
     there = client_version(environment) if environment is not None and value else None
     if there is None or _admits(value, there):
+        return
+    to_be = locked_clients(environment) if makes_its_own(script) else ()
+    if to_be and all(_admits(value, one) for one in to_be):
         return
     raise RequiresChartbookError.of(
         _whose(source), f"{_in_words(value)}, and its own environment has {there}.\nUpgrade: {line_in(str(environment), version=value, upgrade=True)}"

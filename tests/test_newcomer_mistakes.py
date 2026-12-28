@@ -12,7 +12,7 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from chartbook import _surroundings, data, formats, lock, run, snapshot, tables, units
+from chartbook import _surroundings, data, formats, lock, manifest, run, snapshot, tables, units
 from chartbook import store as stores
 from chartbook.cli import main
 from chartbook.errors import AssetNotDeclaredError, UnreadableTableError
@@ -142,6 +142,26 @@ def test_a_project_of_a_later_one_than_its_own_environment_has_stops_before_the_
     assert not (folder / "built.txt").exists()
     (packages / "chartbook-0.8.0.dist-info").rename(packages / "chartbook-0.8.5.dist-info")
     assert CliRunner().invoke(main, ["run"]).exit_code == 0 and (folder / "built.txt").exists()
+
+
+def test_a_script_of_uv_run_is_not_stopped_by_an_environment_that_uv_is_about_to_change(tmp_path):
+    """After `git pull`, uv.lock has the later one that the manifest asks for, and `.venv` the one of yesterday until `uv run`."""
+    environment = tmp_path / ".venv"
+    (environment / "lib" / "python3.12" / "site-packages" / "chartbook-0.8.0.dist-info").mkdir(parents=True)
+    asked = {"project": {"requires_chartbook": ">=0.9"}}
+
+    def is_stopped(script) -> bool:
+        try:
+            manifest.require_client(asked, environment, script=script)
+        except manifest.RequiresChartbookError:
+            return True
+        return False
+
+    assert is_stopped("uv run python build.py")  # nothing says that uv would bring another
+    for locked, stopped in (("0.8.0", True), ("0.9.0", False)):
+        (tmp_path / "uv.lock").write_text(f'version = 1\n[[package]]\nname = "chartbook"\nversion = "{locked}"\n', encoding="utf-8", newline="\n")
+        assert is_stopped("uv run python build.py") is stopped
+        assert is_stopped("python build.py")  # which uses the environment as it is
 
 
 def _repository(folder: Path) -> Path:
