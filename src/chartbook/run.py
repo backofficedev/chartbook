@@ -311,7 +311,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     pipeline = ""
     try:
         pipeline = snapshots.pipeline_in(directory)
-        history = snapshots.by_the_names_of_now(snapshots.history(directory, store), directory, raw)
+        history = snapshots.to_put_back_from(directory, store, raw, missing)
         line = snapshots.history_line(directory)
     except snapshots.SnapshotError:
         # In no repository, or one with no commit yet: it has no snapshots. But a record that cannot be read may hold one

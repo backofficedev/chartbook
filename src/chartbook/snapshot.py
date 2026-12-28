@@ -7219,6 +7219,56 @@ def version_to_restore(
     return found, f"{lacked}, so this is the newest one. {why}".strip(), False
 
 
+def to_put_back_from(directory: Path, store: Store, raw: Mapping, names: Iterable[str]) -> list:
+    """The snapshots that a pipeline's own assets are put back from, oldest first: its :func:`history`, and what a rename hides from it.
+
+    A store has a costly output by the folder the pipeline was in, and by
+    the name it had. Where one of *names* is in no snapshot, those made before the folder moved are looked for too, and then its
+    name before (:func:`by_the_names_of_now`).
+    """
+    found = history(directory, store)
+    held = {name for taken in found for name, record in taken.assets.items() if isinstance(record, dict) and record.get("content_hash")}
+    if held.issuperset(names):
+        return found
+    before = _made_in_another_folder(directory, store, raw)
+    if before:
+        found = sorted([*before, *found], key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)))
+    return by_the_names_of_now(found, directory, raw)
+
+
+def _made_in_another_folder(directory: Path, store: Store, raw: Mapping) -> list:
+    """The snapshots of this pipeline from before its folder was moved in its repository, as git tells of its chartbook.toml.
+
+    Those with its ID. Where chartbook.toml gives no ID, it came of the
+    folder and changed with it: then those of a commit before the move,
+    since another pipeline may be in the old folder now.
+    """
+    code = code_of(directory)
+    path = f"{code.subdirectory}/{MANIFEST_NAME}" if code.subdirectory else MANIFEST_NAME
+    try:
+        log = _git(code.top, "-c", "core.quotePath=false", "log", "--no-show-signature", "--follow", "-M", "--diff-filter=R", "--name-status", "--format=%x01%H", "--", path)
+    except SnapshotError:
+        return []  # a git that cannot say: then as for a folder that never moved
+    moves: dict = {}
+    commit = ""
+    for line in log.splitlines():
+        if line.startswith("\1"):
+            commit = line[1:].strip()
+        elif line.startswith("R") and line.count("\t") == 2:
+            folder, _, file = line.split("\t")[1].rpartition("/")
+            if file == MANIFEST_NAME and folder != code.subdirectory:
+                moves.setdefault(folder, commit)
+    if not moves:
+        return []
+    pipeline, commits, found = pipeline_in(directory), store.snapshot_commits(), []
+    there = _git(code.top, "cat-file", "--batch-check=%(objectname) %(objecttype)", stdin="".join(f"{one}\n" for one in sorted(commits)))
+    ours = [line.split()[0] for line in there.splitlines() if line.endswith(" commit")]
+    for folder, moved in moves.items():
+        earlier = set() if (raw.get("project") or {}).get("id") else set(_git(code.top, "rev-list", moved).split()) - {moved}
+        found += [taken for one in ours for taken in find(store, one, folder) if one in earlier or taken.pipeline == pipeline]
+    return found
+
+
 def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping) -> list:
     """The same snapshots, with an asset of theirs under the name chartbook.toml gives it now, where no snapshot has that name yet.
 
@@ -7573,7 +7623,7 @@ def restore(
             # A structured table is its data file and the display file and preview drawn from it: each part
             # missing is put back at the path the manifest declares for it now
             if snapshots is None and missing_table_parts(directory, table_entry):
-                snapshots, line = by_the_names_of_now(history(directory, store), directory, raw), history_line(directory)
+                snapshots, line = to_put_back_from(directory, store, raw, wanted), history_line(directory)
             _restore_table(name, table_entry, directory, store, snapshots or [], report, asked=names is not None, pipeline=pipeline, line=line)
             continue
         if name in in_source:
@@ -7631,7 +7681,7 @@ def restore(
         if goes != directory and goes.is_dir():
             _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
-            snapshots, line = by_the_names_of_now(history(directory, store), directory, raw), history_line(directory)
+            snapshots, line = to_put_back_from(directory, store, raw, wanted), history_line(directory)
         if preview_only:
             _restore_preview(name, path, absolute, p_rel_to_restore, directory, store, snapshots, report)
             continue

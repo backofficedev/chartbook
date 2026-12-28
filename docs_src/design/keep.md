@@ -138,7 +138,9 @@ has seen nothing and runs the task anyway. The guide gives the recipe for a cost
 A renamed asset is in no snapshot by its new name until the next one. It is taken for the one of its kind that the
 manifest declares no more and that has its path, or the bytes `chartbook.lock` has for it, and what is printed says what
 it was called (*2026-12-28; before, a clone made after a rename built the costly output again, with nothing said*). One
-whose name and path both changed, and that is not locked, cannot be told from a new one.
+whose name and path both changed, and that is not locked, cannot be told from a new one. A pipeline's snapshots are kept
+by its folder in the repository, so where that folder moved, the ones made before are found by the renames git tells of
+its `chartbook.toml`.
 
 ## After a switch of branches
 

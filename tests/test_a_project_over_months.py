@@ -269,6 +269,31 @@ class TestAKeptOutputByAnotherName(_Builds):
         assert _chartbook(clone, "restore").exit_code == 0
         assert (clone / "_o" / "rates.csv").exists()
 
+    @pytest.mark.parametrize("was, now, project", [(".", "pipelines/p", {"id": "acme/p"}), ("a", "b/c", {"id": "acme/p"}), ("a", "b/c", {"name": "P"})])
+    def test_a_folder_that_moved_in_its_repository_has_its_versions(self, work, was, now, project):
+        top = work / "mono"
+        folder = top / was
+        folder.mkdir(parents=True)
+        _git(top, "init", "-q")
+        (folder / "chartbook.toml").write_text(tomli_w.dumps({
+            "project": project, "scripts": {"build": f'"{Path(sys.executable).as_posix()}" build.py'},
+            "models": {"m": {"path": "./_o/m.bin", "keep": True, "aliases": {}}},
+        }), encoding="utf-8", newline="\n")
+        (folder / ".gitignore").write_text("_o/\n", encoding="utf-8")
+        (folder / "build.py").write_text(self.BUILD, encoding="utf-8", newline="\n")
+        (folder / "_o").mkdir()
+        self._built(folder, "one", "y")
+        (top / now).mkdir(parents=True)
+        for file in ("chartbook.toml", ".gitignore", "build.py", "m.bin.txt", "d.csv.txt"):
+            _git(top, "mv", f"{was}/{file}", f"{now}/{file}")
+        _git(top, "commit", "-qm", "moved")
+        subprocess.run(["git", "clone", "-q", str(top), str(work / "clone")], check=True, capture_output=True)
+        clone = work / "clone" / now
+        told = _chartbook(clone, "run")
+        assert told.exit_code == 1 and "model/m is kept, and is not on disk" in told.output, told.output
+        assert _chartbook(clone, "restore").exit_code == 0
+        assert (clone / "_o" / "m.bin").read_text(encoding="utf-8") == "one"
+
     def test_one_that_is_new_is_made(self, renamed):
         clone = renamed("models", "m", "forecaster", "m.bin")
         text = (clone / "chartbook.toml").read_text(encoding="utf-8")
