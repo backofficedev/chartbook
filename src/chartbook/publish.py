@@ -247,6 +247,17 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                 # By the path as declared: a link and its target, both declared, are both staged
                 publishing_plan[Path(os.path.abspath(candidate))] = dest
 
+    def _add_scripts_of(base_dir, html_path):
+        """The scripts an ``.html`` exhibit loads from files in the project beside it: staged without them, it was an empty box."""
+        from chartbook import hashing
+        from chartbook.sitefiles import scripts_beside
+
+        if not isinstance(html_path, str) or not html_path.lower().endswith((".html", ".htm")) or hashing.is_pattern(html_path):
+            return
+        for script in scripts_beside(base_dir / html_path)[0].values():
+            if hashing.escapes(script, base_dir) is None:
+                _add_file_to_plan(base_dir, os.path.relpath(script, base_dir))
+
     for pipeline_id in pipeline_ids:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         pipeline_base_dir = Path(pipeline_manifest["pipeline_base_dir"])
@@ -280,6 +291,8 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                 continue
             for key in ("path", "preview_path", "excel_path"):
                 _add_file_to_plan(pipeline_base_dir, chart_manifest.get(key))
+            for key in ("path", "preview_path"):
+                _add_scripts_of(pipeline_base_dir, chart_manifest.get(key))
             if chart_manifest.get("_doc_mode") == "path":
                 _add_file_to_plan(pipeline_base_dir, chart_manifest.get("docs_path"))
 
@@ -289,6 +302,8 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                 continue
             for key in ("path", "data_path", "preview_path"):
                 _add_file_to_plan(pipeline_base_dir, table_manifest.get(key))
+            for key in ("path", "preview_path"):
+                _add_scripts_of(pipeline_base_dir, table_manifest.get(key))
             if table_manifest.get("_doc_mode") == "path":
                 _add_file_to_plan(pipeline_base_dir, table_manifest.get("docs_path"))
 

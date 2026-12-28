@@ -119,6 +119,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - Sites are tidier: a pipeline with nothing to draw has no empty lineage box, and a lineage fits its page; a table's note begins at the table's edge; a note whose first heading is its name has one title; an embedded claim has its sentence; the quick search shows words and no Markdown; a column's type has one name on every page.
 - **A catalog built with Sphinx or MkDocs says why it does not draw a chart**, and shows its `preview_path`, as a React one does. A chart that loads its scripts from the web or from a file beside it was an empty white box there, and an SVG chart had nothing at all.
 - **A notebook of format 3, as Jupyter wrote before 2015, has its page.** One of them stopped a whole MkDocs build with `AttributeError: cells`, and a React site said that it has no cells.
+- **`chartbook publish` stages the scripts beside an `.html` chart or table.** One written with `include_plotlyjs="directory"` was an empty box in what was staged. A script outside the project stays out, as before.
 - A Sphinx build no longer warns once for each cell of a notebook that names no language, as jupytext writes them, and colours its code as Python.
 
 ### Fixed

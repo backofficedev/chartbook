@@ -403,6 +403,20 @@ def test_a_catalog_says_why_a_chart_is_not_drawn(tmp_path, writer):
     assert (folder / "docs/_static/acme--shown/web.html").read_text(encoding="utf-8") == ALTAIR
 
 
+def test_publish_stages_the_script_beside_a_chart(tmp_path):
+    """The staged chart was an empty box: ``include_plotlyjs="directory"`` leaves plotly.min.js beside it."""
+    folder = tmp_path / "pipe"
+    folder.mkdir()
+    _pie(folder, "directory")
+    (tmp_path / "outside.js").write_text("secret", encoding="utf-8")
+    _project(folder, '[charts.pie]\npath = "./pie.html"\n[charts.out]\npath = "./out.html"\n', {
+        "plotly.min.js": "window.Plotly = 1", "out.html": '<script src="../outside.js"></script>',
+    })
+    _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
+    staged = {path.name for path in (tmp_path / "staged").rglob("*") if path.is_file()}
+    assert {"pie.html", "plotly.min.js"} <= staged and "outside.js" not in staged
+
+
 def test_a_notebook_that_names_no_language_is_read_as_python():
     """Sphinx warned once for each of its cells, and coloured none: jupytext writes such a notebook."""
     from chartbook.sitefiles import name_the_language
