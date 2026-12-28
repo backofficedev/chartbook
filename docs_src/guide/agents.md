@@ -37,16 +37,8 @@ Once taught, an agent follows four steps before writing analysis code:
 For example:
 
 ```console
-$ chartbook ls dataframes --json
-[
-  {
-    "kind": "dataframe",
-    "id": "backofficedev/us_treasury_curve:dataframe/fed_yield_curve",
-    "name": "Fed yield curve",
-    "description": "Zero-coupon Treasury yields, daily",
-    "pipeline": "backofficedev/us_treasury_curve"
-  }
-]
+$ chartbook ls dataframes --json | jq -c '.result.dataframes[] | [.id, .description]'
+["backofficedev/us_treasury_curve:dataframe/fed_yield_curve","Zero-coupon Treasury yields, daily"]
 
 $ chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
 # Fed yield curve
@@ -65,6 +57,8 @@ Zero-coupon Treasury yields, daily
 | DATE | date |
 | SVENY10 | float64 |
 ```
+
+Every command answers in JSON with `--json`, in one form: {doc}`../reference/json`.
 
 The agent then writes `data.load("us_treasury_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../us-treasury-curve/`.
 

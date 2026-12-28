@@ -11,6 +11,7 @@ from click.testing import CliRunner
 from chartbook import index, indexdiff
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
+from tests.fixtures import answer
 
 
 def _manifest(directory: Path, dataframes: dict, charts: dict = None) -> None:
@@ -196,7 +197,7 @@ class TestCommand:
         same = CliRunner().invoke(main, ["index", "diff", str(tmp_path / "old"), str(tmp_path / "old"), "--exit-code"])
         assert same.exit_code == 0 and same.output.strip() == "Nothing changed."
         as_json = CliRunner().invoke(main, ["index", "diff", str(tmp_path / "old"), str(tmp_path / "new"), "--json"])
-        assert "acme/rates:rates" in [c["id"] for c in json.loads(as_json.output)["changed"]]
+        assert "acme/rates:dataframe/rates" in [c["id"] for c in answer(as_json)["changed_assets"]]
 
     def test_not_an_index(self, tmp_path):
         (tmp_path / "x.json").write_text("{}", encoding="utf-8", newline="\n")

@@ -163,6 +163,8 @@ chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
 chartbook lineage --project-dir ../treasury-rate-forecasts
 ```
 
+An agent, or a script of yours, adds `--json` to any of these and gets an answer it can take apart: {doc}`../reference/json`.
+
 ## Next
 
 - {doc}`../guide/numbers-in-a-paper` — set up claims, tables, and `\cbcheck` in your own paper

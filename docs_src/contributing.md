@@ -108,7 +108,7 @@ Use consistent verb prefixes to indicate function behavior:
 
 It is read by somebody at a terminal who wants to go on with something else.
 
-- What the command was asked for goes to standard output. What it has to say about it goes to standard error.
+- What the command was asked for goes to standard output. What it has to say about it, as a note, a warning or progress, goes to standard error.
 - Say the outcome first, and one idea a line. Fit 80 columns where you can.
 - A command to type is alone on its line, and works as it is typed. Do not make the reader choose between two where ChartBook can see which one is theirs.
 - An error is what is wrong, in one sentence, and then what to do. Details belong in the docs, or behind an option.
@@ -123,6 +123,15 @@ Upgrade: uv tool upgrade chartbook-cli
 ```
 
 To say more about such an error, use `chartbook.utils.and_also`: it puts your sentence before the line to type, and not after it.
+
+### What a command answers in JSON
+
+**Every command prints for a person by default, and answers in JSON with `--json`** ({doc}`reference/json`).
+
+- The groups in `cli.py` put the option on, so a new command has it. What it found, it says beside what it prints: `if _answer: _answer.give(path=path)`.
+- Write its keys down in `src/chartbook/_answer_shapes.py`, and run `uv run python -m chartbook._answer_shapes`, which writes them into the reference page. Where the same thing has a key already, use that one.
+- The form of the answer is told in full in {doc}`reference/json` only. Another page has a line, and a link to it.
+- A question has an option that answers it, since nothing is asked with `--json`.
 
 ## Testing
 
@@ -160,6 +169,7 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `TZ` in two CI jobs | the suite passes a day ahead of UTC and a day behind it |
 | `tests/test_every_command_is_fast.py` | a budget for every command: the files it opens or looks at, how often it asks git or starts another program, how each of these grows with the store (and `store gc` with what it clears), the heavy packages it imports, and a time limit well above what it takes |
 | `tests/test_every_command_behaves.py` | a damaged file ends in a message that names it (every command but `catalog build`), folders may have odd names, a command that reads changes no file, and one run again with nothing changed writes nothing. And what a stranger may have written: no command runs code from a folder that nobody trusted, no site is built through a link out of one, no odd value in a snapshot's record ends in a traceback or reaches the terminal, and a pipe in place of a store's file is not waited on |
+| `tests/test_every_command_in_json.py` | every command answers with `--json` in one document of one form: where it works, refuses, is given a wrong option or finds something wrong, while everything around it prints; with the exit code it has without it. `tests/conftest.py` holds every answer that any other test prints to the same keys. An answer that a page shows is compared with what the command prints |
 | `tests/test_every_command_changes_only_what_it_may.py` | every command changes only what its line in `tests/every_command.py` says; a reading one changes nothing, one typed again writes nothing, a file kept to its owner stays so, and none of 550 mistyped or refused ones changes a byte of the project, the stores or the settings |
 | `tests/test_every_command_with_a_store_away.py` | one of two stores is gone, empty, half synced, read-only or something else: every command that uses it names it, loses nothing, makes nothing in its place and moves no pin back |
 | `tests/test_every_command_stopped_at_a_write.py` | a command that writes, stopped at its writes by Ctrl-C, a full disk or a kill, leaves each file whole or absent, and finishes when it is typed again |
@@ -178,7 +188,7 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_a_report_with_files_beside_it.py` | an HTML report with a folder of pictures and styles beside it is whole on every site and in what `publish` stages |
 | `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is |
 
-A new command fails the suite until it has a line in `BUDGETS`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
+A new command fails the suite until it has a line in `BUDGETS`, one in `LINES` of `tests/test_every_command_in_json.py`, and its keys in `src/chartbook/_answer_shapes.py`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
 
 The five that begin with `test_every_command_` and use `tests/every_command.py` type every command on one small computer: three stores, four projects, a home. A new command fails until it has a `Line` in `COMMANDS` there, with the places it may change, and a command that writes fails until it is in a pair of `test_every_command_beside_another.py`. The files that are broken are found by what the commands open. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set `CHARTBOOK_EVERY_WRITE=1`, `CHARTBOOK_EVERY_STATE=1` and `CHARTBOOK_EVERY_FAULT=1`.
 

@@ -2,6 +2,8 @@
 
 Every command in the `chartbook` CLI, generated from the commands themselves.
 
+Each takes `--json`, for a script or an agent: {doc}`json`.
+
 ## The everyday commands
 
 | You type | It does |

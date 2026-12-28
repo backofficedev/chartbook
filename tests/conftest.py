@@ -2,6 +2,7 @@
 Shared pytest fixtures for integration testing.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -89,7 +90,6 @@ def _a_page_names_only_files_its_site_has():
     A chart, a picture or a download that the site did not have was a page with a hole in it, found by a person
     (23 bugs, in one kind of page after another). A test that is about something else finds the next.
     """
-    import json
     import re
     from unittest import mock
     from urllib.parse import unquote
@@ -152,6 +152,33 @@ def _a_link_leads_somewhere():
 
     with mock.patch.object(build_docs, "_write_index", checked):
         yield
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _answers_in_json():
+    """Every document that any test has ChartBook print with ``--json`` in this process, held to the shapes it is written down with."""
+    from unittest import mock
+
+    from chartbook import _answers
+    from chartbook._answer_shapes import wrong_with
+
+    write, wrong = _answers.write, []
+
+    def held(document, stream):
+        wrong.extend(f"chartbook {document['command']} --json: {said}" for said in wrong_with(json.loads(json.dumps(document, allow_nan=False))))
+        write(document, stream)
+
+    with mock.patch.object(_answers, "write", held):
+        yield wrong
+
+
+@pytest.fixture(autouse=True)
+def _every_answer_in_json_is_as_written_down(_answers_in_json):
+    """A key that is new, gone or of another type fails the test that printed it, whatever that test is about."""
+    _answers_in_json.clear()
+    yield
+    said, _answers_in_json[:] = list(_answers_in_json), []
+    assert not said, "chartbook/_answer_shapes.py says otherwise:\n  " + "\n  ".join(said[:20])
 
 
 @pytest.fixture(scope="session")

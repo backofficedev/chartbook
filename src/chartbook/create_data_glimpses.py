@@ -532,6 +532,7 @@ def main(
     :param project_dir: Directory holding the project's chartbook.toml. If None, uses the
         current directory.
     :type project_dir: str or Path, optional
+    :returns: The report's path, whether it was written anew, and the dataframes it describes.
     :raises FileNotFoundError: If the project directory has no chartbook.toml.
     :raises NotADirectoryError: If ``output_dir`` is there, is not a directory, and does not end in ``.md``.
     """
@@ -594,7 +595,8 @@ def main(
         size_threshold_mb=size_threshold,
     )
 
-    if _same_but_for_time(Path(output_path), txt_content):
+    changed = not _same_but_for_time(Path(output_path), txt_content)
+    if not changed:
         print(f"Nothing in it has changed: {output_path} is left as it was.")
     else:
         from chartbook.replacing import write_whole
@@ -604,6 +606,7 @@ def main(
 
     print(f"\nProcessed {len(dataframes)} dataframes")
     print("Report generated successfully!")
+    return output_path, changed, dataframes
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ from chartbook import claims, config, hashing, index, lock, snapshot, tables, to
 from chartbook.errors import AssetNotPinnedError
 from chartbook.manifest import load_manifest
 from chartbook.store import COMPANIONS, FolderStore
-from tests.fixtures import _git
+from tests.fixtures import _git, answer
 
 MADE_AT = ("2026-12-01T09:15:00.000000Z", "2026-12-02T09:15:00.000000Z")
 
@@ -273,7 +273,7 @@ class TestTheCommandLine:
     def test_ls_tables_says_each_tier(self, paper):
         said = self._run("ls", "tables", "--project-dir", str(paper), "--json")
         assert said.exit_code == 0, said.output
-        rows = {row["id"]: row for row in json.loads(said.output)}
+        rows = {row["id"]: row for row in answer(said)["tables"]}
         assert rows["acme/paper:table/display"]["data_format"] == "display"
         assert rows["acme/paper:table/returns"]["key_cols"] == ["size", "bm"]
         assert rows["acme/paper:table/t2"]["content_hash"].startswith("sha256:")

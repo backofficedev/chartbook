@@ -65,6 +65,16 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 
 ## CLI Reference
 
+### Machine-readable output
+
+Every command takes `--json`, after the command. Standard output is then one JSON document, and what the command says on the way goes to standard error:
+
+```json
+{"schema": "chartbook/cli/v1", "command": "ls dataframes", "chartbook": "0.9.0", "ok": true, "result": {"catalog": "/home/ana/.chartbook/catalog.toml", "dataframes": [{"id": "acme/rates:dataframe/returns", "kind": "dataframe", "pipeline": "acme/rates", "name": "Returns", "description": "Daily returns"}]}, "warnings": []}
+```
+
+A command that failed has `"error": {"message": "...", "hint": null}` in place of `result`. A check that finds something wrong has `ok: false` and a `result`. `ok` is true exactly where the exit code is 0, and the exit code is the same without `--json`. Paths are absolute, times are ISO 8601 with a zone, sizes are bytes, and what is not there is null. Nothing is asked: the error names the option that answers. The keys of every answer are at https://backofficedev.github.io/chartbook/reference/json.html
+
 ### Commands Overview
 
 | Command | Description |
@@ -79,7 +89,7 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 | `store add NAME URL`, `store remove NAME`, `store move ID --to NAME` | Put a store in the catalog, take it out (its files stay), or move a pipeline's snapshots to another store |
 | `link PIPELINE FOLDER` | Read a dependency from a working folder for now, in place of its pin (`chartbook.links.toml`; delete the file to stop) |
 | `ls` | List catalog objects (pipelines, dataframes, charts) or pipeline claims and tables |
-| `search QUERY` | Fuzzy-search assets, write-ups, and pipelines across your stores (`--type`, `--pipeline`, `--tag`, `--json`) |
+| `search QUERY` | Fuzzy-search assets, write-ups, and pipelines across your stores (`--type`, `--pipeline`, `--tag`) |
 | `data` | Data operations (get paths, docs) |
 | `create-data-glimpses` | Create a data glimpse report for the dataframes declared in chartbook.toml |
 | `snapshot` | Declare this pipeline's build ready for others: its built assets into the store, labelled with the commit |
@@ -215,7 +225,7 @@ Python equivalents, both returning a `pathlib.Path`: `chartbook.assets.path("cha
 ### chartbook lineage
 
 ```bash
-chartbook lineage [--project-dir PATH] [--check] [--rehash] [--json]
+chartbook lineage [--project-dir PATH] [--check] [--rehash]
 ```
 
 Walks the pipeline's lineage up from its lockfile, through every snapshot it is pinned to and every snapshot those recorded pins of, and checks each step by hash: the snapshot is in the store and readable; what was pinned is what it holds (each asset for the pipeline's own pins; the recorded `pinned_hash` made again from the named snapshot, upstream); each snapshot's recorded pins cover every dependency its own kept manifest declares; each asset is in the store. Prints a tree with each gap under its pipeline. `--check` exits 1 on any gap (CI); `--rehash` hashes every asset again; `--json` prints the graph. A snapshot met twice is walked once; a `git` dependency (pinned from its clone) ends the walk. `chartbook snapshot --deep` refuses when a snapshot upstream has a gap; each snapshot records `built_with.lineage` (`pins`, or `deep`). `store gc` lets old lineage go unless run with `--keep-lineage`; `--aggressive` lets tags, branches and labels keep nothing. A snapshot records the git tags on its commit (`tags`): a tag is a version's name, shown in the lineage tree and the catalog's Versions page. From Python: `chartbook.lineage.walk(project_dir)`.
@@ -354,7 +364,7 @@ chartbook ls [OPTIONS] [COMMAND]
 
 **Options:**
 - `--catalog PATH`: Path to a `catalog.toml` (overrides default)
-- `--json`: Print the listing as JSON: one record per pipeline and per asset of every kind (models, files, notes, notebooks too), each with `kind`, `id`, `name`, `description` and an asset's `pipeline`. Every listing takes it
+- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name` and `description`
 
 **Examples:**
 ```bash
@@ -1143,17 +1153,17 @@ Writes follow catalog routing; reads search every store. Dependency entries may 
 Claims (`[claims.*]`) are first-class git-committed plain-text empirical assertions (prose, and scalars, vectors and groups in a `data_path` TOML file or an inline `[claims.<name>.data]` table; the sentence itself is `body`, or the file at `body_path`) with dimensional units (`chartbook.units`), universal `cb:<ref>` cross-links with automatic backlinks (`chartbook.crosslinks`), zero-checkout `mode = "results"` dependencies, append-only hash-bound free-form `[[review]]` logs (`chartbook.reviews`), and Layer 1 deterministic pedigree auditing (`chartbook.audit`).
 
 ```console
-chartbook ls claims [--project-dir PATH] [--json]
-chartbook claims show REF [--json] [--project-dir PATH]
-chartbook claims get REF [--as UNIT] [--json] [--project-dir PATH]
+chartbook ls claims [--project-dir PATH]
+chartbook claims show REF [--project-dir PATH]
+chartbook claims get REF [--as UNIT] [--project-dir PATH]
 chartbook claims write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
-chartbook claims check-tex [PATHS...] [--appendix PATH] [--catalog-url URL] [--no-follow-inputs] [--json] [--project-dir PATH]
-chartbook claims audit [REF] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
-chartbook ls tables [--project-dir PATH] [--json]
-chartbook tables show REF [--json] [--project-dir PATH]
-chartbook tables get REF [--as UNIT] [--json] [--project-dir PATH]
+chartbook claims check-tex [PATHS...] [--appendix PATH] [--catalog-url URL] [--no-follow-inputs] [--project-dir PATH]
+chartbook claims audit [REF] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--project-dir PATH]
+chartbook ls tables [--project-dir PATH]
+chartbook tables show REF [--project-dir PATH]
+chartbook tables get REF [--as UNIT] [--project-dir PATH]
 chartbook tables write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
-chartbook audit [KIND/NAME] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
+chartbook audit [KIND/NAME] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--project-dir PATH]
 chartbook export tex OUTPUT [--relative-to DIR] [--catalog-url URL] [--project-dir PATH]
 chartbook review add ASSET_REF [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
 ```
