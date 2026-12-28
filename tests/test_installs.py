@@ -172,6 +172,16 @@ class TestAToolThatHasLostPackages:
             assert str(raised.value).endswith(f'Install it again:\n\n    {again} "chartbook-cli[sphinx]"')
 
 
+def test_a_package_that_the_tool_uses_is_brought_up_to_date_by_what_does_so(here):
+    """``pipx upgrade`` left polars as it was: the tool still admitted it."""
+    assert _installs.upgrade_said("polars") == "`pip install -U polars`, or `uv sync --upgrade-package polars` in a uv project"
+    _uv(here, '{ name = "chartbook-cli" }')
+    assert _installs.upgrade_said("polars") == "`uv tool upgrade chartbook-cli`"
+    (here / "uv-receipt.toml").unlink()
+    _pipx(here, "chartbook-cli[s3]")
+    assert _installs.upgrade_said("polars") == "`pipx reinstall chartbook-cli`"
+
+
 def test_two_versions_in_one_environment_stop(monkeypatch):
     """`pip install -U chartbook` beside chartbook-cli leaves them so."""
     assert _launcher.which_tool({}) is None
