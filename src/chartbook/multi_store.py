@@ -32,9 +32,15 @@ class NamedStore:
 
     @property
     def reachable(self):
-        if self.unavailable or (isinstance(self.store, FolderStore) and self.store.root.is_dir() and seen_and_missing(self.store)):
+        from chartbook.store import MARKER_FILE
+
+        if self.unavailable:
             return False
-        return not isinstance(self.store, FolderStore) or self.store.root.is_dir() or (self.create and not self.read_only)
+        if not isinstance(self.store, FolderStore) or (self.store.root / MARKER_FILE).is_file():
+            return True  # asked first, and alone where a store is there: a list of versions asks for each pipeline
+        if self.store.root.is_dir():
+            return not seen_and_missing(self.store)
+        return self.create and not self.read_only
 
     @property
     def away(self) -> bool:

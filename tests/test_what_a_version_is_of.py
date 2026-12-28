@@ -122,6 +122,18 @@ class TestAPictureOfThisData:
         assert report.put_back == [] and report.lost == ["table/t"]
         assert not (table / "_output" / "t.tex").exists()
 
+    def test_data_that_has_not_come_stops_the_build(self, table):
+        """The picture can be drawn again from the data; the data is what a build would pay for again."""
+        (table / "_data" / "t.csv").unlink()
+        newest = snapshot.history(table, default_store())[-1]
+        gone = [f for f in newest.path.parent.parent.rglob("*") if f.is_file() and f.suffix == ".csv"]
+        assert gone
+        for file in gone:
+            file.chmod(0o644)
+            file.unlink()
+        with pytest.raises(snapshot.SnapshotError, match="If a sync is still bringing its files, wait"):
+            run.kept_missing(table)
+
     def test_with_its_data_gone_too_the_newest_of_both_is(self, table):
         self._build(table, "3.0")
         (table / "_output" / "t.tex").unlink()
