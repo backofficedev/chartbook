@@ -132,10 +132,11 @@ class TestThePipelinesSite:
         assert links["../assets/figure_4.png"] == "_files/test_pipeline/assets/figure_4.png"
         assert links["../assets/figure_5.png"] == "_files/test_pipeline/assets/figure_5.png"
         assert links["../assets/figure_6.png"] == "_files/test_pipeline/assets/figure_6.png"
-        assert "../assets/table.csv" not in links  # pictures only, as the Sphinx site takes
+        assert links["../assets/table.csv"] == "asset:"  # pictures only, as the Sphinx site takes: the link is its words
         assert (project / "docs" / "_files" / "test_pipeline" / "assets" / "figure_4.png").read_bytes() == PNG
-        for left in ("https://example.com/a.png", "../.hidden/a.png", "../../elsewhere.png", "../assets/none.png"):
-            assert left not in links
+        assert "https://example.com/a.png" not in links
+        for left in ("../.hidden/a.png", "../../elsewhere.png", "../assets/none.png"):
+            assert links[left] == "asset:"  # nothing the site has: a link to it is its words
         # Built again with nothing changed: the copies stay (the sweep keeps what this build linked)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "--incremental", "-f"])
         assert result.exit_code == 0, result.output

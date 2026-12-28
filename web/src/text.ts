@@ -10,6 +10,23 @@ export function safeDecode(s: string): string {
   }
 }
 
+/** A heading's words as GitHub makes its anchor of them: lower case, a hyphen for a space, no punctuation, and any letter kept. */
+export function headingSlug(words: string): string {
+  return words.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "").replace(/ /g, "-");
+}
+
+/** Where a link's `#name` goes among a text's headings, by their words in order: GitHub calls the second of one name `name-1`. -1 for none. */
+export function headingNamed(name: string, headings: string[]): number {
+  const wanted = name.toLowerCase();
+  const met = new Map<string, number>();
+  return headings.findIndex((words) => {
+    const slug = headingSlug(words);
+    const before = met.get(slug) ?? 0;
+    met.set(slug, before + 1);
+    return (before ? `${slug}-${before}` : slug) === wanted;
+  });
+}
+
 /** A search parameter as text. The router reads `?part=2020` and `?q=true` as a number and a boolean. */
 export function paramText(v: unknown): string | undefined {
   return typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : undefined;

@@ -159,3 +159,27 @@ def test_the_scripts_an_html_file_loads(tmp_path):
         '<script src="data:text/javascript,1"></script><script src="../.env"></script>', encoding="utf-8")
     found, missing = scripts_beside(page)
     assert found == {"a%20b.js?v=1": tmp_path / "a b.js"} and missing == ["lib/none.js", "../.env"]
+
+
+def test_a_link_opens_what_the_site_has_at_its_section_and_is_words_otherwise(tmp_path):
+    """A link to a folder or to a file that is not there left the site for an error, and ``other.md#costs`` opened the page's top."""
+    readme = """# P
+
+[folder](src/) [missing](gone.csv) [hidden](.env) [outside](../x.csv) [from the top](/src/run.py) [web](//example.com/a)
+[a note](notes/found.md#the-costs) [a notebook](nb.ipynb#two) [a page](site/method.md#costs) [here](#p)
+"""
+    folder = _project(tmp_path, '[notes.found]\npath = "notes/found.md"\n[notebooks.nb]\npath = "nb.ipynb"\n', {
+        "README.md": readme, "src/run.py": "print(1)\n", ".env": "KEY=1\n", "notes/found.md": "# Found\n\n[up](../src/run.py) [top](/src/)\n",
+        "site/method.md": "# Method\n",
+        "nb.ipynb": json.dumps({"cells": [{"cell_type": "markdown", "metadata": {}, "source": "[a note](notes/found.md) [none](gone.md)"}], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}),
+    })
+    text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(text.replace("[scripts]", 'site_dir = "./site/"\n[scripts]', 1), encoding="utf-8")
+    _chartbook(folder, "docs build")
+    records = _records(folder / "docs")
+    assert records["acme/shown"]["docs_links"] == {
+        "src/": "asset:", "gone.csv": "asset:", ".env": "asset:", "../x.csv": "asset:", "/src/run.py": "_files/acme--shown/src/run.py",
+        "notes/found.md#the-costs": "asset:note/found#the-costs", "nb.ipynb#two": "asset:notebook/nb#two", "site/method.md#costs": "page:method.md#costs",
+    }
+    assert records["acme/shown:note/found"]["docs_links"] == {"../src/run.py": "_files/acme--shown/src/run.py", "/src/": "asset:"}
+    assert records["acme/shown:notebook/nb"]["docs_links"] == {"notes/found.md": "asset:note/found", "gone.md": "asset:"}

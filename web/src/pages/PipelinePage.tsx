@@ -94,10 +94,10 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
     typeof t === "string" &&
     (["overview", "readme", "snapshots"].includes(t) || (t === "pages" && hasPages) || (t.startsWith("page:") && typeof own(p?.pages, t.slice(5)) === "string"));
   const tab = known(asked) ? asked : "overview";
-  const setTab = (t: string) => navigate({ to: ".", search: (s: any) => ({ ...s, tab: t === "overview" ? undefined : t }) } as any);
+  const setTab = (t: string) => navigate({ to: ".", search: (s: any) => ({ ...s, at: undefined, tab: t === "overview" ? undefined : t }) } as any);
   // the shell scrolls to the top on a new route; a page opened from another is a new tab of this one
   useEffect(() => {
-    if (tab.startsWith("page:")) window.scrollTo({ top: 0 });
+    if (tab.startsWith("page:") && !/[?&]at=/.test(window.location.hash)) window.scrollTo({ top: 0 });
   }, [tab]);
   const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim") : [], 10, pipe);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;

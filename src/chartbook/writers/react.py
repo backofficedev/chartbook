@@ -1556,19 +1556,22 @@ class ReactWriter(SphinxWriter):
 
         A link to one of the pipeline's own site pages becomes ``page:<its
         path>``, which the shell opens as the page's tab. One to the file of a
-        declared notebook or note becomes ``asset:<kind>/<name>``, its page. Any other file the
+        declared notebook or note becomes ``asset:<kind>/<name>``, its page. Either
+        keeps its ``#`` part, the section to open it at. Any other file the
         link names, inside the pipeline's folder, is copied to
         ``_files/<pipeline>/<its path in the folder>`` and linked there, so
         that ``![](figures/a.png)`` shows its picture. A file outside the
         pipeline's folder, a hidden one (``.env``), a Markdown file that is
-        no site page, and one over ``size_threshold`` is not copied: its
-        link is left as written. In a write-up, one to a Markdown file that is no page is its words alone. A site laid out from a store
-        (``untrusted_source()``) copies pictures only.
+        no site page, and one over ``size_threshold`` is not copied. A link to
+        one, or to a folder or a file that is not there, becomes ``asset:``: its
+        words alone, where the link would leave the site for an error. A link that
+        begins with ``/`` is read from the pipeline's folder, as GitHub reads it. A site laid out from a store
+        (``untrusted_source()``) copies pictures only, and so does a notebook in any.
 
         :param targets: The links, when the caller has them already (a notebook's); else read from *text*.
         """
         from chartbook.config import untrusted_source
-        from chartbook.sitefiles import UNTRUSTED_SITE_FILES
+        from chartbook.sitefiles import PICTURES, UNTRUSTED_SITE_FILES
 
         pipeline = self.records.get(record["id"] if record["kind"] == "Pipeline" else record.get("pipeline"), {})
         root = self._base_dir(record)
@@ -1581,7 +1584,7 @@ class ReactWriter(SphinxWriter):
         site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {str(page) for page in pipeline.get("site_pages") or []}
         assets = {}
-        for asset in self.records.values() if targets is None else ():
+        for asset in self.records.values():
             named = (asset.get("location") or {}).get("path")
             if asset.get("kind") in ("Notebook", "Note") and asset.get("pipeline") == pipeline.get("id") and isinstance(named, str):
                 assets[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
@@ -1589,12 +1592,15 @@ class ReactWriter(SphinxWriter):
         for written in (targets if targets is not None else link_targets(text)):
             # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)
             target = as_the_page_reads(written)
-            split = relative_target(target)
+            from_the_top = target.startswith("/") and not target.startswith("//")
+            split = relative_target(target[1:] if from_the_top else target)
             if split is None:
                 continue
             path, fragment = split
+            section = f"#{fragment}" if fragment else ""
+            links[written] = links[target] = "asset:"
             try:
-                source = (folder / path).resolve()
+                source = ((root if from_the_top else folder) / path).resolve()
                 relative = source.relative_to(root)
             except (OSError, ValueError, RuntimeError):  # outside the pipeline's folder, or a loop of links
                 continue
@@ -1604,16 +1610,14 @@ class ReactWriter(SphinxWriter):
                 except (OSError, ValueError):
                     page = None
                 if page in pages and page.endswith(".md"):
-                    links[written] = links[target] = "page:" + page
+                    links[written] = links[target] = "page:" + page.replace("#", "%23") + section
                     continue
             if relative.as_posix() in assets:
-                links[written] = links[target] = assets[relative.as_posix()]
+                links[written] = links[target] = assets[relative.as_posix()] + section
                 continue
             if any(part.startswith(".") for part in relative.parts):
                 continue
-            if source.suffix.lower() == ".md":
-                if targets is None and source.is_file():
-                    links[written] = links[target] = "asset:"  # no page of this site: a link would only fail
+            if source.suffix.lower() == ".md" or (targets is not None and source.suffix.lower() not in PICTURES):
                 continue
             if untrusted_source() and source.suffix.lower() not in UNTRUSTED_SITE_FILES:
                 continue
@@ -1626,7 +1630,7 @@ class ReactWriter(SphinxWriter):
                 continue
             # percent-encoded, as a link is read: fig#1.png's '#' or a?b.png's '?' would end its path
             href = quote(copy.relative_to(html_dir).as_posix(), safe="/!$&'()*+,;=:@~")
-            links[written] = links[target] = href + (f"#{fragment}" if fragment else "")
+            links[written] = links[target] = href + section
         return links
 
     def _stored_pictures(self, record: dict, targets: list, html_dir: Path) -> dict:
@@ -1634,20 +1638,24 @@ class ReactWriter(SphinxWriter):
 
         As :meth:`_linked_files`, of the pictures the notebook's snapshot keeps
         (:func:`chartbook.snapshot.stored_pictures`): a folder of the pipeline
-        is not here. A picture the snapshot does not hold is left as written.
+        is not here. A link to anything else of it is its words alone (``asset:``).
         """
         from chartbook.snapshot import _read_regular_file, safe_relative
 
         held = record.get("_notebook_pictures")
         notebook = safe_relative((record.get("location") or {}).get("path"))
-        if not held or notebook is None:
+        if notebook is None:
             return {}
+        held = held or {}
         links = {}
         for written in targets:
             target = as_the_page_reads(written)
             split = relative_target(target)
             if split is None:
+                if target.startswith("/") and not target.startswith("//"):
+                    links[written] = links[target] = "asset:"
                 continue
+            links[written] = links[target] = "asset:"
             path, fragment = split
             relative = posixpath.normpath(posixpath.join(posixpath.dirname(notebook), path))
             source = held.get(relative)
@@ -2711,13 +2719,11 @@ class ReactWriter(SphinxWriter):
         # What the site's search reads of it: the markdown, which says what the notebook is about
         # (a picture pasted into a cell is a data URL, which is no word)
         markdown = [cell["src"] for cell in cells if cell["t"] == "md"]
-        # Each relative link of its markdown, once; a picture pasted into a cell (a data URL) is none
-        # (pictures only, as the Sphinx site and a snapshot take: a notebook's other links are not published with it)
-        from chartbook.sitefiles import PICTURES
-
+        # Each link of its markdown that is no web address, once; a picture pasted into a cell (a data URL) is none
+        # (of the files they name, only pictures are published with it, as the Sphinx site and a snapshot take them)
         view["links"] = [
             t for t in dict.fromkeys(t for text in markdown for t in link_targets(text))
-            if (split := relative_target(as_the_page_reads(t))) and Path(split[0]).suffix.lower() in PICTURES
+            if relative_target(as_the_page_reads(t).lstrip("/"))
         ]
         words = "\n\n".join(markdown)
         words = re.sub(r"\(data:[^)]*\)", "()", words)[:SEARCH_TEXT_CHARS]

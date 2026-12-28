@@ -193,6 +193,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook docs build --incremental` with nothing changed writes nothing. It gave `.nojekyll` a new time at each build.
 - **A Plotly chart written with `include_plotlyjs="directory"` is drawn in every site.** It was an empty box, since `plotly.min.js` stayed behind; so was any `.html` chart or table with a script in its own folder. `chartbook run --check` warns of one that loads a script which is not there.
 - **No backslash is shown before a dollar in code.** On a React site, `export A=$HOME` in code by its indent, or in a fence deep in a list, had one, and so did a price in an HTML table of a README.
+- On a React site, a link to a folder or to a file that is not there is its words, where it left the site for an error, and a link to a heading (`#costs`, `other.md#costs`) opens at it. A link that begins with `/` is read from the pipeline's folder, as GitHub reads it.
+- A table's merged cells (`colspan`, `rowspan`) are drawn merged on a React site, and a `mermaid` drawing shows as code, where it was an unknown block.
 
 ## [0.8.0] - 2026-12-24
 

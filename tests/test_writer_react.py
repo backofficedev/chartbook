@@ -665,9 +665,9 @@ class TestWhatTheSphinxSitesHad:
         assert links["data/x.csv#top"] == "_files/test_pipeline/data/x.csv#top"
         assert (out / "_files" / "test_pipeline" / "figures" / "a.png").read_bytes() == b"\x89PNG"
         # never a hidden file, one outside the pipeline's folder, one not there, a web link, or a Markdown file no page shows
-        for kept_as_written in (".env", "../elsewhere.png", "figures/none.png", "https://example.com/a.png"):
-            assert kept_as_written not in links
-        assert links["notes/other.md"] == "asset:"  # no page of it: its words alone, where a link would fail
+        assert "https://example.com/a.png" not in links
+        for words_alone in (".env", "../elsewhere.png", "figures/none.png", "notes/other.md"):  # where a link would fail
+            assert links[words_alone] == "asset:"
         assert links["./notes/found.md"] == "asset:note/found"  # a declared note's file: its page
         assert not (out / "_files" / "test_pipeline" / ".env").exists()
         assert links["site/method.md"] == "page:method.md"  # the pipeline's own site page: its tab
