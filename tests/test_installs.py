@@ -167,7 +167,18 @@ class TestInAUvProject:
         monkeypatch.chdir(named.parent)
         project.rename(named)
         monkeypatch.setattr(sys, "prefix", str(named / ".venv"))
-        assert _installs.install_line() == f"in {named}: uv add chartbook"
+        assert _installs.install_line() == f"in {named}, type: uv add chartbook"
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="Git Bash takes a bare backslash for an escape")
+    @pytest.mark.parametrize("name", ["one", "my work", "a&b"])
+    def test_its_folder_is_in_quotes_on_windows(self, project, monkeypatch, tmp_path_factory, name):
+        """`--project C:\\work\\one` reached uv as C:workone, and it changed the project it was typed in."""
+        named = tmp_path_factory.mktemp("work") / name
+        monkeypatch.chdir(named.parent)
+        project.rename(named)
+        monkeypatch.setattr(sys, "prefix", str(named / ".venv"))
+        monkeypatch.chdir(tmp_path_factory.mktemp("elsewhere"))
+        assert _installs.install_line() == f'uv add --project "{named}" chartbook'
 
     def test_which_folder_is_one(self, project):
         assert UV_PROJECT(sys.prefix) == str(project)
@@ -179,33 +190,41 @@ class TestInAUvProject:
             assert UV_PROJECT(sys.prefix) == ""
 
 
-@pytest.mark.parametrize("word, typed", [
-    ("C:\\work\\one", '"C:\\work\\one"'), ("..\\one", '"..\\one"'), ("C:\\a b\\it[pdf]", '"C:\\a b\\it[pdf]"'),
-    ("one", "one"), ("chartbook>=0.9", '"chartbook>=0.9"'), ("chartbook-cli[s3]", '"chartbook-cli[s3]"'),
-])
-def test_a_path_of_windows_is_always_in_quotes(word, typed):
-    """Git Bash takes a bare backslash for an escape, and uv changed the project it was typed in."""
-    assert _installs._as_typed(word, windows=True) == typed
-
-
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows has three shells, and no one way to start a program by its path")
 @pytest.mark.parametrize("folder", ["work", "my work", "a&b"])
 def test_a_program_named_by_its_path_starts_in_each_shell_or_is_no_command(tmp_path, monkeypatch, folder):
+    monkeypatch.setattr(_installs, "_its_pip_is_first", ITS_PIP_IS_FIRST)
     environment = tmp_path / folder / ".venv"
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(environment)], check=True)
-    python = str(environment / "Scripts" / "python.exe")
-    git = shutil.which("git")
+    git, which = shutil.which("git"), shutil.which
+    monkeypatch.setattr(_installs.shutil, "which", lambda name, **more: None if name in ("uv", "pip") else which(name, **more))
+    monkeypatch.delenv("UV", raising=False)
     bash = next((one for one in (Path(top) / "bin" / "bash.exe" for top in Path(git).parents) if one.is_file()), None) if git else None
     for here in (tmp_path, environment.parent):
         monkeypatch.chdir(here)
-        line = _installs._started_by_path(python, str(environment), "python -V")
+        line = _installs.line_in(str(environment))
         if folder != "work" and here == tmp_path:
-            assert line == f"with {folder}\\.venv active: python -V"
+            assert line == f"with {folder}\\.venv active, type: python -m pip install chartbook"
             continue
+        assert line.endswith(" -m pip install chartbook")
+        line = line.replace("-m pip install chartbook", "-V")
         (tmp_path / "typed.sh").write_text(line + "\n", encoding="utf-8", newline="\n")  # bash.exe reads the backslashes of `-c` itself
         for shell in (f"cmd /d /c {line}", ["powershell", "-NoProfile", "-Command", line], *([[str(bash), (tmp_path / "typed.sh").as_posix()]] if bash else [])):
             said = subprocess.run(shell, capture_output=True, text=True, encoding="utf-8", errors="replace")
             assert said.stdout.startswith("Python 3."), (shell, said)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="its shells read a sign in double quotes")
+@pytest.mark.parametrize("folder", ["it$x", "it`x", "it%PATH%x"])
+def test_an_environment_whose_folder_no_quotes_keep_is_to_be_active(tmp_path, monkeypatch, folder):
+    monkeypatch.setattr(_installs, "_its_pip_is_first", ITS_PIP_IS_FIRST)
+    environment = tmp_path / folder / ".venv"
+    (environment / "Scripts").mkdir(parents=True)
+    (environment / "Scripts" / "python.exe").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
+    _on_the_path(monkeypatch, tmp_path, "uv")
+    assert _installs.line_in(str(environment)) == f"with {folder}\\.venv active, type: uv pip install chartbook"
 
 
 class TestAToolOfUvs:

@@ -179,12 +179,12 @@ def _its_python_is_gone(environment: str, platform: str = sys.platform) -> bool:
     if not home:
         return False
     try:
-        os.stat(home)
+        # The folder may be left, with what pip put there. A Python is python.exe there, or python3.13t.exe, or pypy.exe
+        return not any(re.fullmatch(r"(?:python|pypy)[\d.]*t?(?:_d)?\.exe", name, re.IGNORECASE) for name in os.listdir(home))
     except (FileNotFoundError, NotADirectoryError):
         return True
     except OSError:
-        pass  # there, and not for everybody to look in, as a Python of the Microsoft Store is
-    return False
+        return False  # there, and not for everybody to look in, as a Python of the Microsoft Store is
 
 
 def _has_the_tools_package(environment: str, python: Optional[str] = None) -> bool:
@@ -398,9 +398,11 @@ def _check_its_python(command: str) -> None:
     """
     environment = _environment_of(command)
     if _its_python_is_gone(environment, "win32"):
-        raise NotTheToolError(
-            f"The ChartBook tool at {command} cannot start: the Python it was installed with is gone.\n{_mend_said(environment)}"
-        )
+        from chartbook._installs import line_to_put_in_a_new_one
+
+        line = line_to_put_in_a_new_one(environment)
+        said = f"Make the environment again, with a Python that is there, and then install the tool in it:\n\n    {line}" if line else _mend_said(environment)
+        raise NotTheToolError(f"The ChartBook tool at {command} cannot start: the Python it was installed with is gone.\n{said}")
 
 
 def _start_and_wait(command: list, environment: Mapping[str, str]) -> int:

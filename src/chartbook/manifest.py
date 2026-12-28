@@ -326,11 +326,13 @@ def _an_earlier_one(value: str, source: str) -> str:
     environment = str(_folder_of(source) / ".venv") if has_tool() else sys.prefix
     command = command_in(environment)
     its_own = "uv run chartbook" if uv_project(environment) else _started_by_path(command, environment, "chartbook")
+    # A path that no shell of Windows starts is given in words: "with my work\\.venv active, type: chartbook"
+    in_words = its_own.startswith("with ")
     there = client_version(environment, package)
     if there is not None and Path(command).is_file() and _admits(value, there):
-        return f"Its own environment has {there}. In place of chartbook, type: {its_own}"
+        return f"Its own environment has {there}. {f'W{its_own[1:]}' if in_words else f'In place of chartbook, type: {its_own}'}"
     if uv_project(environment) or Path(environment).is_dir():
-        return f"Install: {line_in(environment, package, version=value)}\nThen, in place of chartbook, type: {its_own}"
+        return f"Install: {line_in(environment, package, version=value)}\nThen, {its_own if in_words else f'in place of chartbook, type: {its_own}'}"
     return f'Activate the environment of that project, and install one there.\nInstall: pip install "{package}{value}"'
 
 

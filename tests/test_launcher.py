@@ -244,7 +244,24 @@ class TestWhichOneIsTaken:
     def test_on_windows_one_whose_python_was_uninstalled_is_known_by_its_environment(self, tmp_path):
         (tmp_path / "pyvenv.cfg").write_text(f"home = {tmp_path / 'Python312'}\nversion = 3.12.1\n", encoding="utf-8")
         assert _launcher._its_python_is_gone(str(tmp_path), "win32")
-        (tmp_path / "Python312").mkdir()
+        # Its uninstaller leaves what pip put there
+        (tmp_path / "Python312" / "Lib").mkdir(parents=True)
+        (tmp_path / "Python312" / "pythonservice.exe").write_text("", encoding="utf-8")
+        assert _launcher._its_python_is_gone(str(tmp_path), "win32")
+        for name in ("python.exe", "python3.13t.exe", "pypy3.exe"):
+            there = tmp_path / "Python312" / name
+            there.write_text("", encoding="utf-8")
+            assert not _launcher._its_python_is_gone(str(tmp_path), "win32"), name
+            there.unlink()
+
+    def test_one_in_a_folder_nobody_may_look_in_is_not_gone(self, tmp_path, monkeypatch):
+        """As the folder of a Python of the Microsoft Store is."""
+        (tmp_path / "pyvenv.cfg").write_text(f"home = {tmp_path / 'WindowsApps'}\n", encoding="utf-8")
+
+        def barred(folder):
+            raise PermissionError(13, "Access is denied", folder)
+
+        monkeypatch.setattr(_launcher.os, "listdir", barred)
         assert not _launcher._its_python_is_gone(str(tmp_path), "win32")
 
     def test_what_pip_puts_in_a_macs_own_folder_for_a_user_is_found(self, tmp_path):
@@ -365,6 +382,18 @@ class TestHandingOver:
             f"The ChartBook tool at {command} cannot start: the Python it was installed with is gone.\n"
             "Install it again:\n\n    uv tool install --reinstall chartbook-cli"
         )
+
+    def test_and_an_environment_of_the_persons_own_is_to_be_made_again(self, tmp_path, monkeypatch):
+        """Nothing can be installed in it: `uv pip install --python` found no Python there."""
+        command = Path(_launcher.command_in(str(tmp_path)))
+        command.parent.mkdir()
+        command.write_text("", encoding="utf-8", newline="\n")
+        (tmp_path / "pyvenv.cfg").write_text(f"home = {tmp_path / 'gone'}\n", encoding="utf-8", newline="\n")
+        with pytest.raises(_launcher.NotTheToolError) as raised:
+            _launcher.hand_over(str(command), [], "win32")
+        said = str(raised.value).splitlines()
+        assert said[1] == "Make the environment again, with a Python that is there, and then install the tool in it:"
+        assert said[-1].endswith("install chartbook-cli") and "reinstall" not in said[-1]
 
     def test_one_that_does_not_start_is_said(self, tmp_path, monkeypatch):
         """uv's tool whose Python has been removed: the command is there, and what runs it is not."""

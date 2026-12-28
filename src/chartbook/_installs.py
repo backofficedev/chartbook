@@ -181,7 +181,7 @@ def line_in(
 
         if NOT_TEXT in there:
             # An earlier uv passes over a project that is not there, and changes the one it is typed in: no command is given
-            there, where = "", f"in {project}: "
+            there, where = "", f"in {project}, type: "
     if again:
         return f"{where}uv sync {there}--reinstall-package {name}"
     if upgrade and not version:
@@ -248,6 +248,11 @@ def _pip_line(environment: str, wanted: str, how: str = "") -> str:
     anyway = "--break-system-packages " if _is_the_systems(environment) else ""
     if _uv_is_here() and (_made_by_uv(environment) or _WINDOWS and not its_own):
         there = "" if _is_active(environment) else f"--python {_from_here(environment)} "
+        if there and _WINDOWS:
+            from chartbook.missing import NOT_TEXT
+
+            if NOT_TEXT in there:
+                return _while_active(environment, f"uv pip install {anyway}{how}{wanted}")
         return f"uv pip install {there}{anyway}{how}{wanted}"
     rest = f"install {anyway}{how.replace('--reinstall', '--force-reinstall')}{wanted}"
     return f"pip {rest}" if its_own else _started_by_path(python, environment, f"python -m pip {rest}")
@@ -260,8 +265,7 @@ def _started_by_path(program: str, environment: str, line: str, windows: bool = 
     them for text, and Git Bash reads a bare backslash as an escape. Two
     backslashes are one to each of its shells, ``cmd.exe`` too. A path that
     has a space or a sign in it is no command in all three: what is said then
-    is to have the environment active, in words that run nothing if they
-    are pasted.
+    is :func:`_while_active`.
 
     :param line: The command as it is typed where the environment is active, which begins with the program's name.
     """
@@ -270,7 +274,12 @@ def _started_by_path(program: str, environment: str, line: str, windows: bool = 
         return f"{_as_typed(shown, windows)}{line[len(line.split()[0]):]}"
     if re.fullmatch(r"(?!\\\\)[\w.\\:~-]+", shown):
         return shown.replace("\\", "\\\\") + line[len(line.split()[0]):]
-    return f"with {_near(environment)} active: {line}"
+    return _while_active(environment, line)
+
+
+def _while_active(environment: str, line: str) -> str:
+    """What is said for a command that no spelling makes right in each shell of Windows, in words that run nothing if they are pasted."""
+    return f"with {_near(environment)} active, type: {line}"
 
 
 def _is_the_systems(environment: str) -> bool:
@@ -365,6 +374,11 @@ def lines_to_mend(environment: str) -> list:
     if _python_in(environment):
         return [line_in(environment, TOOL_PACKAGE, again=True)]  # the person's own, as conda's base
     return [f"uv tool install --reinstall {TOOL_PACKAGE}", f"pipx reinstall {TOOL_PACKAGE}"]
+
+
+def line_to_put_in_a_new_one(environment: str) -> str:
+    """The command that puts the tool in an environment of the person's own once they have made that again; empty for one that an installer makes again itself."""
+    return "" if installer(environment) or _installer_by_place(environment) or uv_project(environment) else line_in(environment, TOOL_PACKAGE)
 
 
 def _installer_by_place(environment: str) -> str:
