@@ -6650,7 +6650,17 @@ def materialize(
     unpublished_names: set[str] = set()
     private_doc_paths: set[str] = set()
     kept_docs_preview: Optional[dict] = None
+
+    def refuse_half_synced(record: dict) -> None:
+        unsynced = not_whole(store, record, taken.pipeline)
+        if unsynced:
+            raise StoreNotReadyError(
+                f"The snapshot of {taken.pipeline} at {taken.commit[:7]} names {record['content_hash']}, "
+                f"and {unsynced}."
+            )
+
     if published_only and docs_present:
+        refuse_half_synced(taken.documents)
         # Not read, it stops here: laid out without this, a site would show what its owner does not publish
         kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
         unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
@@ -6722,12 +6732,7 @@ def materialize(
         if record is not taken.documents and record is not index_record and not is_materialized_table and safe_relative(declared) is None:
             continue  # not laid out at all, and said so below
         if record.get("content_hash") in named:
-            unsynced = not_whole(store, record, taken.pipeline)
-            if unsynced:
-                raise StoreNotReadyError(
-                    f"The snapshot of {taken.pipeline} at {taken.commit[:7]} names {record['content_hash']}, "
-                    f"and {unsynced}."
-                )
+            refuse_half_synced(record)
     folder.mkdir(parents=True, exist_ok=True)
     report = Materialized(folder.resolve())
 
