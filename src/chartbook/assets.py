@@ -770,8 +770,8 @@ def _docs_info(
             proj_section = raw.get("project") if isinstance(raw.get("project"), dict) else {}
             include_patterns = proj_section.get("includes") or proj_section.get("claims")
             if isinstance(include_patterns, list) and include_patterns:
-                import fnmatch
                 from chartbook.manifest import ENTITY_SECTIONS
+                from chartbook.utils import path_matches
 
                 merged_raw = dict(raw)
                 for section_name in ENTITY_SECTIONS:
@@ -785,7 +785,7 @@ def _docs_info(
                     for rel_doc in sorted(kept):
                         if rel_doc == "chartbook.toml" or rel_doc in seen_inc:
                             continue
-                        if rel_doc == norm_pat or fnmatch.fnmatch(rel_doc, norm_pat):
+                        if rel_doc == norm_pat or path_matches(rel_doc, norm_pat):
                             seen_inc.add(rel_doc)
                             try:
                                 inc_data = tomlfile.loads(

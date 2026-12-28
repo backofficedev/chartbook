@@ -514,10 +514,7 @@ class Stores:
         from chartbook.config import get_global_settings_path
 
         if missing.is_symlink():
-            raise ValueError(
-                f"{missing} is a link to {os.readlink(missing)}, which is not there, so the stores the catalog lists are not known. "
-                f"If that is on a synced or network folder, mount it and try again; else delete the link."
-            )
+            raise ValueError(a_link_to_no_catalog(missing))
         raise ValueError(
             f"{missing}, the catalog your settings name ([catalog] path), is not there, so the stores it lists "
             f"are not known. If it is on a synced or network folder, mount it and try again. `chartbook config` "
@@ -923,6 +920,14 @@ class Stores:
 
     def __str__(self):
         return ", ".join(f"{entry.name}: {entry.store}" for entry in self.entries)
+
+
+def a_link_to_no_catalog(path: Path) -> str:
+    """What to say of a ``catalog.toml`` that is a link to a file that is not there."""
+    return (
+        f"{path} is a link to {os.readlink(path)}, which is not there, so the stores the catalog lists are not known. "
+        f"If that is on a synced or network folder, mount it and try again; else delete the link."
+    )
 
 
 def with_dependencies(folder, store=None):

@@ -5204,6 +5204,9 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     if decided.increment and getattr(pending, "undecided", False):
         pending.keep_as_increment(decided.builds_on, decided.increments_bytes)
     unchanged()
+    # What a reader would refuse is not written: the one snapshot that cannot be read stops `store gc` for the whole store
+    if wrong := next(filter(None, (misshapen(record) for record in snapshot.assets.values())), None):
+        raise SnapshotError(f"No snapshot was made, since none could be read again: {wrong}. Correct its entry in chartbook.toml")
     path = pending.write(snapshot.to_document())
     store.note_origin(code.commit, record_name(code.subdirectory), str(code.top))
     snapshot = dataclasses.replace(snapshot, path=path)
@@ -6495,10 +6498,10 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     :raises SnapshotError: If one of those files cannot be read. Taken to
         declare nothing, a site would show what its owner keeps private.
     """
-    import fnmatch
     from chartbook import tomlfile
     from chartbook.manifest import ENTITY_SECTIONS
     from chartbook.refs import KIND_TABLES
+    from chartbook.utils import path_matches
 
     manifest_file = kept.get(MANIFEST_NAME)
     if manifest_file is None:
@@ -6533,7 +6536,7 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
             for rel_doc in sorted(kept):
                 if rel_doc == MANIFEST_NAME or rel_doc in seen_inc:
                     continue
-                if rel_doc == norm_pat or fnmatch.fnmatch(rel_doc, norm_pat):
+                if rel_doc == norm_pat or path_matches(rel_doc, norm_pat):
                     seen_inc.add(rel_doc)
                     public_docs.add(rel_doc)
                     try:
@@ -6735,6 +6738,8 @@ def materialize(
         )
         if record is not taken.documents and record is not index_record and not is_materialized_table and safe_relative(declared) is None:
             continue  # not laid out at all, and said so below
+        if record is taken.documents and kept_docs_preview is not None:
+            continue  # asked above
         if record.get("content_hash") in named:
             refuse_half_synced(record)
     folder.mkdir(parents=True, exist_ok=True)

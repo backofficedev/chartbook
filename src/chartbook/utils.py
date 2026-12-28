@@ -88,6 +88,11 @@ def glob_files(base, pattern: str) -> list:
     return sorted(found)
 
 
+def path_matches(path: str, pattern: str) -> bool:
+    """Whether a relative path, with ``/`` between its parts, is one that :func:`glob_files` finds by a pattern."""
+    return _matches(path.split("/"), [part for part in pattern.split("/") if part not in ("", ".")])
+
+
 def _part_matches(name: str, wanted: str) -> bool:
     """Whether one part of a path matches one part of a pattern, as :func:`glob.glob` has it."""
     from fnmatch import fnmatch
