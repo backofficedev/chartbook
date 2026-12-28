@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import tomli
 import tomli_w
 from click.testing import CliRunner
 
@@ -456,6 +457,42 @@ class TestTheList:
         assert missing.said(found)[0] == f"acme/report cannot be built yet: 1 pipeline it reads is not in your stores.\nThey are: {work / 'one'}, {work / 'two'}"
 
 
+#: What a line of a dependency named by its ID alone ends with, where no address of it is known
+TO_SAY_WHERE = [
+    "     To have its address in this list, give it in chartbook.toml, under [dependencies]:",
+    '       "acme/mid" = { repository = "https://github.com/OWNER/NAME" }',
+]
+
+
+class TestTheLockfileOfARunThatIsRefused:
+    """Found by a newcomer: the refusal began with "Wrote chartbook.lock.", and left a lockfile that pins nothing."""
+
+    def test_none_is_left_where_there_was_none(self, work, theirs, monkeypatch):
+        """Nor with what it could pin: what it reads of rates is there, and mid is not."""
+        _ready(_pipeline(work, "rates"), theirs)
+        _pipeline(work, "report", {"acme/mid": {}, "acme/rates": {}})
+        result = _run(work, monkeypatch, "run")
+        assert result.exit_code == 1 and _said(result)[0].startswith("Error: acme/report cannot be built yet")
+        assert "Wrote" not in result.output and "acme/rates" not in result.output
+        assert not (work / "report" / "chartbook.lock").exists()
+
+    def test_the_one_that_was_there_stays_as_it_was(self, work, theirs, monkeypatch):
+        _ready(_pipeline(work, "rates"), theirs)
+        report = _pipeline(work, "report", {"acme/rates": {}})
+        _ready(report, theirs)
+        before = (report / "chartbook.lock").read_bytes()
+        _write(report, _table("report", {"acme/mid": {}, "acme/rates": {}}))
+        assert _run(work, monkeypatch, "run").exit_code == 1
+        assert (report / "chartbook.lock").read_bytes() == before
+
+    def test_the_run_after_it_pins_and_builds(self, work, theirs, monkeypatch):
+        mid = _pipeline(work, "mid")
+        report = _pipeline(work, "report", {"acme/mid": {}})
+        assert _run(work, monkeypatch, "run").exit_code == 1
+        _ready(mid, theirs)
+        assert _run(work, monkeypatch, "run").exit_code == 0 and (report / "chartbook.lock").exists()
+
+
 class TestALine:
     """It says what is known, and no more."""
 
@@ -465,7 +502,6 @@ class TestALine:
         result = _run(work, monkeypatch, "run")
         assert result.exit_code == 1
         assert _said(result) == [
-            "Wrote chartbook.lock.",  # a first lockfile, which lists it with nothing pinned
             _head(work, "1 pipeline it reads is", store="theirs"),
             *ONE,
             f"1. acme/rates    {_up('rates')} (a folder on this machine)",
@@ -626,8 +662,9 @@ class TestALine:
         said = _said(_run(work, monkeypatch, "run"))
         assert said[3:7] == [
             f"1. acme/mid at {commit[:7]}    its repository is not recorded",
-            "     In a clone of it:", f"       git checkout {commit[:12]}", "       chartbook run --snapshot",
+            "     In a clone of the repository of acme/mid:", f"       git checkout {commit[:12]}", "       chartbook run --snapshot",
         ]
+        assert said[7:9] == TO_SAY_WHERE
 
     def test_whose_folder_is_not_on_this_machine(self, work, theirs, mine, monkeypatch):
         """Found by review: the words this list takes the place of said where it was looked for."""
@@ -643,10 +680,30 @@ class TestALine:
         """Any commit of it will do."""
         _pipeline(work, "report", {"acme/mid": {}})
         said = _said(_run(work, monkeypatch, "run"))
-        assert said[4:7] == [
+        assert said[3:8] == [
             "1. acme/mid    its repository is not recorded",
-            "     In a clone of it:", "       chartbook run --snapshot",
+            "     In a clone of the repository of acme/mid:", "       chartbook run --snapshot", *TO_SAY_WHERE,
         ]
+
+    def test_the_line_that_says_where_it_is_works_once_its_address_is_in_it(self, work, theirs, monkeypatch):
+        """Found by a newcomer: "a clone of it", of a dependency given as `{}`, says neither what to clone nor what to write."""
+        report = _pipeline(work, "report", {"acme/mid": {"commit": "a" * 40}})
+        said = _said(_run(work, monkeypatch, "run"))
+        line = next(line for line in said if "OWNER/NAME" in line).strip()
+        assert line == f'"acme/mid" = {{ commit = "{"a" * 40}", repository = "https://github.com/OWNER/NAME" }}'
+        reads = tomli.loads("[dependencies]\n" + line.replace("https://github.com/OWNER/NAME", "https://example.org/acme/mid"))["dependencies"]
+        _write(report, _table("report", reads))
+        assert "https://example.org/acme/mid" in "\n".join(_numbered(_run(work, monkeypatch, "run")))
+
+    def test_of_a_dependency_of_a_dependency_no_line_to_write_is_given(self, work, theirs, mine, monkeypatch):
+        """Its entry is in the manifest of another, and this one's has no line for it."""
+        _ready(_pipeline(work, "rates", remote=False), theirs)
+        _ready(_pipeline(work, "mid", {"acme/rates": {}}), theirs)
+        _pipeline(work, "report", {"acme/mid": {"path": "../mid"}})
+        rename_when_let(work / "rates", work / "gone")
+        mine()
+        said = _said(_run(work, monkeypatch, "run"))
+        assert "     In a clone of the repository of acme/rates:" in said and not any("OWNER/NAME" in line for line in said)
 
     def test_of_one_whose_entry_names_its_repository(self, work, theirs, mine, monkeypatch):
         """Never pinned, and its entry says where it is: read at its default branch."""
@@ -1059,7 +1116,7 @@ class TestACloneOnThisMachine:
         mid = _pipeline(work, "mid")
         _pipeline(work, "report", {"acme/mid": {}})
         said = _said(_run(work, monkeypatch, "run"))
-        assert said[4:6] == [
+        assert said[3:5] == [
             f"1. acme/mid    {_up('mid')} (a clone of https://example.org/acme/mid)",
             f"     chartbook run --snapshot --project-dir {_q(mid)}",
         ]
@@ -1079,7 +1136,7 @@ class TestACloneOnThisMachine:
         _git(work, "init", "--quiet", "-b", "main", "mid")
         _git(mid, "remote", "add", "origin", "https://example.org/acme/mid")  # as the pull below is answered here
         result = _run(work, monkeypatch, "run")
-        assert _said(result)[4:7] == [
+        assert _said(result)[3:6] == [
             f"1. acme/mid    {_up('mid')} (a clone of https://example.org/acme/mid)",
             f"     git -C {_q(mid)} pull origin HEAD",
             f"     chartbook run --snapshot --project-dir {_q(mid)}",
@@ -1905,11 +1962,11 @@ class TestEachKindOfLine:
     def test_one_whose_repository_is_not_recorded_is_said_in_words(self, work):
         """No folder to name: where to type the two commands is said above them, each on its own line."""
         assert self._commands(work, missing.Wanted("acme/mid", self.COMMIT)) == [
-            "     In a clone of it:", f"       git checkout {self.COMMIT[:12]}", "       chartbook run --snapshot",
+            "     In a clone of the repository of acme/mid:", f"       git checkout {self.COMMIT[:12]}", "       chartbook run --snapshot",
         ]
-        assert self._commands(work, missing.Wanted("acme/mid", None)) == ["     In a clone of it:", "       chartbook run --snapshot"]
+        assert self._commands(work, missing.Wanted("acme/mid", None)) == ["     In a clone of the repository of acme/mid:", "       chartbook run --snapshot"]
         # An ID with no owner in it is the folder's name: built in a clone of another name, it was another pipeline
-        assert self._commands(work, missing.Wanted("bike_rides", None)) == ["     In a clone of it, in a folder named bike_rides:", "       chartbook run --snapshot"]
+        assert self._commands(work, missing.Wanted("bike_rides", None)) == ["     In a clone of the repository of bike_rides, in a folder named bike_rides:", "       chartbook run --snapshot"]
 
 
 class TestARepositoryThatDoesNotHoldIt:

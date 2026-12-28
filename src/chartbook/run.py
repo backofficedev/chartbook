@@ -2165,23 +2165,27 @@ def run(
                         f"Its lockfile was left as it was, and it was not built"
                     )
 
+                def stop_the_run(found, linked=linked) -> list:
+                    # What its build reads by a link (chartbook.links.toml) is read from a working folder, and
+                    # not from the store: what could not be pinned of it stops nothing. Its build is then no
+                    # snapshot's (chartbook.built), and a run that is to end with one was refused above
+                    return [event for event in found.problems if event.dependency not in linked]
+
                 pins = lock.pin(
                     step.directory, store, git_cache,
                     built_here=set(members),
                     before_writing=refuse_a_cycle,
+                    stops_for=stop_the_run,
                 )
                 if pins.refused:
                     report.failed, report.exit_code = step, 1
                     report.reason = pins.refused
                     break
-                would_be.pop(step.directory, None)  # written now: its file is what holds
+                would_be.pop(step.directory, None)  # written now, unless the run stops: its file is what holds
                 wrote_lockfile = pins.written
                 no_order = None
-                # What its build reads by a link (chartbook.links.toml) is read from a working folder, and
-                # not from the store: what could not be pinned of it stops nothing. Its build is then no
-                # snapshot's (chartbook.built), and a run that is to end with one was refused above
                 pins.linked = linked
-                problems = [event for event in pins.problems if event.dependency not in pins.linked]
+                problems = stop_the_run(pins)
                 if problems and step.source == "asked":
                     # What it reads that is not in the store, and what each of those reads: the
                     # list, in the order to build it (docs_src/design/one-command.md)

@@ -2227,10 +2227,11 @@ def _sync(
     built_here: Iterable[str] = (),
     before_writing: Optional[Callable[[Lock], Optional[str]]] = None,
     raise_floor: bool = False,
+    stops_for: Optional[Callable[[PinReport], object]] = None,
 ) -> PinReport:
     """:func:`_sync_now`, one at a time for each lockfile."""
     with _one_at_a_time(Path(project_dir) / LOCK_FILE):
-        return _sync_now(project_dir, store, move, git_cache, only, clone_missing, built_here, before_writing, raise_floor)
+        return _sync_now(project_dir, store, move, git_cache, only, clone_missing, built_here, before_writing, raise_floor, stops_for)
 
 
 def _sync_now(
@@ -2243,6 +2244,7 @@ def _sync_now(
     built_here: Iterable[str] = (),
     before_writing: Optional[Callable[[Lock], Optional[str]]] = None,
     raise_floor: bool = False,
+    stops_for: Optional[Callable[[PinReport], object]] = None,
 ) -> PinReport:
     """Bring a pipeline's lockfile and the store in line with its manifest.
 
@@ -2272,6 +2274,9 @@ def _sync_now(
         ``requires_chartbook`` where it admits a ChartBook that cannot
         read the lockfile (:func:`see_to_the_floor`). Without it the
         report says what is wanted, and nothing of the manifest is written.
+    :param stops_for: Asked, before the lockfile is written, whether what
+        could not be pinned stops the caller. Then the lockfile stays as
+        it was, or absent, and the report has only what could not be pinned.
     """
     project_dir = Path(project_dir).resolve()
     root, dependencies = _read_pipeline(project_dir)
@@ -2320,7 +2325,7 @@ def _sync_now(
             project_dir, root, dependencies, store, the_store, snapshots_in_store,
             before, moving, only, clone_missing, built_here, git_cache,
             before_writing, raise_floor, lock_path, report, after, kept_earlier,
-            cache, claim_staging,
+            cache, claim_staging, stops_for,
         )
 
 
@@ -2345,8 +2350,19 @@ def _sync_body(
     kept_earlier: dict,
     cache: hashing.HashCache,
     claim_staging: Path,
+    stops_for: Optional[Callable[[PinReport], object]] = None,
 ) -> PinReport:
     host: Optional[str] = None
+
+    def stopped() -> bool:
+        """Whether what could not be pinned stops the caller: its report then has nothing of the pins that were not written."""
+        if stops_for is None or not stops_for(report):
+            return False
+        report.events[:] = [
+            event for event in report.events
+            if event.status in PROBLEM_STATUSES or (event.asset is None and event.status not in ("at_snapshot", "removed"))
+        ]
+        return True
 
     locked_before = {entry["id"] for entry in before.dependencies}
     for key in sorted(locked_before - set(dependencies)):
@@ -2719,8 +2735,13 @@ def _sync_body(
             report.refused = refused
             store.forget_held(report)
             return report
+        if stopped():
+            store.forget_held(report)
+            return report
         store.put_held(after, report)
         store = the_store
+        if stopped():  # what a clone was to put in the store could not be
+            return report
     for dependency in after.dependencies:
         if not from_a_snapshot(dependency):
             # The same on the first pin and on an update as on one that stays (above): named by one and let go by
@@ -7579,6 +7600,7 @@ def pin(
     built_here: Iterable[str] = (),
     before_writing: Optional[Callable[[Lock], Optional[str]]] = None,
     raise_floor: bool = False,
+    stops_for: Optional[Callable[[PinReport], object]] = None,
 ) -> PinReport:
     """Pin whatever a pipeline depends on that has no pin yet.
 
@@ -7624,6 +7646,11 @@ def pin(
         make the pipeline's dependencies cyclic (``chartbook run`` gives its
         own, which walks the run's other pipelines too). The report's
         ``refused`` says why.
+    :param stops_for: Asked with the report, before the lockfile is
+        written, whether what could not be pinned stops the caller, as it
+        stops ``chartbook run``. If it does, no lockfile is made and the
+        one that is there is not touched. By default what could be pinned
+        is written.
     :returns: What was done.
     :raises LockError: If *project_dir* is not a pipeline, or its lockfile
         cannot be read.
@@ -7636,6 +7663,7 @@ def pin(
         built_here=built_here,
         before_writing=before_writing,
         raise_floor=raise_floor,
+        stops_for=stops_for,
     )
 
 

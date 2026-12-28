@@ -305,6 +305,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A project from `chartbook init` can have the name of a package.** With uv, one called Pandas or Click could not be installed ("your project has an incompatible dependency on itself"), and one called Holidays went without the package `holidays`. The name in its `pyproject.toml` now ends in `_project`; its folder and its ID are as they were. One called Base is offered the folder `project_base`, since conda has an environment of that name already.
 - `chartbook upgrade`, `docs build`, `catalog build`, `snapshot` and `run --check` no longer slow down with the square of the number of dataframes and charts: `chartbook upgrade` on a project with 1,200 of each took 27.6 seconds and takes 0.9.
 - **A snapshot's own site names the commit each dependency was pinned at.** Under Connections it said "pinned at", and nothing after it.
+- A `chartbook run` that stops because what it reads is not in your store leaves `chartbook.lock` as it found it, and makes none where there was none. It wrote one with the pins it could make, and said so before the error.
+- Of a dependency given as `{}` that no store has, the list of what to do says "In a clone of the repository of acme/rates", and the line for `[dependencies]` that has its address. It said "In a clone of it".
 
 ## [0.8.0] - 2026-12-24
 
