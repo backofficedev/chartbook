@@ -327,7 +327,8 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
             holder, why = snapshots.restorable_table(
                 directory, snapshots.structured_table_entry(raw, name), parts_missing[name], history, store, name, pipeline, line
             )
-            if holder is None and why != snapshots.NO_SNAPSHOT_HOLDS_IT:
+            # A display of data that no snapshot has is what the build is to draw
+            if holder is None and why not in (snapshots.NO_SNAPSHOT_HOLDS_IT, snapshots.NO_SNAPSHOT_OF_THIS_DATA):
                 raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
             if holder is not None:
                 held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
