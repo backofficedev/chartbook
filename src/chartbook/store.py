@@ -4733,7 +4733,10 @@ class FolderStore(Store):
         except FileNotFoundError:
             raise StoreError(f"There is no store at {self} yet: the first `chartbook snapshot` into it makes it.") from None
         document.pop("owner", None)
-        _write_whole(marker, json.dumps({**document, **({"owner": person} if person else {})}) + "\n")
+        try:
+            _write_whole(marker, json.dumps({**document, **({"owner": person} if person else {})}) + "\n")
+        except OSError as error:
+            raise StoreError(f"Cannot write {self._shown(marker)}: {error.strerror or error}. Its owner is as it was.") from None
 
     def is_users_own(self) -> bool:
         """Whether this is this user's own store: a folder under ``~/.chartbook``, as the default store is.
