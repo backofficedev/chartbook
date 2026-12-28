@@ -1809,7 +1809,7 @@ def _audit(
             trust_level = None if config.untrusted_source() else config.trust_of(base)
             if trust_level is None:
                 msg = (
-                    f"Skipping auto-enabled settings.toml auditor(s) ({', '.join(auto_names)}) "
+                    f"Skipping auto-enabled settings.toml {'auditor' if len(auto_names) == 1 else 'auditors'} ({', '.join(auto_names)}) "
                     f"on untrusted folder {base}. Run `chartbook trust` or pass --auditor explicitly."
                 )
                 report_warnings.append(msg)

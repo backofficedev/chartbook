@@ -648,14 +648,14 @@ def _shape_problem(document: dict) -> Optional[str]:
     if document.get("schema") == SCHEMA:
         extra_top = sorted(set(document) - {"schema", "root", "inputs", "outputs"})
         if extra_top:
-            return f"it has unknown top-level key(s) {', '.join(extra_top)}"
+            return f"it has unknown top-level {'key' if len(extra_top) == 1 else 'keys'} {', '.join(extra_top)}"
         if "inputs" in document:
             inputs = document["inputs"]
             if not isinstance(inputs, dict):
                 return "its inputs section is not an object"
             extra_in = sorted(set(inputs) - {"dependencies", "records"})
             if extra_in:
-                return f"its inputs section has unknown key(s) {', '.join(extra_in)}"
+                return f"its inputs section has unknown {'key' if len(extra_in) == 1 else 'keys'} {', '.join(extra_in)}"
             deps = inputs.get("dependencies")
             if not isinstance(deps, list):
                 return "its inputs.dependencies is not a list"
@@ -679,7 +679,7 @@ def _shape_problem(document: dict) -> Optional[str]:
                 return "its outputs section is not an object"
             extra_out = sorted(set(outputs) - {"records"})
             if extra_out:
-                return f"its outputs section has unknown key(s) {', '.join(extra_out)}"
+                return f"its outputs section has unknown {'key' if len(extra_out) == 1 else 'keys'} {', '.join(extra_out)}"
             out_records = outputs.get("records")
             if not isinstance(out_records, list) or not all(isinstance(r, dict) for r in out_records):
                 return "its outputs.records is not a list of objects"
@@ -6049,7 +6049,7 @@ def _read_claims_from_tree(
             if bad_sections:
                 raise ValueError(
                     f"{origin}:{rel_path}: included manifest may only declare asset tables "
-                    f"({', '.join(ENTITY_SECTIONS)}); found disallowed top-level table(s): {', '.join(bad_sections)}"
+                    f"({', '.join(ENTITY_SECTIONS)}); found disallowed top-level {'table' if len(bad_sections) == 1 else 'tables'}: {', '.join(bad_sections)}"
                 )
             for section, kind in (("claims", "claim"), ("tables", "table")):
                 inc = parsed.get(section)
@@ -9293,7 +9293,7 @@ def _build_output_record(
                 inferred = rowhash.infer_date_columns(table)
                 if inferred:
                     tips.append(
-                        f"{name}: has date column(s) {', '.join(repr(c) for c in inferred)} — "
+                        f"{name}: has date {'column' if len(inferred) == 1 else 'columns'} {', '.join(repr(c) for c in inferred)} — "
                         f"adding date_col = {inferred[0]!r} lets newer appended dates pass verification."
                     )
             idx_cols = rowhash.index_columns_of(table)

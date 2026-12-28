@@ -522,7 +522,7 @@ def validate_bounds_spec(
         unknown = set(range_spec) - {"min", "max"}
         if unknown:
             raise UnitError(
-                f"{prefix}range has unknown key(s) {', '.join(sorted(unknown))}; "
+                f"{prefix}range has unknown {'key' if len(unknown) == 1 else 'keys'} {', '.join(sorted(unknown))}; "
                 f"allowed keys are 'min' and 'max'."
             )
         if not range_spec:
@@ -1038,7 +1038,7 @@ def check_prose_match(
     if unknown_q:
         return MatchResult(
             ok=False,
-            message=f"Unknown link query parameter(s): {', '.join(sorted(unknown_q))}. Allowed: as, tol, scale.",
+            message=f"Unknown link query {'parameter' if len(unknown_q) == 1 else 'parameters'}: {', '.join(sorted(unknown_q))}. Allowed: as, tol, scale.",
         )
 
     parsed = parse_prose_value(label, latex=latex)
@@ -1046,7 +1046,7 @@ def check_prose_match(
         if q:
             return MatchResult(
                 ok=False,
-                message=f"Query parameter(s) {sorted(q)} cannot be used on a pure-prose link label {label!r}.",
+                message=f"Query {'parameter' if len(q) == 1 else 'parameters'} {sorted(q)} cannot be used on a pure-prose link label {label!r}.",
             )
         return MatchResult(ok=True)
     if parsed.kind == "mixed":
@@ -1066,7 +1066,7 @@ def check_prose_match(
     # --- Date matching ---
     if parsed.kind == "date":
         if q:
-            return MatchResult(ok=False, message=f"Numeric query parameter(s) {sorted(q)} cannot be used on date label {label!r}.")
+            return MatchResult(ok=False, message=f"Numeric query {'parameter' if len(q) == 1 else 'parameters'} {sorted(q)} cannot be used on date label {label!r}.")
         pd = parsed.parsed_date
         assert pd is not None
         if stored_dt is not None:

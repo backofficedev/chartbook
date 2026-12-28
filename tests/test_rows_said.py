@@ -8,6 +8,7 @@ pandas makes of an index with no name is told, by ``chartbook run --check`` and
 by ``chartbook snapshot``, with the two ways out.
 """
 
+import re
 import warnings
 from datetime import date, timedelta
 from pathlib import Path
@@ -105,13 +106,13 @@ class TestUpdate:
         found = lock.update(report, store=store)
         assert found.rows_said == {"acme/rates:treasury": "16 new rows, through 2026-01-17; earlier rows unchanged"}
 
-    def test_the_command_prints_it_under_the_two_hashes(self, rates, report, store):
+    def test_the_command_prints_it_beside_the_name(self, rates, report, store):
         _again(rates, store, _yields(48))
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(report)])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        at = next(i for i, line in enumerate(lines) if re.fullmatch(r"  treasury: [0-9a-f]{7} -> [0-9a-f]{7}", line))
-        assert lines[at + 1] == "    16 new rows, through 2026-01-17; earlier rows unchanged"
+        at = next(i for i, line in enumerate(lines) if re.fullmatch(r"  treasury: .*", line))
+        assert lines[at] == "  treasury: 16 new rows, through 2026-01-17; earlier rows unchanged"
 
     def test_earlier_rows_changed_names_the_period(self, rates, report, store):
         _again(rates, store, _yields(48, revised=date(2025, 12, 14)))

@@ -911,7 +911,7 @@ class TestCommands:
         first = runner.invoke(main, ["catalog", "build", "-f"])
         assert first.exit_code == 0, first.output
         # A catalog has no working pipeline to count, and says nothing of one
-        assert "pipeline(s)" not in first.output
+        assert "pipelines" not in first.output
         assert "source files changed" in first.output
         assert (catalog_project / "_docs" / STATE_FILE).is_file()
 
@@ -925,7 +925,7 @@ class TestCommands:
         cleaned = runner.invoke(main, ["catalog", "build", "-f", "--clean"])
         assert cleaned.exit_code == 0, cleaned.output
         assert "Full build (no previous incremental build)" in cleaned.output
-        assert "pipeline(s)" not in cleaned.output
+        assert "pipelines" not in cleaned.output
         after_clean = runner.invoke(main, ["catalog", "build"])
         assert "Incremental build: 0 source files changed" in after_clean.output
 

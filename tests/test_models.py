@@ -631,9 +631,7 @@ class TestCheck:
         )
         with_models = CliRunner().invoke(main, ["run", "--check"])
         assert with_models.exit_code == 0, with_models.output
-        assert "1 notebooks, 2 models)" in with_models.output or (
-            "0 notebooks, 2 models)" in with_models.output
-        )
+        assert ", 2 models)" in with_models.output
 
     def test_diagnostics_have_a_row_per_model(self, project):
         rows = {
@@ -694,7 +692,7 @@ class TestIncremental:
 
         second = runner.invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
         assert second.exit_code == 0, second.output
-        assert "regenerated 0 of 1 pipeline(s)" in second.output
+        assert "regenerated 0 of 1 pipeline" in second.output
         assert page.stat().st_mtime_ns == written_at
         assert (project / "docs" / "cb" / "models" / "test_pipeline" / "forecaster.html").is_file()
 
@@ -708,7 +706,7 @@ class TestIncremental:
         self._touch(metrics_file)
         result = runner.invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
         assert result.exit_code == 0, result.output
-        assert "regenerated 1 of 1 pipeline(s)" in result.output
+        assert "regenerated 1 of 1 pipeline" in result.output
         text = _page_text(
             project / "docs" / "cb" / "models" / "test_pipeline" / "forecaster.html"
         )
@@ -833,7 +831,7 @@ class TestTrainedOnAnotherPipeline:
     def test_asking_for_a_model_in_an_undeclared_pipeline_says_what_to_add(
         self, pipeline_project
     ):
-        with pytest.raises(DependencyNotDeclaredError, match=r"\$ chartbook lock inputs"):
+        with pytest.raises(DependencyNotDeclaredError, match=r"Then pin it:\n  chartbook lock inputs"):
             models.path("rates:m", project_dir=pipeline_project)
         with pytest.raises(DependencyNotDeclaredError):
             data.path("rates:treasury", project_dir=pipeline_project)

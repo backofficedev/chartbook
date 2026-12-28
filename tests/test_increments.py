@@ -307,7 +307,7 @@ class TestStoreLs:
             was = _line_of(folder, before)
             now = _line_of(folder, lines)
             assert now == f"{was}, lacks 1 of its {self._names(folder)} files"
-        assert lines.count(self.VERIFY_NAMES_EACH[0]) == 1 and lines[-1] == self.VERIFY_NAMES_EACH
+        assert lines.count(self.VERIFY_NAMES_EACH[0]) == 1 and lines[-2:] == self.VERIFY_NAMES_EACH
 
     def test_the_disk_is_asked_about_a_file_once_however_many_snapshots_name_it(self, kept, store, monkeypatch):
         """Found by review: each snapshot that names a file asked the disk about it again, 60,066 questions for 3,000 files that 20 snapshots name, and on a synced folder each question is a trip.

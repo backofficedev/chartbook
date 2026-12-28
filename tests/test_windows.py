@@ -90,7 +90,7 @@ class TestAScriptInAShare:
     """Found on Windows, 2026-11-20, and as old as `chartbook run`: cmd.exe takes no share as its current folder, and ran the build in C:\\Windows.
 
     A build of one line of shell ran there, and the run said "Ran build in
-    1 pipeline(s)." A drive letter was no cure: a folder is followed to
+    1 pipeline." A drive letter was no cure: a folder is followed to
     where it really is, which for a home folder on a network is the share.
     """
 

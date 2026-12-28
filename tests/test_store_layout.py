@@ -628,7 +628,7 @@ class TestRemovingASnapshot:
         assert plan.freed_bytes == own and plan.copies_bytes > 0
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1] == f"Moved 1 snapshot, {_format_bytes(own)}. To put it back: chartbook store gc --undo"
+        assert result.output.splitlines()[-2:] == [f"Moved 1 snapshot, {_format_bytes(own)}. To put it back:", "  chartbook store gc --undo"]
         assert not gone.exists()
         assert _folders(store.root / "snapshots" / "acme+rates") == [_folder_of(second).name]
         assert not list(store.root.rglob("CLEARED.txt"))
@@ -706,7 +706,7 @@ class TestStoreLs:
             return f"  {folder.name}  {made}  {taken.commit[:7]}  complete   {_format_bytes(own)} here"
 
         assert result.output.splitlines() == [
-            "acme/rates (2 snapshot(s))",
+            "acme/rates (2 snapshots)",
             line(first, "2026-11-16 09:15 UTC"),
             line(second, "2026-11-19 14:02 UTC"),
             "A complete snapshot's folder holds every file of its version; an increment's holds what the one it builds on does not.",
@@ -761,7 +761,7 @@ class TestStoreLs:
         (line,) = [line for line in CliRunner().invoke(main, ["store", "ls"]).output.splitlines() if line.split()[:1] == [folder.name]]
         assert line == (
             f"  {folder.name}  2026-11-19 14:02 UTC  {second.snapshot.commit[:7]}  increment  {_format_bytes(on_disk)} here, "
-            f"{there} file(s) in {_folder_of(first.snapshot).name}"
+            f"{there} files in {_folder_of(first.snapshot).name}"
         )
         assert there >= 3 and on_disk == second.kept.own_bytes
 
@@ -788,7 +788,7 @@ class TestExportAndImport:
             monkeypatch.setenv(config.STORE_ENV_VAR, str(theirs))
             result = CliRunner().invoke(main, ["store", "import", str(source)])
             assert result.exit_code == 0, result.output
-            assert "Imported 2 snapshot(s)" in result.output
+            assert "Imported 2 snapshots" in result.output
             taken = FolderStore(theirs)
             assert _folders(theirs / "snapshots" / "acme+rates") == _folders(exported)
             assert taken.verify() == [] and len(snapshot.all_snapshots(taken)) == 2
@@ -899,8 +899,8 @@ class TestAStoreOf05IsReadAsItIs:
         result = CliRunner().invoke(main, ["store", "ls"])
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == [
-            "acme/rates (1 snapshot(s))",
-            f"  {folder.name}  2026-11-19 14:02 UTC  {second.commit[:7]}  increment  {_format_bytes(own)} here, 3 file(s) in other folders",
+            "acme/rates (1 snapshot)",
+            f"  {folder.name}  2026-11-19 14:02 UTC  {second.commit[:7]}  increment  {_format_bytes(own)} here, 3 files in other folders",
             "A complete snapshot's folder holds every file of its version; an increment's holds what the one it builds on does not.",
         ]
 
@@ -911,7 +911,7 @@ class TestAStoreOf05IsReadAsItIs:
         assert info.output.splitlines()[0] == f"Store: {old}" and "store gc" not in info.output  # nothing is removed from it
         verify = CliRunner().invoke(main, ["store", "verify"])
         assert verify.exit_code == 0, verify.output
-        assert verify.output.splitlines() == [f"{old}: OK ({len(second.hashes())} object(s))"]
+        assert verify.output.splitlines() == [f"{old}: OK ({len(second.hashes())} objects)"]
 
     def test_store_verify_counts_a_file_missing_from_a_folder_that_has_no_record(self, of_0_5):
         """Found by review: a store of 0.5 keeps each file once, often in the folder of a snapshot its `store gc` has cleared since. A file missing from such a folder had its line, "(the snapshot <the cleared folder>)", and the count ahead of the lines left it out, since the folder has no record.
@@ -935,8 +935,8 @@ class TestAStoreOf05IsReadAsItIs:
         assert [line for line in listed if ", lacks " in line] == [line for line in listed if line.split()[:1] == [_folder_of(second).name]]
         verify = CliRunner().invoke(main, ["store", "verify"])
         assert verify.exit_code == 1 and verify.output.splitlines()[:4] == [
-            "1 file(s) of 1 snapshot(s) are missing or are not what their records say. By snapshot, and then each file:",
-            f"  acme/rates  {cleared.name} (a folder with no record; the record of {_folder_of(second).name} keeps them there)  1 file(s)",
+            "1 file of 1 snapshot is missing, or not as recorded. By snapshot, and then each file:",
+            f"  acme/rates  {cleared.name} (a folder with no record; the record of {_folder_of(second).name} keeps them there)  1 file",
             f"{second.content()['treasury']}: _data/treasury.parquet is not in the store (the folder {cleared.name}, which has no record)",
             "",
         ]
@@ -947,14 +947,14 @@ class TestAStoreOf05IsReadAsItIs:
         store_module._found_whole.clear()
         lines = CliRunner().invoke(main, ["store", "verify"]).output.splitlines()
         assert lines[:3] == [
-            "2 file(s) of 2 snapshot(s) are missing or are not what their records say. By snapshot, and then each file:",
-            f"  acme/rates  {cleared.name} (a folder with no record; the record of {_folder_of(second).name} keeps them there)  1 file(s)",
-            f"  acme/rates  {_folder_of(second).name}  1 file(s)",
+            "2 files of 2 snapshots are missing, or not as recorded. By snapshot, and then each file:",
+            f"  acme/rates  {cleared.name} (a folder with no record; the record of {_folder_of(second).name} keeps them there)  1 file",
+            f"  acme/rates  {_folder_of(second).name}  1 file",
         ]
         assert lines[4].endswith(f": _output/curve.html is not in the store (the snapshot {_folder_of(second).name})")
 
     def test_two_names_a_record_keeps_at_one_place_are_two_files_it_lacks(self, rates, store):
-        """Decided 2026-11-20: in `store ls`, "lacks N of its M file(s)" counts both by the names the snapshot's record lists. A snapshot's files are its names.
+        """Decided 2026-11-20: in `store ls`, "lacks N of its M files" counts both by the names the snapshot's record lists. A snapshot's files are its names.
 
         ChartBook 0.5 kept two files of one snapshot with the same bytes
         once, and the second's entry names the first. With that place
@@ -998,12 +998,12 @@ class TestAStoreOf05IsReadAsItIs:
             patched.setattr(store_module, "_is_whole", asking)
             listed = CliRunner().invoke(main, ["store", "ls"]).output.splitlines()
         (line,) = [line for line in listed if line.split()[:1] == [kept.folder.name]]
-        assert line.endswith(f", lacks 2 of its {len(places)} file(s)"), line
+        assert line.endswith(f", lacks 2 of its {len(places)} files"), line
         assert sorted(asked) == sorted(set(places.values()))  # and the disk was asked about the place once
         verify = CliRunner().invoke(main, ["store", "verify"]).output.splitlines()
         assert verify[:2] == [
-            "1 file(s) of 1 snapshot(s) are missing or are not what their records say. By snapshot, and then each file:",
-            f"  acme/rates  {kept.folder.name}  1 file(s)",
+            "1 file of 1 snapshot is missing, or not as recorded. By snapshot, and then each file:",
+            f"  acme/rates  {kept.folder.name}  1 file",
         ]
         assert [line.partition(": ")[2] for line in verify if "(the snapshot " in line] == [
             f"_data/again.parquet is not in the store (the snapshot {kept.folder.name})"
@@ -1023,7 +1023,7 @@ class TestAStoreOf05IsReadAsItIs:
         assert verify.exit_code == 1 and len(lines) == 3, verify.output
         assert lines[0].startswith(f"The snapshot record {record} cannot be read: it is not JSON (")
         assert lines[0].endswith("), as a file is that a sync has brought part of. Nothing of its snapshot is checked.")
-        assert lines[1:] == ["", f"1 snapshot record(s) in {old} cannot be read."]
+        assert lines[1:] == ["", f"1 snapshot record in {old} cannot be read."]
 
     def test_a_pipeline_pins_from_it_and_reads_through_the_pin(self, of_0_5, reader):
         old, second, cleared = of_0_5
@@ -1290,7 +1290,7 @@ class TestARunWhoseStoreIsOf05:
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == [
             "acme/demo: build",
-            "Ran build in 1 pipeline(s).",
+            "Ran build in 1 pipeline.",
             "acme/demo: built.",
             "  For other pipelines and the catalog: commit, then `chartbook snapshot`.",
         ]
@@ -1333,7 +1333,7 @@ class TestStoreMigrateStillMovesAStoreOf02Alone:
             result = CliRunner().invoke(main, arguments, input=typed)
             assert result.exit_code == 0, result.output
             lines = result.output.splitlines()
-            assert lines[0] == f"The store at {old} has the layout of ChartBook 0.5: 1 pipeline(s), 1 snapshot(s)."
+            assert lines[0] == f"The store at {old} has the layout of ChartBook 0.5: 1 pipeline, 1 snapshot."
             assert lines[-1] == "Nothing was moved."
         assert _tree(old.root) == before
 
@@ -1613,7 +1613,7 @@ class TestAFolderWithBothLayoutsInIt:
 
     @pytest.mark.parametrize("marker", ["chartbook/store/v3", "chartbook/store/v2"])
     def test_every_command_says_it_and_none_ends_in_a_traceback(self, mixed, reader, rates, work, marker):
-        """Not `OK (0 object(s))`, not `No snapshots.`, and not "the layout of this version already"."""
+        """Not `OK (0 objects)`, not `No snapshots.`, and not "the layout of this version already"."""
         root, of_0_5, of_this = mixed
         (root / "store.json").write_text(json.dumps({"schema": marker}) + "\n", encoding="utf-8", newline="\n")
         before = _tree(root)
@@ -1652,7 +1652,7 @@ class TestAFolderWithBothLayoutsInIt:
         monkeypatch.setenv(config.STORE_ENV_VAR, str(root))
         result = CliRunner().invoke(main, ["store", "migrate", "--yes"])
         said = result.output.replace("\n", " ")
-        assert result.exit_code == 0 and f"2 snapshot(s) went aside without being moved in: acme+rates/{of_0_5[0]}, acme+rates/{of_0_5[1]}." in said, result.output
+        assert result.exit_code == 0 and f"2 snapshots went aside without being moved in: acme+rates/{of_0_5[0]}, acme+rates/{of_0_5[1]}." in said, result.output
         store_module._read_records.clear()
         moved = FolderStore(root)
         assert moved.verify() == [] and [record.folder.name for record in moved.records()] == [of_this]

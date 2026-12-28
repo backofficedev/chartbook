@@ -156,7 +156,7 @@ class TestARebuildAWeekLater:
         assert result.output.splitlines() == [
             f"acme/rates: read from your own build of {_said(built)}",
             "  treasury: the pinned rows, through 2026-01-09; 16 newer rows",
-            "3 pin(s) of 1 dependency: 2 in the store, 1 met by your own build. Nothing written.",
+            "3 pins of 1 dependency: 2 in the store, 1 met by your own build.",
         ]
 
     def test_it_writes_nothing_in_the_project_or_the_store(self, report, built, student, work):
@@ -274,7 +274,7 @@ class TestTheSourceChangedItsPast:
             f"  treasury: the rows of 2025-12-01 to 2025-12-31 differ\n"
             f"  To read your build instead: chartbook lock inputs --update acme/rates\n" in result.output
         )
-        assert "1 problem(s)" in result.output and "does not have it" not in result.output
+        assert "1 problem" in result.output and "does not have it" not in result.output
 
     def test_pin_says_the_same_and_exits_one(self, report, built, student):
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
@@ -419,7 +419,7 @@ class TestWithNoBuildOfYours:
             "  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order.",
             "  Where a store is shared: point CHARTBOOK_STORE at the one that has them; in a synced folder, wait "
             "for the sync to finish, here and on the machine that made the pin.",
-            "3 problem(s): the pipeline cannot be built from its lockfile alone. Nothing written.",
+            "3 problems: the pipeline cannot be built from its lockfile alone. Nothing written.",
         ]
         # With no snapshot of it in the store, `chartbook lock inputs --update` has nothing to move to, and is not offered
         assert "chartbook lock inputs --update" not in result.output

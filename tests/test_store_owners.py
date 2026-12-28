@@ -388,7 +388,7 @@ class TestGc:
         assert "Can go: 1 snapshot, " in said and "  personal   acme/rates   1 snapshot   " in said
         assert "No project uses this, and its pipeline keeps a newer one." in said
         assert said.count("[y/N]") == 1 and "Move this snapshot to the trash for 30 days?" in said
-        assert "Moved 1 snapshot, " in said and "To put it back: chartbook store gc --undo" in said
+        assert "Moved 1 snapshot, " in said and "To put it back:\n  chartbook store gc --undo\n" in said
         assert _held(personal) == {DATES[0], DATES[2]}
         assert "Nothing can go." in _say("gc")
 

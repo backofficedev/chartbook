@@ -1573,7 +1573,7 @@ class TestFoundBeforeTheRelease:
         repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.parquet"', "")
         (repo / "chartbook.lock").write_text(text, encoding="utf-8", newline="\n")
         monkeypatch.chdir(repo)
-        assert "problem(s) found" in self._say("run", "--check", code=1)
+        assert "problems found" in self._say("run", "--check", code=1)
         # And is what `lock outputs` says is wrong, before it asks whether the build is current
         assert "Run `chartbook run` first" not in self._say("lock", "outputs", code=1)
 

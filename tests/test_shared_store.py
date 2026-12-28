@@ -202,7 +202,7 @@ class TestAFileThereBeforeAllOfItsBytes:
         (problem,) = lock.update(forecast).problems
         assert problem.status == "unsynced" and "nothing was moved" not in problem.detail
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
-        assert "acme/rates: 1 not fully synced\n" in result.output and "1 thing(s) could not be pinned" in result.output
+        assert "acme/rates: 1 not fully synced\n" in result.output and "1 pin could not be made" in result.output
 
 
 class TestTheSizesOfAnObject:

@@ -141,7 +141,7 @@ class TestTheCommand:
         lines = result.output.splitlines()
         assert lines[0] == "acme/forecast (this folder)"
         assert lines[1].startswith("└── rates: acme/rates ") and lines[2].startswith("    └── fred: acme/fred ")
-        assert lines[-1] == "2 snapshot(s) upstream; no gaps."
+        assert lines[-1] == "No gaps: 2 snapshots upstream."
 
     def test_check_fails_on_a_gap_and_json_says_it(self, chain, monkeypatch):
         fred, rates, forecast = chain
@@ -177,7 +177,7 @@ class TestTheCommand:
         fred, rates, forecast = chain
         monkeypatch.chdir(forecast)
         result = CliRunner().invoke(main, ["lineage", "--rehash"])
-        assert result.exit_code == 0 and "object(s) hashed again; no gaps." in result.output
+        assert result.exit_code == 0 and " objects hashed again.\n" in result.output
 
 
 def _model_pipeline(folder: Path, aliases=None) -> None:
@@ -348,7 +348,7 @@ class TestWhatTheMaintainerAsked:
         fred, rates, forecast = chain
         monkeypatch.chdir(forecast)
         lines = CliRunner().invoke(main, ["lineage"]).output.splitlines()
-        assert lines[1].endswith(", pins checked")
+        assert lines[1].endswith(" UTC")  # only one whose pins were not is said
         _rewrite(_snapshot_of("acme/rates"), lambda d: d["built_with"].pop("lineage"))
         lines = CliRunner().invoke(main, ["lineage"]).output.splitlines()
         assert lines[1].endswith(", made before pins were checked")

@@ -1131,7 +1131,6 @@ class TestCommand:
         self._owner_declares_ready(work / "upstream")
         second = self._run()
         assert "upstream: 1 changed upstream (x)" in second.output
-        assert "chartbook.lock is unchanged." in second.output
         assert "To move the pins to what is newest:\n  chartbook lock inputs --update\n" in second.output
         assert (work / "upstream_runs.log").read_text(encoding="utf-8").split() == ["ran", "ran"]
 

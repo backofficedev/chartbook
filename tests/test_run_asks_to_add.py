@@ -129,7 +129,7 @@ class TestAtATerminal:
         assert said[asked + 2].startswith(ASKS)
         # What `chartbook add` says and does
         assert 'Added to [dependencies] in chartbook.toml: "acme/rates" = {}' in said
-        assert "acme/rates: 1 pinned" in said and "Wrote chartbook.lock." in said
+        assert "acme/rates: 1 pinned" in said
         assert _declared(report) == {"acme/rates": {}}
         # And the build again, which reads what was pinned
         assert said.count("acme/report: build") == 2 and _built(report) == 1

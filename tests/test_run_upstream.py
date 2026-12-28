@@ -153,7 +153,7 @@ class TestUpstream:
         result = CliRunner().invoke(main, ["run", "--upstream"])
         assert result.exit_code == 0, result.output
         assert "Upstream with no snapshot to pin, built and snapshotted first:" in result.output
-        assert result.output.splitlines()[-7:] == [
+        assert result.output.splitlines()[-6:] == [
             "Built down.",
             "Ran build in up.",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it

@@ -695,7 +695,7 @@ class TestAFileOfALaterVersion:
         self.later(first)
         both = _run("store", "ls")
         assert both.exit_code == 0, both.output
-        assert "acme/rates (1 snapshot(s))" in both.output.splitlines()
+        assert "acme/rates (1 snapshot)" in both.output.splitlines()
         assert len([line for line in both.output.splitlines() if line.startswith("  not listed: Snapshot ")]) == 1
         assert self.ADVICE in both.output
         # And where it can read none
@@ -1127,7 +1127,7 @@ class TestWhatTheSecondReviewFound:
         snapshot.make(other, store=store)
         TestAFileOfALaterVersion().later(snapshot.make(rates, store=store).snapshot)
         of_other = _run("store", "ls", "acme/other").output
-        assert "acme/other (1 snapshot(s))" in of_other and "not listed" not in of_other
+        assert "acme/other (1 snapshot)" in of_other and "not listed" not in of_other
         of_rates = _run("store", "ls", "acme/rates").output
         assert "  not listed: Snapshot " in of_rates
         assert of_rates.splitlines()[-1] == "No snapshot of acme/rates that this ChartBook can read."

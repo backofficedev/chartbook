@@ -188,7 +188,7 @@ class TestAudit21ABuildRemovesNoFileOfSomeoneElses:
             result = CliRunner().invoke(main, ["docs", "build", "-f", "--incremental"])
             assert result.exit_code == 0, result.output
             assert (project / "docs" / incremental.OWN_FILE).is_file() and (project / "_docs" / incremental.OWN_FILE).is_file()
-        assert "0 source file(s) changed" in result.output
+        assert "0 source files changed" in result.output
 
     def test_the_help_says_what_force_does(self):
         for arguments in (["docs", "build", "--help"], ["catalog", "build", "--help"]):

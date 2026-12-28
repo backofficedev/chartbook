@@ -548,7 +548,7 @@ class _ReviewReader:
             hint = " Use [[review]], not [[reviews]]." if "reviews" in bad_top else ""
             raise ValueError(
                 f"{shown}: review files may only declare [[review]] entries; "
-                f"found unexpected top-level key(s): {', '.join(bad_top)}.{hint}"
+                f"found unexpected top-level {'key' if len(bad_top) == 1 else 'keys'}: {', '.join(bad_top)}.{hint}"
             )
         raw_list = parsed.get("review")
         if raw_list is None:
@@ -975,7 +975,7 @@ def add_review(
     bad_reserved = sorted(set(fields_in) & RESERVED_REVIEW_KEYS)
     if bad_reserved:
         raise ValueError(
-            f"Reserved review key(s) {', '.join(bad_reserved)} cannot be passed in extra fields; "
+            f"Reserved review {'key' if len(bad_reserved) == 1 else 'keys'} {', '.join(bad_reserved)} cannot be passed in extra fields; "
             f"they are computed automatically from the target asset and --scope."
         )
 

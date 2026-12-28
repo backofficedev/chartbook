@@ -1215,7 +1215,7 @@ class TestARenderedProjectBuilds:
         result = _chartbook(project, "run")
         assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
         assert "scaffold_test: build" in result.stdout
-        assert "Ran build in 1 pipeline(s)." in result.stdout
+        assert "Ran build in 1 pipeline." in result.stdout
         # The template's own build does not render the site, so nothing warned
         assert "was called from this pipeline's own build script" not in result.stderr
         # doit ran what a first project needs, once each: not the tests, and

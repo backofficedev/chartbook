@@ -6999,13 +6999,26 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
         """What a move would do, or did, as lines in three lists: what is missing, which is said first; what is moved in; and the rest."""
         now = verb == "become"
         are = "are" if now else "were"
+
+        def be(many) -> str:
+            """The verb for this many: 1 file is, or was; 2 files are, or were."""
+            return ("is" if now else "was") if many == 1 else are
+
+        def go(many) -> str:
+            """``goes`` for one, ``go`` for several, and ``went`` once it is done."""
+            return "went" if not now else "goes" if many == 1 else "go"
+
+        def hold(many) -> str:
+            """``holds`` for one, ``hold`` for several, and ``held`` once it is done."""
+            return "held" if not now else "holds" if many == 1 else "hold"
+
         aside = f"{migrate_0_5.LEFT_ASIDE}/"
         first = []
         if found.missing:
             # By snapshot, and before the other counts: folders that a sync never brought whole are one line each, not
             # thousands of names; and a person is to ask whether a sync is still at work before saying yes
             first.append(
-                f"  {_counted(len(found.missing), 'file')} that a record names are missing or of another size, as before the move, in "
+                f"  {_counted(len(found.missing), 'file')} that a record names {'is' if len(found.missing) == 1 else 'are'} missing or of another size, as before the move, in "
                 f"{_counted(len(found.missing_in), 'snapshot')}:"
             )
             first += [f"    {pipeline}/{snapshot}: {lacks:,} of {_counted(of, 'file')}" for pipeline, snapshot, lacks, of in found.missing_in[:5]]
@@ -7022,11 +7035,11 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
                 f"is run again, and does not reach its snapshot."
             )
         moved_in = [
-            f"  {_counted(found.complete, 'snapshot')} {verb} complete ({found.by_pins:,} of them made by a pin), {found.increments:,} "
-            f"{verb} increments on the newest of their pipeline.",
-            f"  {_counted(found.renamed, 'file')}, {_format_bytes(found.renamed_bytes)}, {are} moved inside the store by rename: "
+            f"  {_counted(found.complete, 'snapshot')} {verb if found.complete != 1 or not now else 'becomes'} complete ({found.by_pins:,} of them made by a pin), {found.increments:,} "
+            f"{verb if found.increments != 1 or not now else 'becomes'} {'an increment' if found.increments == 1 else 'increments'} on the newest of {'its' if found.increments == 1 else 'their'} pipeline.",
+            f"  {_counted(found.renamed, 'file')}, {_format_bytes(found.renamed_bytes)}, {be(found.renamed)} moved inside the store by rename: "
             f"nothing is copied or uploaded again for these.",
-            f"  {_counted(found.copied, 'file')}, {_format_bytes(found.copied_bytes)}, {are} copied: each is in two folders that must each hold it."
+            f"  {_counted(found.copied, 'file')}, {_format_bytes(found.copied_bytes)}, {be(found.copied)} copied: each is in two folders that must each hold it."
             + (" In a synced folder every copied byte is uploaded again." if found.copied else ""),
         ]
         # Where the copies are much (a hundredth of the store, or 100 MB): what the store takes with them, and which
@@ -7051,19 +7064,19 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
         ]
         if found.doubled:
             lines.append(
-                f"  {_counted(found.doubled, 'file')} that a record names {'go' if verb == 'become' else 'went'} aside with the old folder "
+                f"  {_counted(found.doubled, 'file')} that a record names {go(found.doubled)} aside with the old folder "
                 f"too: each is a second copy, or part of one, of bytes that {are} moved in from another place a record names."
             )
         if found.elsewhere:
             lines.append(
-                f"  {_counted(found.elsewhere, 'file')} {are} not where their record says, and {are} taken from where another "
-                f"snapshot of their pipeline keeps the same bytes: under {said_under(found.elsewhere_under)}."
+                f"  {_counted(found.elsewhere, 'file')} {be(found.elsewhere)} not where {'its' if found.elsewhere == 1 else 'their'} record says, and {be(found.elsewhere)} taken from where another "
+                f"snapshot of {'its' if found.elsewhere == 1 else 'their'} pipeline keeps the same bytes: under {said_under(found.elsewhere_under)}."
             )
         if found.no_record:
             named = ", ".join(f"{pipeline}/{folder} ({_counted(files, 'file')})" for pipeline, folder, files in found.no_record[:3])
             lines.append(
-                f"  {_counted(len(found.no_record), 'folder')} {'hold' if verb == 'become' else 'held'} files and "
-                f"{'have' if verb == 'become' else 'had'} no record: {named}{' and more' if len(found.no_record) > 3 else ''}. "
+                f"  {_counted(len(found.no_record), 'folder')} {hold(len(found.no_record))} files and "
+                f"{'had' if not now else 'has' if len(found.no_record) == 1 else 'have'} no record: {named}{' and more' if len(found.no_record) > 3 else ''}. "
                 f"The files in such a folder that a record names {are} moved with that record, and the rest "
                 f"{'goes' if verb == 'become' else 'went'} aside. "
                 + (
@@ -7081,29 +7094,29 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
                 for pipeline, folder, files, other in found.second_folders[:3]
             )
             lines.append(
-                f"  {_counted(len(found.second_folders), 'folder')} {'hold' if verb == 'become' else 'held'} files and no record, and {are} "
+                f"  {_counted(len(found.second_folders), 'folder')} {hold(len(found.second_folders))} files and no record, and {be(len(found.second_folders))} "
                 f"named for a snapshot whose record {'is' if verb == 'become' else 'was'} in another folder: {named}"
                 f"{' and more' if len(found.second_folders) > 3 else ''}. The files in such a folder that a record names {are} "
                 f"moved with that record, and the rest {'goes' if verb == 'become' else 'went'} aside."
             )
         if found.not_pipelines:
             lines.append(
-                f"  {_counted(len(found.not_pipelines), 'folder')} under pipelines/ {are} named as no pipeline's folder is, and "
-                f"{'go' if verb == 'become' else 'went'} aside whole with it: {', '.join(found.not_pipelines[:3])}"
+                f"  {_counted(len(found.not_pipelines), 'folder')} under pipelines/ {be(len(found.not_pipelines))} named as no pipeline's folder is, and "
+                f"{go(len(found.not_pipelines))} aside whole with it: {', '.join(found.not_pipelines[:3])}"
                 f"{' and more' if len(found.not_pipelines) > 3 else ''}. ChartBook 0.5 read no record in such a folder, and "
                 f"nothing in it {'is' if verb == 'become' else 'was'} moved in."
             )
         if found.set_aside:
             named = ", ".join(f"{pipeline}/{snapshot}" for pipeline, snapshot in found.set_aside[:3])
             lines.append(
-                f"  {_counted(len(found.set_aside), 'snapshot')} {'go' if verb == 'become' else 'went'} aside without being moved in: {named}"
+                f"  {_counted(len(found.set_aside), 'snapshot')} {go(len(found.set_aside))} aside without being moved in: {named}"
                 f"{' and more' if len(found.set_aside) > 3 else ''}. Run that pipeline again with this ChartBook."
             )
         if found.second:
             named = ", ".join(f"{pipeline}/{folder}" for pipeline, folder in found.second[:3])
             lines.append(
                 f"  {_counted(len(found.second), 'second record')} of a snapshot that {'is' if verb == 'become' else 'was'} moved in "
-                f"{'go' if verb == 'become' else 'went'} aside: {named}{' and more' if len(found.second) > 3 else ''}."
+                f"{go(len(found.second))} aside: {named}{' and more' if len(found.second) > 3 else ''}."
             )
         in_place = {pair[0] for pair in found.in_place}  # once: a set made for each file is the square of the files
         arrived = [path for path in found.late if path not in in_place]
@@ -7111,24 +7124,24 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
             # Each is where the old folder is kept, under its pipeline's and its snapshot's folders: five folders deep
             where = said_under(migrate_0_5.under(in_its_snapshot(path, 5) for path in arrived))
             lines.append(
-                f"  {_counted(len(arrived), 'file')} arrived for a snapshot that is moved already, and {'go' if verb == 'become' else 'went'} "
+                f"  {_counted(len(arrived), 'file')} arrived for a snapshot that is moved already, and {go(len(arrived))} "
                 f"aside with the old folder: under {where}. `chartbook store verify` names the snapshot that lacks each."
             )
         if found.in_place:
             where = said_under(migrate_0_5.under(in_its_snapshot(place, 3) for _, place, _, _ in found.in_place))
             other_size = sum(1 for _, _, there, here in found.in_place if here != there)
             lines.append(
-                f"  {_counted(len(found.in_place), 'file')} a record names {are} not moved, a file being where each goes already: under "
+                f"  {_counted(len(found.in_place), 'file')} a record names {be(len(found.in_place))} not moved, a file being where each goes already: under "
                 f"{where}."
-                + (f" {other_size:,} of them {are} not of the size of the file at the old place." if other_size else "")
+                + (f" {other_size:,} of them {be(other_size)} not of the size of the file at the old place." if other_size else "")
                 + f" What is in place stays, and the file at the old place {'goes' if verb == 'become' else 'went'} aside with "
                 f"the old folder. `chartbook store verify` says whether what is in place is right."
             )
         if found.copied_as_is:
             where = said_under(migrate_0_5.under(in_its_snapshot(place, 3) for place in found.copied_as_is))
             lines.append(
-                f"  {_counted(len(found.copied_as_is), 'file')} were copied as they are, though their bytes are not what their records "
-                f"say: under {where}. `chartbook store verify` says more."
+                f"  {_counted(len(found.copied_as_is), 'file')} {'was copied as it is, though its bytes are not what its record' if len(found.copied_as_is) == 1 else 'were copied as they are, though their bytes are not what their records'} "
+                f"{'says' if len(found.copied_as_is) == 1 else 'say'}: under {where}. `chartbook store verify` says more."
             )
         return first, moved_in, lines
 
@@ -7238,7 +7251,7 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
     # Where files are missing, the old folder is where to look before it goes: a sync's second copy of a snapshot's
     # folder (`<name> 2`) may hold what the first lacked, and the move reads no record of such a folder
     look_first = (
-        f" {_counted(len(done.missing), 'file')} are missing, and one may be in that folder (in a second copy of its snapshot's "
+        f" {_counted(len(done.missing), 'file')} {'is' if len(done.missing) == 1 else 'are'} missing, and {'it' if len(done.missing) == 1 else 'one'} may be in that folder (in a second copy of its snapshot's "
         f"folder, as a sync names one: `<name> 2`): look there first."
         if done.missing else ""
     )
@@ -7356,13 +7369,13 @@ def store_migrate(dry_run, yes):
             + "."
         )
     if plan.unowned:
-        click.echo(f"{_counted(len(plan.unowned), 'object')} no snapshot names go to pipelines/+unowned/, until no lockfile names them.")
+        click.echo(f"{_counted(len(plan.unowned), 'object')} no snapshot names {'goes' if len(plan.unowned) == 1 else 'go'} to pipelines/+unowned/, until no lockfile names {'it' if len(plan.unowned) == 1 else 'them'}.")
     if plan.shared:
-        click.echo(f"{_counted(plan.shared, 'object')} two pipelines' snapshots share are copied for the second.")
+        click.echo(f"{_counted(plan.shared, 'object')} two pipelines' snapshots share {'is' if plan.shared == 1 else 'are'} copied for the second.")
     if plan.to_read:
         click.echo(f"{_format_bytes(plan.to_read)} of globs and documents is read once, to hash each file.")
     if plan.lost:
-        click.echo(f"{_counted(plan.lost, 'asset')} the store had lost already, in 0.2, are named by their records still, as they were.")
+        click.echo(f"{_counted(plan.lost, 'asset')} the store had lost already, in 0.2, {'is named by its record still, as it was' if plan.lost == 1 else 'are named by their records still, as they were'}.")
     if plan.unfinished:
         click.echo(f"A migrate was cut short after it switched the store at {the_store}; what is left of the old layout is to go.")
     if dry_run:

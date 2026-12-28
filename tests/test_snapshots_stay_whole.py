@@ -353,7 +353,7 @@ class TestASnapshotsFolderIsNotChangedOnceItsRecordIsWritten:
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(rates)])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        assert lines[0] == f"acme/rates at {second.commit[:7]}: 2 asset(s) in the store"
+        assert lines[0] == f"acme/rates at {second.commit[:7]}: 2 assets in the store"
         assert lines[1] == (
             f"  The same files as the snapshot made 2026-11-19 14:02 UTC ({_folder_of(second).name}), which lacks "
             f"_data/treasury.parquet in the store: this one is whole, and that one is left as it is."
@@ -475,16 +475,16 @@ class TestStoreVerify:
         # A count for the snapshot first, then the line for each file as it was, and the count of objects last
         assert result.output.splitlines() == [
             self.BY_SNAPSHOT.format(files=1, snapshots=1),
-            f"  acme/rates  {_folder_of(second).name}  1 file(s)",
+            f"  acme/rates  {_folder_of(second).name}  1 file",
             f"{table}: {problem.message}",
             "",
-            f"1 of {len(first.hashes() | second.hashes())} object(s) in {store} are not what their names say.",
+            f"1 of {len(first.hashes() | second.hashes())} objects in {store} are not what their names say.",
         ]
         # Asked of the bytes alone, the store has them: a read is handed the older snapshot's copy
         assert FolderStore(store.root).verify([table]) == []
 
     #: The first line where a snapshot has something wrong: what the lines for each file add up to
-    BY_SNAPSHOT = "{files} file(s) of {snapshots} snapshot(s) are missing or are not what their records say. By snapshot, and then each file:"
+    BY_SNAPSHOT = "{files} files of {snapshots} snapshots are missing, or not as recorded. By snapshot, and then each file:"
 
     def test_a_count_for_each_snapshot_comes_before_the_lines_for_each_file(self, work, store, rates):
         """Found on a real store: 4,222 lines, one for each file, and what they came to was to be had only by counting them.
@@ -510,12 +510,12 @@ class TestStoreVerify:
         lines = result.output.splitlines()
         assert lines[:4] == [
             self.BY_SNAPSHOT.format(files=4, snapshots=3),
-            f"  acme/parted  {_folder_of(first).name}  1 file(s)",
-            f"  acme/parted  {_folder_of(second).name}  2 file(s)",
-            f"  acme/rates  {_folder_of(holed).name}  1 file(s)",
+            f"  acme/parted  {_folder_of(first).name}  1 file",
+            f"  acme/parted  {_folder_of(second).name}  2 files",
+            f"  acme/rates  {_folder_of(holed).name}  1 file",
         ]
         assert lines[4:8] == [problem.format() for problem in problems] and lines[8] == ""
-        assert lines[9].endswith(f" object(s) in {store} are not what their names say.") and len(lines) == 10
+        assert lines[9].endswith(f" objects in {store} are not what their names say.") and len(lines) == 10
         assert _folder_of(whole).name not in "\n".join(lines[:4])
 
     def test_what_is_wrong_outside_any_snapshot_has_its_own_line_and_no_count(self, work, store):
@@ -529,7 +529,7 @@ class TestStoreVerify:
         result = CliRunner().invoke(main, ["store", "verify"])
         lines = result.output.splitlines()
         assert result.exit_code == 1 and len(lines) == 3 and lines[0].startswith(f"{put.content_hash}: ")
-        assert lines[1:] == ["", f"1 of 1 object(s) in {store} are not what their names say."]
+        assert lines[1:] == ["", f"1 of 1 object in {store} are not what their names say."]
 
     def test_a_record_it_cannot_read_is_named_with_why_on_a_line_of_its_own(self, holed, store):
         """Found by review: a record that is not read was passed over without a word, and nothing of its snapshot was checked. Each has a line: the record, as the store shows it, and why. The first line stays the count of files, and the last says the records by themselves."""
@@ -543,11 +543,11 @@ class TestStoreVerify:
         result = CliRunner().invoke(main, ["store", "verify"])
         lines = result.output.splitlines()
         assert result.exit_code == 1 and len(lines) == 6, result.output
-        assert lines[:2] == [self.BY_SNAPSHOT.format(files=1, snapshots=1), f"  acme/rates  {_folder_of(second).name}  1 file(s)"]
+        assert lines[:2] == [self.BY_SNAPSHOT.format(files=1, snapshots=1), f"  acme/rates  {_folder_of(second).name}  1 file"]
         assert lines[2].startswith(f"The snapshot record {record} cannot be read: it is not JSON (")
         assert lines[2].endswith("), as a file is that a sync has brought part of. Nothing of its snapshot is checked.")
         assert lines[3].endswith(f": _data/treasury.parquet is not in the store (the snapshot {_folder_of(second).name})") and lines[4] == ""
-        assert lines[5] == f"1 of {len(second.hashes())} object(s) in {store} are not what their names say. 1 snapshot record(s) in {store} cannot be read."
+        assert lines[5] == f"1 of {len(second.hashes())} objects in {store} are not what their names say. 1 snapshot record in {store} cannot be read."
         # One that is JSON and of another version: what the reader of records says of it
         document = json.loads(whole)
         document["schema"] = "chartbook/snapshot/v9"
@@ -584,8 +584,8 @@ class TestStoreVerify:
         assert result.exit_code == 1
         assert result.output.splitlines()[:3] == [
             self.BY_SNAPSHOT.format(files=3, snapshots=2),
-            f"  acme/parted  {_folder_of(first).name}  1 file(s)",
-            f"  acme/parted  {_folder_of(second).name}  2 file(s)",
+            f"  acme/parted  {_folder_of(first).name}  1 file",
+            f"  acme/parted  {_folder_of(second).name}  2 files",
         ]
         assert result.output.splitlines()[3:6] == [problem.format() for problem in problems]
         assert result.output.splitlines()[-1].startswith("1 of ")  # one object, three files of it
@@ -861,7 +861,7 @@ class TestWhatGcSaysBeforeItAsks:
         asked = CliRunner().invoke(main, ["store", "gc"], input="n\n").output.splitlines()
         assert asked[-6:] == [*said, "Move this snapshot to the trash for 30 days? [y/N]: n", "Nothing was moved."]
         done = CliRunner().invoke(main, ["store", "gc", "--yes"]).output.splitlines()
-        assert done[-5:] == [*said, f"Moved 1 snapshot, {own}. To put it back: chartbook store gc --undo"]
+        assert done[-6:] == [*said, f"Moved 1 snapshot, {own}. To put it back:", "  chartbook store gc --undo"]
 
     def test_snapshots_that_alone_name_nothing_say_what_their_folders_hold(self, rates, store, monkeypatch):
         """Every object of the snapshot that goes is one a kept snapshot has too: no object goes, and its own copies do.
@@ -897,7 +897,7 @@ class TestWhatGcSaysBeforeItAsks:
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 1, result.output
         assert "Error: 1 thing in default could not be moved:\n  not this time\n" in result.output
-        assert f"Moved 1 snapshot, {_format_bytes(own)}. To put it back: chartbook store gc --undo" in result.output.splitlines()
+        assert f"Moved 1 snapshot, {_format_bytes(own)}. To put it back:\n  chartbook store gc --undo\n" in result.output
         assert not _folder_of(first).exists()
         assert CliRunner().invoke(main, ["store", "gc", "--undo"]).exit_code == 0 and first.path.is_file()
         with pytest.raises(lock.GcError) as failed:

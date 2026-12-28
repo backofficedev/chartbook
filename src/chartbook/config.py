@@ -304,7 +304,7 @@ def _normalized(settings: dict, origin: Path) -> dict:
         unknown_a = sorted(set(auditors) - {"enabled", "options"})
         if unknown_a:
             raise ValueError(
-                f"{origin}: [auditors] has unknown key(s) {', '.join(unknown_a)}. "
+                f"{origin}: [auditors] has unknown {'key' if len(unknown_a) == 1 else 'keys'} {', '.join(unknown_a)}. "
                 f"Allowed: enabled, options."
             )
         enabled = auditors.get("enabled", [])

@@ -1367,7 +1367,7 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
         if "mode" in entry and entry["mode"] not in DEPENDENCY_MODES:
             allowed = ", ".join(repr(m) for m in DEPENDENCY_MODES)
             raise ValueError(
-                f"{where}: unknown mode {entry['mode']!r}. Supported dependency mode(s): {allowed} "
+                f"{where}: unknown mode {entry['mode']!r}. Supported dependency modes: {allowed} "
                 f'(or omit mode for a full dependency).'
             )
 
@@ -3820,7 +3820,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
     unknown = sorted(set(policy_raw) - {"mode", *POLICY_KEYS})
     if unknown:
         raise ValueError(
-            f"{source}: [policy] has unknown key(s) {', '.join(unknown)}. "
+            f"{source}: [policy] has unknown {'key' if len(unknown) == 1 else 'keys'} {', '.join(unknown)}. "
             f"Allowed: required, recommended, reviews, units, dependencies, locks."
         )
     if "mode" in policy_raw:
@@ -3862,7 +3862,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
         raise ValueError(f"{source}: [policy.dependencies] must be a table, e.g. reviews = \"adopt\".")
     unknown_d = sorted(set(dependencies_raw) - {"reviews"})
     if unknown_d:
-        raise ValueError(f"{source}: [policy.dependencies] has unknown key(s) {', '.join(unknown_d)}. Allowed: reviews.")
+        raise ValueError(f"{source}: [policy.dependencies] has unknown {'key' if len(unknown_d) == 1 else 'keys'} {', '.join(unknown_d)}. Allowed: reviews.")
     dep_reviews = dependencies_raw.get("reviews", "own")
     if dep_reviews not in ("own", "adopt"):
         raise ValueError(
@@ -3888,7 +3888,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
             unknown_keys = sorted(set(rule) - allowed_rule_keys)
             if unknown_keys:
                 raise ValueError(
-                    f"{r_where}: unknown key(s) {', '.join(unknown_keys)}. "
+                    f"{r_where}: unknown {'key' if len(unknown_keys) == 1 else 'keys'} {', '.join(unknown_keys)}. "
                     f"Allowed: {', '.join(sorted(allowed_rule_keys))}."
                 )
             kinds = rule.get("kinds")
@@ -3899,7 +3899,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
             bad_kinds = [k for k in kinds if k not in KINDS]
             if bad_kinds:
                 raise ValueError(
-                    f"{r_where}: unknown asset kind(s) {bad_kinds}. Allowed: {sorted(KINDS)}."
+                    f"{r_where}: unknown asset {'kind' if len(bad_kinds) == 1 else 'kinds'} {bad_kinds}. Allowed: {sorted(KINDS)}."
                 )
             scope = rule.get("scope", "value")
             if scope not in ("value", "definition"):
@@ -3933,7 +3933,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
         unknown_u = sorted(set(units_raw) - {"require_units"})
         if unknown_u:
             raise ValueError(
-                f"{source}: [policy.units] has unknown key(s) {', '.join(unknown_u)}. Allowed: require_units."
+                f"{source}: [policy.units] has unknown {'key' if len(unknown_u) == 1 else 'keys'} {', '.join(unknown_u)}. Allowed: require_units."
             )
         req_u = units_raw.get("require_units", False)
         if not isinstance(req_u, bool):
@@ -3953,7 +3953,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
         unknown_l = sorted(set(locks_raw) - {"require_outputs"})
         if unknown_l:
             raise ValueError(
-                f"{source}: [policy.locks] has unknown key(s) {', '.join(unknown_l)}. Allowed: require_outputs."
+                f"{source}: [policy.locks] has unknown {'key' if len(unknown_l) == 1 else 'keys'} {', '.join(unknown_l)}. Allowed: require_outputs."
             )
         req_o = locks_raw.get("require_outputs", False)
         if not isinstance(req_o, bool):

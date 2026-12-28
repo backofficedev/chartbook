@@ -236,7 +236,7 @@ class TestTheCommands:
         }}), encoding="utf-8")
         said = CliRunner().invoke(main, ["store", "export", "acme/rates", "--latest", "--to", str(tmp_path / "out")])
         assert said.exit_code == 0, said.output
-        assert "Store mine:" in said.output and "Exported 1 snapshot(s)" in said.output
+        assert "Store mine:" in said.output and "Exported 1 snapshot" in said.output
         # Nobody holds it: the old advice, with where it looked
         said = CliRunner().invoke(main, ["store", "export", "acme/none", "--to", str(tmp_path / "out2")])
         assert said.exit_code != 0 and "No store holds a snapshot of acme/none (looked in other, mine)" in said.output, said.output
@@ -266,13 +266,13 @@ class TestTheCommands:
         store, first, second, rates = two_snapshots
         said = CliRunner().invoke(main, ["store", "export", "acme/rates", "--latest", "--to", str(tmp_path / "out")])
         assert said.exit_code == 0, said.output
-        assert "Exported 1 snapshot(s)" in said.output and "store import" in said.output
+        assert "Exported 1 snapshot" in said.output and "store import" in said.output
         monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path.resolve() / "theirs"))
         said = CliRunner().invoke(main, ["store", "import", str(tmp_path / "out")])
         assert said.exit_code == 0, said.output
-        assert "Imported 1 snapshot(s)" in said.output
+        assert "Imported 1 snapshot" in said.output
         again = CliRunner().invoke(main, ["store", "import", str(tmp_path / "out")])
-        assert again.exit_code == 0 and "1 snapshot(s) were there already" in again.output
+        assert again.exit_code == 0 and "1 snapshot were there already" in again.output
 
     def test_an_export_that_holds_an_increment_says_to_send_the_whole_of_it(self, two_snapshots, tmp_path, monkeypatch):
         """An increment's files are in two folders of the export, `snapshots/` and `increments/`: `snapshots/` alone, sent, would be the complete ones without it."""
@@ -286,7 +286,7 @@ class TestTheCommands:
         theirs = tmp_path.resolve() / "theirs"
         monkeypatch.setenv("CHARTBOOK_STORE", str(theirs))
         taken = CliRunner().invoke(main, ["store", "import", str(out)])
-        assert taken.exit_code == 0 and "Imported 2 snapshot(s)" in taken.output, taken.output
+        assert taken.exit_code == 0 and "Imported 2 snapshots" in taken.output, taken.output
         assert FolderStore(theirs).verify() == []
         assert [(record.made_at, record.increment) for record in FolderStore(theirs).records()] == [(first.made_at, False), (second.made_at, True)]
         # The newest alone is written complete, and the folder of complete snapshots is then all there is to send

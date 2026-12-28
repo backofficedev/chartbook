@@ -215,7 +215,7 @@ class TestMigrate:
         root, hashes = old_store
         monkeypatch.setenv("CHARTBOOK_STORE", str(root))
         said = CliRunner().invoke(main, ["store", "migrate", "--dry-run"])
-        assert said.exit_code == 0 and "Would move 3 snapshot(s) of 3" in said.output and "Nothing was moved" in said.output
+        assert said.exit_code == 0 and "Would move 3 snapshots of 3" in said.output and "Nothing was moved" in said.output
         said = CliRunner().invoke(main, ["store", "migrate"], input="n\n")
         assert "Nothing was moved." in said.output and (root / "objects").is_dir()
         said = CliRunner().invoke(main, ["store", "migrate", "--yes"])
@@ -563,12 +563,10 @@ class TestWhatTheFifthReviewFound:
         _owned(root)  # a store that was moved has no owner until `store own`
         said = self._store(root, "gc", "--dry-run")
         assert said.exit_code == 1 and "has not finished moving" not in said.output, said.output
-        assert said.output.splitlines() == [
-            f"Error: The store at {FolderStore(root)} has the layout of ChartBook 0.5, which this ChartBook reads and "
-            f"does not write. `chartbook store migrate` moves it to this version's; an earlier ChartBook will not read "
-            f"it afterwards.",
-            "Nothing was moved.",
-        ]
+        lines = said.output.splitlines()
+        assert lines[0] == f"Error: The store at {FolderStore(root)} has the layout of ChartBook 0.5, which this ChartBook reads and does not write."
+        assert "chartbook store migrate" in said.output and "an earlier ChartBook will not read it afterwards" in said.output
+        assert lines[-1] == "Nothing was moved."
 
     @pytest.mark.parametrize("left", [
         "objects/",

@@ -93,7 +93,7 @@ class TestItRunsNothing:
     def test_no_script_no_pin_no_store(self, project, policy):
         _edit(project, lambda table: table.setdefault("dependencies", {}).update({"acme/elsewhere": {}}))
         result = _check("--policy", policy)
-        assert result.output.splitlines()[-1].startswith("chartbook.toml: OK (1 pipeline(s), ")
+        assert result.output.splitlines()[-1].startswith("chartbook.toml: OK (1 pipeline, ")
         assert result.exit_code == 0, result.output
         assert not (project / "build.log").exists()  # the build script
         assert not (project / "chartbook.lock").exists()  # a pin
@@ -175,10 +175,10 @@ class TestWhatItCounts:
         problem = next(index for index, line in enumerate(said) if "[project] readme: file not found" in line)
         output = next(index for index, line in enumerate(said) if "[charts.chart_0_0] path: not built yet: " in line)
         assert problem < output  # what to mend first, and what a build writes after
-        assert "1 problem(s) found in 1 file(s). 1 output is not built yet, which is no problem." in said
+        assert "1 problem found in 1 file. 1 output is not built yet, which is no problem." in said
         # What is on stdout is a problem to mend: an output that is not built is said beside the warnings
         assert "not built yet" not in result.stdout and "[project] readme: file not found" in result.stdout
-        assert "[charts.chart_0_0] path: not built yet: " in result.stderr and "1 problem(s) found" in result.stderr
+        assert "[charts.chart_0_0] path: not built yet: " in result.stderr and "1 problem found" in result.stderr
 
     def test_several_outputs_are_counted_as_several(self, project, policy):
         remove_tree(project / "_data")
@@ -188,7 +188,7 @@ class TestWhatItCounts:
         counted = [line for line in result.stderr.splitlines() if "] path: not built yet: " in line]
         assert len(counted) == 2 and counted == sorted(counted)  # by table, as problems are
         assert result.stdout.splitlines() == [
-            "chartbook.toml: OK (1 pipeline(s), 1 dataframes, 1 charts, 0 notebooks; 2 outputs are not built yet)"
+            "chartbook.toml: OK (1 pipeline, 1 dataframes, 1 charts, 0 notebooks; 2 outputs are not built yet)"
         ]
         assert result.stderr.splitlines()[-1] == "Nothing is built yet: `chartbook run` builds it."
 
@@ -200,7 +200,7 @@ class TestWhatItCounts:
         _edit(project, lambda table: table.pop("scripts"))
         result = _check("--policy", policy)
         assert result.exit_code == 1
-        assert result.stderr.splitlines()[-1] == "1 problem(s) found in 1 file(s). 2 outputs are not built yet, which is no problem."
+        assert result.stderr.splitlines()[-1] == "1 problem found in 1 file. 2 outputs are not built yet, which is no problem."
         assert "`chartbook run` builds" not in result.output
 
     def test_with_everything_built_it_says_nothing_of_outputs(self, project, policy):

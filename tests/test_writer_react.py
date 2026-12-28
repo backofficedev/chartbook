@@ -790,7 +790,7 @@ class TestRebuildingOnlyWhatChanged:
         _plotly_html(sorted((project / "_output").rglob("*.html"))[0])
         monkeypatch.chdir(project)
         first = self._build(project)
-        assert "file(s) written" in first
+        assert "files written" in first
         read = []
         monkeypatch.setattr(react, "describe_frame", lambda *a, **k: read.append("frame") or {})
         monkeypatch.setattr(react, "figure_from_html", lambda *a, **k: read.append("chart"))

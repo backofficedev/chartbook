@@ -168,7 +168,7 @@ class TestAStudentWithACatalogOfTheirOwn:
         assert result.output.splitlines() == [
             f"acme/rates: read from your own build of {standins.build_said(built)}",
             "  treasury: the pinned rows, through 2026-01-09; 16 newer rows",
-            "3 pin(s) of 1 dependency: 2 in the store, 1 met by your own build. Nothing written.",
+            "3 pins of 1 dependency: 2 in the store, 1 met by your own build.",
         ]
         before = (report / lock.LOCK_FILE).read_bytes()
         pin = _run("lock", "inputs")
@@ -209,7 +209,7 @@ class TestAStudentWithACatalogOfTheirOwn:
         assert len(snapshot.all_snapshots(stores["first"])) == 1 and snapshot.all_snapshots(stores["second"]) == []
         result = _run("lock", "inputs", "--check")
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1] == "3 pin(s) of 1 dependency: 2 in the store, 1 met by your own build. Nothing written."
+        assert result.output.splitlines()[-1] == "3 pins of 1 dependency: 2 in the store, 1 met by your own build."
 
     def test_what_was_compared_is_remembered_once_for_the_machine(self, pinned, sit_at, rates, work, monkeypatch):
         from chartbook import rowhash
@@ -239,6 +239,6 @@ class TestWhereAStoreOfTheCatalogHasThePinnedSnapshot:
         _rebuild(rates, _yields(48, revised=date(2025, 12, 14)))  # a build of theirs that would not meet the pin
         result = _run("lock", "inputs", "--check")
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == ["3 pin(s) of 1 dependency, all in the store. Nothing written."]
+        assert result.output.splitlines() == ["3 pins of 1 dependency, all in the store."]
         assert data.load("acme/rates:treasury").collect().height == 80
         assert Path(data.path("acme/rates:treasury")).is_relative_to(work / "author-second")

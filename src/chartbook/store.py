@@ -4378,7 +4378,7 @@ class FolderStore(Store):
         unknown = [kind for kind in links if kind not in LINKS]
         if unknown or not links:
             raise ValueError(
-                f"Unknown link kind(s) {unknown}. The kinds are: {', '.join(LINKS)}."
+                f"Unknown link {'kind' if len(unknown) == 1 else 'kinds'} {unknown}. The kinds are: {', '.join(LINKS)}."
             )
         found = hashing.find_files(path)
         if found is None or not found.files:

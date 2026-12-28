@@ -50,7 +50,7 @@ from tests.rich_store_of_0_5 import (
 )
 
 ASIDE = "_chartbook/left-by-0.5"
-TAKEN = "file(s) {are} not where their record says, and {are} taken from where another snapshot of their pipeline keeps the same bytes: under "
+TAKEN = "files {are} not where their record says, and {are} taken from where another snapshot of their pipeline keeps the same bytes: under "
 
 
 @pytest.fixture
@@ -104,33 +104,33 @@ class TestTheStoreFound:
         dry, said = typed("store", "migrate", "--dry-run")
         print(dry.output)
         assert dry.exit_code == 0 and tree_of(root) == before and dry.output.splitlines()[-1] == "Nothing was moved."
-        assert "has the layout of ChartBook 0.5: 1 pipeline(s), 2 snapshot(s)." in said
+        assert "has the layout of ChartBook 0.5: 1 pipeline, 2 snapshots." in said
         # A is named for B's snapshot (B's record says the time of A's name, in a folder named a second later): no
         # record of its own is to be waited for, and none that arrives means a snapshot to be made again
         of_a = (
-            f"  1 folder(s) {{hold}} files and no record, and {{are}} named for a snapshot whose record {{isw}} in another folder: "
-            f"acme+news/{names['a']} ({in_a} file(s); its record {{isw}} in {names['b']}). The files in such a folder that a record "
+            f"  1 folder {{hold}} files and no record, and {{isw}} named for a snapshot whose record {{isw}} in another folder: "
+            f"acme+news/{names['a']} ({in_a} files; its record {{isw}} in {names['b']}). The files in such a folder that a record "
             f"names {{are}} moved with that record, and the rest {{goes}} aside."
         )
-        assert of_a.format(hold="hold", are="are", isw="is", goes="goes") in said
+        assert of_a.format(hold="holds", are="are", isw="is", goes="goes") in said
         assert "have no record" not in said and "wait for it" not in said and "has to be made again" not in said
         assert "  6 " + TAKEN.format(are="are") + first in said
         # What B has of the files that R takes from A goes aside though B's record names it: counted apart from what no record names
-        assert f"  {len(IN_A) + 1} file(s) that a record names go aside with the old folder too: each is a second copy, or part of one, of bytes that are moved in from another place a record names." in said
+        assert f"  {len(IN_A) + 1} files that a record names go aside with the old folder too: each is a second copy, or part of one, of bytes that are moved in from another place a record names." in said
         # A folder that holds nothing but what a desktop leaves is no folder with files; and nothing is missing
         assert names["nothing"] not in said and "missing or of another size" not in said
         # At the question, the same
         no, asked = typed("store", "migrate", input="n\n")
-        in_the_dry_run = of_a.format(hold="hold", are="are", isw="is", goes="goes")
+        in_the_dry_run = of_a.format(hold="holds", are="are", isw="is", goes="goes")
         assert no.exit_code == 0 and "Move it?" in asked and in_the_dry_run in asked and tree_of(root) == before
         assert asked.index(in_the_dry_run) < asked.index("Move it?")
         result, said = typed("store", "migrate", "--yes")
         print(result.output)
         assert result.exit_code == 0, result.output
-        assert "has this version's layout: 1 pipeline(s), 2 snapshot(s)." in said
-        assert "1 snapshot(s) became complete (0 of them made by a pin), 1 became increments on the newest of their pipeline." in said
+        assert "has this version's layout: 1 pipeline, 2 snapshots." in said
+        assert "1 snapshot became complete (0 of them made by a pin), 1 became an increment on the newest of its pipeline." in said
         assert "  6 " + TAKEN.format(are="were") + first in said
-        assert f"  {len(IN_A) + 1} file(s) that a record names went aside with the old folder too: each is a second copy, or part of one, of bytes that were moved in from another place a record names." in said
+        assert f"  {len(IN_A) + 1} files that a record names went aside with the old folder too: each is a second copy, or part of one, of bytes that were moved in from another place a record names." in said
         assert of_a.format(hold="held", are="were", isw="was", goes="went") in said
         assert "missing or of another size" not in said and "out of the store" not in said and "has to be made again" not in said and "look there first" not in said
 
@@ -238,7 +238,7 @@ class TestTheStoreFound:
         arrived.parent.mkdir(parents=True)
         arrived.write_text(json.dumps(late, indent=2) + "\n", encoding="utf-8", newline="\n")
         result, said = typed("store", "migrate", "--yes")
-        assert result.exit_code == 0 and f"1 snapshot(s) went aside without being moved in: acme+news/{names['a']}. Run that pipeline again with this ChartBook." in said
+        assert result.exit_code == 0 and f"1 snapshot went aside without being moved in: acme+news/{names['a']}. Run that pipeline again with this ChartBook." in said
         assert (root / ASIDE / "pipelines (2)" / "acme+news" / names["a"] / "_chartbook" / "snapshot.json").is_file() and fresh(root).verify() == []
 
 
@@ -390,7 +390,7 @@ class TestAFileThatIsNotWhereItsRecordSays:
     def test_the_lines_count_them_with_the_first_and_the_missing_line_is_as_true_after_as_before(self, elsewhere_store):
         root, names = elsewhere_store
         first = "_data/ (11)."
-        missing = f"  1 file(s) that a record names are missing or of another size, as before the move, in 1 snapshot(s):     acme+p/{names['s3']}: 1 of 9 file(s)     under _data/ (1) "
+        missing = f"  1 file that a record names is missing or of another size, as before the move, in 1 snapshot:     acme+p/{names['s3']}: 1 of 9 files     under _data/ (1) "
         dry, said = typed("store", "migrate", "--dry-run")
         print(dry.output)
         assert dry.exit_code == 0 and "  11 " + TAKEN.format(are="are") + first in said and missing in said
@@ -478,7 +478,7 @@ class TestAFolderWithFilesAndNoRecord:
         put(root, "acme+other", alone, "_data/y.parquet", b"y" * 10)
         assert migrate_0_5.plan(root).no_record == [("acme+other", alone, 2)]
         result, said = typed("store", "migrate", "--yes")
-        assert result.exit_code == 0 and f"1 folder(s) held files and had no record: acme+other/{alone} (2 file(s))." in said
+        assert result.exit_code == 0 and f"1 folder held files and had no record: acme+other/{alone} (2 files)." in said
         assert (root / ASIDE / "pipelines" / "acme+other" / alone / "_data" / "x.parquet").read_bytes() == b"x" * 10
         assert not (root / "snapshots" / "acme+other").exists() and fresh(root).verify() == []
 
@@ -491,7 +491,7 @@ class TestAFolderWithFilesAndNoRecord:
         for path in (file, file.parent, file.parent.parent):
             os.utime(path, (long_ago, long_ago))
         assert typed("store", "migrate", "--dry-run")[1] == now
-        assert f"1 folder(s) hold files and have no record: acme+p/{folder_of('2025-09-01', 'h')} (1 file(s))." in now
+        assert f"1 folder holds files and has no record: acme+p/{folder_of('2025-09-01', 'h')} (1 file)." in now
 
     def test_a_move_cut_short_and_gone_on_with_names_it_with_the_files_it_held_at_first(self, elsewhere_store):
         root, names = elsewhere_store
@@ -523,9 +523,9 @@ class TestARecordThatGoesAside:
         replace_when_let(root / "pipelines" / "acme+p" / s2, root / "pipelines" / "acme+p" / f"{s2} 2")
         found_ = migrate_0_5.plan(root)
         assert found_.set_aside == [("acme+p", f"{s2} 2")] and found_.second == [] and found_.snapshots == 1
-        line = f"1 snapshot(s) {{go}} aside without being moved in: acme+p/{s2} 2. Run that pipeline again with this ChartBook."
+        line = f"1 snapshot {{go}} aside without being moved in: acme+p/{s2} 2. Run that pipeline again with this ChartBook."
         dry, said = typed("store", "migrate", "--dry-run")
-        assert dry.exit_code == 0 and line.format(go="go") in said and "second record" not in said
+        assert dry.exit_code == 0 and line.format(go="goes") in said and "second record" not in said
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0 and line.format(go="went") in said and "second record" not in said
         assert (root / ASIDE / "pipelines" / "acme+p" / f"{s2} 2" / "_data" / "b.parquet").read_bytes() == b"b" * 100
@@ -554,7 +554,7 @@ class TestARecordThatGoesAside:
         assert found_.second == [("acme+p", s1)] and found_.set_aside == [("acme+p", s2)] and found_.late == [] and found_.aside == 0
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0, result.output
-        assert f"1 snapshot(s) went aside without being moved in: acme+p/{s2}. Run that pipeline again with this ChartBook." in said
+        assert f"1 snapshot went aside without being moved in: acme+p/{s2}. Run that pipeline again with this ChartBook." in said
         assert f"1 second record of a snapshot that was moved in went aside: acme+p/{s1}." in said
         assert [kept.folder.name for kept in fresh(root).records()] == [s1] and fresh(root).verify() == []
 
@@ -586,14 +586,14 @@ class TestNoLineSaysToMoveOutAFolderThatARecordMayNameFilesIn:
             assert f"The snapshot record {broken} cannot be followed (it is not a record this ChartBook reads), so the store is not moved" in said
             assert (
                 "If a sync is still bringing it, wait and run this again; if it is no snapshot of yours, move that record out of "
-                "the store and leave its folder where it is: 1 file(s) in the folder are named by other snapshots of the "
+                "the store and leave its folder where it is: 1 file in the folder are named by other snapshots of the "
                 "pipeline, and are moved with those. `chartbook store verify` says more."
             ) in said
             assert "move its folder out" not in said and "remove" not in said
         # The way out, carried out: the folder is then one with files and no record, and the other snapshot has its file
         replace_when_let(broken, work / "moved-out.json")
         result, said = typed("store", "migrate", "--yes")
-        assert result.exit_code == 0 and f"1 folder(s) held files and had no record: acme+p/{s1} (1 file(s))." in said and "missing" not in said
+        assert result.exit_code == 0 and f"1 folder held files and had no record: acme+p/{s1} (1 file)." in said and "missing" not in said
         assert fresh(root).verify() == [] and (root / "snapshots" / "acme+p" / s2 / "_data" / "a.parquet").read_bytes() == b"a" * 100
 
     def test_one_whose_folder_keeps_no_other_snapshots_file_may_be_moved_out_and_the_line_says_it_was_asked(self, work, monkeypatch):

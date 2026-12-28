@@ -416,8 +416,8 @@ class TestBeforeAnythingMoves:
         dry = CliRunner().invoke(main, ["store", "migrate", "--dry-run"])
         said = dry.output.splitlines()
         # Said first, by snapshot, with what to ask oneself before saying yes
-        assert dry.exit_code == 0 and said[1] == "  1 file(s) that a record names are missing or of another size, as before the move, in 1 snapshot(s):"
-        assert said[2].startswith("    acme+once/") and said[2].endswith(": 1 of 7 file(s)") and said[3] == "    under _output/ (1)"
+        assert dry.exit_code == 0 and said[1] == "  1 file that a record names is missing or of another size, as before the move, in 1 snapshot:"
+        assert said[2].startswith("    acme+once/") and said[2].endswith(": 1 of 7 files") and said[3] == "    under _output/ (1)"
         assert said[4] == (
             "  If a sync may still be bringing these files, wait for it to finish before the move: a file that arrives afterwards "
             "goes aside, and does not reach its snapshot. `chartbook store verify` lists every one."
@@ -435,15 +435,15 @@ class TestTheQuestion:
         dry = CliRunner().invoke(main, ["store", "migrate", "--dry-run"])
         assert dry.exit_code == 0 and dry.output.splitlines()[-1] == "Nothing was moved." and _tree(root) == before
         said = dry.output.splitlines()[:-1]
-        left = "  What is left of pipelines/ goes aside whole, under _chartbook/left-by-0.5/: its old records and notes, and 4 file(s) that no record names. Nothing is removed."
+        left = "  What is left of pipelines/ goes aside whole, under _chartbook/left-by-0.5/: its old records and notes, and 4 files that no record names. Nothing is removed."
         advice = "  A snapshot that is removed before the move is not copied: `chartbook store gc` of ChartBook 0.5 removes old ones (this version removes nothing from a store of 0.5)."
-        assert said[0] == f"The store at {FolderStore(root)} has the layout of ChartBook 0.5: 4 pipeline(s), 7 snapshot(s)."
-        assert said[1] == "  5 snapshot(s) become complete (2 of them made by a pin), 2 become increments on the newest of their pipeline."
+        assert said[0] == f"The store at {FolderStore(root)} has the layout of ChartBook 0.5: 4 pipelines, 7 snapshots."
+        assert said[1] == "  5 snapshots become complete (2 of them made by a pin), 2 become increments on the newest of their pipeline."
         assert "moved inside the store by rename: nothing is copied or uploaded again for these." in said[2]
         assert said[3].endswith("are copied: each is in two folders that must each hold it. In a synced folder every copied byte is uploaded again.")
         # The copies are more than a hundredth of this small store: what it will take, and which snapshots are given them
-        assert said[4].startswith("  The store takes ") and " now, and will take " in said[4] and said[4].endswith(" snapshot(s), the largest first:")
-        assert said[-2:] == [advice, left] and all(line.startswith("    acme+") and " file(s)" in line for line in said[5:-2]) and len(said) > 7
+        assert said[4].startswith("  The store takes ") and " now, and will take " in said[4] and said[4].endswith(" snapshots, the largest first:")
+        assert said[-2:] == [advice, left] and all(line.startswith("    acme+") and " files" in line for line in said[5:-2]) and len(said) > 7
         no = CliRunner().invoke(main, ["store", "migrate"], input="n\n")
         assert no.exit_code == 0 and no.output.splitlines()[-1] == "Nothing was moved." and _tree(root) == before
         asked = no.output.splitlines()
@@ -460,7 +460,7 @@ class TestTheQuestion:
             line.replace(" became ", " become ").replace(" were ", " are ").replace(" went aside ", " goes aside ").replace(" went to ", " go to ")
             .replace("The store took ", "The store takes ").replace(" before the move, and takes ", " now, and will take ").replace(" now. The copies", ". The copies")
         )
-        last = done[done.index(f"The store at {FolderStore(root)} has this version's layout: 4 pipeline(s), 7 snapshot(s).") + 1:-2]
+        last = done[done.index(f"The store at {FolderStore(root)} has this version's layout: 4 pipelines, 7 snapshots.") + 1:-2]
         assert [past(line) for line in last] == [line for line in said[1:] if line != advice] and advice not in done[len(asked):]
         assert done[-2] == "The old folder, with its records, is kept at _chartbook/left-by-0.5/pipelines: it may be removed once the move has been checked."
         assert done[-1] == "In a synced folder, let the sync finish before another machine uses the store."
@@ -629,10 +629,10 @@ class TestWhatDoesNotStopAMove:
         said = dry.output.replace("\n", " ")
         assert dry.exit_code == 0 and _listing(root) == before, dry.output
         # The one folder: the one `store gc` cleared, which has no record either, is not named
-        assert f"  1 folder(s) hold files and have no record: acme+once/{arriving.name} (1 file(s)). The files in such a folder that a record names are moved with that record, and the rest goes aside." in said
+        assert f"  1 folder holds files and has no record: acme+once/{arriving.name} (1 file). The files in such a folder that a record names are moved with that record, and the rest goes aside." in said
         assert "If a sync may still be bringing a folder's record, wait for it and run this again: a record that arrives after the move goes aside, and that snapshot has to be made again." in said
         result = CliRunner().invoke(main, ["store", "migrate", "--yes"])
-        assert result.exit_code == 0 and f"  1 folder(s) held files and had no record: acme+once/{arriving.name} (1 file(s))." in result.output, result.output
+        assert result.exit_code == 0 and f"  1 folder held files and had no record: acme+once/{arriving.name} (1 file)." in result.output, result.output
         assert (root / "_chartbook" / "left-by-0.5" / "pipelines" / "acme+once" / arriving.name / "_data" / "t.parquet").read_bytes() == b"a sync brings the record last"
         store_module._read_records.clear()
         assert not (root / "pipelines").exists() and FolderStore(root).verify() == []
@@ -665,7 +665,7 @@ class TestWhatDoesNotStopAMove:
         assert result.exit_code == 0 and not (root / "pipelines").exists(), result.output
         assert (root / copy.target).read_bytes() == (root / copy.source).read_bytes()
         folder = migrate_0_5.under([copy.target.split("/", 3)[3]])[0][0]  # the folder it is under in its snapshot
-        assert f"1 file(s) were copied as they are, though their bytes are not what their records say: under {folder} (1). `chartbook store verify` says more." in result.output.replace("\n", " ")
+        assert f"1 file was copied as it is, though its bytes are not what its record says: under {folder} (1). `chartbook store verify` says more." in result.output.replace("\n", " ")
         assert "`chartbook store verify` says more." in result.output
 
     def test_a_desktops_own_file_is_never_in_the_way(self, of_0_5):
@@ -800,7 +800,7 @@ class TestTheWaysOutNeverSayToRemoveWhatARecordMayName:
         (arriving / "_data" / "t.parquet").write_bytes(b"x")
         result = CliRunner().invoke(main, ["store", "migrate", "--dry-run"])
         said = result.output.replace("\n", " ")
-        assert result.exit_code == 0 and f"1 folder(s) hold files and have no record: acme+once/{arriving.name} (1 file(s))." in said
+        assert result.exit_code == 0 and f"1 folder holds files and has no record: acme+once/{arriving.name} (1 file)." in said
         assert "out of the store" not in said and "move that folder" not in said and "wait for it and run this again" in said
         if symlinks_work():  # a link is this user's to make: not so on Windows without Developer Mode
             link = root / "pipelines" / "acme+linked"
@@ -823,7 +823,7 @@ class TestTheQuestionIsSkippedOnlyForThisMachinesJournal:
         result = CliRunner().invoke(main, ["store", "migrate"], input="n\n")
         assert result.exit_code == 0 and "it looks half moved, and the move goes on from the folders as they are." in result.output.replace("\n", " ")
         assert "Move it?" in result.output and result.output.splitlines()[-1] == "Nothing was moved." and _tree(root) == before
-        assert "snapshot(s) become complete" in result.output
+        assert "snapshots become complete" in result.output
 
 
 class TestWhatGoesAsideIsSaid:
@@ -930,7 +930,7 @@ class TestOnAMovedStore:
         said = result.output.replace("\n", " ")
         # Where it is: the old folder of this run, beside the one the first move left
         where = f"_chartbook/left-by-0.5/pipelines (2)/acme+once/{snapshot_folder.name}/_output/curve.html"
-        assert "1 file(s) arrived for a snapshot that is moved already, and went aside with the old folder: under _output/ (1)." in said and (root / where).read_bytes() == b"late"
+        assert "1 file arrived for a snapshot that is moved already, and went aside with the old folder: under _output/ (1)." in said and (root / where).read_bytes() == b"late"
         assert "The old folder, with its records, is kept at _chartbook/left-by-0.5/pipelines (2):" in said
         assert "`chartbook store verify` names the snapshot that lacks each." in said
 
