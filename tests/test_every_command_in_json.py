@@ -25,8 +25,8 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from chartbook import _answers, cli
-from chartbook._answer_shapes import FINDS, KEYS, OBJECTS, RESULTS, TYPES, as_page, fields, variants, wrong_with
+from chartbook import _answer_results, _answers, cli
+from chartbook._answer_shapes import CODES, FINDS, KEYS, OBJECTS, RESULTS, STATUSES, TYPES, as_page, fields, variants, wrong_with
 from chartbook.cli import JSON_HELP, main
 from chartbook.snapshot import SCHEMA as SNAPSHOT
 from chartbook.store import FolderStore
@@ -416,6 +416,113 @@ class TestNothingIsAsked:
             assert ran.exit_code == 1 and option in document["error"]["hint"], document
 
 
+    @pytest.mark.skipif(os.name == "nt", reason="Needs a terminal of the test's own")
+    def test_a_program_that_a_command_starts_has_no_terminal_to_ask_at(self):
+        """A build script that calls ``input()`` ends, where it waited for ever for a person nobody had told."""
+        code = (
+            "import subprocess, sys; from chartbook import _answers; from chartbook.cli import main\n"
+            "asks = lambda: subprocess.run([sys.executable, '-c', 'input()'], stderr=subprocess.DEVNULL).returncode\n"
+            "_answers.run(main, asks, [], lambda said: None, own_process=False)\n"
+            "print(__import__('os').isatty(0))"
+        )
+        terminal, its_end = os.openpty()
+        try:
+            ran = subprocess.run([sys.executable, "-c", code], stdin=its_end, capture_output=True, timeout=60, text=True, encoding="utf-8")
+        finally:
+            os.close(terminal)
+            os.close(its_end)
+        assert ran.stdout.rstrip().endswith("}\nTrue"), ran.stdout + ran.stderr  # and it is there again
+
+
+class TestWhereItCannotBeWritten:
+    """The document goes to standard output, whole or in part, and never anywhere else."""
+
+    CODE = "from chartbook.cli import main; main(prog_name='chartbook')"
+
+    def test_a_reader_that_stopped_reading_is_told_nothing(self):
+        reads, writes = os.pipe()
+        os.close(reads)
+        try:
+            ran = subprocess.run([sys.executable, "-c", self.CODE, "--version", "--json"], stdout=writes, stderr=subprocess.PIPE)
+        finally:
+            os.close(writes)
+        assert (ran.returncode, ran.stderr.decode().split()) == (0, ["chartbook,", "version", _answers.__version__])
+
+    @pytest.mark.skipif(os.name == "nt", reason="No limit on the size of a file")
+    def test_a_full_disk_is_said_in_a_line(self, tmp_path):
+        code = "import resource, signal; signal.signal(signal.SIGXFSZ, signal.SIG_IGN); resource.setrlimit(resource.RLIMIT_FSIZE, (20, 20)); "
+        with open(tmp_path / "answer.json", "wb") as answer:
+            ran = subprocess.run([sys.executable, "-c", code + self.CODE, "--version", "--json"], stdout=answer, stderr=subprocess.PIPE)
+        said = ran.stderr.decode()
+        assert ran.returncode == 1 and "Error: The answer could not be written to standard output: " in said
+        assert "schema" not in said and "Traceback" not in said
+
+
+class TestAnErrorHasACode:
+    """What stopped a command, told without reading its words."""
+
+    @staticmethod
+    def _error(words: list) -> tuple:
+        ran = CliRunner().invoke(main, [*words, "--json"])
+        document = json.loads(ran.stdout[ran.stdout.find('{\n  "schema"'):])
+        assert wrong_with(document) == []
+        return ran.exit_code, document["error"]["code"]
+
+    def test_by_what_is_wrong(self, in_an_empty_folder):
+        for words, code in (
+            (["ls", "--nothing"], "usage"), (["nothing"], "usage"), (["init"], "question"), (["path", "dataframe/x"], "not_found"),
+            (["run"], "not_found"), (["lock", "--check"], "not_found"), (["lineage"], "not_found"), (["ls", "--catalog", "nowhere"], "not_found"),
+            (["push"], "failed"),
+        ):
+            assert self._error(words)[1] == code, words
+
+    def test_of_a_script(self, in_an_empty_folder, monkeypatch):
+        """Not trusted, then failed: the exit code is its own."""
+        _write(Path("chartbook.toml"), '[project]\nid = "acme/x"\nname = "X"\n[scripts]\nbuild = "python build.py"\n')
+        _write(Path("build.py"), "raise SystemExit(3)\n")
+        monkeypatch.delenv("CHARTBOOK_TRUST", raising=False)
+        assert self._error(["run"]) == (1, "not_trusted")
+        assert self._error(["run", "nothing"]) == (1, "not_found")
+        assert CliRunner().invoke(main, ["trust"]).exit_code == 0
+        assert self._error(["run"]) == (3, "script_failed")
+
+    def test_each_is_written_down(self):
+        assert set(_answers._CODES) <= set(CODES)
+
+
+class TestWhatARunSays:
+    """What a person is told by a run is in its answer."""
+
+    def test_an_output_that_is_not_the_locked_one(self, tmp_path):
+        from types import SimpleNamespace as Some
+
+        step = Some(id="acme/x", directory=tmp_path, source="asked")
+        check = Some(kind="dataframe", name="returns", status="MISMATCH", detail="the rows differ", drift_source=None)
+        verified = Some(ok=False, require_outputs=False, checks=[check], orphans=[], unlocked=[], optional_unlocked=[], date_col_drift=[], skipped_sources=[])
+        said = _answers.Answer()
+        said.ran(Some(script="build", ran=[step], to_snapshot=[step], skipped=[], output_locks=[], output_verify=[(step, verified)], snapshots=[]), [])
+        printed = "acme/x: build\nWarning: 1 output(s) differ from chartbook.lock.\n  What to do.\nacme/x: warning: could not lock outputs: no\n"
+        document = _answers.document("run", result=said.result, ok=True, warnings=said.warnings(printed))
+        assert wrong_with(document) == []
+        (ran,) = document["result"]["ran"]
+        assert ran["outputs_check"]["passed"] is False and ran["outputs_check"]["checks"][0]["status"] == "mismatch"
+        assert document["warnings"] == ["1 output(s) differ from chartbook.lock.", "acme/x: could not lock outputs: no"]
+
+    def test_a_dependency_that_was_pinned_before_says_to_what(self, tmp_path):
+        from types import SimpleNamespace as Some
+
+        from chartbook import lock
+
+        entry = {"id": "rates", "via": "store", "location": {"kind": "store", "commit": "c" * 40}, "snapshot": "2026-01-02T12:00:00Z", "pinned_from": "acme/rates"}
+        lock.write_lock(lock.Lock("acme/x", [entry]), tmp_path / "chartbook.lock")
+        report = Some(
+            lockfile=tmp_path / "chartbook.lock", written=False, linked=(), snapshots={},
+            events=[Some(dependency="rates", asset="rates:returns", status="kept", old="sha256:1", new="sha256:1", detail="")],
+        )
+        (found,) = _answer_results.pins(report, None)["dependencies"]
+        assert found["snapshot"] == {"pipeline": "acme/rates", "commit": "c" * 40, "made_at": "2026-01-02T12:00:00Z", "store": None}
+
+
 class TestTheDocument:
     def test_is_strict_json(self):
         import datetime
@@ -470,6 +577,19 @@ class TestTheShapes:
         every = set(_commands())
         assert {name.split(" --")[0] for name in RESULTS} == every
         assert set(FINDS) <= every and all(key in KEYS for key in FINDS.values())
+
+    def test_every_status_is_written_down(self):
+        """Those that the lockfile's code gives an event, read from its source: a new one is added to STATUSES."""
+        import ast
+
+        given: dict = {"PinEvent": set(), "OutputEvent": set()}
+        for call in ast.walk(ast.parse((ROOT / "src" / "chartbook" / "lock.py").read_text(encoding="utf-8"))):
+            if isinstance(call, ast.Call) and getattr(call.func, "id", "") in given:
+                found = [one.value for one in call.keywords if one.arg == "status"] or call.args[0 if call.func.id == "PinEvent" else 2:][:1]
+                given[call.func.id] |= {one.value for one in ast.walk(found[0]) if isinstance(one, ast.Constant) and isinstance(one.value, str)}
+        assert len(given["PinEvent"]) > 20 and not given["PinEvent"] - set(STATUSES["pin"].split())
+        assert given["OutputEvent"] and not given["OutputEvent"] - set(STATUSES["output"].split())
+        assert all("status" in {field.key for field in fields(OBJECTS[name])} for name in STATUSES)
 
     def test_the_reference_page_has_them_as_they_are_here(self):
         page = Path(__file__).parent.parent / "docs_src" / "reference" / "json.md"
@@ -533,7 +653,8 @@ class TestThePages:
         )
         records = [
             {"kind": "Pipeline", "id": "acme/rates", "name": "Rates", "description": "Interest rates"},
-            {"kind": "Dataframe", "id": "acme/rates:returns", "name": "Returns", "description": "Daily returns"},
+            {"kind": "Dataframe", "id": "acme/rates:returns", "name": "Returns", "description": "Daily returns", "content_hash": "sha256:" + "5" * 64,
+             "row_count": 2500, "columns": [{"name": "day", "dtype": "date"}, {"name": "ret", "dtype": "float64"}]},
         ]
         _write(root / "index.json", json.dumps({"schema": "chartbook/index/v1", "records": records}))
         for day in range(1, 6):

@@ -824,6 +824,8 @@ def _render_site(
     if not (project_dir / "chartbook.toml").is_file() and not (project_dir / "catalog.toml").is_file():
         from chartbook.errors import no_manifest_said
 
+        if _answer:
+            _answer.code = "not_found"
         click.echo(click.style("Error: ", fg="red", bold=True) + no_manifest_said(project_dir), err=True)
         raise SystemExit(1)
     # Before anything of the project is read: a folder the user has not
@@ -2187,6 +2189,8 @@ def _load_catalog_for_cli(catalog_path=None):
     if named.is_dir():
         named = named / ("catalog.toml" if (named / "catalog.toml").is_file() else "chartbook.toml")
     if not named.is_file():
+        if _answer:
+            _answer.code = "not_found"
         click.echo(click.style("Error: ", fg="red", bold=True) + f"Catalog file not found: {resolved}", err=True)
         raise SystemExit(1)
     try:
@@ -2373,7 +2377,9 @@ def _ls_records(manifest, kinds=None):
     (``dataframe``, ``chart``, ``model``, ...), and ``id`` is what
     ``chartbook get-docs``, ``data.load`` and the index take. A pipeline
     known from the store alone is described by its newest snapshot's index,
-    as its owner wrote it.
+    as its owner wrote it; its records have what they are read from beside
+    that: ``"taken"``, the snapshot, ``"store"``, the store's name, and an
+    asset's ``"indexed"``, its record in the index.
 
     :param kinds: Only records of these kinds; every kind if None.
     """
@@ -2415,11 +2421,13 @@ def _ls_records(manifest, kinds=None):
                     _say_no_index(pipeline_id, taken, store, why=idx[1])
                     own = snapshot.stored_pipeline_record(taken, store, index_records=idx[0])
                     stored = snapshot.stored_assets(taken, store, published_only=True, index_records=idx)
+                    indexed = {one["id"]: one for one in idx[0] or () if isinstance(one, dict) and isinstance(one.get("id"), str)}
+                    read_from = {"taken": taken, "store": store.name_of(taken.path) if hasattr(store, "name_of") else None}
                 else:
-                    own, stored = {}, []
+                    own, stored, indexed, read_from = {}, [], {}, {}
                 records.append({
                     "kind": "pipeline", "id": pipeline_id,
-                    "name": plain_line(own.get("name"), 200), "description": plain_line(own.get("description"), 2000),
+                    "name": plain_line(own.get("name"), 200), "description": plain_line(own.get("description"), 2000), **read_from,
                 })
                 for asset in stored:
                     # stored_assets lists only IDs that parse, of the kind the record says
@@ -2429,6 +2437,8 @@ def _ls_records(manifest, kinds=None):
                         "id": parsed_ref.explicit_str(),
                         "kind": parsed_ref.kind,
                         "pipeline": pipeline_id,
+                        **read_from,
+                        "indexed": indexed.get(asset["id"], {}),
                     })
     else:
         declared(manifest["project"]["id"], manifest)
@@ -2446,8 +2456,9 @@ def ls(ctx, catalog):
     Use subcommands to list specific object types.
 
     With --json, a list for every kind (models, files, notes and notebooks
-    too), each asset with its id, kind, pipeline, name and description. The
-    id is what `chartbook get-docs` and `data.load` take.
+    too), each asset with its id, kind, pipeline, name and description, the
+    newest snapshot it is read from and a dataframe's columns. The id is what
+    `chartbook path`, `chartbook get-docs` and `data.load` take.
 
     \b
     Examples:
@@ -4570,7 +4581,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
 
     folder = resolve_project_dir(project_dir)
     inputs_failed = False
-    lock_corrupt = False
+    lock_corrupt = None
     said, in_report, loop = "", None, None
     try:
         in_report = lock.verify(folder, note=False)
@@ -4578,7 +4589,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
         said = _said(e)
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         inputs_failed = True
-        lock_corrupt = isinstance(e, lock.LockError)
+        lock_corrupt = e if isinstance(e, lock.LockError) else None
     else:
         if in_report.dependencies or in_report.problems or in_report.pins:
             _echo_frozen_report(None, in_report)
@@ -4600,8 +4611,8 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
                     err=True,
                 )
                 inputs_failed = True
-    if lock_corrupt:
-        raise SystemExit(1)
+    if lock_corrupt is not None:
+        raise SystemExit(1) from lock_corrupt
     try:
         out_report = lock.verify_outputs(folder, strict_dates=strict_dates, strict_bytes=strict_bytes)
     except (lock.LockError, ValueError, OSError, RuntimeError) as e:
@@ -5088,6 +5099,8 @@ def _stop_without_a_manifest(project_dir, code: int = 1) -> None:
     from chartbook.errors import no_manifest_said
 
     if not (Path(project_dir) / "chartbook.toml").is_file():
+        if _answer:
+            _answer.code = "not_found"
         click.echo(click.style("Error: ", fg="red", bold=True) + no_manifest_said(project_dir), err=True)
         raise SystemExit(code)
 
@@ -6226,6 +6239,8 @@ def _run_script(
         raise SystemExit(1)
 
     if report.failed is not None:
+        if _answer and report.script_failed:
+            _answer.code = "script_failed"
         now_declared = _offer_to_add(project_dir, report, strict=snapshot, frozen=frozen, added=added)
         if now_declared is not None:
             # Declared and pinned: the build again, which asks again if its code reads another. Not
@@ -6663,6 +6678,8 @@ def store_ls(pipeline, store_name):
             own = getattr(the_store, "is_users_own", None)
             if reachable and root is not None and not root.is_dir() and not (callable(own) and own()):
                 # A store is made by its first snapshot; a synced folder not mounted lists nothing either
+                if _answer:
+                    _answer.store_not_there(name or "default", root)
                 click.echo(f"The store's folder {root} is not there: not made yet, or a synced folder that is not mounted.")
         if failed or (unreachable and unreachable + failed == len(stores)):
             raise SystemExit(1)
@@ -8859,6 +8876,7 @@ def init(use_git, use_github, public, name):
     if name is not None and not name.strip():
         raise click.UsageError("--name takes the project's name, and it is empty.")
     if _answer and name is None:
+        _answer.code = "question"
         raise click.ClickException("`chartbook init` asks for the project's name, and with --json nothing is asked.\nGive it with --name.")
     use_git = use_git or use_github
     cwd = Path.cwd()
