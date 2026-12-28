@@ -37,15 +37,20 @@ def _files(site: Path) -> dict:
 
 
 def _words_on_a_page(searchindex: Path) -> dict:
-    """Sphinx's search, without the words that are on no page any more: it keeps those, and finds nothing by them."""
+    """Sphinx's search, without the words that are on no page any more, which it keeps and finds nothing by, and without the numbers of two digits
+    or fewer: before Sphinx 8.2 the hour and the minute of the build are words of its pages."""
     index = json.loads(re.search(r"\((\{.*\})\)", searchindex.read_text(encoding="utf-8"), re.DOTALL)[1])
-    return {key: {word: on for word, on in value.items() if on != []} if isinstance(value, dict) else value for key, value in index.items()}
+    return {key: {word: on for word, on in value.items() if on != [] and not re.fullmatch("[0-9]{1,2}", word)} if isinstance(value, dict) else value for key, value in index.items()}
 
 
 def _same(after: str, again: dict, fresh: dict) -> None:
     left, missing = sorted(set(again) - set(fresh)), sorted(set(fresh) - set(again))
     differ = [name for name in sorted(set(again) & set(fresh)) if again[name] != fresh[name]]
-    assert not (left or missing or differ), f"After {after}, built again it has {left[:5]} left over, lacks {missing[:5]} and has {len(differ)} other file(s): {differ[:5]}"
+    index, new = again.get("searchindex.js", {}), fresh.get("searchindex.js", {})
+    search = [f"{key}: {str(index.get(key))[:200]} and not {str(new.get(key))[:200]}" for key in sorted({*index, *new}) if index.get(key) != new.get(key)]
+    assert not (left or missing or differ), (
+        f"After {after}, built again it has {left[:5]} left over, lacks {missing[:5]} and has {len(differ)} other file(s): {differ[:5]} {search}"
+    )
 
 
 def _stamps(site: Path) -> dict:

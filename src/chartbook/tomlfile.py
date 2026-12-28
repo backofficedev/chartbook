@@ -95,7 +95,7 @@ def _meant(said: str, rest: str, *, after_line: bool) -> Optional[str]:
     if said.startswith("Illegal character '\\n'"):
         return "the closing quote of this line is missing"
     if said.startswith(("Unescaped '\\'", "Invalid hex value")):
-        return "in a path, write / and not \\, on Windows too"
+        return "in a path, write / and not \\, on Windows too; in a formula, write each \\ twice, or put the text in single quotes"
     if said.startswith("Expected '=' after a key"):
         if rest.startswith("/"):
             return "a name with a / in it goes in quotes, as in \"acme/rates\" = {}"

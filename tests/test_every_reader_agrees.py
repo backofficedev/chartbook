@@ -713,3 +713,24 @@ def test_every_type_format_and_reader_is_here():
     unknown = {case for _, _, case in RIGHTLY_OTHERWISE} - set(TYPES)
     assert not unknown, unknown
     assert all(why for _, why in RIGHTLY_OTHERWISE.values())
+
+
+@pytest.mark.parametrize("name, text, wanted", [
+    ("capitals.csv", "A,a\n1.5,2.5\n3.5,4.5\n", [(1.5, 2.5), (3.5, 4.5)]),
+    ("text_and_number.csv", "A,a\nx,2.5\ny,4.5\n", [("x", 2.5), ("y", 4.5)]),
+    ("no_name.jsonl", '{"": 1, "b": 2}\n', None),  # of one column or two, by the DuckDB there is
+])
+def test_sql_reads_a_file_whose_columns_it_cannot_be_told_the_types_of(tmp_path, name, text, wanted):
+    """Two names that differ in capitals alone, and a field with no name: each was an error once DuckDB was told the types."""
+    (tmp_path / name).write_text(text, encoding="utf-8", newline="\n")
+    _manifest(tmp_path, {"project": {"id": "acme/ours"}, "dataframes": {"t": {"path": f"./{name}", "docs": "d"}}})
+    for read in (data.sql("select * from {t}", project_dir=tmp_path).collect(), _in_duckdb(data.ref("t", project_dir=tmp_path))):
+        assert read.height == text.count("\n") - name.endswith(".csv")
+        assert wanted is None or read.rows() == wanted
+
+
+def test_a_reference_in_sql_is_given_of_a_file_that_polars_does_not_read(tmp_path):
+    """A field that is a number in one line and a list in another is JSON to DuckDB, whose reader ``data.ref`` names."""
+    (tmp_path / "t.jsonl").write_text('{"a": 1}\n{"a": [1]}\n', encoding="utf-8", newline="\n")
+    _manifest(tmp_path, {"project": {"id": "acme/ours"}, "dataframes": {"t": {"path": "./t.jsonl", "docs": "d"}}})
+    assert _in_duckdb(data.ref("t", project_dir=tmp_path)).rows() == [("1",), ("[1]",)]

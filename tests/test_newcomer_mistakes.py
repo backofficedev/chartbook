@@ -287,6 +287,7 @@ class TestANameThatIsNotDeclared:
     ('[p]\nname = "Rates\npath = "x"', "the closing quote"),
     ('[p]\npath = "_data\\rates.csv"\nx = "\\Users"', "write / and not"),
     ('[p]\npath = "C:\\Users\\ann"', "write / and not"),
+    ('[claims.c]\nbody = "$\\alpha$ was high"', "in a formula, write each \\ twice, or put the text in single quotes"),
     ('[p]\nname: "Rates"', "with = and not :"),
     ('[p]\ndescription = "The "best" one"', "a quote inside a text"),
     ('[p]\n// a comment', "begins with #"),

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
+from urllib.parse import quote
 
 import jinja2
 import polars as pl
@@ -718,9 +719,10 @@ class SphinxWriter:
     def linked_pages(self, texts: Iterable[str], written_in: Path, pipeline: dict, base_dir: Path, from_page: str) -> dict:
         """The relative links of markdown read from *written_in* that name the file of a page of this site, by each as written: where that page is.
 
-        The file of a declared note or notebook, the README, or one of the pipeline's own site pages. The markdown
+        The file of a declared note or notebook, the README, or one of the pipeline's own site pages, a notebook among them too. The markdown
         is shown on *from_page*, away from the folder its links were written from, and led nowhere.
         """
+        from chartbook.sitefiles import site_notebook
         from chartbook.writers.react import as_the_page_reads, link_targets, relative_target
 
         if self.theme != "pipeline":
@@ -744,9 +746,14 @@ class SphinxWriter:
         for text in texts:
             for written in link_targets(text):
                 split = relative_target(as_the_page_reads(written))
-                page = pages.get(posixpath.normpath(posixpath.join(folder, split[0]))) if split else None
+                named = posixpath.normpath(posixpath.join(folder, split[0])) if split else ""
+                page = pages.get(named)
+                if page is None and site_folder and named.lower().endswith(".ipynb"):
+                    page = site_notebook(site_folder, posixpath.relpath(named, under))
                 if page is not None:
-                    link = posixpath.relpath(page, posixpath.dirname(from_page) or ".") + (f"#{split[1]}" if split[1] else "")
+                    # As an address: with a space in it, `[x](a page.md)` is no link
+                    link = quote(posixpath.relpath(page, posixpath.dirname(from_page) or "."))
+                    link += "#" + re.sub(r"[\s()<>]", lambda sign: quote(sign[0], safe=""), split[1]) if split[1] else ""
                     moved[written] = self.notebook_link(link) if from_page.endswith(".ipynb") else link
         return moved
 
@@ -805,8 +812,6 @@ class SphinxWriter:
         from_dir = posixpath.dirname(from_page) or "."
         rel = posixpath.relpath(target_path, from_dir)
         if part is not None and target_rec.get("kind") in ("Table", "Claim"):  # a dataframe's page has no place of its own for a column
-            from urllib.parse import quote
-
             html_rel = re.sub(r"\.(?:md|ipynb)$", ".html", rel)
             # the id of the part's row on its page is the part as written (_data_lines); a browser decodes the fragment
             return f"{html_rel}#{quote(part, safe=_FRAGMENT_SAFE)}", True

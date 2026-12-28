@@ -1929,10 +1929,14 @@ def sql(location) -> str:
         if many:
             given.append("union_by_name = true")
         read_json = f"read_json({text}, {', '.join(given)})"
-        schema = scan(path, getattr(location, "format", None), options, files=location.files, listed=location.listed, inside=inside).collect_schema()
+        try:
+            schema = scan(path, getattr(location, "format", None), options, files=location.files, listed=location.listed, inside=inside).collect_schema()
+        except UnreadableTableError:
+            return read_json  # a field that is a list in one line and a number in another, say, which DuckDB gives as JSON
         whole = [_identifier(name) for name, kind in schema.items() if kind == pl.Int64]
-        if not whole or len({name.lower() for name in schema}) < len(schema):
-            return read_json  # DuckDB tells no names apart by their capitals: it renames one of them
+        # DuckDB tells no names apart by their capitals: it renames one of them. And with a field named "", it gives each line as one column
+        if not whole or "" in schema or len({name.lower() for name in schema}) < len(schema):
+            return read_json
         # DuckDB 2.0 makes whole numbers of both signs 128 bits, which come back as decimals
         return f"(select * replace ({', '.join(f'{name}::BIGINT as {name}' for name in whole)}) from {read_json})"
     # As polars reads it, which says now what it cannot read: a glob whose
@@ -1961,7 +1965,9 @@ def sql(location) -> str:
     # own BOOLEAN refuses a space around a word and refuses a word it does not know.
     booleans = [column for column, name in written if _type(name) == "Boolean"]
     # A number is one to both: with an `inf` in it, DuckDB finds a column to be text
-    overrides.update((column, "DOUBLE") for column, kind in schema.items() if kind == pl.Float64 and column not in overrides)
+    # DuckDB tells no names apart by their capitals: it takes `a` for the column `A`, and refuses types for both
+    folded = [name.lower() for name in schema]
+    overrides.update((column, "DOUBLE") for column, kind in schema.items() if kind == pl.Float64 and column not in overrides and folded.count(column.lower()) == 1)
     if overrides:
         typed = {column: "VARCHAR" if column in booleans else kind for column, kind in overrides.items()}
         given.append("types = {" + ", ".join(f"{quote_literal(c)}: {quote_literal(t)}" for c, t in typed.items()) + "}")

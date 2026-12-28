@@ -270,3 +270,14 @@ def test_a_description_of_several_blocks_makes_none_in_a_list(writer, tmp_path):
         sites.chartbook(tmp_path / "p", f"docs build -f {tmp_path / name}", writer)
         lists.append(Counter(kind for page in ("index.html", "cb/charts.html") for kind, _ in _blocks(tmp_path / name / page)))
     assert lists[0] == lists[1]
+
+
+def test_a_notebook_of_the_site_folder_that_printed_half_of_a_character_is_shown(tmp_path):
+    """Its copy is written again for the site, and no file takes half of a character: MkDocs, which reads its escape, was stopped."""
+    folder = tmp_path / "p"
+    sites.put(folder, "README.md", "# A pipeline\n")
+    sites.put(folder, "pages/printed.ipynb", sites.notebook("# Printed", ("print(name)", {"text/plain": "a name: \ud800 and é"})))
+    sites.put(folder, "chartbook.toml", '[project]\nid = "acme/half"\nsite_dir = "pages"\n[scripts]\nbuild = "echo built"\n')
+    sites.commit(folder)
+    sites.chartbook(folder, f"docs build -f {tmp_path / 'site'}", "mkdocs")
+    assert "a name: " in (tmp_path / "site/printed.html").read_text(encoding="utf-8", errors="replace")
