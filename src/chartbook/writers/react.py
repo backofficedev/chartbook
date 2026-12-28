@@ -458,7 +458,7 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
             "rows": [[_jsonable(v) for v in row] for row in frame.tail(PREVIEW_ROWS).reverse().select([_this_column(c) for c in columns]).iter_rows()],
         }
     }
-    if not (date_col and date_col in frame.columns and frame.schema[date_col].is_temporal() and len(frame)):
+    if not (date_col and date_col in frame.columns and frame.schema[date_col].base_type() in (pl.Date, pl.Datetime) and len(frame)):
         return out
     dates = frame[date_col].alias("dates")  # a method of a series named `^a$` reads the name as a pattern too
     first, last = dates.min(), dates.max()

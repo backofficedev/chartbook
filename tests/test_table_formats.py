@@ -959,7 +959,7 @@ class TestSql:
         root = (pipeline / "_data").as_posix()
         assert data.ref("rates", project_dir=pipeline) == f"read_parquet('{root}/rates.parquet')"
         # What DuckDB would otherwise guess is said as polars reads it
-        said = "quote = '\"', escape = '\"', nullstr = [''], allow_quoted_nulls = false, sample_size = 20480"
+        said = "quote = '\"', escape = '\"', nullstr = [''], allow_quoted_nulls = false, sample_size = 20480, types = {'r': 'DOUBLE'}"
         assert data.ref("flat", project_dir=pipeline) == (
             f"read_csv('{root}/flat.csv.gz', delim = ',', header = true, {said}, hive_partitioning = false)"
         )
@@ -968,11 +968,12 @@ class TestSql:
         )
         assert data.ref("vendor", project_dir=pipeline) == (
             f"read_csv('{root}/vendor.txt', delim = ';', header = true, quote = '\"', escape = '\"', "
-            f"nullstr = ['', 'NA'], allow_quoted_nulls = false, sample_size = 20480, types = {{'zip': 'VARCHAR'}}, "
+            f"nullstr = ['', 'NA'], allow_quoted_nulls = false, sample_size = 20480, types = {{'zip': 'VARCHAR', 'v': 'DOUBLE'}}, "
             f"skip = 1, hive_partitioning = false)"
         )
         assert data.ref("events", project_dir=pipeline) == (
-            f"read_json('{root}/events.jsonl.gz', format = 'newline_delimited', sample_size = 20480, hive_partitioning = false)"
+            f"(select * replace (\"id\"::BIGINT as \"id\") from read_json('{root}/events.jsonl.gz', format = 'newline_delimited', "
+            f"sample_size = 20480, hive_partitioning = false, map_inference_threshold = -1))"
         )
         # A JSON lines file with overrides is handed to DuckDB as polars reads it, and has no text
         for name in ("typed", "dotted"):

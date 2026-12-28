@@ -297,13 +297,16 @@ def _ends_in(sql: str) -> tuple:
 
     :returns: ``"code"``, ``"string"``, ``"identifier"``, ``"line_comment"``
         or ``"block_comment"``; and, for a line comment, the index of its
-        ``--`` (None otherwise).
+        ``--``, and for code that ends in ``/* … */`` comments, that of the
+        first of them (None otherwise).
     """
     state, began, closer, escapes = "code", None, "", False
     i = 0
     while i < len(sql):
         c = sql[i]
         if state == "code":
+            if began is not None and not c.isspace() and not sql.startswith("/*", i):
+                began = None  # code after a comment
             if c == "'":
                 state, closer, escapes = "string", "'", False
             elif c in "eE" and sql.startswith("'", i + 1) and not (i and (sql[i - 1].isalnum() or sql[i - 1] == "_")):
@@ -318,7 +321,7 @@ def _ends_in(sql: str) -> tuple:
                 state, began = "line_comment", i
                 i += 1
             elif sql.startswith("/*", i):
-                state = "block_comment"
+                state, began = "block_comment", i if began is None else began
                 i += 1
         elif state in ("string", "identifier"):
             if escapes and c == "\\":
@@ -346,9 +349,10 @@ def subselect(sql: str) -> str:
     one is left there, so that a query that ends with ``;``, with a ``--``
     comment, or with both (``select … from t; -- note``) still stands where
     a table would: a semicolon that is the last character; and a ``--``
-    comment that runs to the end, when its ``--`` is outside every string
-    (``'…'``, ``E'…'``, ``$$…$$``), quoted identifier (``"…"``, `` `…` ``)
-    and block comment, as :func:`_ends_in` reads them. Nothing else
+    comment that runs to the end, or a ``/* … */`` one between the semicolon
+    and the end, when it is outside every string (``'…'``, ``E'…'``,
+    ``$$…$$``), quoted identifier (``"…"``, `` `…` ``) and block comment, as
+    :func:`_ends_in` reads them. Nothing else
     changes: a ``;`` or a ``--`` inside quotes stays, and a comment after a
     quote the scanner takes as left open stays too, which the engine reads
     as the comment it is. The parenthesis closes on a new line.
@@ -358,7 +362,7 @@ def subselect(sql: str) -> str:
         while text.endswith(";"):
             text = text[:-1].rstrip()
         state, began = _ends_in(text)
-        if state != "line_comment":
+        if began is None or state == "block_comment" or state == "code" and not text[:began].rstrip().endswith(";"):
             break
         text = text[:began].rstrip()
     return f"(\n{text}\n)"
@@ -689,7 +693,17 @@ class DuckDBBackend(Backend):
                 raise
             for name, table in (arrow or {}).items():
                 connection.register(name, table)
-            return connection.sql(query).pl(lazy=True)
+            relation = connection.sql(query)
+            intervals = [name for name, kind in zip(relation.columns, relation.types) if str(kind) == "INTERVAL"]
+            if intervals and not os.environ.get("POLARS_IMPORT_INTERVAL_AS_STRUCT"):
+                # Said here: polars panics on one as it collects, which no `except Exception` of a script takes
+                if owned:
+                    connection.close()
+                raise BackendError(
+                    f"{', '.join(map(repr, intervals))}: a length of time (INTERVAL), which polars does not take from DuckDB. "
+                    f"Give it as a number in the query, `epoch(x)` for seconds or `epoch_us(x)` for microseconds."
+                )
+            return relation.pl(lazy=True)
         except duckdb.Error as error:
             if owned and connection is not None:
                 connection.close()
