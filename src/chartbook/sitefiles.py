@@ -410,7 +410,7 @@ _PARTS_OF_A_PAGE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _NAMES_A_FILE = re.compile(r"""(?P<name>(?<![\w-])(?:src|srcset|href|poster|background))(?P<is>\s*=\s*)(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\s"'>]+))""", re.IGNORECASE)
-_NAMED_IN_CSS = re.compile(r"""/\*.*?\*/|url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)|(@import\s+)(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE | re.DOTALL)
+_NAMED_IN_CSS = re.compile(r"""/\*.*?(?:\*/|\Z)|url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)|(@import\s+)(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE | re.DOTALL)
 
 
 class _FilesOfAPage:
