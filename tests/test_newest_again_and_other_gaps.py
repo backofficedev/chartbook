@@ -555,7 +555,31 @@ class TestSearchReadsTheNewest:
         tags = {r["id"]: r["tags"] for r in snapshot.stored_index(taken, own)[0] if r.get("tags")}
         assert tags == {"acme/up:x": ["GDP", "MiB"], "acme/up:claim/c": ["driver's GDP", "repo"]}
 
+    def test_a_manifest_whose_file_has_not_arrived_is_not_kept_as_one_with_no_tags(self, work, monkeypatch):
+        from chartbook import index, manifest
+
+        up = _pipeline(work)
+        _manifest(up, {"project": {"id": "acme/up", "lock_outputs": False}, "dataframes": {"x": {"path": "./x.csv", "docs": "d", "tags": ["GDP"]}}})
+        _commit(up)
+        with monkeypatch.context() as older:
+            older.setattr(manifest, "tags_as_written", lambda tags, where="": [tag.title() for tag in tags])
+            older.setattr(index, "__version__", "0.8.0")
+            taken = snapshot.make(up).snapshot
+        own = default_store()
+        real = snapshot._read_regular_file
+
+        def away(path, *a, **k):
+            if Path(path).name == "chartbook.toml":
+                raise OSError("still arriving")
+            return real(path, *a, **k)
+
+        with monkeypatch.context() as syncing:
+            syncing.setattr(snapshot, "_read_regular_file", away)
+            assert any(r.get("tags") == ["Gdp"] for r in snapshot.stored_index(taken, own)[0])
+        assert any(r.get("tags") == ["GDP"] for r in snapshot.stored_index(taken, own)[0])
+
     def test_a_manifest_file_is_read_once_for_all_the_snapshots_that_have_it(self, work, monkeypatch):
+        from chartbook.config import get_cache_path
         from chartbook import index, manifest
 
         up = _pipeline(work)
@@ -579,6 +603,19 @@ class TestSearchReadsTheNewest:
         for taken in snapshot.readable_snapshots(own)[0]:
             assert any(r.get("tags") == ["GDP"] for r in snapshot.stored_index(taken, own)[0])
         assert read.count("chartbook.toml") == 1 and "t.toml" not in read
+        # And by the next command not at all: `ls` and `search` read those of every pipeline, each time
+        monkeypatch.setattr(snapshot, "_MANIFEST_TAGS", {})
+        for taken in snapshot.readable_snapshots(own)[0]:
+            assert any(r.get("tags") == ["GDP"] for r in snapshot.stored_index(taken, own)[0])
+        assert read.count("chartbook.toml") == 1
+        kept = sorted((get_cache_path() / "tags").glob("*.json"))
+        assert len(kept) == 1  # the three have the same documents
+        for times, broken in enumerate(("{", "[[1, 2, 3]]", "", '{"a": 1}'), 2):
+            kept[0].write_text(broken, encoding="utf-8")
+            monkeypatch.setattr(snapshot, "_MANIFEST_TAGS", {})
+            for taken in snapshot.readable_snapshots(own)[0]:
+                assert any(r.get("tags") == ["GDP"] for r in snapshot.stored_index(taken, own)[0])
+            assert read.count("chartbook.toml") == times
 
     def test_records_of_the_wrong_types_do_not_stop_a_search(self):
         from chartbook.cli import _of_plain_types

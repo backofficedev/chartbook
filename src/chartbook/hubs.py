@@ -19,6 +19,8 @@ describes it (``shown_from``).
 from __future__ import annotations
 
 import re
+from typing import Optional
+
 from chartbook import snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
@@ -59,20 +61,23 @@ def kept_for_a_page(value, depth: int = 0):
     return None
 
 
-def _write_up(record: dict, taken, stores) -> str:
-    """An asset's write-up as its snapshot holds it: the text its record gives, or the document it names; empty when there is none."""
+def _write_up(record: dict, taken, stores, kept: Optional[dict] = None) -> str:
+    """An asset's write-up as its snapshot holds it: the text its record gives, or the document it names; empty when there is none.
+
+    *kept* is as for :func:`chartbook.snapshot.stored_document`: one dictionary for all that a caller reads.
+    """
     docs = record.get("docs") if isinstance(record.get("docs"), dict) else {}
     text = docs.get("text")
     if not isinstance(text, str) or not text.strip():
         doc_path = docs.get("path")
-        text = snapshot.stored_document(taken, stores, doc_path, WRITE_UP_LIMIT * 4) if isinstance(doc_path, str) else None
+        text = snapshot.stored_document(taken, stores, doc_path, WRITE_UP_LIMIT * 4, kept) if isinstance(doc_path, str) else None
     if (not isinstance(text, str) or not text.strip()) and record.get("kind") == "Note":
         loc = record.get("location") if isinstance(record.get("location"), dict) else {}
         note_path = loc.get("path") if isinstance(loc.get("path"), str) else None
         if record.get("format") == "notebook" or (isinstance(note_path, str) and note_path.lower().endswith(".ipynb")):
             return ""
         if isinstance(note_path, str):
-            text = snapshot.stored_document(taken, stores, note_path, WRITE_UP_LIMIT * 4)
+            text = snapshot.stored_document(taken, stores, note_path, WRITE_UP_LIMIT * 4, kept)
         if not isinstance(text, str) or not text.strip():
             text = snapshot.stored_asset_text(taken, stores, record.get("content_hash"), WRITE_UP_LIMIT * 4)
     return text.replace("\r\n", "\n")[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
@@ -126,6 +131,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
     whole = read_whole(stores, unreadable)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
     pins = _pins(pipelines)
+    documents: dict = {}  # where each snapshot keeps its documents, asked once for all its assets
     for pipeline in pipelines:
         versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"])), complete=whole), key=lambda t: t.made_at, reverse=True)
         if not versions:
@@ -136,7 +142,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
         for taken, listed in indexes:
             own = next((r for r in _records_of(listed) if r["kind"] == "Pipeline" and r["id"] == pipeline["id"]), None)
             if own is not None:
-                readme = _write_up(own, taken, stores)
+                readme = _write_up(own, taken, stores, documents)
                 if readme:
                     pipeline["write_up"] = readme
                 if own.get("show_reviews") is False:
@@ -247,7 +253,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     hub["stored"]["tex"] = latest["tex"]
             if isinstance(latest.get("columns"), list):
                 hub["column_count"] = len(latest["columns"])  # all of them: a page lists the first, and says how many more
-            write_up = _write_up(latest, history[0][0], stores)
+            write_up = _write_up(latest, history[0][0], stores, documents)
             if write_up:
                 hub["write_up"] = write_up
             # What it said in each snapshot that another pipeline pins: a citation there is of that value, not the newest.
@@ -321,7 +327,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 # As much as the pipeline's own site shows of one
                 nb_text = snapshot.stored_asset_text(history[0][0], stores, latest.get("content_hash"), MAX_DATA_BYTES)
                 if not nb_text and isinstance(loc_path, str):
-                    nb_text = snapshot.stored_document(history[0][0], stores, loc_path, MAX_DATA_BYTES)
+                    nb_text = snapshot.stored_document(history[0][0], stores, loc_path, MAX_DATA_BYTES, documents)
                 size = latest.get("size_bytes")
                 if not nb_text and type(size) is int and MAX_DATA_BYTES < size < BIGGEST:
                     hub["_notebook_too_large"] = size

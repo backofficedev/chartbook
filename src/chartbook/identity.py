@@ -948,6 +948,54 @@ def in_another_case(keys: Iterable[str], ref: str) -> Optional[str]:
     return found[0] if len(found) == 1 else None
 
 
+def close_to(keys: Iterable[str], ref: str) -> Optional[str]:
+    """The ID among *keys* that a reference no pipeline has was likely meant for; None if none is near.
+
+    One that differs in the case of its letters first (:func:`in_another_case`),
+    then the one it is a slip of the fingers from (:func:`_is_a_slip`). A bare
+    name is compared with the names, and not with the scopes: ``rats`` is near
+    ``acme/rates``. Of two that are as near, neither: a guess between them
+    would be taken for an answer.
+    """
+    keys = sorted(set(keys))
+    other = in_another_case(keys, ref)
+    if other:
+        return other
+    wanted = ref.strip().casefold()
+    near = [key for key in keys if _is_a_slip(wanted, (key if "/" in wanted else key.rsplit("/", 1)[-1]).casefold())]
+    return near[0] if len(near) == 1 else None
+
+
+def _is_a_slip(typed: str, other: str) -> bool:
+    """Whether one ID is another mistyped: one letter in a word added, left out or changed, or two swapped, in two words at most.
+
+    More than that is as often another dataset (``imports_us`` and
+    ``exports_us``, ``daily`` and ``weekly``), and so is another number
+    (``rates_2024``) or another code of up to three letters (``us``, ``uk``).
+    """
+    if re.findall(r"[0-9]+", typed) != re.findall(r"[0-9]+", other):
+        return False
+    ours, theirs = re.split(r"[/_.-]+", typed), re.split(r"[/_.-]+", other)
+    if len(ours) != len(theirs):
+        return _one_edit(typed, other)  # `crsptreasury`: what divides two words was left out
+    differ = [(a, b) for a, b in zip(ours, theirs) if a != b]
+    codes = any(max(len(a), len(b)) <= 3 and sorted(a) != sorted(b) for a, b in differ)
+    return len(differ) <= 2 and not codes and all(_one_edit(a, b) for a, b in differ)
+
+
+def _one_edit(one: str, other: str) -> bool:
+    """Whether two words differ by one letter added, left out or changed, or by two beside each other swapped."""
+    while one and other and one[0] == other[0]:
+        one, other = one[1:], other[1:]
+    while one and other and one[-1] == other[-1]:
+        one, other = one[:-1], other[:-1]
+    return max(len(one), len(other)) <= 1 or (len(one) == 2 and one == other[::-1])
+
+
+#: Said after an ID that differs from the one typed in the case of its letters alone
+CAPITALS_COUNT = "An ID's capitals count, and a scope derived from a remote is in lowercase."
+
+
 def match_pipeline_ref(
     keys: Iterable[str], ref: str, where: str = "this catalog"
 ) -> Optional[str]:
@@ -1024,10 +1072,11 @@ def resolve_pipeline_ref(keys: Iterable[str], ref: str) -> str:
     keys = list(keys)
     matched = match_pipeline_ref(keys, ref)
     if matched is None:
-        other = in_another_case(keys, ref)
-        hint = f" Did you mean {other!r}? A scope derived from a remote is in lowercase." if other else ""
-        raise KeyError(
-            f"Pipeline {ref!r} not found in catalog.{hint} "
-            f"Available pipelines: {sorted(keys)}"
-        )
+        other = close_to(keys, ref)
+        if other:
+            why = f" {CAPITALS_COUNT}" if other.casefold() == ref.strip().casefold() else ""
+            raise KeyError(f"Pipeline {ref!r} not found in catalog. Did you mean {other!r}?{why} `chartbook ls pipelines` lists them all.")
+        shown = sorted(keys)
+        more = f" and {len(shown) - 10} more, which `chartbook ls pipelines` lists" if len(shown) > 10 else ""
+        raise KeyError(f"Pipeline {ref!r} not found in catalog. Available pipelines: {', '.join(shown[:10]) or '(none)'}{more}")
     return matched

@@ -284,3 +284,17 @@ export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): A
   const tags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { items, kindCounts, pipelineCounts, tags };
 }
+
+/**
+ * The pipelines a search offers to narrow it by, at most *most*: those chosen first, then those with the most of what was
+ * found. One with none of it is offered only when all are; the rest are counted in *more*.
+ */
+export function pipelinesOffered<P extends { id: string; name: string }>(
+  pipelines: P[], counts: Map<string, number>, chosen: Set<string>, most: number,
+): { offered: P[]; more: number } {
+  const count = (p: P) => counts.get(p.id) ?? 0;
+  const ordered = [...pipelines].sort((a, b) => Number(chosen.has(b.id)) - Number(chosen.has(a.id)) || count(b) - count(a) || a.name.localeCompare(b.name));
+  const all = pipelines.length <= most;
+  const offered = all ? ordered : ordered.filter((p, i) => chosen.has(p.id) || (i < most && count(p) > 0));
+  return { offered, more: pipelines.length - offered.length };
+}

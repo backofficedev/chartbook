@@ -13,10 +13,13 @@ should run this?
    command. A client that a ChartBook's build starts is brought back to the
    tool that runs the build this way.
 3. One installed by uv, by pipx or by ChartBook, in the folders they use
-   (:func:`tool_places`). These are fixed places, and not ``PATH``: there
-   the first ``chartbook`` is often this very client, and telling a client
-   from a tool would mean starting each one. None is started to look at it.
-4. None: what to install is said.
+   (:func:`tool_places`).
+4. One in an environment whose commands are on ``PATH``, or in conda's base
+   (:func:`tool_of_the_shell`): where the person installed it with ``pip``
+   in the environment they work in. The first ``chartbook`` there is often
+   this very client, so each is asked for the tool's package, by its files.
+   None is started to look at it.
+5. None: what to install is said.
 
 A client hands every command over, and runs none of them in part, so that
 the rule is one sentence.
@@ -35,6 +38,7 @@ from __future__ import annotations
 import ntpath
 import os
 import posixpath
+import re
 import sys
 from typing import Callable, Mapping, MutableMapping, Optional
 
@@ -155,6 +159,89 @@ def find_tool(
     return None
 
 
+def _python_of(command: str) -> Optional[str]:
+    """The Python a command's first line names; None for one that names none, as a Windows .exe, or that cannot be read."""
+    try:
+        with open(command, "rb") as script:
+            first, second = script.readline(4096), script.readline(4096)
+    except OSError:
+        return None
+    named = first[2:].decode("utf-8", errors="replace").strip() if first.startswith(b"#!") else ""
+    if named == "/bin/sh":
+        # A path with a space in it, or a long one, cannot be in the first line: `'''exec' "/a path/python" "$0" "$@"`
+        quoted = re.match(r"""'''exec' (?:"([^"]+)"|(\S+))""", second.decode("utf-8", errors="replace"))
+        named = (quoted[1] or quoted[2]) if quoted else ""
+    return named if os.path.isabs(named) and os.path.basename(named).startswith("python") else None
+
+
+def _its_python_is_gone(environment: str, platform: str = sys.platform) -> bool:
+    """Whether a Windows environment has no Python to start its commands with: a virtual one, whose own Python was uninstalled."""
+    if platform != "win32":
+        return False  # a command's first line names it (_python_of)
+    try:
+        with open(os.path.join(environment, "pyvenv.cfg"), encoding="utf-8", errors="replace") as said:
+            home = next((line.partition("=")[2].strip() for line in said if line.partition("=")[0].strip().lower() == "home"), "")
+    except OSError:
+        return False  # no virtual one
+    return bool(home) and not os.path.isdir(home)
+
+
+def _has_the_tools_package(environment: str, python: Optional[str] = None) -> bool:
+    """Whether ``chartbook-cli`` is installed in an environment, told by its files: nothing of it is run.
+
+    :param python: The Python that the environment's command names. Two
+        Pythons can share one folder, as ``/usr/local`` or Homebrew's, each
+        with packages of its own: only this one's are looked at, where its
+        name says its version.
+    """
+    from glob import escape, glob
+
+    here = escape(environment)
+    version = re.search(r"python(3\.[0-9]+)", os.path.basename(os.path.realpath(python))) if python else None
+    of_it = f"python{version[1]}" if version else "python*"
+    folders = (
+        os.path.join(here, "lib", of_it, "site-packages"),
+        os.path.join(here, "lib", of_it, "dist-packages"),  # Debian's own Python
+        os.path.join(here, "lib", "python", "site-packages"),  # macOS, `pip install --user` with the Python of python.org or Apple
+        os.path.join(here, "Lib", "site-packages"),  # Windows
+        os.path.join(here, "site-packages"),  # Windows, `pip install --user`
+    )
+    # Not the package's folder, which an editable install does not have there
+    return any(glob(os.path.join(folder, "chartbook_cli-*.dist-info")) for folder in folders)
+
+
+def tool_of_the_shell(environ: Mapping[str, str], platform: str = sys.platform) -> Optional[str]:
+    """The ``chartbook`` command of the first environment on ``PATH``, or else of conda's base, that has the tool; None where none has.
+
+    ``pip install chartbook-cli`` in conda's base puts the tool there, and
+    ``uv run`` in a project puts the project's client before it. An
+    environment that conda activates takes base's commands off ``PATH``, so
+    base is looked in by itself, where ``CONDA_EXE`` says it is.
+    """
+    paths = _paths(platform)
+    name = "chartbook.exe" if platform == "win32" else "chartbook"
+    # Only full paths: a folder named from where the person is could be a project's own
+    folders = [folder for folder in environ.get("PATH", "").split(os.pathsep) if paths.isabs(folder)]
+    commands = [paths.join(folder, name) for folder in folders]
+    conda = environ.get("CONDA_EXE", "")
+    if paths.isabs(conda):
+        commands.append(command_in(paths.dirname(paths.dirname(conda)), platform))
+    seen = set()
+    for command in commands:
+        if not os.path.isfile(command):
+            continue
+        environment = _environment_of(command)
+        if environment in seen or _same_folder(environment, sys.prefix):
+            continue
+        seen.add(environment)
+        python = _python_of(command)
+        if python and not os.path.exists(python) or not os.access(command, os.X_OK) or _its_python_is_gone(environment, platform):
+            continue  # it cannot be started: a later one may be whole
+        if _has_the_tools_package(environment, python):
+            return command
+    return None
+
+
 def _same_folder(one: str, other: str) -> bool:
     """Whether two paths are one folder, by whatever links they are reached."""
     try:
@@ -213,7 +300,7 @@ def which_tool(environ: MutableMapping[str, str] = os.environ) -> Optional[str]:
         if _is_here(command):
             raise NotTheToolError(_not_a_tool_said(named, True))
         return command
-    found = find_tool(environ, os.path.expanduser("~"))
+    found = find_tool(environ, os.path.expanduser("~")) or tool_of_the_shell(environ)
     if found is None:
         raise NoToolError()
     return found

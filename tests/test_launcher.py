@@ -119,6 +119,7 @@ def _command(environment: Path) -> Path:
     command = Path(_launcher.command_in(str(environment)))
     command.parent.mkdir(parents=True, exist_ok=True)
     command.write_bytes(b"")
+    command.chmod(0o755)
     return command
 
 
@@ -191,6 +192,98 @@ class TestWhichOneIsTaken:
         (tmp_path / "bin").mkdir()
         (tmp_path / "bin" / "chartbook").symlink_to(places["here"])
         assert self._which(monkeypatch, True, CHARTBOOK_TOOL=str(tmp_path / "bin" / "chartbook")) is None
+
+    def _on_the_path(self, folder: Path, with_the_tool: bool) -> Path:
+        """An environment with a `chartbook` command, and with the tool's package or only the client's."""
+        command = _command(folder)
+        packages = folder / "Lib" / "site-packages" if WINDOWS else folder / "lib" / "python3.12" / "site-packages"
+        (packages / f"{'chartbook_cli' if with_the_tool else 'chartbook'}-0.9.0.dist-info").mkdir(parents=True)
+        return command
+
+    def test_then_one_on_the_path_that_has_the_tool(self, places, monkeypatch, tmp_path):
+        """`pip install chartbook-cli` in conda's base: `uv run` in a project puts the project's own client before it."""
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        client, tool = self._on_the_path(tmp_path / "another client", False), self._on_the_path(tmp_path / "conda [base]", True)
+        folders = [str(places["here"].parent), "relative/bin", "", str(client.parent), str(tmp_path / "gone"), str(tool.parent)]
+        assert self._which(monkeypatch, False, PATH=os.pathsep.join(folders)) == str(tool)
+        with pytest.raises(_launcher.NoToolError):
+            self._which(monkeypatch, False, PATH=os.pathsep.join(folders[:-1]))
+
+    def test_then_condas_base_which_an_active_environment_takes_off_the_path(self, places, monkeypatch, tmp_path):
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        tool = self._on_the_path(tmp_path / "base", True)
+        conda = tool.with_name("conda.exe" if WINDOWS else "conda")
+        assert self._which(monkeypatch, False, PATH="", CONDA_EXE=str(conda)) == str(tool)
+        with pytest.raises(_launcher.NoToolError):
+            self._which(monkeypatch, False, PATH="", CONDA_EXE="conda")
+
+    @on_mac_and_linux
+    def test_one_whose_python_is_gone_is_passed_over(self, places, monkeypatch, tmp_path):
+        """Found by review: the first on PATH that looked like a tool was the one, and a whole one after it was not tried."""
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        broken, whole = self._on_the_path(tmp_path / "broken", True), self._on_the_path(tmp_path / "whole", True)
+        broken.write_text(f"#!{tmp_path}/broken/bin/python3.12\n", encoding="utf-8", newline="\n")
+        whole.write_text(f"#!{sys.executable}\n", encoding="utf-8", newline="\n")
+        (tmp_path / "whole" / "lib" / "python3.12").rename(tmp_path / "whole" / "lib" / f"python3.{sys.version_info[1]}")
+        path = os.pathsep.join([str(broken.parent), str(whole.parent)])
+        assert self._which(monkeypatch, False, PATH=path) == str(whole)
+
+    @on_mac_and_linux
+    def test_so_is_one_in_a_folder_with_a_space_and_one_that_may_not_be_run(self, places, monkeypatch, tmp_path):
+        """pip cannot write a path with a space in a command's first line, and writes a line of the shell's for it."""
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        gone, barred, whole = (self._on_the_path(tmp_path / name, True) for name in ("my tools", "barred", "whole"))
+        gone.write_text(f"#!/bin/sh\n'''exec' \"{gone.parent}/python3.12\" \"$0\" \"$@\"\n' '''\n", encoding="utf-8", newline="\n")
+        barred.chmod(0o644)
+        path = os.pathsep.join(str(one.parent) for one in (gone, barred, whole))
+        assert self._which(monkeypatch, False, PATH=path) == str(whole)
+        (gone.parent / "python3.12").write_text("", encoding="utf-8")
+        assert self._which(monkeypatch, False, PATH=path) == str(gone)
+
+    def test_on_windows_one_whose_python_was_uninstalled_is_known_by_its_environment(self, tmp_path):
+        (tmp_path / "pyvenv.cfg").write_text(f"home = {tmp_path / 'Python312'}\nversion = 3.12.1\n", encoding="utf-8")
+        assert _launcher._its_python_is_gone(str(tmp_path), "win32")
+        (tmp_path / "Python312").mkdir()
+        assert not _launcher._its_python_is_gone(str(tmp_path), "win32")
+
+    def test_what_pip_puts_in_a_macs_own_folder_for_a_user_is_found(self, tmp_path):
+        (tmp_path / "lib" / "python" / "site-packages" / "chartbook_cli-0.9.0.dist-info").mkdir(parents=True)
+        assert _launcher._has_the_tools_package(str(tmp_path), "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12")
+
+    @on_mac_and_linux
+    def test_of_two_pythons_in_one_folder_the_commands_own_is_looked_at(self, places, monkeypatch, tmp_path):
+        """Homebrew's, or /usr/local's: the tool in one is nothing to the client in the other, whose command is the one there."""
+        places["uv"].unlink()
+        monkeypatch.setattr(_launcher.os.path, "expanduser", lambda path: path.replace("~", str(tmp_path / "home")))
+        command = self._on_the_path(tmp_path / "local", True)  # the tool's package is Python 3.12's
+        for minor in (11, 12):
+            (command.parent / f"python3.{minor}").write_text("", encoding="utf-8")
+        command.write_text(f"#!{command.parent}/python3.11\n", encoding="utf-8", newline="\n")
+        with pytest.raises(_launcher.NoToolError):
+            self._which(monkeypatch, False, PATH=str(command.parent))
+        command.write_text(f"#!{command.parent}/python3.12\n", encoding="utf-8", newline="\n")
+        assert self._which(monkeypatch, False, PATH=str(command.parent)) == str(command)
+
+    def test_how_to_mend_one_names_pip_too_where_no_installer_is_known(self, tmp_path):
+        from chartbook._installs import lines_to_mend
+
+        lines = lines_to_mend(str(self._on_the_path(tmp_path / "base", True).parent.parent))
+        assert len(lines) == 3 and lines[-1].endswith("python -m pip install --force-reinstall chartbook-cli"), lines
+
+    def test_one_that_uv_installed_comes_before_the_paths(self, places, monkeypatch, tmp_path):
+        tool = self._on_the_path(tmp_path / "base", True)
+        assert self._which(monkeypatch, False, PATH=str(tool.parent)) == str(places["uv"])
+
+    def test_the_tests_own_environment_has_the_tool_by_its_files(self):
+        from importlib.metadata import distribution
+
+        packages = Path(distribution("chartbook-cli").locate_file(""))
+        # Not sys.prefix: `uv run --with` lays an environment of its own over the one that has it
+        assert _launcher._has_the_tools_package(str(packages.parents[1 if sys.platform == "win32" else 2]))
 
     @on_mac_and_linux
     def test_two_environments_that_share_a_python_are_two(self, tmp_path, monkeypatch):
@@ -295,7 +388,11 @@ def client(tmp_path_factory):
 
 def _run(python: Path, *arguments, **variables):
     """`chartbook` in an environment, which a module run stands for: no command of the project's own is installed."""
-    env = {name: value for name, value in os.environ.items() if name not in ("UV_TOOL_DIR", "PIPX_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA")}
+    env = {name: value for name, value in os.environ.items() if name not in ("UV_TOOL_DIR", "PIPX_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA", "CONDA_EXE")}
+    # The tests run in an environment that has the tool, and whoever runs them may have another
+    env["PATH"] = os.pathsep.join(
+        folder for folder in env.get("PATH", "").split(os.pathsep) if not (Path(folder) / ("chartbook.exe" if WINDOWS else "chartbook")).exists()
+    )
     return subprocess.run(
         [str(python), "-m", "chartbook._launcher", *arguments],
         capture_output=True, text=True, encoding="utf-8", errors="replace", env={**env, **variables}, timeout=60,

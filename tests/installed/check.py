@@ -202,7 +202,10 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
     run("uv", "run", "chartbook", "lock", "inputs", "--check", folder=report)
 
     print("\n--- Someone with only the client")
-    alone = {**environment, "UV_TOOL_DIR": str(root / "no-tools")}
+    # Nor is a command of it on PATH, where one leads to the tool wherever it is installed
+    folders = environment["PATH"].split(os.pathsep)
+    path = os.pathsep.join(one for one in folders if not any(Path(one, name).exists() for name in ("chartbook", "chartbook.exe")))
+    alone = {**environment, "UV_TOOL_DIR": str(root / "no-tools"), "PATH": path}
     has(run("uv", "run", "python", "src/analysis.py", folder=report, given=alone), "total 12.75")
     has(run("uv", "run", "chartbook", "run", folder=report, given=alone, fails=True), "uv tool install chartbook-cli")
     has(run("uv", "run", "python", "-c", "from chartbook import data; data.sql('select * from {rates:yields}')", folder=report, given=alone, fails=True),
