@@ -417,6 +417,15 @@ def test_publish_stages_the_script_beside_a_chart(tmp_path):
     assert {"pie.html", "plotly.min.js"} <= staged and "outside.js" not in staged
 
 
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_a_dataframe_with_no_name_has_no_dash_after_its_id(tmp_path, writer):
+    folder = _project(tmp_path, '[dataframes.d]\npath = "./d.csv"\n', {"d.csv": "a\n1\n"})
+    _chartbook(folder, "docs build", writer)
+    (page,) = (path for path in (folder / "docs").rglob("*.html") if path.as_posix().endswith(("dataframes/acme--shown/d.html", "dataframes/acme--shown/d/index.html")))
+    title = re.search(r"<h1[^>]*>(.*?)</h1>", page.read_text(encoding="utf-8"), re.DOTALL)[1]
+    assert re.sub(r"<a class=\"headerlink.*|<[^>]*>", "", title, flags=re.DOTALL).strip().endswith("acme/shown:d")
+
+
 def test_a_notebook_that_names_no_language_is_read_as_python():
     """Sphinx warned once for each of its cells, and coloured none: jupytext writes such a notebook."""
     from chartbook.sitefiles import name_the_language

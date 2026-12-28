@@ -121,6 +121,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A notebook of format 3, as Jupyter wrote before 2015, has its page.** One of them stopped a whole MkDocs build with `AttributeError: cells`, and a React site said that it has no cells.
 - **`chartbook publish` stages the scripts beside an `.html` chart or table.** One written with `include_plotlyjs="directory"` was an empty box in what was staged. A script outside the project stays out, as before.
 - A Sphinx build no longer warns once for each cell of a notebook that names no language, as jupytext writes them, and colours its code as Python.
+- The page of a dataframe with no name has no `-` left at the end of its title, on a Sphinx or an MkDocs site.
 
 ### Fixed
 

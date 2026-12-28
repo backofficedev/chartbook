@@ -68,7 +68,7 @@ NO_GLIMPSE_RECORDED = (
 
 #: The sections of a dataframe page, as the generator orders them.
 _DATAFRAME_PAGE = (
-    """# Dataframe: `{{pipeline_id}}:{{dataframe_id}}` - {{name | heading}}\n\n"""
+    """# Dataframe: `{{pipeline_id}}:{{dataframe_id}}`{% if name %} - {{name | heading}}{% endif %}\n\n"""
     """{% include "freshness.md" %}\n\n"""
     """{{ write_up }}"""
     """\n\n
