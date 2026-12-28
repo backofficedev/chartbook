@@ -1102,8 +1102,10 @@ def build_react_cb_embeds(
 
 def extract_notebook_markdown(notebook_path: Path) -> list[tuple[int, str]]:
     """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``."""
+    from chartbook.utils import current_notebook
+
     try:
-        data = json.loads(notebook_path.read_text(encoding="utf-8"))
+        data = current_notebook(json.loads(notebook_path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return []
     cells = data.get("cells") if isinstance(data, dict) else None

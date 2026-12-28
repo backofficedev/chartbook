@@ -4,7 +4,7 @@ import { yearTicks } from "../coverage";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
+import { ago, byId, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
 import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, nodeWidth } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
 import { folded } from "../search";
@@ -78,7 +78,7 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
             <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s, i === snaps.length - 1)}</div>
             {(s.row_count != null || s.last) && (
               <div className="tnum mt-0.5 text-[12px] text-ink-3">
-                {dotted([s.row_count != null && counted(s.row_count, "row"), s.last && `through ${fmtDate(s.last)}`])}
+                {dotted([s.row_count != null && counted(s.row_count, "row"), s.last && `through ${fmtDataDate(s.last)}`])}
               </div>
             )}
           </div>
@@ -115,7 +115,7 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
               )}
               {hover === c.name && (
                 <div className="tnum pointer-events-none absolute -top-8 right-0 z-10 whitespace-nowrap rounded-md border border-line bg-surface px-2 py-1 text-[11.5px] text-ink shadow-pop">
-                  {c.start == null ? "No values" : <>{Math.round(c.fill * 100)}% filled · last value {fmtDate(c.last)}</>}
+                  {c.start == null ? "No values" : <>{Math.round(c.fill * 100)}% filled · last value {fmtDataDate(c.last)}</>}
                 </div>
               )}
             </div>

@@ -213,7 +213,7 @@ def test_chart_formats_snapshot_and_sphinx_build(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "untrusted_source", lambda: True)
     svg_rec = next(r for r in idx["records"] if r["id"] == "proj:chart/svg_fig")
     pdf_rec = next(r for r in idx["records"] if r["id"] == "proj:chart/pdf_fig")
-    assert "withheld" in sw.page(svg_rec).lower()
+    assert "can hold a script" in sw.page(svg_rec)
     pdf_md = sw.page(pdf_rec)
     assert "<iframe" not in pdf_md and "Open PDF chart" in pdf_md
     assert sw.drawn_html(png_rec, "cb/notes").startswith("<img ")

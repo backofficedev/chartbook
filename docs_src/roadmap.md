@@ -210,7 +210,6 @@ checks that are made already.
   The kinds that found bugs before ("possibly unbound") could be held at none once the 51 there are written plainly.
 - A test that runs commands in a random order against a store, and compares it with a simple model of what it should hold.
 - Names and texts chosen to break a page (`<`, `|`, `$`, `[[`), through every writer.
-- A browser that opens the pages of a Sphinx and of an MkDocs site too: `tests/test_sites_in_a_browser.py` opens a React site's.
 
 ## Smaller things, noted so they are not lost
 

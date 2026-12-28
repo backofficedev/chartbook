@@ -45,6 +45,12 @@ export function localDate(iso: string): Date {
   return new Date(iso.replace(" ", "T"));
 }
 
+/**
+ * The day a value of the data is on, as the data has it: `2025-01-01T23:30:00-05:00` is 1 January for a reader in any
+ * place. As a moment it was the 2nd east of New York, beside a preview that said the 1st.
+ */
+export const dayOf = (iso: string): string => /^\d{4}-\d{2}-\d{2}(?=[T ])/.exec(iso)?.[0] ?? iso;
+
 /** The year a date string names, read from its text where it starts with one. */
 export function yearOf(iso: string): number {
   const y = /^(\d{4})(?!\d)/.exec(iso);

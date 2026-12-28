@@ -5,7 +5,7 @@ import { counted, kindsWords, paramText, publicationOf, shortDtype, yearOf, with
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
+import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
@@ -534,7 +534,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
         <Stat
           label="Covers"
           value={r.date_range ? [...new Set([yearOf(r.date_range.first), yearOf(r.date_range.last)])].join("–") : "—"}
-          sub={r.date_range && `through ${fmtDate(r.date_range.last)}`}
+          sub={r.date_range && `through ${fmtDataDate(r.date_range.last)}`}
         />
       </Card>
 
@@ -693,7 +693,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                           </span>
                         )}
                       </td>}
-                      {covBy.size > 0 && <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDate(cv.last) : ""}</td>}
+                      {covBy.size > 0 && <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDataDate(cv.last) : ""}</td>}
                       <td className="px-5 py-2.5 text-ink-2">{own(docs, c.name) ?? meta?.description ?? ""}</td>
                     </tr>
                   );

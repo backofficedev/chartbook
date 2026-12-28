@@ -16,3 +16,30 @@
     max-width: 320px;
     max-height: 320px;
 }
+
+/* ChartBook's own tables (a claim's values, a table's rows): Material spaces only a table with no class,
+   and these ran together, "portfolioalpha (pct)" */
+.md-typeset table.docutils {
+  border-collapse: collapse;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  width: fit-content;
+}
+.md-typeset table.docutils th,
+.md-typeset table.docutils td {
+  padding: 0.35em 0.9em;
+  vertical-align: top;
+}
+.md-typeset table.docutils:not(.cb-tex) th {
+  border-bottom: 0.05rem solid var(--md-default-fg-color--light);
+  text-align: left;
+}
+
+/* A chart drawn in a note: Material's figure is as wide as what is in it, and a frame has no width of its own */
+.md-typeset figure.cb-embed:has(> iframe) {
+  width: 100%;
+}
+.md-typeset figure.cb-embed > iframe {
+  border: 0;
+}

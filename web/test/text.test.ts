@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug } from "../src/text.ts";
+import { dayOf, localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
@@ -13,6 +13,12 @@ test("a bare date is that day where the reader is", () => {
   assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate()], [2020, 0, 1]);
   assert.equal(yearOf("2020-01-01"), 2020);
   assert.equal(yearOf("2020-01-01 00:00:00"), 2020);
+});
+
+test("a time in the data is on the day that the data says, wherever it is read", () => {
+  assert.equal(dayOf("2025-01-01T23:30:00-05:00"), "2025-01-01");
+  assert.equal(dayOf("2025-01-02 04:30:00+00:00"), "2025-01-02");
+  for (const kept of ["2025-01-01", "2025-01", "2025", ""]) assert.equal(dayOf(kept), kept);
 });
 
 test("markers go, the words and their inner underscores stay", () => {
