@@ -570,7 +570,7 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
     text = str(path)
     limited = False
     if os.name == "nt":
-        from chartbook.store import limits_paths, refuse_an_output_too_long
+        from chartbook.store import limits_paths
 
         limited = limits_paths()
     if is_pattern(text):
@@ -589,6 +589,8 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
         unlisted: list = []
         files = directory_files(text, unlisted)
         for one, folder in [*((one, True) for one in unlisted), *((one, False) for one in files)] if limited else ():
+            from chartbook.store import refuse_an_output_too_long
+
             refuse_an_output_too_long(one, folder)
         return PathFiles(Path(text), tuple(files), single=False)
     if os.path.isfile(text):
