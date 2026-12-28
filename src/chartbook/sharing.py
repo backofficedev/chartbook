@@ -80,10 +80,15 @@ class Copied:
     size_bytes: int = 0
 
 
+def _folders_in(folder: Path) -> list[Path]:
+    """The folders in a folder, whatever the length of its path."""
+    return sorted(p for p in (folder / name for name in os.listdir(_any_length(folder))) if os.path.isdir(_any_length(p)))
+
+
 def _records_in(folder: Path) -> list[KeptRecord]:
     """The snapshots' records in one pipeline's folder, oldest first, whatever the folder is named."""
     found = []
-    for snapshot in sorted(p for p in folder.iterdir() if p.is_dir() and is_snapshot_folder(p.name)):
+    for snapshot in (p for p in _folders_in(folder) if is_snapshot_folder(p.name)):
         path = snapshot / OWN_DIR / RECORD_FILE
         if os.path.lexists(_any_length(path)):  # a record past Windows' limit is there too; one that is no file is refused, and said
             found.append(read_kept_record(path))
@@ -98,14 +103,14 @@ def _pipeline_folders(source: Path) -> list[Path]:
     """
     held = [source / name for name in (V3_LAYOUT.pipelines, INCREMENTS_DIR, V2_LAYOUT.pipelines) if (source / name).is_dir()]
     if held:
-        return sorted(p for folder in held for p in folder.iterdir() if p.is_dir() and not p.name.startswith("+"))
+        return sorted(p for folder in held for p in _folders_in(folder) if not p.name.startswith("+"))
     if source.name == V3_LAYOUT.pipelines and (source.parent / INCREMENTS_DIR).is_dir():
         return _pipeline_folders(source.parent)
-    if any(p.is_dir() and is_snapshot_folder(p.name) for p in source.iterdir()):
+    if any(is_snapshot_folder(p.name) for p in _folders_in(source)):
         # One pipeline's folder in a store: the snapshots that build on these are beside it, under increments/
         increments = source.parent.parent / INCREMENTS_DIR / source.name
         return [source, increments] if source.parent.name == V3_LAYOUT.pipelines and increments.is_dir() else [source]
-    return sorted(p for p in source.iterdir() if p.is_dir() and any(q.is_dir() and is_snapshot_folder(q.name) for q in p.iterdir()))
+    return [p for p in _folders_in(source) if any(is_snapshot_folder(q.name) for q in _folders_in(p))]
 
 
 def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[str], None] = lambda line: None) -> Copied:

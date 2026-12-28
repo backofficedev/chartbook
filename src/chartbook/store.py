@@ -3709,7 +3709,7 @@ class FolderStore(Store):
         names: set = set()
         for tree in self._trees():
             try:
-                names.update(os.listdir(tree))
+                names.update(os.listdir(_any_length(tree)))
             except (FileNotFoundError, NotADirectoryError):
                 continue
         found = []
@@ -3940,12 +3940,12 @@ class FolderStore(Store):
         holding: set = set()
         for tree in self._trees():
             try:
-                names = os.listdir(tree)
+                names = os.listdir(_any_length(tree))
             except (FileNotFoundError, NotADirectoryError):
                 continue
             for name in names:
                 try:
-                    folders = os.listdir(tree / name)
+                    folders = os.listdir(_any_length(tree / name))
                 except (FileNotFoundError, NotADirectoryError):
                     continue
                 if name != UNOWNED_DIR and any(
@@ -4245,7 +4245,7 @@ class FolderStore(Store):
                     pass
         if not dry_run and not any(
             is_snapshot_folder(name) and _is_there(pipeline_path / name / OWN_DIR / RECORD_FILE)
-            for name in (os.listdir(pipeline_path) if pipeline_path.is_dir() else [])
+            for name in (os.listdir(_any_length(pipeline_path)) if pipeline_path.is_dir() else [])
         ):
             # The last snapshot gone, the note for a person who finds the folder goes with it
             note = pipeline_path / README_FILE
@@ -4516,7 +4516,7 @@ class FolderStore(Store):
         for tree in (V3_LAYOUT.pipelines, INCREMENTS_DIR):
             # The folder of a pipeline comes before what is in it: `acme+rates`, which no folder of another make is named as
             with contextlib.suppress(OSError):
-                if any("+" in entry.name.strip("+") and entry.is_dir() for entry in os.scandir(self.root / tree)):
+                if any("+" in entry.name.strip("+") and entry.is_dir() for entry in os.scandir(_any_length(self.root / tree))):
                     return True
         return (
             any(_snapshot_folder_in(self.root, V3_LAYOUT, tree) is not None for tree in (None, INCREMENTS_DIR))
@@ -4852,7 +4852,7 @@ class FolderStore(Store):
         # Only a folder that is not there is one with no notes: one that cannot be listed (its permissions, a
         # network share that does not answer) may hold any, and what they keep is then in doubt
         try:
-            names = sorted(name for name in os.listdir(directory) if name.endswith(".json"))
+            names = sorted(name for name in os.listdir(_any_length(directory)) if name.endswith(".json"))
         except FileNotFoundError:
             return []
         except OSError as error:
@@ -4860,7 +4860,7 @@ class FolderStore(Store):
         found = []
         for note in (directory / name for name in names):
             try:
-                with open(note, encoding="utf-8", opener=jsonfile.small) as f:
+                with open(_any_length(note), encoding="utf-8", opener=jsonfile.small) as f:
                     found.append(read_root(jsonfile.record(f.read()), note.name))
             except (OSError, ValueError, KeyError, TypeError) as error:
                 raise StoreError(self._unread_said(note, error)) from None
@@ -5195,7 +5195,7 @@ class FolderStore(Store):
         names: set = set()
         for tree in self._trees():
             try:
-                names.update(os.listdir(tree))
+                names.update(os.listdir(_any_length(tree)))
             except (FileNotFoundError, NotADirectoryError):
                 continue
         return self._tidy_folders(sorted(names), list(keep), dry_run)
@@ -5266,7 +5266,7 @@ class FolderStore(Store):
         tmp = self.root / self._places().tmp
         now = time.time()
         try:
-            entries = list(tmp.iterdir())
+            entries = [tmp / name for name in os.listdir(_any_length(tmp))]
         except OSError:
             return
         for entry in entries:
@@ -5304,7 +5304,7 @@ class FolderStore(Store):
         self._check_layout()
         unowned = self.root / self._places().unowned
         try:
-            names = sorted(os.listdir(unowned))
+            names = sorted(os.listdir(_any_length(unowned)))
         except (FileNotFoundError, NotADirectoryError):
             return []
         return [hashing.format_hash(name) for name in names if _HEX.match(name) and (unowned / name).is_dir()]
@@ -5444,7 +5444,7 @@ class FolderStore(Store):
         # The same snapshot in both folders: the complete one is the snapshot, and the other is named
         increments = self.increments_path()
         if increments is not None and increments.is_dir():
-            for name in sorted(os.listdir(increments)):
+            for name in sorted(os.listdir(_any_length(increments))):
                 for record in self.doubled_in(self.pipelines_path() / name):
                     problems.append(StoreProblem(
                         "", record.folder,
@@ -5739,7 +5739,7 @@ def holds_v1(root: Path) -> bool:
     if next(_files_in(root / OBJECTS_DIR), None) is not None:
         return True
     try:
-        commits = [entry.path for entry in os.scandir(root / "snapshots") if _FULL_COMMIT.match(entry.name) and entry.name != "0" * 40]
+        commits = [entry.path for entry in os.scandir(_any_length(root / "snapshots")) if _FULL_COMMIT.match(entry.name) and entry.name != "0" * 40]
     except OSError:
         return False
     return any(next(_files_in(Path(path)), None) is not None for path in commits)
@@ -5755,20 +5755,21 @@ def _snapshot_folder_in(root: Path, layout: Layout, tree: Optional[str] = None) 
     in them or not: a sync brings a folder before the files in it, and a
     store whose folders have come is one already.
     """
+    place = root / (tree or layout.pipelines)
     try:
-        pipelines = sorted((entry for entry in os.scandir(root / (tree or layout.pipelines)) if entry.is_dir()), key=lambda entry: entry.name)
+        pipelines = sorted((entry for entry in os.scandir(_any_length(place)) if entry.is_dir()), key=lambda entry: entry.name)
     except OSError:
         return None
     for pipeline in pipelines:
         try:
             folders = sorted(
-                entry.path for entry in os.scandir(pipeline.path)
+                entry.name for entry in os.scandir(_any_length(place / pipeline.name))
                 if entry.is_dir() and (bool(_HEX.match(entry.name)) if pipeline.name == UNOWNED_DIR else is_snapshot_folder(entry.name))
             )
         except OSError:
             continue
         if folders:
-            return Path(folders[0])
+            return place / pipeline.name / folders[0]
     return None
 
 
@@ -5783,7 +5784,7 @@ def of_0_5(root: Path) -> list[str]:
     found = [PIPELINES_DIR] if _snapshot_folder_in(root, V2_LAYOUT) is not None else []
     try:
         # A note, or a sync service's copy of one: either says notes were kept here
-        if any(entry.name.endswith(".json") for entry in os.scandir(root / ROOTS_DIR)):
+        if any(entry.name.endswith(".json") for entry in os.scandir(_any_length(root / ROOTS_DIR))):
             found.append(ROOTS_DIR)
     except OSError:
         pass
@@ -5803,6 +5804,7 @@ def _folded(path: str) -> str:
 def _newest_in(folder: Path) -> float:
     """When anything in a folder last changed or came, as the disk says."""
     newest = 0.0
+    folder = _long_form(folder)
     for directory, folders, files in os.walk(folder):
         for name in [*folders, *files]:
             try:

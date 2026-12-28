@@ -4827,7 +4827,7 @@ def _refuse_an_id_in_other_capitals(pipeline: str, store: Store) -> None:
 
     :raises SnapshotError: Naming the ID the store has.
     """
-    from chartbook.store import INCREMENTS_DIR, PIPELINES_DIR, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder
+    from chartbook.store import INCREMENTS_DIR, PIPELINES_DIR, SNAPSHOTS_DIR, FolderStore, _any_length, is_snapshot_folder
 
     if not isinstance(store, FolderStore):
         return
@@ -4836,7 +4836,7 @@ def _refuse_an_id_in_other_capitals(pipeline: str, store: Store) -> None:
     for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
         place = Path(store.root) / top
         try:
-            names = os.listdir(place)
+            names = os.listdir(_any_length(place))
         except OSError:
             continue
         if own in names:
@@ -4846,7 +4846,7 @@ def _refuse_an_id_in_other_capitals(pipeline: str, store: Store) -> None:
             if other.casefold() != plain:
                 continue
             with contextlib.suppress(OSError):
-                if any(is_snapshot_folder(one) for one in os.listdir(place / name)):
+                if any(is_snapshot_folder(one) for one in os.listdir(_any_length(place / name))):
                     raise SnapshotError(
                         f"The store has snapshots of {other.replace('+', '/')}, and this pipeline's ID is {pipeline}: the same but for its "
                         f"capitals. They would be two pipelines, and a catalog cannot show both. Give it that ID ([project] id in "
@@ -5326,7 +5326,7 @@ def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional
 
     Its record is the one read, of all there are: a store may be a synced folder.
     """
-    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder, read_kept_record
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _any_length, is_snapshot_folder, read_kept_record
 
     if not isinstance(store, FolderStore):
         return None
@@ -5334,7 +5334,7 @@ def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional
     for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
         place = Path(store.root) / top / pipeline_folder(snapshot.pipeline)
         with contextlib.suppress(OSError):
-            folders += [(name, place / name / OWN_DIR / RECORD_FILE) for name in os.listdir(place) if is_snapshot_folder(name)]
+            folders += [(name, place / name / OWN_DIR / RECORD_FILE) for name in os.listdir(_any_length(place)) if is_snapshot_folder(name)]
     for _, path in sorted(folders, reverse=True):
         with contextlib.suppress(SnapshotError, StoreError, OSError, ValueError):
             if read_kept_record(path).made_by == "pin":
@@ -5374,7 +5374,7 @@ def _newer_than(code: "Code", same: Snapshot, store: Store, now: str) -> tuple[O
         on a commit before it, and ``main`` where it is of the main branch
         and the folder is of another.
     """
-    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder, read_kept_record
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _any_length, is_snapshot_folder, read_kept_record
 
     def order(taken: Snapshot) -> tuple:
         return taken.made_at, _count(taken.path, taken.made_at)
@@ -5386,7 +5386,7 @@ def _newer_than(code: "Code", same: Snapshot, store: Store, now: str) -> tuple[O
             place = Path(store.root) / top / pipeline_folder(same.pipeline)
             with contextlib.suppress(OSError):
                 paths += [
-                    place / name / OWN_DIR / RECORD_FILE for name in os.listdir(place)
+                    place / name / OWN_DIR / RECORD_FILE for name in os.listdir(_any_length(place))
                     if is_snapshot_folder(name) and name[:17] >= since
                 ]
     else:

@@ -4801,6 +4801,14 @@ def _explain_os_error(error, snapshot: bool = False):
             the_store, root = None, ""
         place = str(getattr(error, "filename", "") or "")
         if root and place.startswith(root):
+            import os
+
+            try:
+                os.listdir(place)
+            except PermissionError:  # it was not to be written: it may not be read
+                return _said(f"The folder {place}, in your store, cannot be listed: its permissions keep you out ({error.strerror})")
+            except OSError:
+                pass
             return _said(
                 f"The store at {the_store} is read-only for you, and this had to write "
                 f"it: a git dependency's first pin and a snapshot "

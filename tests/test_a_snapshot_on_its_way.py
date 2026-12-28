@@ -3,6 +3,7 @@
 import os
 import re
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -231,3 +232,40 @@ def test_a_pipeline_that_may_be_on_its_way_is_not_to_be_built(two, reader):
     for command in (("lock", "inputs"), ("run",)):
         told = _chartbook(reader, *command)
         assert told.exit_code == 1 and "cannot be read" in told.output and "Build it first" not in told.output, told.output
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' limit on a path")
+def test_a_store_whose_folder_is_long_is_not_taken_for_empty(work, two, monkeypatch):  # noqa: F811
+    """`store verify` said OK, `store ls` that there are none, and the kept output was made again."""
+    from chartbook import config
+
+    folder, _ = two
+    room = 245 - len(str(work)) - 2
+    deep = work / ("d" * (room // 2)) / ("e" * (room - room // 2))
+    shutil.copytree("\\\\?\\" + str(work / "store"), "\\\\?\\" + str(deep))
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(deep))
+    assert len(FolderStore(deep).records()) == 2
+    assert "OK (0 objects)" not in CliRunner().invoke(main, ["store", "verify"]).output
+    listed = CliRunner().invoke(main, ["store", "ls"])
+    assert "complete" in listed.output and "increment" in listed.output, listed.output
+    (folder / "_o" / "m.bin").unlink()
+    told = _chartbook(folder, "run")
+    assert told.exit_code == 1 and "chartbook restore" in told.output, told.output
+
+
+def test_a_folder_that_may_not_be_listed_is_not_said_to_be_read_only(work, two, monkeypatch):  # noqa: F811
+    """A person whom the store's permissions keep out was told that the store is read-only, and that a pin had to write to it."""
+    from chartbook.cli import _explain_os_error
+
+    snapshots = str(work / "store" / "snapshots")
+    listed = os.listdir
+
+    def refused(path="."):
+        if str(path) == snapshots:
+            raise PermissionError(13, "Access is denied", snapshots)
+        return listed(path)
+
+    monkeypatch.setattr(os, "listdir", refused)
+    said = _explain_os_error(PermissionError(13, "Access is denied", snapshots))
+    assert "cannot be listed" in said and "read-only" not in said
+    assert "read-only" in _explain_os_error(PermissionError(13, "Access is denied", str(work / "store" / "increments")))
