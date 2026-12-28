@@ -2327,6 +2327,22 @@ def warn_of_tags_alike(manifest: dict, base_dir: Path) -> None:
                 )
 
 
+def warn_of_unread_endings(manifest: dict, base_dir: Path) -> None:
+    """Say which dataframes are files no read takes, by their endings: a workbook, a Stata file.
+
+    ``chartbook run`` locks the bytes of such a file and says it is built,
+    and the first to learn otherwise was whoever loaded it.
+    """
+    from chartbook import formats
+
+    for pipeline_id in get_pipeline_dirs(manifest):
+        for name, entry in (get_pipeline_manifest(manifest, pipeline_id).get("dataframes") or {}).items():
+            path = entry.get("path") if isinstance(entry, dict) else None
+            said = formats.unread(path, entry.get("format")) if isinstance(path, str) else None
+            if said:
+                warnings.warn(f"{_manifest_file(manifest, pipeline_id, base_dir)}: [dataframes.{name}] path: {said}", UserWarning, stacklevel=2)
+
+
 def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     """Validate every ``cb:<ref>`` link across prose surfaces and notebooks.
 
@@ -3233,6 +3249,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
     warn_of_picture_files(manifest, base_dir)
     warn_of_tags_alike(manifest, base_dir)
     warn_of_chart_scripts(manifest, base_dir)
+    warn_of_unread_endings(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),

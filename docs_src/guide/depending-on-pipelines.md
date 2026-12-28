@@ -23,10 +23,10 @@ In `treasury-rate-forecasts`, declare the dependency with `chartbook add`:
 
 ```console
 $ chartbook add backofficedev/us_treasury_curve
-Added to [dependencies] in /Users/you/treasury-rate-forecasts/chartbook.toml: "backofficedev/us_treasury_curve" = {}
 backofficedev/us_treasury_curve: 1 pinned
   From its snapshot at 02f4b43, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Wrote chartbook.lock.
+Added to [dependencies] in /Users/you/treasury-rate-forecasts/chartbook.toml: "backofficedev/us_treasury_curve" = {}
 ```
 
 `chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes its pinned snapshot hash and commit to `chartbook.lock` (commit both files in git).

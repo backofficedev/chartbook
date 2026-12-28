@@ -6989,6 +6989,18 @@ def _sync_results_only_path(
     return records, new_listed
 
 
+def no_pipeline_at_its_top(checkout: Path) -> str:
+    """What to say of a ``git`` dependency whose repository has no chartbook.toml at its top: which folders have one."""
+    inside = sorted(found.parent.relative_to(checkout).as_posix() + "/" for found in checkout.glob("*/chartbook.toml"))
+    said = "its repository has no chartbook.toml at its top, and a git dependency is a repository that has one there"
+    if not inside:
+        return said
+    return (
+        f"{said}. It has one in {', '.join(inside[:5])}{', ...' if len(inside) > 5 else ''}: such a pipeline is read from its "
+        'snapshots, by its ID, "owner/name" = {}, or, inside the same repository, by its folder, { path = "../name" }'
+    )
+
+
 def _sync_dependency(
     key: str,
     directory: Optional[Path],
@@ -7026,7 +7038,9 @@ def _sync_dependency(
                 PinEvent(
                     "unreachable",
                     key,
-                    detail=f"no pipeline can be read at {directory} ({error})",
+                    detail=f"no pipeline can be read at {directory} ({error})"
+                    if (directory / "chartbook.toml").is_file()
+                    else no_pipeline_at_its_top(directory),
                 )
             )
         for record in pinned:

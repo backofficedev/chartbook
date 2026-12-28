@@ -984,6 +984,25 @@ def test_doit_list_with_pixi(template_dir, temp_dir):
 
 
 
+@pytest.mark.parametrize("manager", ["uv", "pip", "conda", "pixi"])
+def test_the_ruff_lines_of_the_readme(template_dir, temp_dir, manager):
+    """The code of a new project passes the check its README names, and the formatter leaves the assistant's files alone.
+
+    A later ruff formats the Python inside Markdown, so ``ruff format .`` rewrote the skill.
+    The settings were in pyproject.toml, which only a project made for uv keeps.
+    """
+    import tomli
+
+    ruff = shutil.which("ruff", path=str(Path(sys.executable).parent)) or shutil.which("ruff")
+    if ruff is None:
+        pytest.skip("ruff is not installed")
+    context = {**FULL_CONTEXT, "environment_manager": manager, "include_r_scripts": manager in ("conda", "pixi")}
+    project = Path(generate_project(template_dir, temp_dir, context))
+    checked = subprocess.run([ruff, "check", "--no-cache", "."], cwd=project, capture_output=True, text=True, encoding="utf-8")
+    assert checked.returncode == 0, checked.stdout
+    assert tomli.loads((project / "ruff.toml").read_text(encoding="utf-8"))["extend-exclude"] == [".claude"]
+
+
 class TestOneSourceForTheSkill:
     """The template hands every new project a copy of ChartBook's skill."""
 

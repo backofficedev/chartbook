@@ -44,6 +44,11 @@ def __getattr__(name: str):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+def __dir__():
+    # The modules above are loaded when asked for, so a plain dir(), and with it completion, would name none
+    return sorted({*globals(), *_LAZY_SUBMODULES})
+
+
 __all__ = [
     "__version__",
     "assets",

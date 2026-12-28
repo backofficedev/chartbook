@@ -512,8 +512,8 @@ def selected_snapshots(found, pipeline, repository=None, first_commit=None, comp
             "",
             "A repository with no remote is told from another by its first commit alone: amending the first commit, "
             "or `git init` anew, makes it another repository. Where the others are that pipeline's earlier history, "
-            "name the newest; where one is another pipeline, give it an ID of its own ([project] id in its "
-            f"chartbook.toml). `chartbook catalog disable {pipeline}` leaves the pipeline out of the catalog instead.",
+            "name the newest; where one is another pipeline, name the one that keeps this ID, and give the other an ID "
+            f"of its own for its next snapshot ([project] id in its chartbook.toml). `chartbook catalog disable {pipeline}` leaves the pipeline out of the catalog instead.",
         ]
         raise ValueError("\n".join(lines))
     return chosen

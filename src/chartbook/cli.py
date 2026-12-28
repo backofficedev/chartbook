@@ -43,6 +43,22 @@ def _check_sphinx_if_needed() -> None:
         _check_sphinx_installed()
 
 
+class _Path(click.Path):
+    """The path of a file or folder, with ``~`` read as the home folder.
+
+    The shell reads it on macOS and Linux, but not in quotes or in ``--to=~/x``, and cmd.exe never does: a folder
+    named ``~`` was made in the project, which nobody should have to delete by hand. Every option and argument
+    that takes a path is of this type (``./~`` is still a folder of that name).
+    """
+
+    def convert(self, value, param, ctx):
+        if isinstance(value, str) and value.startswith("~"):
+            import os
+
+            value = os.path.expanduser(value)
+        return super().convert(value, param, ctx)
+
+
 class _Group(click.Group):
     """A group that tells a user who types a command's old name what it is called now.
 
@@ -498,23 +514,23 @@ def _site_options(command):
     build script, so both take the same ones.
     """
     options = [
-        click.argument("output_dir", type=click.Path(), default="./docs", required=False),
-        click.option("--project-dir", type=click.Path(), help="Path to project directory"),
+        click.argument("output_dir", type=_Path(), default="./docs", required=False),
+        click.option("--project-dir", type=_Path(), help="Path to project directory"),
         click.option(
             "--publish-dir",
-            type=click.Path(),
+            type=_Path(),
             default="./_output/to_be_published/",
             help="Directory where files will be published",
         ),
         click.option(
             "--docs-build-dir",
-            type=click.Path(),
+            type=_Path(),
             default="./_docs",
             help="Directory where documentation will be built",
         ),
         click.option(
             "--temp-docs-src-dir",
-            type=click.Path(),
+            type=_Path(),
             default="./_docs_src",
             help="Directory where documentation source files are temporarily stored in two stage procedure",
         ),
@@ -621,8 +637,8 @@ def docs_generate(all_versions, **site):
 
 
 @docs.command("open")
-@click.argument("output_dir", type=click.Path(), default="./docs", required=False)
-@click.option("--project-dir", type=click.Path(), help="Path to project directory")
+@click.argument("output_dir", type=_Path(), default="./docs", required=False)
+@click.option("--project-dir", type=_Path(), help="Path to project directory")
 def docs_open(output_dir, project_dir):
     """Open the generated site in your default browser.
 
@@ -1372,11 +1388,11 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
 @main.command()
 @click.option(
     "--publish-dir",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Stage into this directory's <pipeline id> folder (default: _output/to_be_published in the project)",
 )
-@click.option("--project-dir", type=click.Path(), help="Path to project directory")
+@click.option("--project-dir", type=_Path(), help="Path to project directory")
 @click.option(
     "--allow-unpublished-links",
     is_flag=True,
@@ -1825,8 +1841,9 @@ def _kindless_ref_said(text, start_dir, command):
         lines = [command(replace(bare, kind=kind).explicit_str()) for kind in allowed]
         return f"{said} A #part names a value, which a claim or a table holds; write one of: " + "; ".join(lines)
     if not kinds:
+        prefix = f"{pipeline_text}:" if pipeline_text else ""
         return (
-            f"{said} Nothing here declares {bare.name!r}: write it as <kind>/{bare.name}, with the kind its "
+            f"{said} Nothing here declares {bare.name!r}: write it as {prefix}<kind>/{bare.name}, with the kind its "
             f"chartbook.toml gives it ({', '.join(KIND_TABLES)})."
         )
     lines = [command(replace(bare, kind=kind).explicit_str()) for kind in kinds]
@@ -1844,7 +1861,7 @@ def _kindless_ref_said(text, start_dir, command):
 )
 @click.option(
     "--project-dir",
-    type=click.Path(),
+    type=_Path(),
     help="Where to look for the pipeline: its chartbook.toml is found by "
     "walking up from here (default: the current directory)",
 )
@@ -1963,7 +1980,7 @@ def path_command(ref, kind, project_dir, list_files):
 @click.option(
     "--output-dir",
     "-o",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Directory to write data_glimpses.md in, made if it does not exist "
     "(default: current directory)",
@@ -1974,7 +1991,7 @@ def path_command(ref, kind, project_dir, list_files):
     default=50,
     help="File size threshold in MB above which to use memory-efficient loading (default: 50)",
 )
-@click.option("--project-dir", type=click.Path(), help="Path to project directory")
+@click.option("--project-dir", type=_Path(), help="Path to project directory")
 def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, project_dir):
     """Create a data glimpses report for the project's declared dataframes.
 
@@ -2087,8 +2104,8 @@ def index_group():
 
 
 @index_group.command("diff")
-@click.argument("before", type=click.Path(exists=True))
-@click.argument("after", type=click.Path(exists=True))
+@click.argument("before", type=_Path(exists=True))
+@click.argument("after", type=_Path(exists=True))
 @click.option("--json", "as_json", is_flag=True, help="Print the diff as JSON, for a script")
 @click.option(
     "--exit-code", is_flag=True, help="Exit 1 when the two differ, as `git diff --exit-code` does"
@@ -2310,7 +2327,7 @@ def _json_option(command):
 
 
 @main.group(cls=_Ls, invoke_without_command=True)
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 @_json_option
 @click.pass_context
 def ls(ctx, catalog, as_json):
@@ -2694,10 +2711,10 @@ def _search_records_from_manifest(manifest, base_dir=None):
     show_default=True,
     help="Maximum number of results to show (0 for all).",
 )
-@click.option("--catalog", type=click.Path(), default=None, help="Path to catalog.toml.")
+@click.option("--catalog", type=_Path(), default=None, help="Path to catalog.toml.")
 @click.option(
     "--project-dir",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Search a single local pipeline directory instead of the catalog.",
 )
@@ -3005,7 +3022,10 @@ def _say_another_repository_claims(report) -> None:
         f"  If this is the same pipeline, say so in {catalog or 'catalog.toml'}:\n\n"
         f'    [pipelines."{taken.pipeline}"]\n'
         f"    {mine['line']}\n\n"
-        f"  If it is another pipeline, give it an ID of its own: [project] id in its chartbook.toml.",
+        f"  If it is another pipeline, give it an ID of its own, [project] id in its chartbook.toml, for its next "
+        f"snapshot. This one keeps the ID it was made under, so write the other's line in the catalog all the same:\n\n"
+        f'    [pipelines."{taken.pipeline}"]\n'
+        f"    {others[0]['line']}",
         err=True,
     )
 
@@ -3203,7 +3223,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
 @click.option(
     "--catalog",
     "catalog_path",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Path to catalog.toml (uses default from settings if omitted)",
 )
@@ -3221,7 +3241,7 @@ def catalog_disable(pipeline_id, catalog_path):
 @click.option(
     "--catalog",
     "catalog_path",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="Path to catalog.toml (uses default from settings if omitted)",
 )
@@ -3552,7 +3572,7 @@ def data():
 @data.command("get-path")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 def data_get_path(pipeline, dataframe, catalog):
     """Get the path to a dataframe's file.
 
@@ -3578,7 +3598,7 @@ def data_get_path(pipeline, dataframe, catalog):
 @data.command("get-docs")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 def data_get_docs(pipeline, dataframe, catalog):
     """Print a dataframe's page: its facts, its write-up and its columns.
 
@@ -3611,7 +3631,7 @@ def data_get_docs(pipeline, dataframe, catalog):
 @data.command("get-docs-path")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 def data_get_docs_path(pipeline, dataframe, catalog):
     """Get the path to a dataframe's documentation source.
 
@@ -3698,7 +3718,7 @@ def _split_docs_id(text):
 @click.option("--pipeline", help="The pipeline: a bare name, a scoped ID or a repository URL")
 @_kind_options
 @click.option("--path", "as_path", is_flag=True, help="Print where the write-up's file is, not its text")
-@click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
+@click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, note, claim, as_path, catalog):
     """Print the documentation of a cataloged pipeline's asset, or with no asset its README.
 
@@ -4373,7 +4393,7 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
 
 
 @main.group("lock", invoke_without_command=True)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--check",
     "check_only",
@@ -4460,7 +4480,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
 
 @lock_cmd.command("inputs")
 @click.argument("names", nargs=-1)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--update",
     "-y",
@@ -4570,7 +4590,7 @@ def lock_inputs(names, project_dir, moving, check_only):
 
 @lock_cmd.command("outputs")
 @click.argument("names", nargs=-1)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--update",
     "-y",
@@ -4877,7 +4897,7 @@ def _unpinnable_bare_name(declared, name, stored):
 @click.argument("pipeline")
 @click.option("--as", "key", metavar="NAME", help="The name to know it by in code, PIPELINE by default (`NAME:dataframe`)")
 @click.option("--commit", metavar="COMMIT", help="Take its snapshots at this commit (the start of one), not the newest")
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 def add_command(pipeline, key, commit, project_dir):
     """Declare a dependency on another pipeline by its ID, and pin its newest snapshot from the store.
 
@@ -5128,7 +5148,7 @@ def _beside(project_dir, pipeline: str) -> bool:
 
 
 @main.command()
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--deep",
     is_flag=True,
@@ -5475,7 +5495,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
 
 
 @main.command("lineage")
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option("--check", is_flag=True, help="Exit 1 if there is any gap: for CI")
 @click.option(
     "--rehash",
@@ -5528,7 +5548,7 @@ def lineage_command(project_dir, check, rehash, as_json):
 @click.argument("script", required=False, default="build")
 @click.option(
     "--project-dir",
-    type=click.Path(),
+    type=_Path(),
     help="Path to the pipeline, or to a catalog (default: the current directory)",
 )
 @click.option(
@@ -5585,7 +5605,7 @@ def lineage_command(project_dir, check, rehash, as_json):
 @click.option(
     "--policy",
     "policy_path",
-    type=click.Path(),
+    type=_Path(),
     default=None,
     help="With --check: check required fields against the [policy] of this catalog (its catalog.toml, or its folder) instead of the pipeline's own",
 )
@@ -6111,7 +6131,7 @@ def _run_script(
 
 @main.command("restore")
 @click.argument("names", nargs=-1)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
 def restore_command(names, project_dir):
     """Put this pipeline's own assets back on disk, from its snapshots in the store.
 
@@ -6194,7 +6214,7 @@ def restore_command(names, project_dir):
 
 
 @main.command("upgrade")
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
 @click.option("--write", is_flag=True, help="Make the changes (by default they are only shown)")
 @click.option("--private-notebooks", is_flag=True, help="Write publish = false on each notebook with neither publish nor publishable")
 @click.option("--publish-notebooks", is_flag=True, help="Write publish = true on each notebook with neither publish nor publishable")
@@ -7249,7 +7269,7 @@ def _say_copied(done, verb: str) -> None:
 
 @store.command("export")
 @click.argument("pipeline")
-@click.option("--to", "to", required=True, type=click.Path(file_okay=False), help="The folder to write the export into")
+@click.option("--to", "to", required=True, type=_Path(file_okay=False), help="The folder to write the export into")
 @click.option("--latest", is_flag=True, help="Only the newest snapshot, every file it needs in its own folder")
 @click.option("--snapshot", "snapshots", multiple=True, metavar="COMMIT[@MADE_AT]", help="Only this snapshot (more than one may be given)")
 def store_export(pipeline, to, latest, snapshots):
@@ -7299,7 +7319,7 @@ def store_export(pipeline, to, latest, snapshots):
 
 
 @store.command("import")
-@click.argument("folder", type=click.Path(exists=True, file_okay=False))
+@click.argument("folder", type=_Path(exists=True, file_okay=False))
 def store_import(folder):
     """Copy the snapshots a folder holds into this machine's store.
 
@@ -8691,7 +8711,7 @@ def _trust_to_render_if_untrusted(folder, pipeline_id) -> bool:
 
 
 @main.command()
-@click.argument("path", type=click.Path(), required=False)
+@click.argument("path", type=_Path(), required=False)
 @click.option(
     "--render",
     "render_only",
@@ -9245,7 +9265,7 @@ def install_agents(ctx, force):
 
 
 @catalog.command("migrate")
-@click.option("--catalog", "catalog_path", type=click.Path())
+@click.option("--catalog", "catalog_path", type=_Path())
 def catalog_migrate(catalog_path):
     """Replace a folder catalog with catalog.toml, keeping an exact backup."""
     from chartbook.catalog_config import migrate
@@ -9337,7 +9357,7 @@ def ls_versions(ctx, as_json):
 
 @ls.command("claims")
 @_json_option
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
 def ls_claims(ctx, as_json, project_dir):
     """List declared claims in this pipeline with ID, name, format, and hashes."""
@@ -9390,7 +9410,7 @@ def claims_group():
 @claims_group.command("show")
 @click.argument("ref")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_show(ref, as_json, project_dir):
     """Display a claim's body, metadata, values/table, depends_on, and hashes."""
     from chartbook import claims as claims_mod
@@ -9440,7 +9460,7 @@ def claims_show(ref, as_json, project_dir):
 @click.argument("ref")
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_get(ref, as_unit, as_json, project_dir):
     """Print a single #part value from a claim (script-friendly for shell/R/Stata)."""
     from chartbook import claims as claims_mod
@@ -9537,8 +9557,8 @@ def _set_into(payload: dict, sets) -> dict:
 @claims_group.command("write")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry (repeatable; VALUE may be JSON or plain text)")
-@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a dict of the values)")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--from-json", "from_json", type=_Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a dict of the values)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_write(name, sets, from_json, project_dir):
     """Atomically write canonical TOML data to a claim's declared data_path."""
     import json as _json
@@ -9576,7 +9596,7 @@ _TABLE_FILES = {1: "display file", 2: "data file", 3: "display and data file"}
 
 @ls.command("tables")
 @_json_option
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
 def ls_tables(ctx, as_json, project_dir):
     """List declared tables in this pipeline with ID, files (display, data, or both), format, and hashes."""
@@ -9633,10 +9653,10 @@ def export_group():
 
 
 @export_group.command("tex")
-@click.argument("output", type=click.Path(dir_okay=False))
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.argument("output", type=_Path(dir_okay=False))
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 @click.option(
-    "--relative-to", type=click.Path(file_okay=False), default=None,
+    "--relative-to", type=_Path(file_okay=False), default=None,
     help="The folder the paper is compiled from (default: the first tex_files file's, else OUTPUT's)",
 )
 @click.option(
@@ -9691,7 +9711,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
 @tables_group.command("show")
 @click.argument("ref")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_show(ref, as_json, project_dir):
     """Display a table's files (display, data, or both), hashes, and its values or rows."""
     from chartbook import tables as tables_mod
@@ -9743,7 +9763,7 @@ def tables_show(ref, as_json, project_dir):
 @click.argument("ref")
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_get(ref, as_unit, as_json, project_dir):
     """Print one cell or value of a table, by table/x#row/column or table/x#group/value."""
     from chartbook import claims as claims_mod
@@ -9773,8 +9793,8 @@ def tables_get(ref, as_unit, as_json, project_dir):
 @tables_group.command("write")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry of a .toml table (repeatable)")
-@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a mapping for .toml tables, a list of row dicts for a keyed .csv)")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--from-json", "from_json", type=_Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a mapping for .toml tables, a list of row dicts for a keyed .csv)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_write(name, sets, from_json, project_dir):
     """Atomically write a table's structured data to its declared .toml or .csv."""
     import json as _json
@@ -9805,12 +9825,12 @@ def tables_write(name, sets, from_json, project_dir):
 
 
 @claims_group.command("check-tex")
-@click.argument("paths", nargs=-1, type=click.Path(exists=True, dir_okay=False))
-@click.option("--appendix", "appendices", multiple=True, type=click.Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
+@click.argument("paths", nargs=-1, type=_Path(exists=True, dir_okay=False))
+@click.option("--appendix", "appendices", multiple=True, type=_Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
 @click.option("--catalog-url", default=None, help="Base URL of your ChartBook catalog for clickable links in .xlsx appendices")
 @click.option("--no-follow-inputs", is_flag=True, default=False, help="Check only the files given, and none they read in (\\input, \\include, \\subfile, \\import, \\subimport, \\InputIfFileExists)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON results")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, project_dir):
     """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims and tables.
 
@@ -10101,11 +10121,11 @@ def _audit_command_body(
     metavar="AUDITOR.KEY=VALUE",
     help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
 )
-@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--policy", "policy_path", type=_Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
 @click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline or catalog")
 def claims_audit(
     ref,
     impact_ref,
@@ -10151,11 +10171,11 @@ def claims_audit(
     metavar="AUDITOR.KEY=VALUE",
     help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
 )
-@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--policy", "policy_path", type=_Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
 @click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline or catalog")
 def audit_cmd(
     ref,
     impact_ref,
@@ -10192,7 +10212,7 @@ def review_group():
 @click.option(
     "--file",
     "file_path",
-    type=click.Path(dir_okay=False),
+    type=_Path(dir_okay=False),
     default=None,
     help="Review TOML file to append to (default: ./reviews/<asset>.toml)",
 )
@@ -10210,7 +10230,7 @@ def review_group():
     metavar="KEY=TOML_LITERAL",
     help="Add a free-form TOML-typed field, e.g. score=95 or tags=[\"ivv\"] (repeatable)",
 )
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
     """Append one hash-bound [[review]] entry for ASSET_REF.
 
@@ -10273,8 +10293,8 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
 
 @main.command("link")
 @click.argument("pipeline")
-@click.argument("folder", type=click.Path(exists=True, file_okay=False))
-@click.option("--project-dir", type=click.Path())
+@click.argument("folder", type=_Path(exists=True, file_okay=False))
+@click.option("--project-dir", type=_Path())
 def link_command(pipeline, folder, project_dir):
     """Read a dependency's working files until chartbook.links.toml is removed."""
     from chartbook.links import add
@@ -10290,7 +10310,7 @@ def link_command(pipeline, folder, project_dir):
 @click.argument("url")
 @click.option("--pipelines", multiple=True, help="A pipeline, by its ID, whose snapshots go to this store; may be repeated")
 @click.option("--read-only", is_flag=True, help="Only read from it: no snapshot of yours goes into it")
-@click.option("--catalog", "catalog_path", type=click.Path(), help="Another catalog.toml than this machine's own")
+@click.option("--catalog", "catalog_path", type=_Path(), help="Another catalog.toml than this machine's own")
 def store_add(name, url, pipelines, read_only, catalog_path):
     """Add a store to the catalog; keep comments and list what it holds.
 
@@ -10319,7 +10339,10 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         if isinstance(candidate, FolderStore) and candidate.root.exists() and not candidate.root.is_dir():
             raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
-            raise ValueError(f"Store folder does not exist: {candidate}")
+            raise ValueError(
+                f"Store folder does not exist: {candidate}. Make the folder first; where it is a shared one, look whether its "
+                "drive is mounted, or its sync has ended."
+            )
         if isinstance(candidate, FolderStore) and not (candidate.root / "store.json").is_file() and any(
             not found.name.startswith(".") and found.name.lower() not in _LEFT_BY_A_DESKTOP for found in candidate.root.iterdir()
         ):
@@ -10369,7 +10392,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
 
 @store.command("remove")
 @click.argument("name")
-@click.option("--catalog", "catalog_path", type=click.Path())
+@click.option("--catalog", "catalog_path", type=_Path())
 def store_remove(name, catalog_path):
     """Remove a store from the catalog; its files are untouched."""
     from chartbook import tomlfile

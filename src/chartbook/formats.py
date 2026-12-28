@@ -79,6 +79,13 @@ ENDINGS = {
     "ipc": (".arrow", ".feather", ".ipc"),
 }
 
+#: Endings of tables that no reader here takes, and what each is in words.
+UNREAD_ENDINGS = {
+    ".xlsx": "an Excel workbook", ".xls": "an Excel workbook", ".xlsm": "an Excel workbook", ".xlsb": "an Excel workbook",
+    ".dta": "a Stata file", ".sas7bdat": "a SAS file", ".rds": "an R file", ".rdata": "an R file", ".rda": "an R file",
+    ".pkl": "a pickle", ".pickle": "a pickle", ".json": "a JSON file",
+}
+
 #: A CSV file with one of these endings is split on tabs, unless its
 #: ``read_options`` give a separator.
 _TAB_ENDINGS = (".tsv", ".tsv.gz")
@@ -195,6 +202,19 @@ def format_of_name(name: Union[str, Path]) -> Optional[str]:
     """The format a file's name says by its ending, or None."""
     ending = ending_of(name)
     return next((fmt for fmt, endings in ENDINGS.items() if ending in endings), None)
+
+
+def unread(path: Union[str, Path], format: Optional[str] = None) -> Optional[str]:
+    """What to say of a dataframe's path whose ending is another program's; None for any other, or where *format* is given."""
+    name = Path(str(path)).name
+    what = UNREAD_ENDINGS.get(Path(name).suffix.lower())
+    if what is None or format is not None:
+        return None
+    lines = ' (one record a line is read too, as .jsonl)' if what == "a JSON file" else ""
+    return (
+        f"{name} is {what}, which ChartBook does not read as a dataframe. Have the build write the table as "
+        f"parquet or CSV{lines}, or declare the file under [files]."
+    )
 
 
 def format_of(path: Union[str, Path], declared=None) -> str:
@@ -1599,6 +1619,7 @@ def _unreadable(shown: str, path, read: Reading, sources, reason: str) -> str:
             f"Write it in UTC, or in a time zone with a name, such as America/New_York."
         )
     text = f"{shown} could not be read as {NAMES[read.format]}, {_said(read, path)}. The reader said: {reason}."
+    other = unread(path, "said" if read.said_by == "format" else None)
     begins = _begins_as(sources) if isinstance(sources, str) and not is_glob_pattern(sources) else None
     if "schema" in reason and ("differ" in reason or "mismatch" in reason):
         # Files of one glob or folder with other columns: no format would read them as one
@@ -1620,6 +1641,8 @@ def _unreadable(shown: str, path, read: Reading, sources, reason: str) -> str:
             f"({pl.__version__}) wrote it, with a kind of column that this one does not have, such as a 128-bit integer. "
             f"For that, {upgrade_said('polars')}; or have the build write the column as another kind."
         )
+    elif other:
+        return f"{shown} was not read. {other}"
     else:
         text += (
             ' If it is a table stored another way, its entry in [dataframes] says which with '

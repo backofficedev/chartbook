@@ -143,9 +143,9 @@ A scope derived from a remote is in lowercase, and a reference must be too: `Acm
 Anywhere a pipeline reference is accepted (`data.load`, `chartbook data get-path`, `chartbook data get-docs`), three forms work:
 
 ```python
-data.load(pipeline="crsp_treasury", ...)                          # bare, if unambiguous
-data.load(pipeline="ftsfr/crsp_treasury", ...)                    # canonical
-data.load(pipeline="https://github.com/ftsfr/crsp_treasury", ...) # URL, normalized
+data.load(pipeline="crsp_treasury", dataframe="prices")                           # bare, if unambiguous
+data.load(pipeline="ftsfr/crsp_treasury", dataframe="prices")                     # canonical
+data.load(pipeline="https://github.com/ftsfr/crsp_treasury", dataframe="prices")  # URL, normalized
 ```
 
 If a bare name matches pipelines in more than one scope, chartbook errors and lists the candidates. See {design}`toml-format-v2` for why identity works this way.

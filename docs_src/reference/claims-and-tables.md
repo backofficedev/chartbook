@@ -77,7 +77,7 @@ c["peak"].value          # 5.0213
 c["peak"].as_unit("bps") # 502.13
 
 tables.get("table/table6#S1B1/alpha").as_unit("bps/mo")
-tables.load("table/table6").to_dataframe()  # polars DataFrame
+tables.load("table/table6").to_dataframe()  # a polars DataFrame, where the data is a .csv
 ```
 
 CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook claims get claim/<name>#<key> --as bps`, `chartbook claims write`, `chartbook ls tables`, `chartbook tables show <name>`, `chartbook tables get table/<name>#<row>/<col>`, `chartbook tables write`.

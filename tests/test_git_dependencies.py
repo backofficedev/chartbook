@@ -778,7 +778,13 @@ class TestPinning:
         report = lock.pin(downstream, git_cache=cache)
         (problem,) = report.problems
         assert problem.status == "unreachable" and problem.dependency == "acme/upstream"
-        assert "no pipeline can be read at" in problem.detail
+        assert "its repository has no chartbook.toml at its top" in problem.detail and "It has one in" not in problem.detail
+        # The slip that is likely: a repository of several pipelines, each in a folder
+        (upstream / "rates").mkdir()
+        (upstream / "rates" / "chartbook.toml").write_text("", encoding="utf-8")
+        _commit(upstream, "In a folder")
+        (problem,) = lock.update(downstream, git_cache=cache).problems
+        assert "It has one in rates/: " in problem.detail and str(cache.root) not in problem.detail, problem.detail
 
     def test_a_pin_is_a_clone_or_a_copy_and_never_a_link(self, downstream, upstream, cache, work, monkeypatch):
         """Decided: a pin must not change when a file it came from is rewritten.

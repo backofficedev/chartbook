@@ -5,9 +5,10 @@ that produce readable, actionable error messages for CLI users.
 """
 
 import difflib
+import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import Mapping, Optional, Sequence
 
 import click
 
@@ -193,10 +194,17 @@ class ManifestNotFoundError(FileNotFoundError):
         searched = " or ".join(str(d) for d in self.start_dirs)
         super().__init__(
             f"No chartbook.toml found in {searched}, or in any parent "
-            f"directory. A bare asset name resolves against the chartbook.toml "
-            f"of the pipeline you are in: run from inside a pipeline, or say "
-            f"which one with project_dir (--project-dir on the command line)."
+            f"directory. A name alone means an asset of the pipeline you are "
+            f"in: run from inside a pipeline, or say which one with project_dir "
+            f"(--project-dir on the command line). From anywhere, a dataframe "
+            f"in your store is 'pipeline:name', as in data.load('rates:yields')."
         )
+
+
+#: Endings that say a name is a file's: ``data.load("rates.csv")`` for the dataframe ``rates``.
+_FILE_ENDINGS = frozenset({
+    "csv", "tsv", "parquet", "feather", "arrow", "ipc", "jsonl", "json", "xlsx", "html", "png", "svg", "pdf", "tex", "ipynb", "md", "pkl", "joblib",
+})
 
 
 class AssetNotDeclaredError(LookupError):
@@ -212,6 +220,8 @@ class AssetNotDeclaredError(LookupError):
         kind: The kind of asset that was asked for.
         manifest_path: The chartbook.toml that was searched.
         declared: The asset names it does declare, by table.
+        elsewhere: What the name may be of the pipelines this one reads, as
+            references to type.
     """
 
     def __init__(
@@ -221,11 +231,13 @@ class AssetNotDeclaredError(LookupError):
         declared: dict[str, list[str]],
         kind: str = DEFAULT_KIND,
         example_path: Optional[str] = None,
+        elsewhere: Sequence[str] = (),
     ):
         self.name = name
         self.kind = kind
         self.manifest_path = manifest_path
         self.declared = declared
+        self.elsewhere = list(elsewhere)
 
         table = KIND_TABLES[kind]
         kind_of = {t: k for k, t in KIND_TABLES.items()}
@@ -241,13 +253,29 @@ class AssetNotDeclaredError(LookupError):
                 f"(in Python, chartbook.assets.path({other + '/' + name!r}))."
             )
         else:
-            close = difflib.get_close_matches(name, declared.get(table, []), n=1)
+            stem, _, ending = name.rpartition(".")
+            if self.elsewhere:
+                listed = " or ".join(repr(ref) for ref in self.elsewhere[:3])
+                lines.append(f"A pipeline this one reads has it: refer to it as {listed}.")
+            names = declared.get(table, [])
+            if stem and ending.lower() in _FILE_ENDINGS:
+                lines.append(f"An asset goes by its name in {manifest_path.name}, not by its file's.")
+                example_path = example_path and f"{example_path.rpartition('/')[0]}/{name}"
+                name = stem
+            close = difflib.get_close_matches(name, names, n=1)
             if close:
                 lines.append(f"Did you mean {close[0]!r}?")
-            lines += ["", "To register it, add a table to that file, for example:", ""]
-            lines.append(f"    [{table}.{name}]")
-            path_key = "data_path" if table == "claims" else "path"
-            lines.append(f'    {path_key} = "{example_path or "..."}"')
+            if name not in names:
+                lines += ["", "To register it, add a table to that file, for example:", ""]
+                # A dot in a bare key would make a table inside a table
+                key = name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else f'"{name}"'
+                lines.append(f"    [{table}.{key}]")
+                if table == "claims":  # a claim without its statement does not load
+                    lines.append('    body = "..."')
+                path_key = "data_path" if table == "claims" else "path"
+                lines.append(f'    {path_key} = "{example_path or "..."}"')
+                if table == "tables" and (example_path or "").endswith(".csv"):  # nor a CSV table without its key
+                    lines.append('    key_col = "..."')
 
         listing = "; ".join(
             f"{t}: {', '.join(names)}" for t, names in declared.items() if names

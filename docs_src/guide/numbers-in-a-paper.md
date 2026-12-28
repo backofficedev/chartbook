@@ -16,6 +16,8 @@ depends_on = ["us_treasury_curve:claim/curve_at_end", "treasury_rate_forecasts:t
 data_path = "./claims/forecast_band.toml"
 ```
 
+`depends_on` names what the numbers rest on. The two here are another pipeline's, so that pipeline goes under `[dependencies]` first, as in step 3; for your own, write `depends_on = ["dataframe/yields"]`, or leave the line out.
+
 Write each number in `body` as `[displayed value](#key)` so ChartBook can check it against that key in `data_path`. Your build script writes the values with `claims.write`:
 
 ```python

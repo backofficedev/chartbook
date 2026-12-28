@@ -1667,6 +1667,8 @@ def _warn_unknown_project_keys(project_raw: dict, source: str) -> None:
             if key in ("publish", "publishable"):
                 # An asset's key, never the project's: the README and the site's pages are always published
                 hint = " publish = false is set on an asset ([notes.<name>], [charts.<name>], ...), not on [project]."
+            elif key in _TOP_TABLES:  # as pyproject.toml has its dependencies
+                hint = f" It is a table of its own: write [{key}] on a line by itself, and its entries under that."
             warnings.warn(
                 f"{source}: unknown key {key!r} in [project] is ignored.{hint}",
                 UserWarning,

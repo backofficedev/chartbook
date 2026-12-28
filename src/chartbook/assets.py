@@ -55,6 +55,7 @@ is specified in ``docs_src/design/references.md``. A part, a revision and a
 registry parse, and are refused as not yet supported.
 """
 
+import difflib
 import hashlib
 import os
 import sys
@@ -814,7 +815,10 @@ def _docs_info(
                 return "path", plain, Path(kept[plain])
             entry = table(KIND_TABLES[ref.kind]).get(ref.name)
             if not isinstance(entry, dict):
-                raise KeyError(f"{pipeline_key} declares no {shown} in its newest snapshot")
+                has = sorted(str(name) for name in table(KIND_TABLES[ref.kind]))
+                close = difflib.get_close_matches(ref.name, has, n=1)
+                said = f" (did you mean {close[0]!r}?)" if close else f"; it has {', '.join(has[:10])}{', ...' if len(has) > 10 else ''}" if has else ""
+                raise KeyError(f"{pipeline_key} declares no {shown} in its newest snapshot{said}")
             if ref.kind == "note":
                 # A note is an asset, and a page of the documents: by its own path there, as declared
                 declared = entry.get("path") if isinstance(entry.get("path"), str) else ""
