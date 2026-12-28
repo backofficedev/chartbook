@@ -12,6 +12,8 @@ kind. The newest snapshot of both is in the store ``team`` and an older one in `
 - ``test_every_command_beside_another.py``
 - ``test_every_command_with_a_broken_file.py``
 - ``test_every_command_changes_only_what_it_may.py``
+- ``test_every_command_it_names_works.py``
+- ``test_every_command_by_another_path.py``
 
 Every command runs in this process, which takes a hundredth of a second for most, and :meth:`Computer.put_back` then writes back only
 what the command changed.

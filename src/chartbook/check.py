@@ -1054,12 +1054,15 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
     problem because a fresh clone is in that state on purpose, and
     ``chartbook lock inputs --check`` and ``run --frozen`` are the gates that fail on it.
     """
+    from chartbook.run import in_its_folder
+
     problems = []
     in_build = get_pipeline_dirs(manifest)
     is_catalog = manifest["project"]["type"] == "catalog"
     for pipeline_id, pipeline_dir in in_build.items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         toml_file = pipeline_dir / "chartbook.toml"
+        there = in_its_folder(pipeline_dir)
         pinned = _pinned_keys(pipeline_dir)
         too_little = _asks_for_too_little(pipeline_dir, toml_file)
         if too_little is not None:
@@ -1077,9 +1080,9 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     continue
                 if pinned is not None and key not in pinned:
                     warnings.warn(
-                        f"{toml_file}: [{table}] not pinned yet. `chartbook lock inputs` pins the newest "
+                        f"{toml_file}: [{table}] not pinned yet. `chartbook lock inputs{there}` pins the newest "
                         f"snapshot of {location.pipeline} in the store, as the first read of it does, "
-                        f"and so does `chartbook run` (the build). With a rev, it takes the newest "
+                        f"and so does `chartbook run{there}` (the build). With a rev, it takes the newest "
                         f"at or before it; with no snapshot and a [resolve] default_host set, its "
                         f"repository there.",
                         UserWarning,
@@ -1169,8 +1172,8 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     if entry.get("mode") == "results" else "pins its newest snapshot"
                 )
                 warnings.warn(
-                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs` {what}, "
-                    f"as the first read of it does, and so does `chartbook run` (the build).",
+                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs{there}` {what}, "
+                    f"as the first read of it does, and so does `chartbook run{there}` (the build).",
                     UserWarning,
                     stacklevel=2,
                 )

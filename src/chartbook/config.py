@@ -1246,13 +1246,18 @@ def forget_trust(path=None, url: Optional[str] = None) -> int:
     return removed
 
 
+def says_yes(variable: str) -> bool:
+    """Whether a variable of the environment that is yes or no says yes: it is set, and not to ``0``, ``false``, ``no``, ``off`` or nothing."""
+    return os.environ.get(variable, "").strip().lower() not in ("", "0", "false", "no", "off")
+
+
 def in_ci() -> bool:
     """Whether this runs in CI, as CI services say: ``CI`` set to a value that is not one of saying no.
 
-    ``CI=false`` (``CI=false npm run build``), ``0``, ``no``, ``off`` and an empty value say this is not CI,
-    and grant nothing: in CI the checkout is trusted to run.
+    ``CI=false`` (``CI=false npm run build``) says this is not CI, and grants nothing: in CI the checkout is
+    trusted to run.
     """
-    return os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no", "off")
+    return says_yes("CI")
 
 
 def _raw_for_write(path: Path) -> dict:
@@ -1737,13 +1742,15 @@ def write_global_settings(settings: dict) -> None:
     path = Path(os.path.realpath(get_global_settings_path()))
     if path.exists() and not path.is_file():
         raise ValueError(f"{path} is not a file; ChartBook's settings file is a TOML file there.")
+    import uuid
+
     # Edited in place, so the comments and the order a person wrote are kept
     document = tomlfile.parse_for_edit(path) if path.is_file() else tomlkit.document()
     _keep_in_step(document, settings)
     text = tomlkit.dumps(document)
     if path.is_file() and path.read_bytes() == text.encode("utf-8"):
         return
-    staged = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    staged = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         staged.write_text(text, encoding="utf-8", newline="\n")
         if path.is_file():

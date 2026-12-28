@@ -1989,11 +1989,11 @@ def run(
                 f"chartbook restore --project-dir {missing._quoted(folder)}" for folder in upstream_folders
             ]
             again = (f"{remake_command} --upstream" if upstream else remake_command) + there
-            lines = [f"\n  {command}{' ' * max(1, 28 - len(command))}puts {them} back" for command in restore]
+            lines = [f"\n  {command}{' ' * max(2, 28 - len(command))}puts {them} back" for command in restore]
             raise RunError(
                 "\n".join(said)
                 + "".join(lines)
-                + f"\n  {again}{' ' * max(1, 28 - len(again))}runs the build without {them}, which makes {them} again"
+                + f"\n  {again}{' ' * max(2, 28 - len(again))}runs the build without {them}, which makes {them} again"
                 + "\nNothing was built."
             )
 

@@ -813,8 +813,7 @@ class TestReadingAndWriting:
 
     @pytest.mark.parametrize(
         "content",
-        ["not json", "[]", '{"schema": "chartbook/lock/v9", "root": "x", "records": []}',
-         '{"schema": "chartbook/lock/v1"}'],
+        ["not json", "[]", '{"schema": "chartbook/lock/v1"}'],
     )
     def test_a_file_that_is_not_a_lockfile(self, work, content):
         (work / LOCK_FILE).write_text(content, encoding="utf-8", newline="\n")

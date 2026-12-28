@@ -226,7 +226,7 @@ def connection_for(source: Optional[str], public_url: str) -> Connection:
         host = machine.host
     else:
         where = "DATABRICKS_HOST"
-        host = host_of(os.environ.get("DATABRICKS_HOST", ""))
+        host = host_of(os.environ.get("DATABRICKS_HOST", "").strip())
         if os.environ.get("DATABRICKS_HOST", "").strip() and not host:
             raise BackendError(
                 "DATABRICKS_HOST is not a workspace's address: it is the host, as "

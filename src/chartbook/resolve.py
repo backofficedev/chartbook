@@ -2563,7 +2563,9 @@ def _note_an_undeclared_read(asset: "AssetRef", manifest_dir: Path) -> None:
 
 def batch() -> bool:
     """Whether this is a batch run, where every read of another pipeline must be one the lockfile records."""
-    return os.environ.get(BATCH_ENV_VAR, "").strip().lower() in ("1", "true", "yes")
+    from chartbook.config import says_yes
+
+    return says_yes(BATCH_ENV_VAR)
 
 
 #: Set while a check reads (``run --check``, ``audit``, ``claims check-tex``): nothing is written then. Its value
@@ -3076,7 +3078,7 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
         advice = (
             f". {'If not, its' if '(did you mean' in why else 'Its'} owner makes a snapshot with `chartbook snapshot`. If that is done, "
             f"it is in a store that is not read here: {other_store_said()}"
-            + ("." if os.environ.get("CHARTBOOK_STORE") else ", or, with no `chartbook` command on this computer, set CHARTBOOK_STORE to its folder.")
+            + ("." if os.environ.get("CHARTBOOK_STORE", "").strip() else ", or, with no `chartbook` command on this computer, set CHARTBOOK_STORE to its folder.")
         )
     error = AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}{advice}")
     return working(asset, why, error)
@@ -3202,12 +3204,14 @@ def _pinned_now(report, key: str) -> None:
     """Say what a pin on first read pinned, on stderr, as ``uv`` says what it locked."""
     import sys
 
+    from chartbook.run import in_its_folder
+
     if key in report.snapshots and any(e.dependency == key and e.status in ("pinned", "unlocked") for e in report.events):
         taken = report.snapshots[key]
         sys.stderr.write(
             f"{key}: pinned to its newest snapshot, {taken.commit[:7]}, made "
             f"{taken.made_at[:16].replace('T', ' ')} UTC ({report.lockfile.name}). "
-            f"`chartbook lock inputs --update {key}` moves it.\n"
+            f"`chartbook lock inputs --update {key}{in_its_folder(report.lockfile.parent)}` moves it.\n"
         )
     from chartbook import lock
 
