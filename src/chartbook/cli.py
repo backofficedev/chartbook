@@ -1825,8 +1825,9 @@ def _kindless_ref_said(text, start_dir, command):
         lines = [command(replace(bare, kind=kind).explicit_str()) for kind in allowed]
         return f"{said} A #part names a value, which a claim or a table holds; write one of: " + "; ".join(lines)
     if not kinds:
+        prefix = f"{pipeline_text}:" if pipeline_text else ""
         return (
-            f"{said} Nothing here declares {bare.name!r}: write it as <kind>/{bare.name}, with the kind its "
+            f"{said} Nothing here declares {bare.name!r}: write it as {prefix}<kind>/{bare.name}, with the kind its "
             f"chartbook.toml gives it ({', '.join(KIND_TABLES)})."
         )
     lines = [command(replace(bare, kind=kind).explicit_str()) for kind in kinds]
@@ -3005,7 +3006,10 @@ def _say_another_repository_claims(report) -> None:
         f"  If this is the same pipeline, say so in {catalog or 'catalog.toml'}:\n\n"
         f'    [pipelines."{taken.pipeline}"]\n'
         f"    {mine['line']}\n\n"
-        f"  If it is another pipeline, give it an ID of its own: [project] id in its chartbook.toml.",
+        f"  If it is another pipeline, give it an ID of its own, [project] id in its chartbook.toml, for its next "
+        f"snapshot. This one keeps the ID it was made under, so write the other's line in the catalog all the same:\n\n"
+        f'    [pipelines."{taken.pipeline}"]\n'
+        f"    {others[0]['line']}",
         err=True,
     )
 
