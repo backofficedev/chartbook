@@ -49,7 +49,7 @@ When another pipeline depends on a table that has data, its `chartbook.lock` nam
 
 ## LaTeX checking: `\cbcheck`, decorations, and `export tex`
 
-In LaTeX, `\cbcheck{written}{ref}` checks `written` against a claim value or table cell (`claim/...` or `table/...`). `\#` and `\_` inside `ref` are read as `#` and `_`.
+In LaTeX, `\cbcheck{written}{ref}` checks `written` against a claim value or table cell (`claim/...` or `table/...`). `\#`, `\_` and `\&` inside `ref` are read as `#`, `_` and `&`.
 
 Common regression-table decorations are stripped when parsing `written`:
 
@@ -63,6 +63,7 @@ Common regression-table decorations are stripped when parsing `written`:
 
 - **Checking and fact-checking workbooks:** `chartbook claims check-tex paper.tex --appendix appendix.tex --appendix fact-check.xlsx --catalog-url https://catalog.example/` checks all `\cbcheck` citations and writes numbered fact-checker appendices: LaTeX (`.tex`), Markdown (`.md`), or a styled Excel IV&V / legal sign-off workbook (`.xlsx`) with `Document Citations` and `Assets & Lineage` sheets and clickable catalog links. Listing `tex_files = ["paper/main.tex"]` in `[project]` makes `chartbook run --check` check them automatically.
 - **Which files are read:** the paper, and what it reads in with `\input`, `\include`, `\subfile`, `\import`, `\subimport` or `\InputIfFileExists`, and the file of a table it puts in with `\cbtable`. Paths are looked for as LaTeX does, from the main file's folder, and for an imported file from its own folder first. Comments, `verbatim`, and what follows `\end{document}` or `\endinput` are skipped.
+- **A macro of your own round `\cbcheck`,** `\newcommand{\chk}[2]{\cbcheck{#1}{claim/fit\##2}}`, is not read: what you give to `\chk` is not checked, and a note says so. Write `\cbcheck` where the number is.
 - **When a file is not there:** `\input{sections/intro}` or `\input{intro.tex}` fails the check. There is only a note, and the citations in the file are not checked, where git ignores the file (the build has not written it yet) or the project is not in git, the path is made of a macro (`\input{\PathToOutput/t.tex}`; list that file in `tex_files`), or the file is outside the project. A file the paper itself asks about first (`\IfFileExists`) never fails, nor does a bare name such as `\input{intro}`, which LaTeX may find elsewhere.
 - **Exporting macros:** `chartbook export tex paper/chartbook-values.tex` writes `\cbval{claim/...}{key}`, `\cbvallink{claim/...}{key}`, `\cbtable{...}`, and `\cbchart{...}` macros for `\input` in LaTeX. Pass `--catalog-url https://catalog.example/` to enable clickable `\href` links in `\cbvallink` and `\cbcheck` (toggleable in LaTeX with `\cbLinkstrue` / `\cbLinksfalse`; `\cbval` stays purely expandable). (With `--json`, `chartbook claims check-tex` lists each citation with its `macro`: `cbcheck`, `cbval`, `cbtable` or `cbchart`. See {doc}`json`.)
 - **Splitting manifests:** `[project] includes = ["./claims/*.toml"]` lets you split asset declarations across TOML files; paths inside them remain relative to the pipeline folder.

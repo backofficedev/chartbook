@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from chartbook import audit, index, reviews
+from chartbook import audit, claims, index, reviews
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.units import check_prose_match
@@ -145,3 +145,30 @@ def test_a_claim_drawn_in_a_note_has_the_values_its_page_has(tmp_path):
     drawn = SphinxWriter(built, theme="pipeline").drawn_html(record, "cb")
     for said in ("<td>1.5e+300</td>", "<td>2012</td>", "-1,250,000,000 USD", "0.42 decimal · SE 0.08", "a: 1, b: -2.000e-9 bps"):
         assert said in drawn, (said, drawn)
+
+
+# A paper's citations ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("own", [
+    r"\newcommand{\chk}[2]{\cbcheck{#1}{claim/n\##2}}", r"\newcommand\chk[2]{\cbcheck {#1}{claim/n\##2}}",
+    r"\def\chk#1#2{\cbcheck{#1}{claim/n\##2}}", r"\NewDocumentCommand{\chk}{m m}{\cbcheck{#1}{claim/n\##2}}", r"\let\chk\cbcheck", r"\let\chk=\cbcheck",
+])
+def test_a_macro_of_the_papers_own_round_cbcheck_is_said_to_be_unchecked(tmp_path, own):
+    """Its numbers were passed by without a word, and the check said OK."""
+    folder = _project(tmp_path / "rates", claims=CLAIM)
+    paper = folder / "main.tex"
+    paper.write_text(own + "\n" + r"\chk{999}{n} \cbcheck{600}{claim/n\#n}", encoding="utf-8")
+    result = CliRunner().invoke(main, ["claims", "check-tex", str(paper), "--project-dir", str(folder)])
+    assert result.exit_code == 0 and "\\chk" in result.output and "no number given to it is checked" in " ".join(result.output.split())
+
+
+def test_cbchecks_own_definitions_are_no_macro_round_it(tmp_path):
+    folder = _project(tmp_path / "rates", claims={"n": {"body": "Words.", "data": {"n": {"value": 600, "unit": "bps"}}}})
+    exported = CliRunner().invoke(main, ["export", "tex", str(folder / "values.tex"), "--project-dir", str(folder)])
+    assert exported.exit_code == 0, exported.output
+    paper = folder / "main.tex"
+    paper.write_text("\\input{values.tex}\n\\providecommand{\\cbcheck}[2]{#1}\n\\renewcommand\\cbcheck[2]{#1}\n\\cbcheck{6}{claim/n\\#n?as=pct\\&tol=1}", encoding="utf-8")
+    notes: list = []
+    (result,) = claims.check_tex_files([paper], folder, notes=notes)
+    assert notes == [] and result.ok, result.message  # and \\& in a reference is &, as \\# is #

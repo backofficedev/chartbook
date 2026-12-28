@@ -1712,6 +1712,10 @@ _XPARSE_MACROS = frozenset({"NewDocumentCommand", "RenewDocumentCommand", "Provi
 _BARE_INPUT_RE = re.compile(r"[^\s{}\\%]+")
 _CONTROL_RE = re.compile(r"\\([A-Za-z@]+)\*?")
 _NAME_ONLY_RE = re.compile(r"\\[A-Za-z@]+")
+#: A \cbcheck in the body of the paper's own macro, given its two arguments (its own definition has none)
+_WRAPS_CBCHECK_RE = re.compile(r"\\cbcheck\s*\{")
+#: Another name for \cbcheck: \let\chk\cbcheck, \let\chk=\cbcheck
+_LET_CBCHECK_RE = re.compile(r"\s*(\\[A-Za-z@]+)\s*=?\s*\\cbcheck(?![A-Za-z@])")
 #: The name and the body of a \cbtable's definition in `chartbook export tex`'s file
 _EXPORT_TABLE_NAME_RE = re.compile(r"\s*cb@table@\\detokenize\{([^{}]*)\}\s*")
 _EXPORT_TABLE_INPUT_RE = re.compile(r"\s*\\input\{([^{}]*)\}\s*")
@@ -1918,7 +1922,7 @@ def _parse_cbcheck_ref(raw_ref: str) -> tuple[str, dict[str, str]]:
     from urllib.parse import parse_qsl
 
     # Written in a .tex file, # and _ are escaped where tabularx, \caption and beamer need them: \# and \_
-    ref_part = raw_ref.strip().replace("\\#", "#").replace("\\_", "_")
+    ref_part = raw_ref.strip().replace("\\#", "#").replace("\\_", "_").replace("\\&", "&")
     query: dict[str, str] = {}
     if "?" in ref_part:
         ref_part, qstr = ref_part.split("?", 1)
@@ -2005,6 +2009,10 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             break
         if cmd != "iffalse":  # its block is passed over whole, below
             nesting.command(text, cmd, cmd_end)
+        if cmd == "let" and (alias := _LET_CBCHECK_RE.match(text, cmd_end)):
+            events.append(("wrapper", (alias.group(1), _line_at(i))))
+            i = alias.end()
+            continue
         if cmd in _NAMES_FOLLOW:
             i = _after_names(text, cmd, cmd_end)
             continue
@@ -2060,13 +2068,17 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 table_input = _EXPORT_TABLE_INPUT_RE.fullmatch(body) if body is not None else None
                 if table_name and table_input:
                     events.append(("cbtable_def", (table_name.group(1), table_input.group(1).strip())))
+                elif name_text is None and m2 and body and _WRAPS_CBCHECK_RE.search(body):
+                    events.append(("wrapper", (m2.group(0), _line_at(i))))
                 i = after
                 continue
             # \newcommand[*]{\foo}[n][default]{body}
+            own_name: Optional[str] = None
             if j < n and text[j] == "{":
-                _, j = _read_brace_group(text, j)
+                own_name, j = _read_brace_group(text, j)
             elif j < n and text[j] == "\\":
                 m2 = _NAME_ONLY_RE.match(text, j)
+                own_name = m2.group(0) if m2 else None
                 j = m2.end() if m2 else j + 1
             if cmd in _XPARSE_MACROS:
                 _, j = _read_brace_group(text, _skip_ws_and_comments(text, j))
@@ -2078,7 +2090,9 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 else:
                     break
             j = _skip_ws_and_comments(text, j)
-            _, after = _read_brace_group(text, j)
+            body, after = _read_brace_group(text, j)
+            if own_name and body and _WRAPS_CBCHECK_RE.search(body):
+                events.append(("wrapper", (own_name.strip(), _line_at(i))))
             i = after
             continue
 
@@ -2198,7 +2212,7 @@ def _a_project_file(target: str, main_dir: Path, root_dir: Path) -> bool:
 
 @dataclass(frozen=True)
 class TexNote:
-    """Something worth saying of a paper's ``\\input`` that is no failure: a file not made yet, one outside the project.
+    """Something worth saying of a paper that is no failure: an ``\\input`` not made yet or outside the project, a macro round ``\\cbcheck``.
 
     Its citations are unchecked, and the note says why and what to do.
     """
@@ -2360,6 +2374,12 @@ def scan_tex_cbchecks(
                             notes.append(note)
                     elif child not in active_stack:
                         _walk(child, root, active_stack, (child.parent, *folders) if payload.moves else folders)
+                elif kind == "wrapper" and notes is not None:
+                    name, at = payload
+                    notes.append(TexNote(resolved, at, (
+                        f"{name} is a macro of the paper's own round \\cbcheck, and is not read as one: no number given to it is "
+                        f"checked. Write \\cbcheck{{written}}{{claim#part}} where the number is."
+                    )))
                 elif kind == "cbtable_def":
                     table_inputs[payload[0]] = payload[1]
                 elif kind == "cbtable" and follow_inputs:
