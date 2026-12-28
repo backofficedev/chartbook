@@ -55,7 +55,7 @@ SECTIONS = ("dataframes", "charts", "tables", "notebooks", "notes", "models", "f
 
 
 def upgrade_said(folder: Union[str, Path]) -> str:
-    """The sentence every refusal of an old key ends with: the command that shows the changes, and the one that makes them.
+    """What every refusal of an old key ends with: the command that shows the changes. That one names the one that makes them.
 
     ``--project-dir`` is named only where the project is not the current
     folder, and then as the folder is from here where it is inside it.
@@ -68,12 +68,9 @@ def upgrade_said(folder: Union[str, Path]) -> str:
     except OSError:
         here = False
     if here:
-        return "`chartbook upgrade` shows the changes for the whole file, and `chartbook upgrade --write` makes them."
+        return "To see the changes for the whole file: `chartbook upgrade`"
     shown = display_path(Path(folder), relative_to=Path.cwd())
-    return (
-        f"`chartbook upgrade --project-dir {_quoted(shown)}` shows the changes for the whole file, and "
-        f"`chartbook upgrade --write --project-dir {_quoted(shown)}` makes them."
-    )
+    return f"To see the changes for the whole file: `chartbook upgrade --project-dir {_quoted(shown)}`"
 
 
 @dataclass
@@ -745,9 +742,9 @@ def manifest_of(project_dir: Union[str, Path]) -> Path:
     for name in ("catalog.toml", "chartbook.toml"):
         if (folder / name).is_file():
             return folder / name
-    raise FileNotFoundError(
-        f"No chartbook.toml found in directory: {folder}. Run the command in the project's folder, or name it with --project-dir."
-    )
+    from chartbook.errors import no_manifest_said
+
+    raise FileNotFoundError(no_manifest_said(folder))
 
 
 def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan:

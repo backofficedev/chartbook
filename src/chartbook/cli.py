@@ -584,7 +584,7 @@ def _say_site_look() -> None:
 
     line = describe_site_look()
     if line:
-        click.echo(line, err=True)
+        click.echo(_say.paths_near(line), err=True)
 
 
 def _default_catalog_path():
@@ -682,7 +682,7 @@ def _site_options(command):
     return command
 
 
-@main.group(cls=_Docs)
+@main.group(cls=_Docs, short_help="Build and open the project's site")
 def docs():
     """The documentation site: `build` renders it, `open` opens it.
 
@@ -693,7 +693,7 @@ def docs():
     """
 
 
-@docs.command("build")
+@docs.command("build", short_help="Build the project's site")
 @_site_options
 @click.option(
     "--all-versions",
@@ -726,7 +726,7 @@ def docs_generate(all_versions, **site):
     _render_site(**site, all_versions=all_versions)
 
 
-@docs.command("open")
+@docs.command("open", short_help="Open the project's site in your browser")
 @click.argument("output_dir", type=_Path(), default="./docs", required=False)
 @click.option("--project-dir", type=_Path(), help="Path to project directory")
 def docs_open(output_dir, project_dir):
@@ -1496,7 +1496,7 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
     )
 
 
-@main.command()
+@main.command(short_help="Copy a pipeline's publishable files into a folder")
 @click.option(
     "--publish-dir",
     type=_Path(),
@@ -1582,17 +1582,10 @@ def publish(
                 reviews_left_out=reviews_left_out,
             )
         summary = staged_asset_summary(manifest)
-        click.echo(f"Staged {staged} file{'' if staged == 1 else 's'} into {publish_dir}.")
-        if summary:
-            parts = [f"{len(names)} {section}" for section, names in summary.items()]
-            click.echo("Staged assets: " + ", ".join(parts) + ".")
-            if summary.get("notebooks"):
-                nb_list = ", ".join(summary["notebooks"])
-                click.echo(
-                    f"Notebooks staged ({len(summary['notebooks'])}): {nb_list}. Since ChartBook 0.7.0 every "
-                    f"notebook is published unless its entry says publish = false: write that on any you want "
-                    f"to keep out."
-                )
+        click.echo(f"Staged {_counted(staged, 'file')} in {_near(publish_dir)}")
+        for line in _table([(_counted(len(names), section[:-1]), _printable(", ".join(names))) for section, names in summary.items()], titles=1):
+            click.echo(line)
+        click.echo("To keep one out, write `publish = false` in its entry.")
         unstaged = in_a_source(manifest)
         if unstaged:
             click.echo(
@@ -1628,7 +1621,7 @@ def push():
     claimed here so that nothing else takes it first.
     """
     _say.error(
-        "`chartbook push` does nothing yet: it is kept for sending a pipeline to a registry.\n"
+        "This command does nothing yet: it is kept for sending a pipeline to a registry.\n"
         "To copy a pipeline's publishable files into a folder:\n  chartbook publish"
     )
     raise SystemExit(1)
@@ -1850,7 +1843,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         numbers = {what: sum(len(p.get(section) or {}) for p in pipelines) for section, what in sections.items()}
         has = [_counted(number, what) for what, number in numbers.items() if number]
         has = ", ".join(has or ["nothing declared yet"]) + _papers_checked(manifest, project_dir)
-        click.echo(f"{shown}: {_say.good('OK')} ({has}{'; ' + outputs if outputs else ''})")
+        _say.line(f"{shown}: {_say.good('OK')} ({has}{'; ' + outputs if outputs else ''})")
     # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
     # mistake. On stderr, as a warning is: what is on stdout is a problem to mend, or the line that says there is none
     if not_built and not problems and nothing_is_built(manifest, project_dir):
@@ -1976,7 +1969,7 @@ def _kindless_ref_said(text, start_dir, command):
     return f"{said} {bare.name!r} is declared as {len(lines)} kinds; write one of: " + "; ".join(lines)
 
 
-@main.command("path")
+@main.command("path", short_help="Print the path of an asset's file")
 @click.argument("ref")
 @click.option(
     "--kind",
@@ -2090,7 +2083,7 @@ def path_command(ref, kind, project_dir, list_files):
         click.echo(str(asset_path))
 
 
-@main.command()
+@main.command(short_help="Write a report that describes the project's data")
 @click.option(
     "--no-samples",
     is_flag=True,
@@ -2141,6 +2134,11 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     from chartbook.create_data_glimpses import main as create_data_glimpses_main
 
     project_dir = resolve_project_dir(project_dir)
+    if not (project_dir / "chartbook.toml").is_file():
+        from chartbook.errors import no_manifest_said
+
+        _say.error(no_manifest_said(project_dir))
+        raise SystemExit(1)
     # The report reads the files the manifest names: in a folder the user
     # has not trusted, as a build of files from a store, nothing outside it
     untrusted = _require_trust_to_render(project_dir)
@@ -2238,12 +2236,12 @@ def _get_pipeline_name(pipeline_manifest):
     return pipeline_manifest.get("project", {}).get("name", "Unknown")
 
 
-@main.group("index")
+@main.group("index", short_help="Compare the index.json of two builds")
 def index_group():
     """Read the index.json a build writes beside the site."""
 
 
-@index_group.command("diff")
+@index_group.command("diff", short_help="Say what changed between two builds")
 @click.argument("before", type=_Path(exists=True))
 @click.argument("after", type=_Path(exists=True))
 @click.option(
@@ -2456,7 +2454,7 @@ def _ls_records(manifest, kinds=None):
     return [record for record in records if kinds is None or record["kind"] in kinds]
 
 
-@main.group(cls=_Ls, invoke_without_command=True)
+@main.group(cls=_Ls, invoke_without_command=True, short_help="List the pipelines in your catalog, and what each has")
 @click.option("--catalog", type=_Path(), help="Path to catalog.toml")
 @click.pass_context
 def ls(ctx, catalog):
@@ -2538,7 +2536,7 @@ def _say_nothing_listed(manifest, what) -> None:
     click.echo(f"No {what} in " + ("the catalog." if is_catalog else f"{manifest['project']['id']}."))
 
 
-@ls.command("pipelines")
+@ls.command("pipelines", short_help="List the pipelines")
 @click.pass_context
 def ls_pipelines(ctx):
     """List the pipelines."""
@@ -2570,14 +2568,14 @@ def _list_assets(ctx, kind) -> None:
             click.echo(f"and {more} more of {_printable(pipeline_id)}")
 
 
-@ls.command("dataframes")
+@ls.command("dataframes", short_help="List the dataframes of every pipeline")
 @click.pass_context
 def ls_dataframes(ctx):
     """List the dataframes of every pipeline."""
     _list_assets(ctx, "dataframe")
 
 
-@ls.command("charts")
+@ls.command("charts", short_help="List the charts of every pipeline")
 @click.pass_context
 def ls_charts(ctx):
     """List the charts of every pipeline."""
@@ -2753,7 +2751,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
     return records
 
 
-@main.command("search")
+@main.command("search", short_help="Search the catalog, or this project")
 @click.argument("query", required=False, default="")
 @click.option(
     "-t",
@@ -3111,13 +3109,13 @@ def _resolve_catalog_toml_path(catalog_path):
         raise click.ClickException(str(error)) from None
 
 
-@main.group(cls=_Catalog)
+@main.group(cls=_Catalog, short_help="Build and open the catalog of every snapshot")
 def catalog():
     """Manage the chartbook catalog."""
     pass
 
 
-@catalog.command("init")
+@catalog.command("init", short_help="Make your catalog, ~/.chartbook/catalog.toml")
 @click.option("--title", default="My Catalog", show_default=True, help="The catalog site's title")
 def catalog_init(title):
     """Make this machine's catalog, ~/.chartbook/catalog.toml, over its store.
@@ -3275,7 +3273,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
     raise click.ClickException(f"{catalog_toml} is an old catalog. Run `chartbook catalog migrate`.")
 
 
-@catalog.command("disable")
+@catalog.command("disable", short_help="Leave a pipeline out of the catalog")
 @click.argument("pipeline_id")
 @click.option(
     "--catalog",
@@ -3293,7 +3291,7 @@ def catalog_disable(pipeline_id, catalog_path):
     _set_pipeline_disabled(pipeline_id, catalog_path, disabled=True)
 
 
-@catalog.command("enable")
+@catalog.command("enable", short_help="Take a pipeline back into the catalog")
 @click.argument("pipeline_id")
 @click.option(
     "--catalog",
@@ -3350,7 +3348,7 @@ def _no_catalog_there(path) -> None:
     raise SystemExit(1)
 
 
-@catalog.command("build")
+@catalog.command("build", short_help="Build the catalog's site")
 @click.option(
     "-f",
     "--force-write",
@@ -3539,7 +3537,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
         _remind_of_gc(no_gc_reminder)
 
 
-@catalog.command("open")
+@catalog.command("open", short_help="Open the catalog's site in your browser")
 @click.pass_context
 def catalog_open(ctx):
     """Open the global catalog's site in your default browser.
@@ -3596,7 +3594,7 @@ def catalog_open(ctx):
     elif said and index_path.is_file():
         _say.to_type(f"{said} Opening it as it is. To bring it up to date:", "chartbook catalog build", err=True)
     if not index_path.is_file():
-        _say.error("The catalog's site has not been built yet. Run `chartbook catalog build`.")
+        _say.error("The catalog's site has not been built yet. To build it: `chartbook catalog build`")
         raise SystemExit(1)
 
     import webbrowser
@@ -3615,13 +3613,13 @@ def catalog_open(ctx):
 # =============================================================================
 
 
-@main.group()
+@main.group(short_help="Print the paths and pages of dataframes")
 def data():
     """Data operations (get paths, docs)."""
     pass
 
 
-@data.command("get-path")
+@data.command("get-path", short_help="Print the path of a dataframe's file")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
 @click.option("--catalog", type=_Path(), help="Path to catalog.toml")
@@ -3650,7 +3648,7 @@ def data_get_path(pipeline, dataframe, catalog):
         raise SystemExit(1)
 
 
-@data.command("get-docs")
+@data.command("get-docs", short_help="Print a dataframe's page: its facts, write-up and columns")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
 @click.option("--catalog", type=_Path(), help="Path to catalog.toml")
@@ -3686,7 +3684,7 @@ def data_get_docs(pipeline, dataframe, catalog):
         raise SystemExit(1)
 
 
-@data.command("get-docs-path")
+@data.command("get-docs-path", short_help="Print the path of a dataframe's write-up")
 @click.option("--pipeline", required=True, help="Pipeline ID")
 @click.option("--dataframe", required=True, help="Dataframe ID")
 @click.option("--catalog", type=_Path(), help="Path to catalog.toml")
@@ -3774,7 +3772,7 @@ def _split_docs_id(text):
     return head, tail
 
 
-@main.command("get-docs")
+@main.command("get-docs", short_help="Print a pipeline's or an asset's documentation")
 @click.argument("asset_id", metavar="[ID]", required=False)
 @click.option("--pipeline", help="The pipeline: a bare name, a scoped ID or a repository URL")
 @_kind_options
@@ -4239,8 +4237,7 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
     if listing is not None:
-        for line in missing.said(listing, again=again, done="pinned"):
-            click.echo(line, err=True)
+        _say_not_in_store(missing.said(listing, again=again, done="pinned"))
     if _answer:
         _answer.pinned(report, listing)
     _say_not_pinned([event for event in report.problems if event.dependency not in listed], bool(listed))
@@ -4439,7 +4436,7 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
     return not report.ok
 
 
-@main.group("lock", invoke_without_command=True)
+@main.group("lock", invoke_without_command=True, short_help="Pin what is read, and lock what is built")
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
     "--check",
@@ -4527,7 +4524,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
         raise SystemExit(1)
 
 
-@lock_cmd.command("inputs")
+@lock_cmd.command("inputs", short_help="Pin the dependencies that have no pin, or move pins (--update)")
 @click.argument("names", nargs=-1)
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
@@ -4621,8 +4618,7 @@ def lock_inputs(names, project_dir, moving, check_only):
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
     if listing is not None:
-        for line in missing.said(listing, again="chartbook lock inputs", done="pinned"):
-            click.echo(line, err=True)
+        _say_not_in_store(missing.said(listing, again="chartbook lock inputs", done="pinned"))
     if _answer:
         _answer.pinned(report, listing)
     if report.problems:
@@ -4633,7 +4629,7 @@ def lock_inputs(names, project_dir, moving, check_only):
             _run_pin(project_dir, dependencies=list(names), again="chartbook lock inputs")
 
 
-@lock_cmd.command("outputs")
+@lock_cmd.command("outputs", short_help="Lock the dataframes this pipeline builds, or verify them")
 @click.argument("names", nargs=-1)
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option(
@@ -4948,7 +4944,7 @@ def _unpinnable_bare_name(declared, name, stored):
     return f"a bare ID the store at {stored.where} has no snapshot of, so it cannot be pinned"
 
 
-@main.command("add")
+@main.command("add", short_help="Declare a dependency on another pipeline, and pin it")
 @click.argument("pipeline")
 @click.option("--as", "key", metavar="NAME", help="The name to know it by in code, PIPELINE by default (`NAME:dataframe`)")
 @click.option("--commit", metavar="COMMIT", help="Take its snapshots at this commit (the start of one), not the newest")
@@ -5189,8 +5185,17 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                 nowhere = False  # a store that is away or cannot be read: said by the pin
             if nowhere and not pinned:
                 # It may be one yet to be built here, or a slip: the project does not build until it is one or the other
-                held = f"the stores hold {', '.join(stored.ids[:8])}{' and more' if len(stored.ids) > 8 else ''}" if stored.ids else "the stores hold no snapshots"
-                click.echo(f"No store has a snapshot of {pipeline} ({held}). If that is not the ID you meant, delete the line and add the right one.", err=True)
+                click.echo(f"If {pipeline} is not the ID you meant, delete that line and add the right one.", err=True)
+                if stored.ids:
+                    click.echo(f"Your stores have: {', '.join(stored.ids[:8])}{' and more' if len(stored.ids) > 8 else ''}", err=True)
+
+
+def _say_not_in_store(said: list) -> None:
+    """The list of what is to be built first (:func:`chartbook.missing.said`): the error, and below it each pipeline with what to type."""
+    first, *rest = said
+    _say.error(first)
+    for line in rest:
+        _say.line(line, err=True)
 
 
 def _beside(project_dir, pipeline: str) -> bool:
@@ -5555,7 +5560,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     return lines
 
 
-@main.command("lineage")
+@main.command("lineage", short_help="Show where this pipeline's data comes from")
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option("--check", is_flag=True, help="Exit 1 if there is any gap: for CI")
 @click.option(
@@ -6137,8 +6142,7 @@ def _run_script(
                 ) if given
             )
             said = missing.said(report.not_in_store, again=again)
-            for line in said:
-                click.echo(line, err=True)
+            _say_not_in_store(said)
             if _answer:
                 _answer.fail(*said)
             if report.reason == runner.NOT_IN_STORE:
@@ -6196,7 +6200,7 @@ def _run_script(
         _say.to_type(f"For other pipelines to read it, {first}", *again, f"chartbook snapshot{there}")
 
 
-@main.command("restore")
+@main.command("restore", short_help="Put back files marked `keep = true` from a snapshot")
 @click.argument("names", nargs=-1)
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
 def restore_command(names, project_dir):
@@ -6265,8 +6269,10 @@ def restore_command(names, project_dir):
         )
         if name in report.remarks:
             click.echo(f"  {_printable(report.remarks[name])}")
+    asked = bool(names and not report.put_back)
     for name, why in report.left:
-        click.echo(f"{name}: not put back: {_printable(why)}", err=True)
+        said = f"{name} was not put back: {_printable(why)}"
+        _say.error(said) if asked and len(report.left) == 1 else click.echo(said, err=True)
     for path in report.arriving:
         click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if _answer:
@@ -6281,7 +6287,7 @@ def restore_command(names, project_dir):
         raise SystemExit(1)
 
 
-@main.command("upgrade")
+@main.command("upgrade", short_help="Rewrite an older chartbook.toml for this ChartBook")
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
 @click.option("--write", is_flag=True, help="Make the changes (by default they are only shown)")
 @click.option("--private-notebooks", is_flag=True, help="Write publish = false on each notebook with neither publish nor publishable")
@@ -6393,18 +6399,18 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
             raise SystemExit(1)
     if write:
         if plan.files[0].path.name == "chartbook.toml" and not plan.by_hand and not plan.old_catalog:
-            click.echo(f"Check it with: {missing.typed(['chartbook', 'run', '--check', *(('--project-dir', project_dir) if project_dir else ())])}")
+            _say.to_type("To check it:", missing.typed(["chartbook", "run", "--check", *(("--project-dir", project_dir) if project_dir else ())]))
     elif plan.changed or asked:
         flag = ("--publish-notebooks",) if publish_notebooks else ("--private-notebooks",) if private_notebooks or asked else ()
-        click.echo(
-            f"Nothing was written. To make {'these changes' if plan.changed else 'the choice'}: {typed('--write', *flag)}"
-            + (" (or --publish-notebooks)" if asked else "")
+        _say.to_type(
+            f"Nothing was written. To make {'these changes' if plan.changed else 'the choice'}{' (or with --publish-notebooks)' if asked else ''}:",
+            typed("--write", *flag),
         )
     if plan.by_hand or (not write and (plan.changed or asked)):
         raise SystemExit(1)
 
 
-@main.group()
+@main.group(short_help="Look after the stores that keep snapshots")
 def store():
     """Look after the named stores that keep pinned files and snapshots.
 
@@ -6418,7 +6424,7 @@ def store():
     """
 
 
-@store.command("ls")
+@store.command("ls", short_help="List the snapshots in your stores, with their sizes")
 @click.argument("pipeline", required=False)
 @click.option("--store", "store_name", help="List one named catalog store")
 def store_ls(pipeline, store_name):
@@ -6461,7 +6467,7 @@ def store_ls(pipeline, store_name):
         records = getattr(the_store, "records", None)
         if records is None:
             continue  # a store of a kind that keeps no folders to list
-        label = f"Store {name}: {the_store}" if name else f"Store: {the_store}"
+        label = f"Store {name}: {_near(the_store)}" if name else f"Store {_near(the_store)}"
         about = {"store": name or "default", "url": str(the_store), "reachable": bool(reachable), "message": None}
         if _answer:
             _answer.add(stores=about)
@@ -6486,8 +6492,8 @@ def store_ls(pipeline, store_name):
                 about.update(message=_said(error))
             continue
         found.sort(key=lambda r: (r.pipeline, r.made_at))
-        if len(stores) > 1 or name:
-            click.echo(f"Store {name or the_store}: {the_store}" if name else f"Store: {the_store}")
+        if (len(stores) > 1 or name) and (found or pipeline is None):
+            click.echo(f"{_say.bold(name)}   {_near(the_store)}" if name else _near(the_store))
         # A record this ChartBook cannot read is not listed, and is not passed over in silence: one a
         # later ChartBook wrote says so, and how to get that one
         from chartbook import snapshot as snapshots
@@ -6557,7 +6563,7 @@ def store_ls(pipeline, store_name):
     if said_complete or said_shared:
         # One line: the store's README says how snapshots are removed
         if said_shared:
-            _say.line("An increment needs the complete snapshot before it, so delete neither by hand: `chartbook store gc` clears what can go.")
+            _say.to_type("An increment needs the snapshot before it, so delete none by hand. To clear what can go:", "chartbook store gc")
     if said_lacking:
         _say.to_type("Some snapshots lack files. To see which:", "chartbook store verify")
     if failed:
@@ -6691,7 +6697,7 @@ def _remind_of_gc(silenced: bool, pipeline: "str | None" = None) -> None:
         click.echo(clearable, err=True)
 
 
-@store.command("info")
+@store.command("info", short_help="List your stores: where each is, and what it holds")
 @click.option("--store", "store_name", help="Show one named catalog store")
 def store_info(store_name):
     """List your stores: where each is, whether it can be reached, whose it is, and how many snapshots it holds.
@@ -6895,7 +6901,6 @@ def _what_gc_would_clear(pipeline: "str | None" = None, only: "str | None" = Non
     """
     from chartbook import lock
     from chartbook.config import get_person, same_person
-    from chartbook.snapshot import TRASH_DAYS
 
     try:
         entries, notes_only = _all_stores()
@@ -7260,7 +7265,7 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
         )
 
 
-@store.command("migrate")
+@store.command("migrate", short_help="Move an older store to this version's layout")
 @click.option("--dry-run", is_flag=True, help="Say what would be moved, and move nothing")
 @click.option("--yes", "-y", is_flag=True, help="Do not ask")
 def store_migrate(dry_run, yes):
@@ -7332,7 +7337,7 @@ def store_migrate(dry_run, yes):
             # What this command moves is a store of 0.2. One of 0.3 to 0.5 is read as it is, and is not this version's
             _move_from_0_5(the_store, dry_run, yes)
         else:
-            click.echo(f"The store at {the_store} has the layout of this version already: nothing to move.")
+            click.echo(f"Nothing to move: {_near(the_store)} has this version's layout already.")
             if _answer:
                 _answer.migrated(the_store, needed=False, moved=False)
         return
@@ -7404,7 +7409,7 @@ def _say_copied(done, verb: str) -> None:
         raise SystemExit(1)
 
 
-@store.command("export")
+@store.command("export", short_help="Write a pipeline's snapshots into a folder, to send to someone")
 @click.argument("pipeline")
 @click.option("--to", "to", required=True, type=_Path(file_okay=False), help="The folder to write the export into")
 @click.option("--latest", is_flag=True, help="Only the newest snapshot, every file it needs in its own folder")
@@ -7456,10 +7461,11 @@ def store_export(pipeline, to, latest, snapshots):
     # A snapshot kept as an increment has files in two folders of the export, snapshots/ and increments/: the
     # whole of it is then what to send. With complete ones alone, snapshots/ is all there is
     where = sent if (sent / "increments").is_dir() else sent / "snapshots"
-    _say.to_type(f"Send {_near(where)}. To take it in, where it arrives:", f"chartbook store import {_quoted(where.name)}")
+    click.echo(f"Send this folder: {_near(where)}")
+    _say.to_type("To take it in, where it arrives:", f"chartbook store import {_quoted(where.name)}")
 
 
-@store.command("import")
+@store.command("import", short_help="Copy the snapshots of a folder into a store")
 @click.argument("folder", type=_Path(exists=True, file_okay=False))
 def store_import(folder):
     """Copy the snapshots a folder holds into this machine's store.
@@ -7494,7 +7500,7 @@ def store_import(folder):
     _say_copied(done, "Imported")
 
 
-@store.command("verify")
+@store.command("verify", short_help="Hash every file in your stores again, to find damage")
 def store_verify():
     """Hash every object in the store again; exit nonzero if one has changed.
 
@@ -8029,7 +8035,7 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
         )
 
 
-@store.command("gc")
+@store.command("gc", short_help="Move what nothing needs any more to the trash, for 30 days")
 @click.option("--dry-run", is_flag=True, help="Show the screen, and move nothing (with --undo: say what would be put back)")
 @click.option("--yes", "-y", is_flag=True, help="Do not ask")
 @click.option("--verbose", "-v", is_flag=True, help="Also list each snapshot: who uses it, or why it can go")
@@ -8406,7 +8412,7 @@ def _what_notes_keep(plans: list, roots: list) -> str:
     return f"keeps {_counted(len(held), 'snapshot')}, {_format_bytes(sum(_own_size(taken) for taken in held))}"
 
 
-@store.command("own")
+@store.command("own", short_help="Make a store yours")
 @click.argument("name", required=False)
 def store_own(name):
     """Make a store yours: NAME, as your catalog names it.
@@ -8569,7 +8575,7 @@ def _offer_to_remove(the_store, left: list, plans: list, why: tuple[str, str], i
     click.echo("Removed. `chartbook store gc` shows what can go.")
 
 
-@store.command("forget")
+@store.command("forget", short_help="Take a person's notes out of your stores, when they have left")
 @click.argument("email")
 @click.argument("project", required=False)
 @click.option("--yes", "-y", is_flag=True, help="Do not ask")
@@ -8609,7 +8615,7 @@ def store_forget(email, project, yes):
         for line in _table([
             (name, _printable(roots[0].person), _printable(of), f"last used {_printable(max(root.last_used for root in roots))}", _what_notes_keep(plans, roots))
             for (name, of), (entry, roots) in sorted(found.items())
-        ], indent=""):
+        ], indent=0):
             click.echo(line)
         one = len(found) == 1
         if not yes and not click.confirm(f"Forget {'this note' if one else f'these {len(found)} notes'}? No snapshot is moved now.", default=False):
@@ -8790,12 +8796,9 @@ def init(use_git, use_github, public, name):
             err=True,
         )
     elif rendered.pushed is False:
-        click.echo(
-            f"Note: the template's commit, {rendered.commit[:12]}, is on no branch of a remote that is "
-            f"{scaffold.TEMPLATE_REPOSITORY}, and in no tag, of the checkout this ChartBook runs from, "
-            f"so it may not be on GitHub, where `cruft update` looks for it. Push it before you run "
-            f"`cruft update`.",
-            err=True,
+        _say.note(
+            f"the template's commit {_say.short(rendered.commit)} may not be on GitHub yet, where `cruft update` looks for it. "
+            f"This ChartBook runs from a checkout that has not pushed it."
         )
 
     if not use_git:
@@ -8892,7 +8895,7 @@ def _trust_to_render_if_untrusted(folder, pipeline_id) -> bool:
     return _record_trust_or_say(folder, "render", id=pipeline_id, repository=repository_key(get_git_remote_url(folder)) or None)
 
 
-@main.command()
+@main.command(short_help="Trust a folder, so that its code may run")
 @click.argument("path", type=_Path(), required=False)
 @click.option(
     "--render",
@@ -9121,7 +9124,7 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
     )
 
 
-@main.command()
+@main.command(short_help="Say which catalog is yours")
 @click.option("--catalog", "catalog_path", type=_Path(), help="The catalog.toml, or its folder: set without a question")
 def config(catalog_path):
     """Configure the default catalog path for data loading.
@@ -9157,12 +9160,12 @@ def config(catalog_path):
     _say.to_type("To see what is in it:", "chartbook ls")
 
 
-@main.group(cls=_Install)
+@main.group(cls=_Install, short_help="Install the skill and notes for coding agents")
 def install():
     """Install bundled resources: user-level by default, or, for `install claude-skill`, into the current directory with --project."""
 
 
-@install.command("claude-skill")
+@install.command("claude-skill", short_help="Install the Claude Code skill of this ChartBook")
 @click.option(
     "-f",
     "--force",
@@ -9217,7 +9220,7 @@ def install_claude_skill(force, project):
         return [p for p in target_dir.iterdir() if p.is_file() and not p.name.startswith(".")]
 
     old_stamp = target_dir / claude_skill.OLD_STAMP
-    shown = claude_skill.shown(target_dir)
+    shown = _near(target_dir)
 
     def found(changed: bool) -> None:
         if _answer:
@@ -9283,7 +9286,7 @@ def install_claude_skill(force, project):
 
 
 
-@install.command("agents")
+@install.command("agents", short_help="Set a project up for coding agents: the skill and AGENTS.md")
 @click.option(
     "-f",
     "--force",
@@ -9459,7 +9462,7 @@ def install_agents(ctx, force):
         raise SystemExit(1)
 
 
-@catalog.command("migrate")
+@catalog.command("migrate", short_help="Make a catalog.toml of an old folder catalog, and keep a backup")
 @click.option("--catalog", "catalog_path", type=_Path())
 def catalog_migrate(catalog_path):
     """Replace a folder catalog with catalog.toml, keeping an exact backup."""
@@ -9490,7 +9493,7 @@ def catalog_migrate(catalog_path):
         _answer.give(catalog=target, without_snapshot=[{"pipeline": pipeline, "path": folder} for pipeline, folder in missing])
 
 
-@ls.command("stores")
+@ls.command("stores", short_help="List the stores, in the catalog's order")
 @click.pass_context
 def ls_stores(ctx):
     """List the stores, in the order the catalog has them."""
@@ -9516,7 +9519,7 @@ def ls_stores(ctx):
         click.echo(line)
 
 
-@ls.command("versions")
+@ls.command("versions", short_help="List every snapshot, newest first, with its store")
 @click.pass_context
 def ls_versions(ctx):
     """List every snapshot, newest first, with its store."""
@@ -9548,7 +9551,7 @@ def ls_versions(ctx):
         _say.warning(f"{why}")
 
 
-@ls.command("claims")
+@ls.command("claims", short_help="List this pipeline's claims")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
 def ls_claims(ctx, project_dir):
@@ -9620,12 +9623,12 @@ def _echo_values(data, most: int = 25) -> None:
             click.echo(f"  and {_counted(len(keys) - most, 'more row')}")
 
 
-@main.group("claims")
+@main.group("claims", short_help="Read, write and check the claims of a project")
 def claims_group():
     """Inspect, read, write, and verify declared claims."""
 
 
-@claims_group.command("show")
+@claims_group.command("show", short_help="Show a claim: its words, its values and its facts")
 @click.argument("ref")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_show(ref, project_dir):
@@ -9652,7 +9655,7 @@ def claims_show(ref, project_dir):
     _echo_values(data)
 
 
-@claims_group.command("get")
+@claims_group.command("get", short_help="Print one value of a claim")
 @click.argument("ref")
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
@@ -9759,7 +9762,7 @@ def _set_into(payload: dict, sets) -> dict:
     return payload
 
 
-@claims_group.command("write")
+@claims_group.command("write", short_help="Write a claim's values to its data file")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry (repeatable; VALUE may be JSON or plain text)")
 @click.option("--from-json", "from_json", type=_Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a dict of the values)")
@@ -9797,7 +9800,7 @@ def claims_write(name, sets, from_json, project_dir):
 
 
 #: What a table is made of, by its tier, in plain words: a display file, a data file, or both
-@ls.command("tables")
+@ls.command("tables", short_help="List this pipeline's tables")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
 def ls_tables(ctx, project_dir):
@@ -9848,12 +9851,12 @@ def ls_tables(ctx, project_dir):
         click.echo(line)
 
 
-@main.group("export")
+@main.group("export", short_help="Write values and exhibits for another tool to read")
 def export_group():
     """Write a pipeline's values and exhibits in a form another tool reads."""
 
 
-@export_group.command("tex")
+@export_group.command("tex", short_help="Write the values, tables and charts of a paper as LaTeX macros")
 @click.argument("output", type=_Path(dir_okay=False))
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 @click.option(
@@ -9892,7 +9895,7 @@ def export_tex_cmd(output, project_dir, relative_to, catalog_url):
         )
 
 
-@main.group("tables")
+@main.group("tables", short_help="Read and write the values of tables")
 def tables_group():
     """Inspect, read and write the structured data of declared tables."""
 
@@ -9914,7 +9917,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
             click.echo(f"{indent}{k}{u} = {item.values}")
 
 
-@tables_group.command("show")
+@tables_group.command("show", short_help="Show a table's files, hashes and values")
 @click.argument("ref")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_show(ref, project_dir):
@@ -9939,7 +9942,7 @@ def tables_show(ref, project_dir):
     _echo_values(data)
 
 
-@tables_group.command("get")
+@tables_group.command("get", short_help="Print one cell or value of a table")
 @click.argument("ref")
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
@@ -9969,7 +9972,7 @@ def tables_get(ref, as_unit, project_dir):
         click.echo(str(cv.value))
 
 
-@tables_group.command("write")
+@tables_group.command("write", short_help="Write a table's values to its data file")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry of a .toml table (repeatable)")
 @click.option("--from-json", "from_json", type=_Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a mapping for .toml tables, a list of row dicts for a keyed .csv)")
@@ -10004,7 +10007,7 @@ def tables_write(name, sets, from_json, project_dir):
         _answer.wrote("table", name, _pipeline_id_here(base), written_path, changed=not _as_it_was(written_path, before))
 
 
-@claims_group.command("check-tex")
+@claims_group.command("check-tex", short_help="Check a paper's \\cbcheck numbers against the claims")
 @click.argument("paths", nargs=-1, type=_Path(exists=True, dir_okay=False))
 @click.option("--appendix", "appendices", multiple=True, type=_Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
 @click.option("--catalog-url", default=None, help="Base URL of your ChartBook catalog for clickable links in .xlsx appendices")
@@ -10240,7 +10243,7 @@ def _audit_command_body(
         raise SystemExit(1)
 
 
-@claims_group.command("audit")
+@claims_group.command("audit", short_help="Check where claims and tables come from, or what one feeds")
 @click.argument("ref", required=False, default=None)
 @click.option(
     "--impact",
@@ -10288,7 +10291,7 @@ def claims_audit(
     _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
 
 
-@main.command("audit")
+@main.command("audit", short_help="Check where claims and tables come from")
 @click.argument("ref", required=False, default=None, metavar="[KIND/NAME]")
 @click.option(
     "--impact",
@@ -10340,12 +10343,12 @@ def audit_cmd(
     _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
 
 
-@main.group("review")
+@main.group("review", short_help="Record reviews of assets")
 def review_group():
     """Record append-only, hash-bound, free-form reviews on any ChartBook asset."""
 
 
-@review_group.command("add")
+@review_group.command("add", short_help="Record a review of an asset")
 @click.argument("asset_ref")
 @click.option(
     "--scope",
@@ -10437,7 +10440,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
         )
 
 
-@main.command("link")
+@main.command("link", short_help="Read a dependency's working folder in place of its pin")
 @click.argument("pipeline")
 @click.argument("folder", type=_Path(exists=True, file_okay=False))
 @click.option("--project-dir", type=_Path())
@@ -10454,7 +10457,7 @@ def link_command(pipeline, folder, project_dir):
         _answer.give(pipeline=pipeline, path=path, folder=Path(folder))
 
 
-@store.command("add")
+@store.command("add", short_help="Add a store to your catalog")
 @click.argument("name")
 @click.argument("url")
 @click.option("--pipelines", multiple=True, help="A pipeline, by its ID, whose snapshots go to this store; may be repeated")
@@ -10545,7 +10548,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         )
 
 
-@store.command("remove")
+@store.command("remove", short_help="Take a store out of your catalog; its files stay")
 @click.argument("name")
 @click.option("--catalog", "catalog_path", type=_Path())
 def store_remove(name, catalog_path):
@@ -10691,7 +10694,7 @@ def _store_selection(command, all_stores=False):
                     return
                 raise SystemExit(1)
             else:
-                raise click.ClickException(f"Say which store, with --store NAME: {', '.join(entry.name for entry in configured.entries)}")
+                raise click.ClickException(f"Say which store, with --store: {', '.join(entry.name for entry in configured.entries)}.")
         else:
             entries = configured.entries
         failures, away, checked = [], [], []  # checked: what `store verify` found in each, for the answer in JSON
@@ -10782,7 +10785,7 @@ def _others_who_read(stores, pipeline: str, to: str) -> list:
     return sorted(found)
 
 
-@store.command("move")
+@store.command("move", short_help="Move a pipeline's snapshots to another store")
 @click.argument("pipeline")
 @click.option("--to", required=True, help="The store to move to, by its name in the catalog")
 @click.option("--keep", is_flag=True, help="Copy, and leave the snapshots where they are too")
@@ -10823,7 +10826,7 @@ def store_move(pipeline, to, keep, dry_run, no_route):
         return
     click.echo(f"{'Would move' if dry_run else 'Copied' if keep else 'Moved'} {_counted(count, 'snapshot')}, {_format_bytes(size)}, to {to}.")
     if not keep and not dry_run:
-        _say.note("a path that `chartbook path` gave of them before is gone. Ask it again.")
+        _say.note("the paths that `chartbook path` gave before are gone. Ask it again.")
 
 
 if __name__ == "__main__":

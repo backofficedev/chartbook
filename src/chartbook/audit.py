@@ -1532,7 +1532,7 @@ def _audit(
                 where="chartbook claims audit" if tuple(kinds) == ("Claim",) else "chartbook audit",
             )
         if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != noun:
-            raise ValueError(f"{noun} {target!r} (resolved to {_shown(canon_target)!r}) not found.")
+            raise ValueError(f"No {noun.lower()} is named {_shown(canon_target)}.")
         target_ids = [canon_target]
     else:
         target_ids = sorted(

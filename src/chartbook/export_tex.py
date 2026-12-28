@@ -231,7 +231,7 @@ def _exhibit(
             )
         return how, written, None
     shown = entry.get("path") if isinstance(entry.get("path"), str) else "(none)"
-    return None, None, f"its file {shown} is not one LaTeX includes, and it gives no preview_path that is (.pdf, .png, .eps, .jpg)"
+    return None, None, f"LaTeX cannot include {shown}. Give it a preview_path that is a .pdf, .png, .eps or .jpg file."
 
 
 def _validate_catalog_url(catalog_url: str) -> str:

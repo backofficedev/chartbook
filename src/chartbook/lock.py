@@ -2070,7 +2070,7 @@ def _read_pipeline(project_dir: Path) -> tuple[str, dict]:
     except FileNotFoundError:
         from chartbook.errors import no_manifest_said
 
-        raise LockError(f"{no_manifest_said(project_dir)} Pinning is done in a pipeline.") from None
+        raise LockError(no_manifest_said(project_dir)) from None
     if project_type != "pipeline":
         raise LockError(
             f"{source} is a catalog. A catalog depends on no pipeline, so it "
@@ -9041,7 +9041,7 @@ def _output_manifest(project_dir: Path, manifest: Optional[dict] = None) -> tupl
         except FileNotFoundError:
             from chartbook.errors import no_manifest_said
 
-            raise LockError(f"{no_manifest_said(project_dir)} Output locking is done in a pipeline.") from None
+            raise LockError(no_manifest_said(project_dir)) from None
         if project_type != "pipeline":
             raise LockError(
                 f"{source} is a catalog. A catalog has no output dataframes to lock; "

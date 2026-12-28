@@ -179,6 +179,14 @@ class EnvFileError(ValueError):
             super().__init__(f"{named} cannot be read ({reason}), so no value is read from it.")
 
 
+def _is_here(folder) -> bool:
+    """Whether a folder is the one the person is in, which a message then calls ``this folder``."""
+    try:
+        return Path(folder).resolve() == Path.cwd().resolve()
+    except (OSError, RuntimeError):
+        return False
+
+
 class ManifestNotFoundError(FileNotFoundError):
     """Raised when no chartbook.toml encloses the place a lookup started from.
 
@@ -191,11 +199,12 @@ class ManifestNotFoundError(FileNotFoundError):
 
     def __init__(self, start_dirs: list[Path]):
         self.start_dirs = list(start_dirs)
-        searched = " or ".join(str(d) for d in self.start_dirs)
+        here = len(self.start_dirs) == 1 and _is_here(self.start_dirs[0])
+        searched = "this folder" if here else " or ".join(str(d) for d in self.start_dirs)
         super().__init__(
             f"No chartbook.toml found in {searched}, or in a folder above it.\n"
-            f"A name alone is an asset of the project you are in: go to its folder, or name it with project_dir "
-            f"(--project-dir on the command line).\nFrom anywhere, name the pipeline too, as in 'rates:yields'."
+            f"Go to your project's folder, or name it with project_dir (--project-dir).\n"
+            f"From anywhere, name the pipeline too, as in 'rates:yields'."
         )
 
 
@@ -332,7 +341,7 @@ class DependencyNotDeclaredError(LookupError):
             key = other or pipeline
             where = f"../{key.rsplit('/', 1)[-1]}"
         lines = [
-            f"{pipeline!r} is not declared in [dependencies] of {manifest_path}, and {reference!r} is of it.",
+            f"{pipeline!r} is not declared in [dependencies] of {manifest_path}.",
         ]
         # A pipeline the catalog or the store has by this very name is meant: no other is suggested
         meant = found_at is not None or pipeline in known
@@ -651,7 +660,7 @@ def no_manifest_said(directory) -> str:
     ``src/``).
     """
     directory = Path(directory)
-    said = f"No chartbook.toml in {directory}."
+    said = f"No chartbook.toml in {'this folder' if _is_here(directory) else directory}."
     try:
         if directory.is_file():
             if directory.name in ("chartbook.toml", "catalog.toml"):
@@ -672,7 +681,7 @@ def no_manifest_said(directory) -> str:
             return f"{said} The folders in it that hold a pipeline: {shown}. Run the command in one of them."
     except OSError:
         pass
-    return f"{said} Go to your project's folder, or begin a project with `chartbook init`."
+    return f"{said} Go to your project's folder, or name it with --project-dir. To begin a project: `chartbook init`"
 
 
 #: For each kind of missing file: what it is, in words, and the manifest table and key that name it.

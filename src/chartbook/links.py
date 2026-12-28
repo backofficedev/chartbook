@@ -151,7 +151,7 @@ def add(folder, pipeline, target):
     validate_pipeline_id(pipeline)
     folder, target = Path(folder).resolve(), Path(target).resolve()
     if not (target / "chartbook.toml").is_file():
-        raise ValueError(f"{target} holds no pipeline: there is no chartbook.toml in it. FOLDER is the working folder of {pipeline}.")
+        raise ValueError(f"No chartbook.toml in {target}. FOLDER is the working folder of {pipeline}.")
     actual = _own_id(target)
     if actual is None:
         raise ValueError(f"{target / 'chartbook.toml'} cannot be read, so which pipeline that folder holds is not known.")
@@ -159,10 +159,9 @@ def add(folder, pipeline, target):
         raise ValueError(f"{target} declares {actual!r}, not {pipeline!r}")
     manifest = folder / "chartbook.toml"
     if not manifest.is_file():
-        raise ValueError(
-            f"{folder} holds no pipeline: there is no chartbook.toml in it. A link is written beside the manifest of "
-            f"the pipeline that reads {pipeline}: run this in its folder, or name it with --project-dir."
-        )
+        from chartbook.errors import no_manifest_said
+
+        raise ValueError(no_manifest_said(folder))
     if target == folder or _own_id(folder) == pipeline:
         raise ValueError(f"{pipeline} is this pipeline itself: it reads its own files as they are, and has no pin to link past.")
     try:

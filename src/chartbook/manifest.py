@@ -695,9 +695,9 @@ def _read_manifest_file(base_dir: Path) -> dict:
     catalog_path = Path(base_dir) / "catalog.toml"
     chartbook_toml_path = catalog_path if catalog_path.is_file() else Path(base_dir) / "chartbook.toml"
     if not chartbook_toml_path.is_file():
-        raise FileNotFoundError(
-            f"No chartbook.toml found in directory: {base_dir}. Run the command in the project's folder, or name it with --project-dir."
-        )
+        from chartbook.errors import no_manifest_said
+
+        raise FileNotFoundError(no_manifest_said(base_dir))
     raw_manifest = _parse_toml_file(chartbook_toml_path)
     if detect_v1_format(raw_manifest):
         raise V1FormatError(chartbook_toml_path)
@@ -3106,9 +3106,9 @@ def read_merged_manifest_with_files(
 
     root_toml = base / "chartbook.toml"
     if raw_root is None and not root_toml.is_file():
-        raise FileNotFoundError(
-            f"No chartbook.toml found in directory: {base_dir}. Run the command in the project's folder, or name it with --project-dir."
-        )
+        from chartbook.errors import no_manifest_said
+
+        raise FileNotFoundError(no_manifest_said(base_dir))
 
     # Fast cache check when reading from disk (not when caller passes an in-memory raw_root override)
     root_stamp: Optional[tuple[int, int]] = None
@@ -3150,8 +3150,7 @@ def read_merged_manifest_with_files(
             from chartbook.upgrade import upgrade_said
 
             raise ValueError(
-                f"{root_toml}: [project] claims was replaced by [project] includes in ChartBook 0.7.0 "
-                f"(supporting all 8 asset kinds). Rename claims = [...] to includes = [...]. {upgrade_said(base)}"
+                f"{root_toml}: [project] claims is [project] includes since ChartBook 0.7.0. {upgrade_said(base)}"
             )
         legacy_claims = project.get("claims")
         if isinstance(legacy_claims, list):

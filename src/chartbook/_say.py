@@ -97,7 +97,9 @@ def folded(text: str, wide: Optional[int], first: int = 0) -> str:
     done = []
     for number, line in enumerate(text.split("\n")):
         taken = first if number == 0 else 0
-        if len(line) + taken <= wide or line[:1] == " ":
+        # A path cannot be made to fit, and what is around it reads no better broken: the terminal wraps it
+        too_long = sum(max(len(word) - 30, 0) for word in line.split(" "))
+        if len(line) + taken - too_long <= wide or line[:1] == " ":
             done.append(line)
             continue
         whole = re.sub(r"`[^`]*`", lambda one: one.group().replace(" ", "\0"), line)
@@ -139,7 +141,11 @@ def _begun(word: str, colour: str, said: str) -> None:
 
 def error(said: str) -> None:
     """What stopped the command. ``--json`` reads it here: its first line is the ``message``, and what is said after it the ``hint``."""
-    _begun("Error", "red", in_parts(said))
+    first, new_line, rest = in_parts(said.rstrip()).partition("\n")
+    if first[-1:].isalnum() or first[-1:] in "'\")`" and first:
+        if not re.search(r"[/\\]", first.split()[-1]):  # a path is copied, and a full stop with it
+            first += "."
+    _begun("Error", "red", first + new_line + rest)
 
 
 def warning(said: str) -> None:
