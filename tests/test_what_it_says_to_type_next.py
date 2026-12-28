@@ -79,6 +79,13 @@ class TestItIsTrue:
         assert glimpses.splitlines()[-1].startswith("Error: ") and "Error generating" not in glimpses
         assert glimpses.splitlines()[-1] == checked.splitlines()[-1]
 
+    def test_the_first_catalog_is_not_another_one(self, computer):
+        catalog = computer.here / "home" / "user" / ".chartbook" / "catalog.toml"
+        mine = catalog.rename(computer.here / "out" / "catalog.toml")
+        for before in (["No catalog is named yet.", f"Your catalog.toml, or its folder: {mine}"], [f"Your catalog: {mine}", f"Another catalog.toml, or its folder: {mine}"]):
+            ended = computer.run(Line("config", typed=f"{mine}\n"))
+            assert ended.said.splitlines()[:3] == [*before, f"Your catalog is {mine} now."], ended.said
+
 
 class TestOneSnapshotOfTwoToExport:
     """`store export --snapshot COMMIT@MADE_AT`, where the time is had from what `ls versions` prints."""

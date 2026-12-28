@@ -9187,9 +9187,11 @@ def config(catalog_path):
     current = _default_catalog_path()
     if current is not None and catalog_path is None:
         click.echo(f"Your catalog: {_near(current)}")
+    elif current is None and catalog_path is None:
+        click.echo("No catalog is named yet.")
 
     raw_path = catalog_path if catalog_path is not None else click.prompt(
-        "Another catalog.toml, or its folder",
+        "Another catalog.toml, or its folder" if current is not None else "Your catalog.toml, or its folder",
         type=str,
     )
     catalog_path = Path(raw_path.strip()).expanduser()
