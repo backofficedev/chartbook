@@ -524,7 +524,7 @@ class TestTheWayOutGcNames:
             lock._plan_gc, lock._keep_what_only_they_hold, lock._plan_pinned,
         ))
         source = source.replace("{snapshot.USED_AS}", snapshot.USED_AS).replace("{USED_AS}", snapshot.USED_AS)
-        found = {snapshot.USED, lock.DISPLAY_OF_PINNED_COMMIT, lock.HELD_BACK, lock.HELD_BACK_OTHER_BYTES, lock.BUILT_ON}
+        found = {snapshot.USED, lock.DISPLAY_OF_PINNED_COMMIT, lock.HELD_BACK, lock.HELD_BACK_OTHER_BYTES, lock.BUILT_ON, lock.ARRIVING}
         for pattern in (
             r'\bwhy = f?"([^"]+)"',
             r'\.append\(\(\w+, f?"([^"]+)"\)\)',
@@ -553,6 +553,7 @@ class TestTheWayOutGcNames:
             "it names the address of a kept snapshot's first commit": "ties to their repository",
             "it is the newest that names its repository": "once a newer snapshot of its pipeline names its repository",
             lock.HELD_BACK: "is whole again, or has gone",
+            lock.ARRIVING: "has its record and its own name, or has been cleared",
             lock.BUILT_ON: "once the increments that build on it have gone",
         }
         assert set(ways) <= set(reasons) and len(reasons) >= 20, reasons

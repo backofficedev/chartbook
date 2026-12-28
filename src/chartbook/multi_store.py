@@ -103,10 +103,10 @@ def why_unread(entry, alone: bool = False) -> str:
     named = without_credentials(str(store))
     if not store.root.is_dir():
         return f"{named} is not there" if (entry.gone_from_here if alone else entry.away) else ""
-    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, holds_v2
+    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, _any_length, holds_v2
 
     try:
-        holds = {name.casefold() for name in os.listdir(store.root)}
+        holds = {name.casefold() for name in os.listdir(_any_length(store.root))}
     except OSError as error:
         return f"{named} cannot be opened ({error.strerror or error})"
     if MARKER_FILE in holds:
@@ -134,12 +134,12 @@ def emptied(store) -> bool:
 
 def _nothing_of_a_store_in(root: Path) -> bool:
     """Whether a folder is missing, or is there with nothing of a store in it: what a mount point is while its drive is not mounted."""
-    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT
+    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, _any_length
 
     if os.path.isfile(root / MARKER_FILE):  # a folder that may not be opened raises of a Path, and says no here
         return False
     try:
-        held = {name.casefold() for name in os.listdir(root)}
+        held = {name.casefold() for name in os.listdir(_any_length(root))}
     except FileNotFoundError:
         return True
     except OSError:

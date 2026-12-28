@@ -288,12 +288,11 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             )
         if entry is target_entry:
             continue
-        unrecorded = entry.store.unrecorded(pipeline) if not keep and hasattr(entry.store, "unrecorded") else []
-        if unrecorded:
+        waiting = entry.store.waiting(pipeline) if not keep and hasattr(entry.store, "waiting") else []
+        if waiting:
             raise StoreError(
-                f"A snapshot of {pipeline} in {entry.name!r} has files and no record yet, so nothing was moved: {unrecorded[0]}. "
-                f"If a sync is still bringing it, or it is being made now, move again once that has finished. "
-                f"If making it was stopped, remove that folder and move again."
+                f"A snapshot of {pipeline} in {entry.name!r} {waiting[0].why}, so nothing was moved: {waiting[0].folder}. "
+                f"{entry.store.until_it_is_read(waiting[0])}. Then move again; or copy the others now, with --keep."
             )
         found = _readable_snapshots(entry.store)
         chosen = [t for t in found if t.pipeline == pipeline]

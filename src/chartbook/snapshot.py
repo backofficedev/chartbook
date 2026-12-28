@@ -1991,7 +1991,7 @@ def forget(path: Union[str, Path]) -> None:
 #: What is said of a record that is no JSON, after its file and what is wrong with it
 _OF_ONE_UNREAD = (
     "A sync that has not finished is the likeliest cause (a file there before its bytes): run this again once it has finished. "
-    "If it stays unreadable, remove the file; it is the record of one snapshot, and the store then has that snapshot no more"
+    "If it stays unreadable, remove the file; it is the record of one snapshot. `chartbook store verify` then says what to do with its folder"
 )
 
 
@@ -2003,7 +2003,7 @@ def unread_said(unreadable: Iterable[tuple[Path, str]]) -> tuple[list[str], str]
         if why.startswith(lead) and why.endswith(end):
             why, advise = f"{_say.near(path)}: {why[len(lead):-len(end)]}", True
         lines.append(why)
-    advice = "Most likely a sync has not finished: run this again once it has. If one stays unreadable, remove its file; the store then has that snapshot no more."
+    advice = "Most likely a sync has not finished: run this again once it has. If one stays unreadable, remove its file; `chartbook store verify` then says what to do with its folder."
     return lines, advice if advise else ""
 
 
@@ -2439,7 +2439,8 @@ class CannotTell(str):
 
 
 def unreadable_newer(
-    store: Store, pipeline_id: str, newest: Optional[Snapshot] = None, at: str = "", commits: Optional[set] = None, holding: bool = False
+    store: Store, pipeline_id: str, newest: Optional[Snapshot] = None, at: str = "", commits: Optional[set] = None, holding: bool = False,
+    passes: bool = False, so: str = "an older one is not read in its place", quiet: bool = False,
 ) -> str:
     """Why the newest snapshot of a pipeline that can be read may not be the newest there is; empty where it is.
 
@@ -2449,13 +2450,26 @@ def unreadable_newer(
     newest, with nothing said. Only the pipeline's own folders are looked
     in, in each store in a folder.
 
+    So does a snapshot that has files and no record, or whose folder's name
+    a sync changed (:class:`chartbook.store.WaitingSnapshot`): a sync
+    brings files in any order.
+
     :param newest: The newest that can be read, if any can.
     :param at: The start of a commit, where only its snapshots are asked about.
     :param commits: The first 12 digits of commits, where only theirs are.
     :param holding: Asked of a snapshot that may hold an asset no readable
         one does, whichever is the newest: said in those words.
+    :param passes: For a new pin and a first read, which ``lock inputs
+        --update`` moves on: one that is being made now is no snapshot yet,
+        and is passed over.
+    :param so: What is done where the newest is not read, for the message.
+    :param quiet: Do not warn of a leftover: for what moves nothing.
+
+    One in which nothing has changed for a day is a leftover, which the
+    person may have no right to clear: it is passed over, and a warning
+    names it.
     """
-    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _is_there, is_snapshot_folder
+    from chartbook.store import OWN_DIR, RECORD_FILE, FolderStore, _is_there, snapshot_folders
 
     def stamp(made_at: str) -> str:
         return made_at[:10] + "T" + made_at[11:19].replace(":", "")
@@ -2464,36 +2478,71 @@ def unreadable_newer(
     # One dated after now is never the newest, read or not
     until = stamp((datetime.now(timezone.utc) + timedelta(seconds=FUTURE_SLACK_SECONDS)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     store = vars(store).get("_store", store)  # what a pin wraps the store in, until its lockfile is written
-    for one in store.in_order() if hasattr(store, "in_order") else [store]:
-        if not isinstance(one, FolderStore):
-            continue
-        for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
-            place = Path(one.root) / top / pipeline_folder(pipeline_id)
-            try:
-                names = sorted(os.listdir(place), reverse=True)
-            except OSError:
-                continue
-            for name in names:
-                if not is_snapshot_folder(name) or not after < name[:17] <= until or not name.rpartition("_")[2].startswith(at[:12]):
-                    continue
-                if commits is not None and name.rpartition("_")[2] not in commits:
-                    continue
-                record = place / name / OWN_DIR / RECORD_FILE
-                if not _is_there(record):
-                    continue
-                try:
-                    read(record)
-                except (SnapshotError, OSError, ValueError) as error:
-                    if "\nUpgrade: " in str(error):  # of a later ChartBook: whole as it is, and what to type is alone on its line
-                        from chartbook.utils import and_also
 
-                        return and_also(error, "It may be the one asked for" if holding else "An older one is not read in its place")
-                    return (
-                        f"{'a' if holding else 'the newest'} snapshot of {pipeline_id} in the store, {name}, cannot be read "
-                        f"({' '.join(str(error).split()).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "
-                        f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
-                    )
+    def wanted(name: str) -> bool:
+        commit = name.rpartition("_")[2]
+        return after < name[:17] <= until and commit.startswith(at[:12]) and (commits is None or commit in commits)
+
+    folder = pipeline_folder(pipeline_id)
+    stores = [one for one in (store.in_order() if hasattr(store, "in_order") else [store]) if isinstance(one, FolderStore)]
+    which, so = ("a", "may hold it") if holding else ("the newest", so)
+    left = []
+    for one in stores:
+        try:
+            folders = snapshot_folders(Path(one.root), [tree.name for tree in one._trees()], folder, wanted)
+        except (StoreError, OSError, ValueError):
+            continue  # one that is away, or of no layout this reads, is said by what reads its records
+        others = []
+        for found, own in folders:
+            record = found / OWN_DIR / RECORD_FILE
+            if found != own or not _is_there(record):
+                others.append((found, own))
+                continue
+            try:
+                read(record)
+            except (SnapshotError, OSError, ValueError) as error:
+                if "\nUpgrade: " in str(error):  # of a later ChartBook: whole as it is, and what to type is alone on its line
+                    from chartbook.utils import and_also
+
+                    return and_also(error, "It may be the one asked for" if holding else so[:1].upper() + so[1:])
+                return (
+                    f"{which} snapshot of {pipeline_id} in the store, {own.name}, cannot be read "
+                    f"({' '.join(str(error).split()).rstrip('.')}), and {so}. If a sync is still bringing it, "
+                    f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
+                )
+        for waiting in one.waiting_among(others) if others else ():
+            if _recorded_in(stores, waiting) or (passes and waiting.made_now):
+                continue
+            if waiting.made_now or not waiting.left:
+                return f"{which} snapshot of {pipeline_id} in the store {waiting.why}, and {so}: {waiting.folder}. {one.until_it_is_read(waiting)}"
+            left.append(f"a snapshot of {pipeline_id} in the store {waiting.why}, and is passed over: {waiting.folder}. {one.until_it_is_read(waiting)}.")
+    for said in left if not quiet else ():
+        import warnings
+
+        warnings.warn(said, stacklevel=1)  # from one line, so that it is said once however often it is asked
     return ""
+
+
+def _recorded_in(stores: Iterable[Store], waiting) -> bool:
+    """Whether one of several stores can read a snapshot that another has with no record (a :class:`chartbook.store.WaitingSnapshot`)."""
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, RECORD_FILE, SNAPSHOTS_DIR, _is_there
+
+    below = Path(waiting.own.parent.name, waiting.own.name, OWN_DIR, RECORD_FILE)
+    return any(_is_there(Path(one.root) / top / below) for one in stores for top in (SNAPSHOTS_DIR, INCREMENTS_DIR))
+
+
+def not_read_yet(store: Store) -> list[tuple[Path, str]]:
+    """The snapshots that have files in a store and are not read (:class:`chartbook.store.WaitingSnapshot`), as :func:`readable_snapshots` gives the records that cannot be read: where the record would be, and why.
+
+    Asked after it: they are told by what it passed over.
+    """
+    from chartbook.store import OWN_DIR, RECORD_FILE, FolderStore
+
+    stores = [one for one in (store.in_order() if hasattr(store, "in_order") else [store]) if isinstance(one, FolderStore)]
+    return [
+        (waiting.own / OWN_DIR / RECORD_FILE, f"{waiting.folder} {waiting.why}. {one.until_it_is_read(waiting)}.")
+        for one in stores for waiting in one.awaiting() if not _recorded_in(stores, waiting)
+    ]
 
 
 def versions_of(
@@ -4931,7 +4980,7 @@ def _refuse_an_id_in_other_capitals(pipeline: str, store: Store) -> None:
 
     :raises SnapshotError: Naming the ID the store has.
     """
-    from chartbook.store import INCREMENTS_DIR, PIPELINES_DIR, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder
+    from chartbook.store import INCREMENTS_DIR, PIPELINES_DIR, SNAPSHOTS_DIR, FolderStore, _any_length, is_snapshot_folder
 
     if not isinstance(store, FolderStore):
         return
@@ -4940,7 +4989,7 @@ def _refuse_an_id_in_other_capitals(pipeline: str, store: Store) -> None:
     for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
         place = Path(store.root) / top
         try:
-            names = os.listdir(place)
+            names = os.listdir(_any_length(place))
         except OSError:
             continue
         if own in names:
@@ -4950,7 +4999,7 @@ def _refuse_an_id_in_other_capitals(pipeline: str, store: Store) -> None:
             if other.casefold() != plain:
                 continue
             with contextlib.suppress(OSError):
-                if any(is_snapshot_folder(one) for one in os.listdir(place / name)):
+                if any(is_snapshot_folder(one) for one in os.listdir(_any_length(place / name))):
                     raise SnapshotError(
                         f"The store has snapshots of {other.replace('+', '/')}, and this pipeline's ID is {pipeline}: the same but for its "
                         f"capitals. They would be two pipelines, and a catalog cannot show both. Give it that ID ([project] id in "
@@ -5430,7 +5479,7 @@ def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional
 
     Its record is the one read, of all there are: a store may be a synced folder.
     """
-    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder, read_kept_record
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _any_length, is_snapshot_folder, read_kept_record
 
     if not isinstance(store, FolderStore):
         return None
@@ -5438,7 +5487,7 @@ def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional
     for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
         place = Path(store.root) / top / pipeline_folder(snapshot.pipeline)
         with contextlib.suppress(OSError):
-            folders += [(name, place / name / OWN_DIR / RECORD_FILE) for name in os.listdir(place) if is_snapshot_folder(name)]
+            folders += [(name, place / name / OWN_DIR / RECORD_FILE) for name in os.listdir(_any_length(place)) if is_snapshot_folder(name)]
     for _, path in sorted(folders, reverse=True):
         with contextlib.suppress(SnapshotError, StoreError, OSError, ValueError):
             if read_kept_record(path).made_by == "pin":
@@ -5478,7 +5527,7 @@ def _newer_than(code: "Code", same: Snapshot, store: Store, now: str) -> tuple[O
         on a commit before it, and ``main`` where it is of the main branch
         and the folder is of another.
     """
-    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, is_snapshot_folder, read_kept_record
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _any_length, is_snapshot_folder, read_kept_record
 
     def order(taken: Snapshot) -> tuple:
         return taken.made_at, _count(taken.path, taken.made_at)
@@ -5490,7 +5539,7 @@ def _newer_than(code: "Code", same: Snapshot, store: Store, now: str) -> tuple[O
             place = Path(store.root) / top / pipeline_folder(same.pipeline)
             with contextlib.suppress(OSError):
                 paths += [
-                    place / name / OWN_DIR / RECORD_FILE for name in os.listdir(place)
+                    place / name / OWN_DIR / RECORD_FILE for name in os.listdir(_any_length(place))
                     if is_snapshot_folder(name) and name[:17] >= since
                 ]
     else:
@@ -7366,8 +7415,9 @@ def version_to_restore(
         passes = _passes_the_lock(locked, record, taken, store)
         if passes is False:
             continue
-        # Locked by its bytes, no newer version can pass, read or not
-        found, why = newest_holder([taken], store, name, pipeline if locked.by_rows else "")
+        # Locked by its bytes, or with those very bytes or rows: nothing in one that cannot be read would pass the lock better
+        exact = not locked.by_rows or content_hash == locked.record.get("content_hash") or bool(record.get("rows")) and record["rows"] == locked.record.get("rows")
+        found, why = newest_holder([taken], store, name, "" if exact else pipeline)
         if found is not None and passes:
             said = f"A newer version could not be had ({passed_over}), so this is an older one that passes chartbook.lock."
             return found, said if passed_over else "", True

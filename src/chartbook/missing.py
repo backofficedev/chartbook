@@ -975,6 +975,7 @@ def after_pin(
     keys = {
         event.dependency for event in pins.problems
         if event.status in ("no_snapshot", "lost") and event.dependency not in pins.linked
+        and not isinstance(event.detail, snapshot.CannotTell)  # one that may be on its way is waited for, as the pin says, and not built
     }
     if not keys:
         return None

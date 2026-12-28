@@ -1560,6 +1560,8 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
             + (f"\n{advice}" if advice else ""),
             stacklevel=3,
         )
+    for _, why in snapshots.not_read_yet(store):
+        warnings.warn(f"a snapshot in the store is not shown: {why}", stacklevel=3)
     by_pipeline: dict[str, list] = {}
     for taken in found:
         by_pipeline.setdefault(taken.pipeline, []).append(taken)

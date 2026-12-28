@@ -411,6 +411,40 @@ def _unquoted(tree, name: str = ""):
                     yield node, value
 
 
+#: The code that lists a store's folders, and in it what is listed that is not one: a folder of this machine's own, or the one an export goes to
+_LISTS_A_STORE = {"store.py", "multi_store.py", "sharing.py", "snapshot.py"}
+_NOT_A_STORES = {
+    ("store.py", "here.iterdir()"), ("store.py", "os.scandir(folder)"), ("store.py", "staging.iterdir()"), ("store.py", "final.iterdir()"),
+    ("sharing.py", "os.listdir(to)"), ("sharing.py", "there.iterdir()"),
+    ("snapshot.py", "os.listdir(parent)"), ("snapshot.py", "os.scandir(here)"), ("snapshot.py", "folder.iterdir()"),
+}
+
+
+def _bare_listings(name: str, tree: ast.Module) -> list:
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        said = ast.unparse(node)
+        if node.func.attr == "iterdir" or (
+            ast.unparse(node.func) in ("os.listdir", "os.scandir") and not re.match(r"os\.\w+\((_any_length|_long_form)\(", said)
+        ):
+            if (name, said) not in _NOT_A_STORES:
+                found.append(node)
+    return found
+
+
+def test_a_folder_of_a_store_is_listed_whatever_its_length():
+    """Windows says of a folder past its limit that there is none, and a store with a long path was taken for an empty one."""
+    wrong = [_at(path, node) for path in SOURCE if path.name in _LISTS_A_STORE for node in _bare_listings(path.name, _tree(path))]
+    assert not wrong, "List it by `os.listdir(_any_length(folder))`:\n" + "\n".join(wrong)
+
+
+def test_the_rule_for_a_listing_finds_a_bare_one():
+    tree = ast.parse("os.listdir(tree)\nos.scandir(root / 'x')\nplace.iterdir()\nos.listdir(_any_length(tree))\nos.listdir(to)")
+    assert len(_bare_listings("store.py", tree)) == 4 and len(_bare_listings("sharing.py", tree)) == 3
+
+
 def test_what_is_put_into_a_command_to_type_is_quoted():
     """A folder with a space, a ``$`` or a ``&`` made a printed command another one, in one shell or another (11 bugs)."""
     wrong = [f"{path.relative_to(ROOT).as_posix()}:{node.lineno}: {{{value}}}: {{_quoted({value})}} (chartbook.missing)" for path in SOURCE for node, value in _unquoted(_tree(path))]

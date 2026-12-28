@@ -2199,11 +2199,12 @@ def _load_catalog_for_cli(catalog_path=None):
         _say.error(_said(e))
         raise SystemExit(1)
     from chartbook.hubs import without_several
-    from chartbook.snapshot import newest_unreadable
+    from chartbook.snapshot import newest_unreadable, not_read_yet
 
     for error in without_several(manifest):
         _say.warning(_plain(error.said(left_out=True, catalog=_near(resolved), at=resolved)))
-    unreadable = newest_unreadable(*(manifest.get("_snapshots") or ((), ())))
+    found, unread = manifest.get("_snapshots") or ((), ())
+    unreadable = newest_unreadable(found, [*unread, *(not_read_yet(manifest["stores"]) if manifest.get("stores") is not None else ())])
     if unreadable:
         # Else its pipeline is missing from the list, or shown as it was, with no word why
         from chartbook.utils import and_also
@@ -4780,7 +4781,16 @@ def _explain_os_error(error, snapshot: bool = False):
             root = str(getattr(the_store, "root", ""))
         except Exception:  # noqa: BLE001 - the store path is unreadable
             the_store, root = None, ""
-        if root and str(getattr(error, "filename", "") or "").startswith(root):
+        place = str(getattr(error, "filename", "") or "")
+        if root and place.startswith(root):
+            import os
+
+            try:
+                os.listdir(place)
+            except PermissionError:  # it was not to be written: it may not be read
+                return _said(f"The folder {place}, in your store, cannot be listed: its permissions keep you out ({error.strerror})")
+            except OSError:
+                pass
             return _said(
                 f"The store at {the_store} is read-only for you, and this had to write "
                 f"it: a git dependency's first pin and a snapshot "
@@ -6541,9 +6551,12 @@ def store_ls(pipeline, store_name):
                 raise SystemExit(1)
 
         unlisted = []
+        waiting = the_store.awaiting() if hasattr(the_store, "awaiting") else []
         for record in every:
             if record.readable or (target_folder is not None and record.folder.parent.name != target_folder):
                 continue
+            if any(record.folder in one.folders for one in waiting):
+                continue  # said below, with its snapshot
             try:
                 snapshots.read(record.path)
                 why = f"the snapshot record {record.path} is not where a record of what it says is kept"
@@ -6553,6 +6566,13 @@ def store_ls(pipeline, store_name):
             if _answer:
                 _answer.add(not_listed={"store": name or "default", "path": record.path, "message": why})
         lines, advised = snapshots.unread_said(unlisted)
+        for one in waiting:
+            if target_folder is None or one.own.parent.name == target_folder:
+                unlisted.append((one.folder, one.why))
+                lines.append(f"{_near(one.folder)} {one.why}.")
+                advised = advised or "`chartbook store verify` says what to do."
+                if _answer:
+                    _answer.add(not_listed={"store": name or "default", "path": one.folder, "message": f"It {one.why}."})
         for line in _say.first(f"  not listed: {line}" for line in lines):
             click.echo(line, err=True)
         unread, advice = unread + len(unlisted), advice or advised
@@ -7590,7 +7610,8 @@ def store_verify():
     snapshot: `chartbook store ls` names the snapshots that lack them.
 
     A record that cannot be read is named on a line of its own, with why:
-    nothing of its snapshot is checked.
+    nothing of its snapshot is checked. So is a folder that holds files and
+    has no record, or that a sync gave another name, with what to do.
 
     \b
     Examples:
@@ -7621,13 +7642,19 @@ def store_verify():
     if problems:
         # A record that cannot be read is no object, and its snapshot's objects are not among those counted: said by itself
         unread = sum(1 for problem in problems if getattr(problem, "of_record", False))
+        not_read = sum(1 for problem in problems if getattr(problem, "no_record", False) and not problem.of_snapshot)
         closing = []
-        if unread < len(problems):
+        if unread + not_read < len(problems):
             # By object: one that two snapshots have each lost a file of is said twice above, and is one object
-            wrong = len({problem.content_hash for problem in problems if not getattr(problem, "of_record", False)})
+            wrong = len({
+                problem.content_hash for problem in problems
+                if not getattr(problem, "of_record", False) and (problem.of_snapshot or not getattr(problem, "no_record", False))
+            })
             closing.append(f"{wrong} of {_counted(total, 'object')} in {the_store} {'is not what its name says' if wrong == 1 else 'are not what their names say'}.")
         if unread:
             closing.append(f"{_counted(unread, 'snapshot record')} in {the_store} cannot be read.")
+        if not_read:
+            closing.append(f"{_counted(not_read, 'folder')} of a snapshot in {the_store} {'is' if not_read == 1 else 'are'} not read.")
         click.echo("\n" + " ".join(closing), err=True)
         raise SystemExit(1)
     click.echo(f"{_near(the_store)}: {_say.good('OK')} ({_counted(total, 'object')})")
@@ -7714,6 +7741,8 @@ def _when_it_goes(why: str) -> str:
         return "once a newer snapshot of its pipeline names its repository (one made in a clone that has its remote)"
     if "repository's address" in why or "address of a kept" in why:
         return "once the kept snapshots it ties to their repository have gone"
+    if "may still be on its way" in why:
+        return "once the snapshot of its pipeline that is not read yet has its record and its own name, or has been cleared as a leftover"
     if "that stays has" in why:
         return "once the snapshot that holds its pipeline back is whole again, or has gone"
     if why.startswith("a project uses"):
@@ -7750,12 +7779,14 @@ def _not_made_yet(entry) -> bool:
 
     Asked of a store whose notes can be read (:func:`chartbook.multi_store.why_unread`).
     """
-    from chartbook.store import MARKER_FILE, FolderStore, holds_v1, holds_v2
+    import os
+
+    from chartbook.store import MARKER_FILE, FolderStore, _any_length, holds_v1, holds_v2
 
     if not isinstance(entry.store, FolderStore):
         return False
     root = entry.store.root
-    return not (root / MARKER_FILE).is_file() and not holds_v2(root) and not holds_v1(root)
+    return not os.path.isfile(_any_length(root / MARKER_FILE)) and not holds_v2(root) and not holds_v1(root)
 
 
 def _this_person() -> str:
@@ -7931,7 +7962,7 @@ _KEPT_FOR = (
     ("dated after today: check this computer's clock", ("it is dated more than",)),
     ("named by a branch, a tag or a label", ("it is the newest a branch or tag", "a label points")),
     ("marked `keep = true`", ("it holds a version of",)),
-    ("left alone, as said below", ("a snapshot of its pipeline that stays",)),
+    ("left alone, as said below", ("a snapshot of its pipeline that stays", "a snapshot of its pipeline may still")),
     ("needed by a snapshot that stays", ("",)),
 )
 
@@ -7999,7 +8030,7 @@ def _say_unused(mine: list, entries: list, plans: list, how: dict) -> None:
     naming: set = set()
     for one in plans:
         # A pipeline that is left alone keeps its snapshots for that, whoever is forgotten
-        kept = {str(taken.path) for taken, _ in one.kept if taken.pipeline not in one.plan.held_back}
+        kept = {str(taken.path) for taken, _ in one.kept if taken.pipeline not in {**one.plan.held_back, **one.plan.arriving}}
         without = lock.plan_gc(
             one.entry.store, others=[e.store for e in entries if e is not one.entry], looks=False, leaves_out=forgotten, **how,
         )
@@ -8075,6 +8106,14 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
             click.echo("  If a sync is still running, wait for it. `chartbook store verify` lists every missing file.")
             if verbose:
                 click.echo(f"  If it is lost for good, that snapshot goes {_when_it_goes(reasons.get(record, ''))}.")
+        for pipeline, waiting in sorted(one.plan.arriving.items()):
+            click.echo("")
+            click.echo(click.style("Left alone:", bold=True) + f" {_printable(pipeline)} in {one.entry.name}. A folder of it {waiting.why}:")
+            click.echo(f"  {_near(waiting.folder)}")
+            if waiting.made_now:
+                click.echo("  Wait for that to finish. If it was stopped, `gc` clears it a day after its last change.")
+            else:
+                click.echo("  If a sync is still running, wait for it. `chartbook store verify` says more.")
 
     going = [(one, taken, why) for one in plans for taken, why in one.going]
     left_over = sum(one.left_over for one in plans)

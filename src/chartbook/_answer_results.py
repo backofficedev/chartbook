@@ -364,6 +364,13 @@ class Results:
             left_alone=[
                 {"store": one.entry.name, "pipeline": pipeline, "path": record.parent.parent, "missing": str(file), "missing_count": count}
                 for one in plans for pipeline, (record, file, count) in sorted(one.plan.held_back.items())
+            ] + [
+                # Of one that a sync gave a second name, what is missing is its folder under its own
+                {
+                    "store": one.entry.name, "pipeline": pipeline, "path": waiting.folder,
+                    "missing": "_chartbook/snapshot.json" if waiting.folder == waiting.own else str(waiting.own), "missing_count": 1,
+                }
+                for one in plans for pipeline, waiting in sorted(one.plan.arriving.items())
             ],
             left_over=[{"store": one.entry.name, "size_bytes": one.left_over} for one in plans if one.left_over],
             freed_bytes=sum(one.plan.freed_bytes for one in plans), **found,
