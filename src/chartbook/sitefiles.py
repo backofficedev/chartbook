@@ -120,10 +120,9 @@ def copy_plan(
             shown = TABLE_FILES.get(suffix)
             if shown is None:
                 continue
-            if untrusted_source() and suffix == ".svg":
-                continue
-            plan.append((path, root / "cb" / "download_chart" / slug / f"{name}{suffix}"))
-            plan.append((path, root / "_static" / slug / f"{name}{suffix}"))
+            if not (untrusted_source() and suffix == ".svg"):  # of that one, the preview alone
+                plan.append((path, root / "cb" / "download_chart" / slug / f"{name}{suffix}"))
+                plan.append((path, root / "_static" / slug / f"{name}{suffix}"))
             preview = record.get("preview_path")
             folder = folders.get(record["pipeline"])
             if folder is not None and isinstance(preview, str) and preview:
@@ -249,20 +248,77 @@ def copy_files(plan: Iterable[tuple[Path, Path]]) -> None:
     """Copy each file to where the plan says, making the folders on the way.
 
     An ``.html`` chart or table in a site laid out from a store is copied with
-    the frame policy first in it (:mod:`chartbook.framepolicy`); in the
-    pipeline's own site, with the scripts it loads from files beside it.
+    the frame policy first in it (:mod:`chartbook.framepolicy`), and a chart
+    that the policy leaves undrawn has a page in its place that says why
+    (:func:`withheld_chart_page`); in the pipeline's own site, with the
+    scripts it loads from files beside it.
     """
     from chartbook import framepolicy
 
+    plan = list(plan)
+    # Each chart's preview picture, by its pipeline's folder in _static and its name
+    previews = {
+        (destination.parent.name, destination.stem.removesuffix(".preview")): source
+        for source, destination in plan
+        if destination.stem.endswith(".preview") and TABLE_FILES.get(destination.suffix.lower()) == "image"
+    }
     for source, destination in plan:
         destination.parent.mkdir(parents=True, exist_ok=True)
         if framepolicy.needs_policy(destination):
-            framepolicy.copy_with_policy(source, destination)
+            # _static/<pipeline>/<chart>.html and cb/download_chart/<pipeline>/<chart>.html; a table's is in tables/
+            is_chart = destination.parent.parent.name in ("_static", "download_chart")
+            page = withheld_chart_page(source, previews.get((destination.parent.name, destination.stem))) if is_chart else None
+            if page is None:
+                framepolicy.copy_with_policy(source, destination)
+            else:
+                destination.write_bytes(framepolicy.with_policy(page.encode("utf-8")))
         elif destination.suffix.lower() in (".html", ".htm") and (scripts := scripts_beside(source)[0]):
             # In the file: a page frames it, and Sphinx gives it alone as a download
             copy_with_scripts(source, destination, scripts, inside=True)
         else:
             shutil.copyfile(source, destination)
+
+
+#: Why a chart is not drawn in a site made from a store, as the React site says it (``web/src/exhibit.ts``), by what it is
+WITHHELD = {
+    "svg": "This chart is an SVG file, which can hold a script, so a site made from a store does not show it.",
+    "scripts": (
+        "This chart is drawn by scripts that are not in its file, which a site made from a store does not run. A file with "
+        'its scripts in it is shown (from Plotly: write_html("x.html"); from Altair: chart.save("x.html", inline=True)).'
+    ),
+}
+#: What comes after it, where the chart's preview is shown, and where there is none
+PREVIEW_SHOWN = "Its preview_path is shown in its place."
+NAME_A_PREVIEW = "Where the chart names a preview_path (a .png), that picture is shown in its place."
+
+
+def withheld_chart_page(source: Path, preview: Optional[Path] = None) -> Optional[str]:
+    """What a site made from a store shows for an ``.html`` chart whose scripts its frame does not run; None for one that it draws.
+
+    The frame reaches nothing outside the file (:mod:`chartbook.framepolicy`),
+    so a chart that takes its scripts from the web, or from a file beside it,
+    is an empty box. Its *preview*, a picture, is shown under the words. The
+    picture is in the page: a sandboxed frame loads no file.
+    """
+    import base64
+    import html
+    import mimetypes
+
+    from chartbook.writers.react import draws_with_blocked_scripts
+
+    if not draws_with_blocked_scripts(Path(source).read_text(encoding="utf-8", errors="replace")):
+        return None
+    picture = ""
+    if preview is not None and Path(preview).is_file():
+        kind = mimetypes.guess_type(f"x{Path(preview).suffix.lower()}")[0] or "image/png"
+        data = base64.b64encode(Path(preview).read_bytes()).decode("ascii")
+        picture = f'<img alt="The chart\'s preview" style="max-width: 100%" src="data:{kind};base64,{data}">'
+    said = html.escape(f"{WITHHELD['scripts']} {PREVIEW_SHOWN if picture else NAME_A_PREVIEW}", quote=False)
+    return (
+        '<!DOCTYPE html>\n<html><head><meta charset="utf-8"></head>\n'
+        '<body style="margin: 0; padding: 1em; background: #fff; color: #57606a; font: 14px/1.5 system-ui, sans-serif">'
+        f"<p>{said}</p>{picture}</body></html>\n"
+    )
 
 
 #: How much of an HTML file is read for the scripts it loads: they are named before the figure they draw
@@ -451,6 +507,8 @@ def _read_notebook(copied: Path, record: dict) -> dict:
     ``Expecting value: line 1 column 1`` or a traceback, naming no file. The copy of one from
     before nbformat 4 is written again as the site tools read it (:func:`chartbook.utils.current_notebook`).
     """
+    from chartbook.utils import current_notebook
+
     def refused(why: str) -> ValueError:
         named = (record.get("location") or {}).get("path") or copied.name
         return ValueError(
@@ -466,10 +524,15 @@ def _read_notebook(copied: Path, record: dict) -> dict:
         raise refused("not UTF-8 text") from None
     except ValueError as error:
         raise refused(f"not JSON: {error}") from None
+    notebook = current_notebook(written)
     if not isinstance(notebook, dict) or not isinstance(notebook.get("cells", []), list) or not all(
         isinstance(cell, dict) for cell in notebook.get("cells", [])
     ):
         raise refused("JSON, with no list of cells")
+    if notebook is not written:  # an old one, which the notebook plugin of MkDocs stopped the whole build at
+        with open(copied, "w", encoding="utf-8", newline="\n") as file:
+            json.dump(notebook, file, indent=1, ensure_ascii=False)
+            file.write("\n")
     return notebook
 
 
@@ -505,8 +568,6 @@ def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str
 
 
 #: The MIME type Plotly saves a figure under in a notebook's output, when the renderer writes no HTML
-    from chartbook.utils import current_notebook
-
 PLOTLY_MIME = "application/vnd.plotly.v1+json"
 
 
@@ -522,15 +583,10 @@ def plotly_html(figure: dict, element_id: str) -> str:
     adds them. The figure is written into the script as JSON with every
     ``<`` escaped, so no text in it (a trace's name, a title) can end the
     script.
-    notebook = current_notebook(written)
     """
     def as_script(value) -> str:
         return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
-    if notebook is not written:  # an old one, which the notebook plugin of MkDocs stopped the whole build at
-        with open(copied, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(notebook, file, indent=1, ensure_ascii=False)
-            file.write("\n")
     layout = figure.get("layout") if isinstance(figure.get("layout"), dict) else {}
     height = layout.get("height")
     if not (isinstance(height, (int, float)) and not isinstance(height, bool) and math.isfinite(height) and 0 < height < 100_000):
@@ -626,6 +682,21 @@ def _edge_rules(lines: list) -> list:
     return sorted(set(rules))
 
 
+def name_the_language(notebook: dict) -> int:
+    """Say that a notebook which names no language is in Python; 1 where that was added.
+
+    ``jupytext --to ipynb`` writes none for a script with no header. myst-nb then showed its code
+    with no colours, and said ``No source code lexer found`` once for each cell.
+    """
+    metadata = notebook.setdefault("metadata", {}) if isinstance(notebook, dict) else None
+    if not isinstance(metadata, dict) or metadata.get("language_info") or metadata.get("kernelspec"):
+        return 0
+    jupytext = metadata.get("jupytext")
+    language = jupytext.get("main_language") if isinstance(jupytext, dict) else None
+    metadata["language_info"] = {"name": language if isinstance(language, str) and language else "python"}
+    return 1
+
+
 def edge_rules_as_html(notebook: dict) -> int:
     """Write the horizontal rules at the start and the end of a Markdown output as ``<hr>``; how many were written so.
 
@@ -682,21 +753,6 @@ def settled_streams(outputs: list) -> list:
     of one name that follow each other are one. A page showed every step of it, one after another.
     """
     shown: list = []
-def name_the_language(notebook: dict) -> int:
-    """Say that a notebook which names no language is in Python; 1 where that was added.
-
-    ``jupytext --to ipynb`` writes none for a script with no header. myst-nb then showed its code
-    with no colours, and said ``No source code lexer found`` once for each cell.
-    """
-    metadata = notebook.setdefault("metadata", {}) if isinstance(notebook, dict) else None
-    if not isinstance(metadata, dict) or metadata.get("language_info") or metadata.get("kernelspec"):
-        return 0
-    jupytext = metadata.get("jupytext")
-    language = jupytext.get("main_language") if isinstance(jupytext, dict) else None
-    metadata["language_info"] = {"name": language if isinstance(language, str) and language else "python"}
-    return 1
-
-
     for output in outputs:
         if isinstance(output, dict) and output.get("output_type") == "stream":
             text = output.get("text", "")
@@ -801,6 +857,8 @@ def read_notebook(path: Path) -> Optional[dict]:
     Only the markdown is kept, and the last one read is remembered by its
     size and time, so that a snapshot, which asks twice, reads it once.
     """
+    from chartbook.utils import current_notebook
+
     try:
         stat = Path(path).stat()
     except OSError:
@@ -856,8 +914,6 @@ def _plain_path(relative: str) -> str:
         parts.append(plain)
     return "/".join(parts)
 
-
-    from chartbook.utils import current_notebook
 
 def _copy_pictures(pictures: dict, copied: Path, root: Path, size_threshold: float, under: str = NOTEBOOK_FILES_DIR) -> dict:
     """Copy each picture to ``_files/<its path in root>`` beside *copied* (*under* names the folder), each part a plain name; the links as written, to what they are now."""

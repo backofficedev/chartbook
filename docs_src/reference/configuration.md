@@ -318,7 +318,7 @@ A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.
 
 | The chart's file | In a catalog |
 |---|---|
-| `.html` that Plotly wrote | Drawn, interactive |
+| `.html` that Plotly wrote | Drawn, interactive. On a Sphinx or MkDocs site, only one with its Plotly in the file (`write_html("x.html")`); the others are as in the third row |
 | Other `.html` that holds all it needs | Drawn, in a frame of its own with no access to the web |
 | Other `.html` that loads its scripts from the web (Bokeh from its CDN, folium, Altair without `inline=True`), or from a file beside it | Not drawn |
 | `.svg`, which can hold a script | Not drawn |

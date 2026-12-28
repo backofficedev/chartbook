@@ -374,6 +374,35 @@ def test_a_notebook_of_an_old_jupyter_has_its_page(tmp_path, writer):
     assert "An old notebook" in front
 
 
+ALTAIR = '<html><head><script src="https://cdn.jsdelivr.net/npm/vega@5"></script></head><body><div id="vis"></div></body></html>'
+
+
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_a_catalog_says_why_a_chart_is_not_drawn(tmp_path, writer):
+    """An empty white box stood there, or nothing for an SVG file, where the React site and the reference say why and show the preview."""
+    folder = _project(tmp_path, "\n".join(
+        f'[charts.{name}]\npath = "./{file}"' + ('\npreview_path = "./a.png"' if shown else "")
+        for name, file, shown in (("web", "web.html", True), ("bare", "web.html", False), ("drawing", "a.svg", True), ("whole", "whole.html", False))
+    ) + "\n", {"web.html": ALTAIR, "whole.html": "<html><body><p>all of it</p></body></html>", "a.png": PICTURE, "a.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>"})
+    site = _catalog(folder, writer)
+
+    def frame(name):
+        (file,) = site.glob(f"versions/*/*/_static/acme--shown/{name}.html")
+        return file.read_text(encoding="utf-8")
+
+    assert "drawn by scripts that are not in its file" in frame("web") and "Content-Security-Policy" in frame("web")
+    assert base64.b64encode(PICTURE).decode() in frame("web")
+    assert "preview_path" in frame("bare") and "<img" not in frame("bare")
+    assert "all of it" in frame("whole")
+    page = next(iter(site.glob("cb/charts/acme--shown.drawing*"))).read_text(encoding="utf-8")
+    assert "can hold a script" in page
+    (picture,) = re.findall(r'<img[^>]* src="([^"]*versions/[^"]*)"', page)
+    assert (site / "cb/charts" / picture).resolve().read_bytes() == PICTURE
+    # The pipeline's own site draws its own chart as it is
+    _chartbook(folder, "docs build", writer)
+    assert (folder / "docs/_static/acme--shown/web.html").read_text(encoding="utf-8") == ALTAIR
+
+
 def test_a_notebook_that_names_no_language_is_read_as_python():
     """Sphinx warned once for each of its cells, and coloured none: jupytext writes such a notebook."""
     from chartbook.sitefiles import name_the_language
