@@ -16,6 +16,24 @@ if TYPE_CHECKING:
     import polars as pl
 
 
+def and_also(error: object, more: str = "") -> str:
+    """An error as a sentence, and another about it.
+
+    Where the error ends in what to type (``Upgrade: uv tool upgrade
+    chartbook-cli``), the sentence goes before that: a command is alone on
+    its line, and works as it is typed.
+    """
+    lines = str(error).split("\n")
+    typed = next((n for n, line in enumerate(lines) if n and line.startswith(("Upgrade: ", "Install: "))), len(lines))
+    said = "\n".join(lines[:typed]).rstrip(".")
+    return "\n".join([f"{said}. {more.rstrip('.')}." if more else f"{said}.", *lines[typed:]])
+
+
+def because(said: str, error: object) -> str:
+    """What could not be done, and the error that says why in brackets; or the error alone where it ends in what to type, which no bracket may follow."""
+    return str(error) if "\nUpgrade: " in str(error) or "\nInstall: " in str(error) else f"{said} ({str(error).rstrip('.')})"
+
+
 def is_glob_pattern(path_str) -> bool:
     """Check if a path string contains glob pattern characters.
 
@@ -506,23 +524,29 @@ def most_recent_valid_datapoints(
         return "N/A", "N/A"  # a dataset of many parts is not read whole for two dates
     if os.path.getsize(path) / (1024 * 1024) > size_threshold_mb:
         return "N/A (large file)", "N/A (large file)"
-    frame = formats.scan(path, format, read_options).collect()
+    # Asked of the file, and never held whole: a small file can hold very many rows
+    frame = formats.scan(path, format, read_options)
+    schema = frame.collect_schema()
     date_expr = formats._this_column(date_col)
-    if frame[date_col].dtype == pl.String:  # text dates, as a CSV has them
-        dates_of = text_dates(frame[date_col].alias("dates"))
-        if dates_of is None:
-            return "N/A", "N/A"
-        frame = frame.with_columns(dates_of.alias(date_col))
-    elif frame[date_col].dtype.base_type() not in (pl.Date, pl.Datetime):
-        return "N/A", "N/A"  # 20200131, as a number, is no count of microseconds; nor is a time of day or a length of time a date
-    elif frame[date_col].dtype != pl.Datetime:
-        frame = frame.with_columns(date_expr.cast(pl.Datetime, strict=False).alias(date_col))
-    other_cols = [col for col in frame.columns if col != date_col]
+    kind = schema[date_col]
+    other_cols = [col for col in schema if col != date_col]
     if not other_cols:
         return "N/A", "N/A"
+    if kind == pl.String:  # text dates, as a CSV has them
+        dates_of = text_dates(frame.select(formats._this_column(date_col)).collect().to_series().alias("dates"))
+        if dates_of is None:
+            return "N/A", "N/A"
+        # Beside the dates, whether each row has a value in each column, which is all that is asked of the others
+        frame = frame.select(
+            [pl.when(formats._this_column(col).is_not_null()).then(True).alias(col) for col in other_cols]
+        ).collect(engine="streaming").with_columns(dates_of.alias(date_col)).lazy()
+    elif kind.base_type() not in (pl.Date, pl.Datetime):
+        return "N/A", "N/A"  # 20200131, as a number, is no count of microseconds; nor is a time of day or a length of time a date
+    elif kind != pl.Datetime:
+        date_expr = date_expr.cast(pl.Datetime, strict=False)
     latest = frame.select(
         [date_expr.filter(formats._this_column(col).is_not_null()).max().alias(col) for col in other_cols]
-    )
+    ).collect(engine="streaming")
     dates = [date for date in latest.row(0) if date is not None]
     if not dates:
         return "N/A", "N/A"

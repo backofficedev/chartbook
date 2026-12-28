@@ -53,6 +53,8 @@ Every output you declare has an explicit kind:
 | Note | `[notes.<id>]` | `.md` or `.ipynb` page, at `path` |
 | File | `[files.<id>]` | Any other output |
 
+- A dataframe is a table that ChartBook can read: parquet, CSV, JSON lines or Arrow. For an Excel (`.xlsx`), Stata (`.dta`) or pickle file, have the build write the table as parquet too and declare that, or declare the file under `[files]`, where it is kept and listed but not read.
+- An `.html` report should be one file. Quarto and R Markdown put its pictures in a folder beside it, which your own site shows and a catalog does not have. Write `embed-resources: true` in Quarto, or `self_contained: true` in R Markdown.
 - Use `depends_on = ["dataframe/fred"]` on any asset to record what it was built from.
 - Set `publish = false` on any asset you want to keep private when publishing a site (by default, every asset has `publish = true`).
 - For all manifest keys, see {doc}`../reference/configuration`.
@@ -102,7 +104,9 @@ warning: chartbook.toml: [charts.gdp_chart] frequency: recommended, but missing 
 chartbook.toml: OK (1 pipeline(s), 1 dataframes, 1 charts, 0 notebooks)
 ```
 
-A warning is advice, and the check still passes. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either.
+A warning is advice, and the check still passes. A misspelled key is one: the warning names the key that is closest. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either. A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
+
+To see what is in the data, type `chartbook create-data-glimpses`. It writes `data_glimpses.md` in the current folder, with the columns, their types, sample values and statistics of each dataframe that you declared. It is for you, or for an assistant, to read: `--no-samples` leaves the values out.
 
 ## Link and embed assets in Markdown
 
@@ -114,7 +118,7 @@ See the [FRED dataset](cb:dataframe/fred) for the underlying series.
 ![US Real GDP over time](cb:chart/gdp_chart)
 ```
 
-A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embeds the interactive chart or rendered table directly in the page. On the catalog site, every asset page also lists **Cited by**—every note or claim that links to it.
+A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embeds the interactive chart or rendered table directly in the page. An ordinary link to the file of a declared note or notebook opens its page. On the catalog site, every asset page also lists **Cited by**—every note or claim that links to it.
 
 ```{image} ../_static/screenshots/tutorial-pipeline-light.png
 :alt: Pipeline overview page organizing every declared chart, table, model, and claim in one place
@@ -127,6 +131,18 @@ A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embed
 :class: only-dark cb-screenshot
 :align: center
 ```
+
+## Search from the terminal
+
+Once a pipeline has a snapshot, `chartbook search` finds its assets from any folder, by name, by the words of a write-up, or by the name of a column:
+
+```bash
+chartbook search "term premium"
+chartbook search SVENY10 --type dataframe
+chartbook search curve --tag "Yield Curve"
+```
+
+Each line gives the ID that `data.load()`, `chartbook add` and `chartbook get-docs` take. Capitals count in a tag, and nowhere else. To list everything instead, type `chartbook ls`.
 
 ## Next
 

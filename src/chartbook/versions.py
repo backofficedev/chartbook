@@ -49,9 +49,12 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable, Optional
 
 from chartbook import jsonfile
+
+if TYPE_CHECKING:
+    from chartbook.store import Store
 
 #: The folder of a catalog's site that holds the versions' sites.
 VERSIONS_DIR = "versions"
@@ -369,7 +372,7 @@ def _why_done(kept: Path, show_reviews: bool = True) -> str | None:
     return why.strip() if built_with.strip() == _built_with(show_reviews) else None
 
 
-def render(taken, store=None, timeout: float = BUILD_TIMEOUT, show_reviews: bool = True) -> Rendered:
+def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT, show_reviews: bool = True) -> Rendered:
     """A snapshot's site: kept from an earlier build, or built now from the store alone.
 
     :param taken: A :class:`chartbook.snapshot.Snapshot`.
@@ -401,7 +404,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT, show_reviews: bool
     said: tuple = ()
     again = False  # a failure that a later build may not meet: not kept as done
     longest = kept.joinpath(*_LONGEST_IN_A_SITE.split("/"))
-    from chartbook.store import too_long
+    from chartbook.store import default_store, too_long
 
     if too_long(longest) is not None:
         why = (
@@ -419,7 +422,9 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT, show_reviews: bool
             folder = Path(scratch) / slug(taken.pipeline).split("--")[-1]
             try:
                 # Its documents, charts, notebooks and notes; the data is shown from the snapshot's index
-                laid = snapshots.materialize(taken, folder, store, data=False, published_only=True)
+                store = store if store is not None else default_store()
+                with store.reading():  # it asks the store for each asset
+                    laid = snapshots.materialize(taken, folder, store, data=False, published_only=True)
             except snapshots.StoreNotReadyError as error:
                 # Not all in the store yet, a sync not finished perhaps: tried again next time
                 why = f"it is not all in the store yet: {_one_line(error)}"
@@ -728,7 +733,8 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
             if moment in to_build:
                 progress(f"  {to_build[moment]}/{len(to_build)} {record['id']} at {taken.commit[:7]}")
             try:
-                rendered = render(taken, store, show_reviews=record["id"] not in without_reviews)
+                with store.reading():  # or the store's records are looked through again for every asset of the version
+                    rendered = render(taken, store, show_reviews=record["id"] not in without_reviews)
             except ValueError:
                 continue
             if rendered.built:

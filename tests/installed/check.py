@@ -6,11 +6,16 @@ DIST has the wheels of both packages. It is not a test pytest collects: it
 installs real environments, with none of the suite's in them, and everything
 it makes, settings and stores too, is in a temporary folder. It needs uv and
 git, and nothing but the standard library.
+
+A line that ChartBook says is typed here as it is said, since what is wrong
+with one is found only so: it upgrades another environment, or nothing.
 """
 
 import argparse
 import base64
+import contextlib
 import hashlib
+import http.server
 import json
 import os
 import re
@@ -18,6 +23,8 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import zipfile
 from pathlib import Path
 
@@ -128,6 +135,52 @@ def pretend_a_later_one(dist: Path, to: Path, version: str) -> str:
     return later
 
 
+@contextlib.contextmanager
+def an_index(*versions):
+    """An index of the tool's releases at an address of this computer, as PyPI has one; gives the address."""
+    files = [{"filename": f"chartbook_cli-{version}-py3-none-any.whl", "requires-python": ">=3.10", "yanked": False} for version in versions]
+    said = json.dumps({"files": files}).encode()
+
+    class Index(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(said)))
+            self.end_headers()
+            self.wfile.write(said)
+
+        def log_message(self, *_):
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Index) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/simple/chartbook-cli/"
+        finally:
+            server.shutdown()
+
+
+def at_a_terminal(command, folder, environment) -> str:
+    """What a command writes where a person reads it: a pseudo-terminal, which Windows has none of that is this simple."""
+    import pty
+
+    print(f"$ {' '.join(map(str, command))}    (at a terminal)", flush=True)
+    ours, theirs = pty.openpty()
+    process = subprocess.Popen(list(map(str, command)), cwd=folder, env=environment, stdin=theirs, stdout=theirs, stderr=theirs)
+    os.close(theirs)
+    said = b""
+    while True:
+        try:
+            piece = os.read(ours, 65536)
+        except OSError:  # Linux says so where the other end is closed, and macOS gives nothing
+            break
+        if not piece:
+            break
+        said += piece
+    os.close(ours)
+    process.wait()
+    return re.sub(r"\x1b\[[0-9;]*m", "", said.decode("utf-8", errors="replace")).replace("\r\n", "\n")
+
+
 class Failed(Exception):
     """Raised where something installed does not do what it should."""
 
@@ -169,6 +222,7 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
         "UV_TOOL_BIN_DIR": str(root / "commands"), "PYTHONUTF8": "1",
         "CHARTBOOK_STORE": str(root / "store"), "CHARTBOOK_CACHE": str(root / "cache"),
         "CHARTBOOK_GIT_CACHE": str(root / "git"), "CHARTBOOK_SYSTEM_SETTINGS": str(root / "settings.toml"),
+        "CHARTBOOK_NO_UPDATE_CHECK": "1",  # PyPI is never asked from here
         **{f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "t"), ("EMAIL", "t@example.invalid"))},
     }
     # As a person's shell has it: the folder where uv puts commands is on PATH
@@ -283,12 +337,54 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
         """The words of a line that was said, as this system's shell takes them: a backslash is part of a path on Windows."""
         return [word.strip("\"'") for word in shlex.split(line, posix=False)] if os.name == "nt" else shlex.split(line)
 
-    def as_it_says(said, begins, folder):
-        """Type the line in backquotes that begins so, as it is."""
-        line = next((one for one in re.findall(r"`([^`]+)`", said) if one.startswith(begins)), None)
+    def as_it_says(said, begins, folder, given=None):
+        """Type the line that begins so, as it is: alone on its line, after `Upgrade: ` or `Install: `."""
+        line = next((one for one in re.findall(r"^(?:Upgrade|Install): (.+)$", said, re.MULTILINE) if one.startswith(begins)), None)
         if line is None:
             raise Failed(f"No line that begins with {begins!r} is in what was said:\n{said}")
-        run(*typed(line), folder=folder)
+        run(*typed(line), folder=folder, given=given)
+
+    print(f"\n--- The tool says once that there is {later}, and the line it gives")
+    noticed = {
+        name: value for name, value in environment.items()
+        if name not in ("CHARTBOOK_NO_UPDATE_CHECK", "NO_UPDATE_NOTIFIER", "CI", "NO_COLOR")  # as a person's shell is, and no runner's
+    } | {
+        "UV_TOOL_DIR": str(root / "noticed"), "UV_TOOL_BIN_DIR": str(root / "noticed" / "commands"), "CHARTBOOK_CACHE": str(root / "noticed-cache"),
+        "PATH": os.pathsep.join([str(root / "noticed" / "commands"), environment["PATH"]]),
+    }
+    run("uv", "tool", "install", "--with", f"chartbook=={version}", f"chartbook-cli=={version}", given=noticed)
+    its = root / "noticed" / "chartbook-cli" / ("Scripts" if os.name == "nt" else "bin")
+    notice = f"ChartBook {later} is available (you have {version})\nUpgrade: "
+
+    def note():
+        return list((root / "noticed-cache").rglob("newest-*.json"))
+
+    with an_index(version, later) as address:
+        noticed["CHARTBOOK_TESTS_UPDATE_INDEX"] = address
+        if os.name == "nt":
+            # What a command does at its end, less the question whether a person is there
+            ask = "from chartbook import _newer as n; f = n._folder(); n._is_the_first(f, 'asked') and n._is_a_release() and n._start_asking(f)"
+            run(its / "python.exe", "-c", ask, given=noticed)
+        elif "available" in at_a_terminal([its / "chartbook", "store", "info"], root, noticed):
+            raise Failed("It says a later release before anything was asked")
+        end = time.monotonic() + 60
+        while not note():
+            if time.monotonic() > end:
+                raise Failed("The process that asks for the releases noted none in a minute")
+            time.sleep(0.1)
+    if "available" in run("chartbook", "store", "info", given=noticed):
+        raise Failed("It says a later release where no person is there to read it")
+    if os.name != "nt":
+        has(at_a_terminal([its / "chartbook", "store", "info"], root, noticed), f"\n\n{notice}")
+        if "available" in at_a_terminal([its / "chartbook", "store", "info"], root, noticed):
+            raise Failed("It says a later release twice in a day")
+    # Asked by a client that has a person at its terminal, as `uv run chartbook --version` asks
+    said = run("chartbook", "--version", given={**noticed, "CHARTBOOK_SAYS_VERSION_FOR_A_CLIENT": "1"})
+    has(said, notice)
+    as_it_says(said, "uv tool ", root, noticed)
+    has(run("chartbook", "--version", given={**noticed, "CHARTBOOK_SAYS_VERSION_FOR_A_CLIENT": "1"}), f"version {later}")
+    if "available" in run("chartbook", "--version", given={**noticed, "CHARTBOOK_SAYS_VERSION_FOR_A_CLIENT": "1"}):
+        raise Failed("It says that there is a later release than the newest")
 
     print(f"\n--- One project is brought to a later release, {later}, before the tool")
     run("uv", "add", f"chartbook=={later}", folder=report)
@@ -307,13 +403,14 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
     has(run("chartbook", "run", "--force", folder=report), "total 11.75")
     run("chartbook", "lock", "--check", folder=report)
 
-    print("\n--- The tool is now later than the other project, and says so")
-    note = f"has chartbook {version}, which this project's code reads with"
-    said = run("chartbook", "run", "--force", folder=rates)
-    has(said, note)
+    print("\n--- The tool is now later than the other project, which is the project's choice, until it asks for more")
+    if "Upgrade: " in run("chartbook", "run", "--force", folder=rates):
+        raise Failed("A project is told of a later release that it does not ask for")
+    (rates / "chartbook.toml").write_text(RATES_TOML.replace('name = "Rates"\n', f'name = "Rates"\nrequires_chartbook = ">={later}"\n'), encoding="utf-8")
+    said = run("chartbook", "run", "--force", folder=rates, fails=True)
+    has(said, f"acme/rates needs ChartBook {later} or later, and its own environment has {version}.\nUpgrade: ")
     as_it_says(said, "uv add ", rates)
-    if note in run("chartbook", "run", "--force", folder=rates):
-        raise Failed("The line that was typed did not bring the project's chartbook up to date")
+    run("chartbook", "run", "--force", folder=rates)
     run("chartbook", "lock", "--check", folder=rates)
     if (report / "chartbook.lock").read_bytes() != lockfile:
         raise Failed(f"ChartBook {later} beside {version} changed chartbook.lock")
@@ -324,10 +421,7 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
     both = root / "one" / ("Scripts/chartbook.exe" if os.name == "nt" else "bin/chartbook")
     run("uv", "pip", "install", "-q", f"chartbook=={version}", f"chartbook-cli=={version}", given=one)
     run("uv", "pip", "install", "-q", "-U", "chartbook", given=one)
-    line = re.search(r"`(uv pip install [^`]+)`", run(both, "ls", given=one, fails=True))
-    if line is None:
-        raise Failed("Two versions in one environment, and no line that mends it")
-    run(*typed(line[1]), given=one)
+    as_it_says(run(both, "ls", given=one, fails=True), "uv pip install ", root, one)
     has(run(both, "--version", given=one), f"version {later}")
 
 

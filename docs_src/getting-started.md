@@ -25,6 +25,8 @@ uv tool install chartbook-cli
 
 Without uv: `pipx install chartbook-cli`, or `pip install chartbook-cli` in the conda environment you work in.
 
+Later, `uv tool upgrade chartbook-cli` brings a newer one. `chartbook` tells you when there is one, at most once a day, with the line that upgrades yours ({ref}`how it knows, and how to turn it off <update-notice>`).
+
 Then make a folder with its own environment:
 
 ::::{tab-set}
@@ -36,7 +38,7 @@ Then make a folder with its own environment:
 mkdir -p my-pipeline/src
 cd my-pipeline
 git init
-uv venv
+uv venv --python 3.13
 source .venv/bin/activate
 uv pip install chartbook pandas pyarrow matplotlib
 ```
@@ -48,7 +50,7 @@ uv pip install chartbook pandas pyarrow matplotlib
 mkdir my-pipeline\src
 cd my-pipeline
 git init
-uv venv
+uv venv --python 3.13
 .venv\Scripts\Activate.ps1
 uv pip install chartbook pandas pyarrow matplotlib
 ```
@@ -137,7 +139,7 @@ chartbook snapshot
 
 ```text
 my_pipeline at b99c7e7: 2 asset(s) in the store
-Snapshot made: 6 files, 54.3 KB.
+Snapshot made: 6 files, 110.5 KB.
 A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
 There was no store at /Users/you/.chartbook/store, so a new one was made there.
 No catalog yet, to show it in.

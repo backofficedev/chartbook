@@ -124,6 +124,7 @@ from typing import Callable, Iterable, Iterator, Optional, Union
 
 from chartbook import hashing, jsonfile
 from chartbook.replacing import rename_when_let, replace_when_free, replace_when_let
+from chartbook.utils import and_also
 
 #: The ways the store can hold a file, cheapest first. The order is the
 #: design's ("Links, not copies").
@@ -4593,7 +4594,10 @@ class FolderStore(Store):
             )
         layout = {V2_LAYOUT.schema: V2_LAYOUT, V3_LAYOUT.schema: V3_LAYOUT}.get(schema) if isinstance(schema, str) else None
         if layout is None:
+            from chartbook.manifest import later_form_said
+
             raise StoreError(
+                later_form_said(f"The store at {self}", schema, FOLDER_SCHEMA) or
                 f"The store at {self} has the layout {schema!r}, and this "
                 f"version of ChartBook reads {FOLDER_SCHEMA!r}. Use a newer ChartBook, "
                 f"or point CHARTBOOK_STORE at another directory."
@@ -5321,12 +5325,10 @@ class FolderStore(Store):
             if not record.readable:
                 # Not passed over: nothing of this snapshot is checked, and what sends a person here (a move that
                 # could not follow the record) is told which record, and why
-                unread.append(StoreProblem(
-                    "", record.folder,
-                    f"The snapshot record {self._shown(record.path)} cannot be read: {why_not_read(record.path)}. "
-                    f"Nothing of its snapshot is checked.",
-                    of_record=True,
-                ))
+                why = why_not_read(record.path)
+                if "\nUpgrade: " not in why:  # which names the snapshot itself
+                    why = f"The snapshot record {self._shown(record.path)} cannot be read: {why}"
+                unread.append(StoreProblem("", record.folder, and_also(why, "Nothing of its snapshot is checked."), of_record=True))
                 continue
             # What it names and gives no place for: a hole for a run, for gc and for a move, which send a person here
             for content_hash in _not_followed(record):
@@ -6689,7 +6691,7 @@ STORE_PLUGIN_GROUP = "chartbook.stores"
 def other_store_said(one: bool = True) -> str:
     """How a store that has what this computer's stores lack comes to be read: ``CHARTBOOK_STORE`` takes the place of every store of the catalog, so it is named only where it is set."""
     those = "it" if one else "them"
-    if os.environ.get("CHARTBOOK_STORE"):
+    if os.environ.get("CHARTBOOK_STORE", "").strip():
         return f"point CHARTBOOK_STORE at the one that has {those}"
     return f"add the one that has {those} to your catalog with `chartbook store add NAME FOLDER`"
 

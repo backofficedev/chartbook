@@ -114,7 +114,7 @@ def machine_source_url(name: str) -> Optional[str]:
 
     if untrusted_source():
         return None
-    from_environment = os.environ.get(source_env_var(name))
+    from_environment = os.environ.get(source_env_var(name), "").strip()
     if from_environment:
         return from_environment
     settings = get_global_config_dir() / SOURCES_FILE

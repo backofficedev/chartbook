@@ -1477,6 +1477,8 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
 
     def test_pin_names_pin_update_only_where_the_newest_snapshot_is_whole(self, steady, work, store):
         """A reader of an increment whose complete snapshot lost a file was told "`chartbook lock inputs --update` moves to the newest one"; the newest is an increment on the same snapshot, and lacks the file too. The way is named once a snapshot that is whole is there to move to."""
+        from chartbook.run import in_its_folder
+
         reader = _a_reader(work / "reader")
         made = _three(steady, store, reader)
         good = (steady / "_data" / "history.parquet").read_bytes()
@@ -1493,7 +1495,7 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
         newest = max(_records(store.root), key=lambda record: record.made_at)
         assert not newest.increment and FolderStore(store.root).holes_of(newest.path) == []
         told = pin()  # the pinned bytes are still lost, and now there is a whole one to move to
-        assert told.exit_code == 1 and "Otherwise a snapshot puts it there: `chartbook lock inputs --update` moves to the newest one" in told.output
+        assert told.exit_code == 1 and f"Otherwise a snapshot puts it there: `chartbook lock inputs --update{in_its_folder(reader)}` moves to the newest one" in told.output
         moved = pin("--update")
         assert moved.exit_code == 0, moved.output
         assert data.path("acme/rates:history", project_dir=reader).read_bytes() == (steady / "_data" / "history.parquet").read_bytes() != good
@@ -1686,7 +1688,7 @@ class TestWhatThePagesSay:
 
         for page in (("llms.txt",), ("llm", "llms.txt"), ("llm", "llms-full.txt"), ("src", "chartbook", "skills", "SKILL.md")):
             said = " ".join(_page(*page).split())
-            assert "listed in the same two words" in said, page
+            assert re.search(r"each complete \([^)]*\) or an increment", said), page
             assert "standalone or shared" not in said, page
         snapshot.make(steady, store=FolderStore(store.root), made_at=_at(0))
         _drawn(steady, 1)

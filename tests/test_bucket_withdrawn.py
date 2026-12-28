@@ -275,4 +275,5 @@ class TestNoPageOffersOne:
         assert "without boto3" not in cli and "sync it back" not in cli and "aws s3 sync" not in cli
         configuration = (root / "configuration.md").read_text(encoding="utf-8")
         before, _, after = configuration.partition('url = "s3://bucket/prefix"')
-        assert "none of it works in 0.8.0" in before[-600:] and "`chartbook store move` copies a pipeline between the two" not in after
+        assert not after, "a sample of a bucket's address, for somebody to copy"
+        assert "**A store in S3 is not available.**" in configuration and "`chartbook store move` copies a pipeline between the two" not in configuration

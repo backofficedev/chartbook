@@ -4,6 +4,8 @@ import json
 import os
 import sys
 
+from pathlib import Path
+
 import chartbook_cli
 import pytest
 
@@ -11,8 +13,8 @@ from chartbook import _installs, _launcher, _surroundings, manifest
 from chartbook.__about__ import __version__
 
 
-#: The function itself, which tests/fixtures.py answers for in every test
-MADE_BY_UV = _installs._made_by_uv
+#: The functions themselves, which tests/fixtures.py answers for in every test
+MADE_BY_UV, UV_PROJECT, ITS_PIP_IS_FIRST = _installs._made_by_uv, _installs.uv_project, _installs._its_pip_is_first
 
 
 @pytest.fixture
@@ -35,29 +37,124 @@ def _client(monkeypatch):
     monkeypatch.setattr(_installs, "has_tool", lambda: False)
 
 
+def _on_the_path(monkeypatch, tmp_path, *names):
+    """A ``PATH`` that has these commands, and no other."""
+    folder = tmp_path / "another environment" / "bin"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        command = folder / (f"{name}.exe" if sys.platform == "win32" else name)
+        command.write_text("", encoding="utf-8", newline="\n")
+        command.chmod(0o755)
+    monkeypatch.setenv("PATH", str(folder))
+    monkeypatch.delenv("UV", raising=False)
+
+
 class TestInAnyOtherEnvironment:
 
     def test_pip_says_the_package_that_is_here(self, here, monkeypatch):
         assert _installs.install_line("sphinx") == 'pip install "chartbook-cli[sphinx]"'
         assert _installs.install_line(upgrade=True) == "pip install -U chartbook-cli"
         assert _installs.install_line(again=True) == "pip install --force-reinstall chartbook-cli"
-        assert _installs.install_said("s3") == '`pip install "chartbook-cli[s3]"`, or `uv add "chartbook-cli[s3]"` in a uv project'
+        assert _installs.install_said("s3") == '`pip install "chartbook-cli[s3]"`'
         _client(monkeypatch)
-        assert _installs.install_said("s3") == '`pip install "chartbook[s3]"`, or `uv add "chartbook[s3]"` in a uv project'
-        assert _installs.install_said(upgrade=True) == "`pip install -U chartbook`, or `uv sync --upgrade-package chartbook` in a uv project"
+        assert _installs.install_said("s3") == '`pip install "chartbook[s3]"`'
+        assert _installs.install_said(upgrade=True) == "`pip install -U chartbook`"
+        assert _installs.upgrade_said("polars") == "`pip install -U polars`"
 
-
-    def test_one_that_uv_made_has_no_pip(self, here, monkeypatch):
+    def test_one_that_uv_made_has_no_pip(self, here, monkeypatch, tmp_path):
         """The pip a shell finds there is another environment's, and would install into that one."""
         monkeypatch.setattr(_installs, "_made_by_uv", MADE_BY_UV)
+        _on_the_path(monkeypatch, tmp_path, "uv")
+        monkeypatch.setenv("VIRTUAL_ENV", str(here))
+        for name in ("CHARTBOOK_RUN_DIR", "UV_RUN_RECURSION_DEPTH"):
+            monkeypatch.delenv(name, raising=False)
         (here / "pyvenv.cfg").write_text("home = /usr/bin\nuv = 0.13.6\n", encoding="utf-8", newline="\n")
         assert _installs.install_line(upgrade=True) == "uv pip install -U chartbook-cli"
         assert _installs.install_line(again=True) == "uv pip install --reinstall chartbook-cli"
         _client(monkeypatch)
-        assert _installs.install_said("sql") == '`uv pip install "chartbook[sql]"`, or `uv add "chartbook[sql]"` in a uv project'
-        assert _installs.add_said("numpy", "pyarrow") == "`uv pip install numpy pyarrow`, or `uv add numpy pyarrow` in a uv project"
+        assert _installs.install_said("sql") == '`uv pip install "chartbook[sql]"`'
+        assert _installs.add_said("numpy", "pyarrow") == "`uv pip install numpy pyarrow`"
+        monkeypatch.delenv("VIRTUAL_ENV")  # uv would take another one
+        assert _installs.add_said("numpy") == f"`uv pip install --python {_installs._from_here(str(here))} numpy`"
         (here / "pyvenv.cfg").write_text("home = /opt/uv/bin\n", encoding="utf-8", newline="\n")
         assert _installs.install_line("sql") == 'pip install "chartbook[sql]"'
+
+    def test_uv_is_not_named_where_there_is_none_to_type(self, here, monkeypatch, tmp_path):
+        """An environment that uv made, in an image or on a server that has only what it made."""
+        monkeypatch.setattr(_installs, "_made_by_uv", MADE_BY_UV)
+        (here / "pyvenv.cfg").write_text("uv = 0.13.6\n", encoding="utf-8", newline="\n")
+        _on_the_path(monkeypatch, tmp_path)
+        assert _installs.install_line(upgrade=True) == "pip install -U chartbook-cli"
+
+    def test_a_pip_that_is_anothers_is_not_the_one_named(self, here, monkeypatch, tmp_path):
+        """The tool in conda's base, and a project's own environment active: `pip` there is the project's."""
+        monkeypatch.setattr(_installs, "_its_pip_is_first", ITS_PIP_IS_FIRST)
+        for name in ("CHARTBOOK_RUN_DIR", "UV_RUN_RECURSION_DEPTH"):  # with either, no pip is looked at
+            monkeypatch.delenv(name, raising=False)
+        _on_the_path(monkeypatch, tmp_path, "pip")
+        assert _installs.install_line(upgrade=True) == f"{_installs._from_here(sys.executable)} -m pip install -U chartbook-cli"
+
+    @pytest.mark.parametrize("mark", [f"lib/python{sys.version_info[0]}.{sys.version_info[1]}", "Lib"])
+    def test_a_system_python_is_told_to_take_it(self, here, monkeypatch, mark):
+        """Debian's, or Homebrew's: `pip install` alone ends in "externally-managed-environment" (PEP 668)."""
+        (here / mark).mkdir(parents=True)
+        (here / mark / "EXTERNALLY-MANAGED").write_text("[externally-managed]\n", encoding="utf-8", newline="\n")
+        assert _installs.install_line(upgrade=True) == "pip install --break-system-packages -U chartbook-cli"
+        (here / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8", newline="\n")
+        assert _installs.install_line(upgrade=True) == "pip install -U chartbook-cli"  # an environment made from it takes what it is given
+
+
+class TestInAUvProject:
+    """Seen by its files, so nobody is asked which of two lines is for them."""
+
+    @pytest.fixture
+    def project(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(_installs, "uv_project", UV_PROJECT)
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / ".venv").mkdir()
+        (tmp_path / "uv.lock").write_text("version = 1\n", encoding="utf-8", newline="\n")
+        monkeypatch.setattr(sys, "prefix", str(tmp_path / ".venv"))
+        _client(monkeypatch)
+        return tmp_path
+
+    def _says(self, project, text):
+        (project / "pyproject.toml").write_text(text, encoding="utf-8", newline="\n")
+
+    def test_it_is_uv_add_which_writes_it_down(self, project):
+        self._says(project, '[project]\nname = "x"\ndependencies = ["chartbook[sql]>=0.9"]\n')
+        assert _installs.install_line("sql") == 'uv add "chartbook[sql]"'
+        assert _installs.install_line(version=">=0.10", upgrade=True) == 'uv add "chartbook>=0.10"'
+        # `uv add chartbook` leaves the one that is there, and `==0.9.0` would hold an upgrade of the lockfile alone
+        assert _installs.install_line(upgrade=True, to="0.9.2") == 'uv add "chartbook>=0.9.2"'
+        assert _installs.install_line(upgrade=True) == f'uv add "chartbook>{__version__}"'
+        assert _installs.install_line(again=True) == "uv sync --reinstall-package chartbook"
+        assert _installs.add_said("numpy", "pyarrow") == "`uv add numpy pyarrow`"
+        assert _installs.upgrade_said("polars") == "`uv sync --upgrade-package polars`"
+
+    @pytest.mark.parametrize("listed, option", [
+        ('[dependency-groups]\ndev = ["ruff", "chartbook>=0.9"]\n', "--dev "),
+        ('[dependency-groups]\nwork = [{include-group = "dev"}, "ChartBook"]\ndev = []\n', "--group work "),
+        ('[project.optional-dependencies]\ndata = ["chartbook"]\n', "--optional data "),
+        ("", ""),
+    ])
+    def test_it_is_changed_where_the_project_lists_it(self, project, listed, option):
+        """Without the option, uv would list it a second time."""
+        self._says(project, f'[project]\nname = "x"\n{listed}')
+        assert _installs.install_line(version=">=0.10", upgrade=True) == f'uv add {option}"chartbook>=0.10"'
+
+    def test_from_another_folder_it_names_the_project(self, project, monkeypatch, tmp_path_factory):
+        self._says(project, '[project]\nname = "x"\n')
+        monkeypatch.chdir(tmp_path_factory.mktemp("elsewhere"))
+        assert _installs.install_line() == f"uv add --project {_installs._as_typed(str(project))} chartbook"
+
+    def test_which_folder_is_one(self, project):
+        assert UV_PROJECT(sys.prefix) == str(project)
+        (project / "uv.lock").unlink()
+        self._says(project, '[project]\nname = "x"\n[tool.uv]\n')
+        assert UV_PROJECT(sys.prefix) == str(project)
+        for text in ('[project]\nname = "x"\n', "[tool.uv]\n", "not toml"):  # uv: "missing a [project] table"
+            self._says(project, text)
+            assert UV_PROJECT(sys.prefix) == ""
 
 
 class TestAToolOfUvs:
@@ -67,9 +164,9 @@ class TestAToolOfUvs:
         _uv(here, '{ name = "chartbook-cli", extras = ["s3"] }', '{ name = "pytest", specifier = ">=8" }', '{ name = "plugin", path = "/a b/p.whl" }')
         with_them = '--with "pytest>=8" --with "/a b/p.whl" '
         assert _installs.install_line("sphinx") == f'uv tool install {with_them}"chartbook-cli[s3,sphinx]"'
-        assert _installs.install_line(version=">=1.0", upgrade=True) == f'uv tool install --upgrade {with_them}"chartbook-cli[s3]>=1.0"'
+        assert _installs.install_line(version=">=1.0", upgrade=True) == "uv tool upgrade chartbook-cli"  # which keeps them itself
         assert _installs.install_line(again=True) == f'uv tool install --reinstall {with_them}"chartbook-cli[s3]"'
-        assert _installs.install_said("sphinx") == f"`{_installs.install_line('sphinx')}`"  # and nothing of a uv project
+        assert _installs.install_said("sphinx") == f"`{_installs.install_line('sphinx')}`"
 
     def test_an_upgrade_is_uvs_own_unless_a_version_was_named(self, here):
         """`uv tool upgrade` keeps to the version that was asked for, and so would do nothing."""
@@ -77,6 +174,12 @@ class TestAToolOfUvs:
         assert _installs.install_line(upgrade=True) == "uv tool upgrade chartbook-cli"
         _uv(here, '{ name = "chartbook-cli", extras = ["sphinx"], specifier = "==0.9.0" }', '{ name = "chartbook", specifier = "==0.9.0" }')
         assert _installs.install_line(upgrade=True) == 'uv tool install --upgrade "chartbook-cli[sphinx]"'
+        assert _installs.install_line(version=">=0.10", upgrade=True) == 'uv tool install --upgrade "chartbook-cli[sphinx]"'
+
+    def test_one_from_a_file_is_looked_for_in_the_index(self, here):
+        """`uv tool upgrade` would look in the same folder again, and find the same one."""
+        _uv(here, '{ name = "chartbook-cli", path = "/trial/chartbook_cli-0.9.0-py3-none-any.whl" }')
+        assert _installs.install_line(upgrade=True) == "uv tool install --upgrade chartbook-cli"
 
     @pytest.mark.parametrize("receipt, typed", [
         ('git = "https://x.org/it?rev=v1.2#0a1b"', '--with "plugin @ git+https://x.org/it@v1.2"'),
@@ -107,6 +210,10 @@ class TestAToolOfPipxs:
         _pipx(here, "chartbook-cli[s3]")
         assert _installs.install_line("sphinx") == 'pipx install --force "chartbook-cli[s3,sphinx]"'
         assert _installs.install_line(upgrade=True) == "pipx upgrade chartbook-cli"
+        _pipx(here, "chartbook-cli[s3]==0.9.0")  # which `pipx upgrade` keeps to
+        assert _installs.install_line(upgrade=True) == 'pipx install --force "chartbook-cli[s3]"'
+        _pipx(here, "/trial/chartbook_cli-0.9.0-py3-none-any.whl")  # and to this
+        assert _installs.install_line(upgrade=True) == "pipx install --force chartbook-cli"
 
 
 class TestAClientThatWasInstalledAsATool:
@@ -124,11 +231,18 @@ class TestAClientThatWasInstalledAsATool:
         _pipx(here, "chartbook", pytest="pytest>=8", ruff="ruff")
         assert _installs.lines_to_the_tool()[2:] == ['pipx inject chartbook-cli "pytest>=8" ruff']
 
-    def test_anywhere_else_there_is_nothing_to_take_out(self, here, monkeypatch):
+    @pytest.mark.parametrize("found, where, line", [
+        (["uv", "pipx"], "Install it once, for every project:", "uv tool install chartbook-cli"),
+        (["pipx"], "Install it once, for every project:", "pipx install chartbook-cli"),
+        ([], "Install it in this environment:", "pip install chartbook-cli"),
+    ])
+    def test_anywhere_else_there_is_nothing_to_take_out(self, here, monkeypatch, tmp_path, found, where, line):
+        """One road, by what is there to type: a line for each installer would leave the choice to who knows least."""
         _client(monkeypatch)
         monkeypatch.setenv("UV_TOOL_DIR", str(here / "uv"))
         monkeypatch.setenv("PIPX_HOME", str(here / "pipx"))
-        assert _launcher._how_to_install() == _launcher.INSTALL_IT
+        _on_the_path(monkeypatch, tmp_path, *found)
+        assert _launcher._how_to_install() == f"{_launcher.NO_TOOL}\n{where}\n\n    {line}\n"
 
     @pytest.mark.parametrize("by", ["uv", "pipx"])
     def test_an_older_tool_is_taken_out_first_when_a_project_asks(self, here, monkeypatch, by):
@@ -146,7 +260,7 @@ class TestAClientThatWasInstalledAsATool:
             "uv": '    uv tool uninstall chartbook\n    uv tool install "chartbook-cli[sphinx]"\n',
             "pipx": '    pipx uninstall chartbook\n    pipx install "chartbook-cli[sphinx]"\n',
         }
-        assert "from before 0.9" in said and said.endswith(f"\n\n{lines[by]}")
+        assert said == f"{_launcher.NO_TOOL}\nPut it in the place of the old one, once, for every project:\n\n{lines[by]}"
 
 
 class TestAToolThatHasLostPackages:
@@ -174,7 +288,7 @@ class TestAToolThatHasLostPackages:
 
 def test_a_package_that_the_tool_uses_is_brought_up_to_date_by_what_does_so(here):
     """``pipx upgrade`` left polars as it was: the tool still admitted it."""
-    assert _installs.upgrade_said("polars") == "`pip install -U polars`, or `uv sync --upgrade-package polars` in a uv project"
+    assert _installs.upgrade_said("polars") == "`pip install -U polars`"
     _uv(here, '{ name = "chartbook-cli" }')
     assert _installs.upgrade_said("polars") == "`uv tool upgrade chartbook-cli`"
     (here / "uv-receipt.toml").unlink()
@@ -188,24 +302,101 @@ def test_two_versions_in_one_environment_stop(monkeypatch):
     monkeypatch.setattr(chartbook_cli, "__version__", "0.0.1")
     with pytest.raises(_launcher.NotTheToolError) as raised:
         _launcher.which_tool({})
-    assert str(raised.value).startswith(f"This environment has chartbook {__version__} and chartbook-cli 0.0.1, and the two must be one version.\n")
-    assert "`pip install -U chartbook-cli`" in str(raised.value)
+    assert str(raised.value) == (
+        f"chartbook is {__version__} here and chartbook-cli is 0.0.1, and the two must be one version.\n"
+        f'Upgrade: pip install -U "chartbook-cli>={__version__}"'
+    )
 
 
-@pytest.mark.parametrize("asked, package", [("<0.9", "chartbook"), ("==0.8.*", "chartbook"), (">=99.0", "chartbook-cli"), ("==0.9.7", "chartbook-cli")])
-def test_a_project_kept_before_0_9_is_told_of_the_one_package_there_was(asked, package):
+@pytest.mark.parametrize("asked, said", [
+    (">=99.0", 'needs ChartBook 99.0 or later, and this is {v}.\nUpgrade: pip install -U "chartbook-cli>=99.0"'),
+    ("==99.7", 'needs ChartBook 99.7, and this is {v}.\nUpgrade: pip install -U "chartbook-cli==99.7"'),
+])
+def test_a_project_of_a_later_one_upgrades_the_tool(asked, said):
     with pytest.raises(manifest.RequiresChartbookError) as raised:
         manifest.require_chartbook({"project": {"requires_chartbook": asked}})
-    assert f'"{package}{asked}"' in str(raised.value)
-    assert ("in the project's own environment" in str(raised.value)) == (package == "chartbook")
+    assert str(raised.value) == f"this project {said.format(v=__version__)}"
 
 
-@pytest.mark.parametrize("tool", [True, False])
-def test_an_earlier_chartbook_is_not_put_in_the_tools_place(monkeypatch, tool):
+class TestAProjectKeptAtAnEarlierOne:
+    """`uv tool install "chartbook-cli>=0.8.5,<0.9.0.dev0"` typed for one project made the tool too old for the next, which said to upgrade it."""
+
+    KEPT = ">=0.9.0.dev0,<0.10"
+
+    @pytest.fixture
+    def folder(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("chartbook.__about__.__version__", "0.10.0")
+        monkeypatch.setattr(_installs, "is_a_tool", lambda environment="": True)
+        return tmp_path
+
+    def _said(self, asked=KEPT):
+        with pytest.raises(manifest.RequiresChartbookError) as raised:
+            manifest.require_chartbook({"project": {"requires_chartbook": asked}}, "chartbook.toml")
+        return str(raised.value).partition("\n")[2]
+
+    def test_it_goes_in_the_projects_own_environment_with_its_command(self, folder, monkeypatch):
+        assert self._said() == f'Activate the environment of that project, and install one there.\nInstall: pip install "chartbook-cli{self.KEPT}"'
+        monkeypatch.setattr(_installs, "uv_project", UV_PROJECT)
+        (folder / "uv.lock").write_text("version = 1\n", encoding="utf-8", newline="\n")
+        assert self._said() == f'Install: uv add "chartbook-cli{self.KEPT}"\nThen, in place of chartbook, type: uv run chartbook'
+
+    def test_the_client_alone_is_not_the_command(self, folder):
+        """Its `chartbook` starts the tool that is too late, and says this again."""
+        command = Path(_launcher.command_in(str(folder / ".venv")))
+        command.parent.mkdir(parents=True)
+        command.write_text("", encoding="utf-8", newline="\n")
+        packages = folder / ".venv" / ("Lib/site-packages" if sys.platform == "win32" else "lib/python3.12/site-packages")
+        (packages / "chartbook-0.9.2.dist-info").mkdir(parents=True)
+        assert "chartbook-cli" in self._said()
+        (packages / "chartbook_cli-0.9.2.dist-info").mkdir()
+        assert self._said() == f"Its own environment has 0.9.2. In place of chartbook, type: {os.path.relpath(command, folder)}"
+
+    @pytest.mark.parametrize("asked", [">=0.11", "==0.12.*", "!=0.10.0"])
+    def test_one_that_a_later_tool_meets_is_as_it_was(self, folder, asked):
+        assert "type:" not in self._said(asked) and "that project" not in self._said(asked)
+
+
+class TestAProjectKeptBefore09:
     """`pip install "chartbook<0.9"` typed where the tool answers, as in conda's base, made every project's command the earlier one."""
-    monkeypatch.setattr(_installs, "has_tool", lambda: tool)
-    monkeypatch.setattr(_installs, "_made_by_uv", lambda: False)
-    with pytest.raises(manifest.RequiresChartbookError) as raised:
-        manifest.require_chartbook({"project": {"requires_chartbook": "<0.9"}})
-    assert ('activate that environment and type `pip install "chartbook<0.9"`' in str(raised.value)) == tool
-    assert '`uv add "chartbook<0.9"` in a uv project' in str(raised.value)
+
+    @pytest.fixture
+    def folder(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "chartbook.toml").write_text('[project]\nrequires_chartbook = "<0.9"\n', encoding="utf-8", newline="\n")
+        return tmp_path
+
+    def _said(self, asked="<0.9"):
+        with pytest.raises(manifest.RequiresChartbookError) as raised:
+            manifest.require_chartbook({"project": {"requires_chartbook": asked}}, "chartbook.toml")
+        first, _, rest = str(raised.value).partition("\n")
+        assert first.endswith(f", and this is {__version__}.")
+        return rest
+
+    def _its_command(self, folder):
+        return os.path.relpath(_launcher.command_in(str(folder / ".venv")), folder)
+
+    @pytest.mark.parametrize("asked", ["<0.9", "==0.8.*"])
+    def test_with_no_environment_of_its_own(self, folder, asked):
+        assert self._said(asked) == f'Activate the environment of that project, and install one there.\nInstall: pip install "chartbook{asked}"'
+
+    def test_it_goes_in_the_projects_own_environment(self, folder):
+        command = folder / self._its_command(folder)
+        command.parent.mkdir(parents=True)
+        python = command.with_name("python.exe" if sys.platform == "win32" else "python")
+        python.write_text("", encoding="utf-8", newline="\n")
+        assert self._said() == f'Install: pip install "chartbook<0.9"\nThen, in place of chartbook, type: {self._its_command(folder)}'
+        # Once it is there, its own command is all there is to say
+        command.write_text("", encoding="utf-8", newline="\n")
+        packages = folder / ".venv" / ("Lib/site-packages" if sys.platform == "win32" else "lib/python3.12/site-packages")
+        (packages / "chartbook-0.8.0.dist-info").mkdir(parents=True)
+        assert self._said() == f"Its own environment has 0.8.0. In place of chartbook, type: {self._its_command(folder)}"
+
+    def test_in_a_uv_project(self, folder, monkeypatch):
+        monkeypatch.setattr(_installs, "uv_project", UV_PROJECT)
+        (folder / "uv.lock").write_text("version = 1\n", encoding="utf-8", newline="\n")
+        assert self._said() == 'Install: uv add "chartbook<0.9"\nThen, in place of chartbook, type: uv run chartbook'
+
+    def test_where_only_the_client_answers(self, folder, monkeypatch):
+        _client(monkeypatch)
+        assert self._said().startswith('Install: pip install "chartbook<0.9"\n')

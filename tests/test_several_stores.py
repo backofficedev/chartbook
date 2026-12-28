@@ -9,7 +9,7 @@ from chartbook import config, snapshot
 from chartbook.cli import main
 from chartbook.multi_store import Stores
 from chartbook.store import FolderStore, ReadOnlyStoreError, StoreUnreachableError
-from tests.fixtures import create_pipeline_project
+from tests.fixtures import answer, create_pipeline_project
 from tests.test_model_versions import _git
 
 
@@ -539,12 +539,12 @@ def test_lineage_reads_a_snapshot_in_one_store_and_what_it_was_pinned_from_in_an
     monkeypatch.chdir(report)
     result = CliRunner().invoke(main, ["lineage", "--check", "--json"])
     assert result.exit_code == 0, result.output
-    walked = json.loads(result.output)
-    assert walked["gaps"] == 0
+    walked = answer(result)
+    assert walked["gap_count"] == 0
     (consumer_node,) = walked["root"]["children"]
-    assert (consumer_node["pipeline"], consumer_node["kind"], consumer_node["checked"]) == ("acme/consumer", "snapshot", "pins")
+    assert (consumer_node["pipeline"], consumer_node["status"], consumer_node["checked"]) == ("acme/consumer", "snapshot", "pins")
     (upstream_node,) = consumer_node["children"]
-    assert (upstream_node["pipeline"], upstream_node["kind"]) == ("acme/upstream", "snapshot")
+    assert (upstream_node["pipeline"], upstream_node["status"]) == ("acme/upstream", "snapshot")
 
 
 def test_lineage_rehash_reads_each_object_in_the_store_that_holds_it(tmp_path, monkeypatch):
@@ -557,8 +557,8 @@ def test_lineage_rehash_reads_each_object_in_the_store_that_holds_it(tmp_path, m
     monkeypatch.chdir(consumer)
     result = CliRunner().invoke(main, ["lineage", "--rehash", "--json"])
     assert result.exit_code == 0, result.output
-    walked = json.loads(result.output)
-    assert walked["gaps"] == 0 and walked["rehashed"] > 0, result.output
+    walked = answer(result)
+    assert walked["gap_count"] == 0 and walked["rehashed_count"] > 0, result.output
     # A file changed in the read-only store is still found, once
     (taken,) = snapshot.readable_snapshots(shared)[0]
     changed = next(record["content_hash"] for record in taken.assets.values() if record.get("content_hash"))
@@ -566,8 +566,8 @@ def test_lineage_rehash_reads_each_object_in_the_store_that_holds_it(tmp_path, m
         os.chmod(file, stat.S_IRUSR | stat.S_IWUSR)
         file.write_bytes(b"changed")
     result = CliRunner().invoke(main, ["lineage", "--rehash", "--json"])
-    walked = json.loads(result.output)
-    assert walked["gaps"] == 1, result.output
+    walked = answer(result)
+    assert walked["gap_count"] == 1, result.output
     (upstream_node,) = walked["root"]["children"]
     assert "is not what its name says" in upstream_node["gaps"][0]
 

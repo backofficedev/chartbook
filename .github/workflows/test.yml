@@ -88,15 +88,17 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
-        # Windows on the oldest and newest Python, each split in three across runners
+        # Windows on the oldest and newest Python, each split in four across runners
         # (CHARTBOOK_TEST_SHARD, tests/conftest.py): in one, its slower runner takes an hour
         include:
-          - {os: windows-latest, python-version: "3.10", shard: "1/3"}
-          - {os: windows-latest, python-version: "3.10", shard: "2/3"}
-          - {os: windows-latest, python-version: "3.10", shard: "3/3"}
-          - {os: windows-latest, python-version: "3.13", shard: "1/3"}
-          - {os: windows-latest, python-version: "3.13", shard: "2/3"}
-          - {os: windows-latest, python-version: "3.13", shard: "3/3"}
+          - {os: windows-latest, python-version: "3.10", shard: "1/4"}
+          - {os: windows-latest, python-version: "3.10", shard: "2/4"}
+          - {os: windows-latest, python-version: "3.10", shard: "3/4"}
+          - {os: windows-latest, python-version: "3.10", shard: "4/4"}
+          - {os: windows-latest, python-version: "3.13", shard: "1/4"}
+          - {os: windows-latest, python-version: "3.13", shard: "2/4"}
+          - {os: windows-latest, python-version: "3.13", shard: "3/4"}
+          - {os: windows-latest, python-version: "3.13", shard: "4/4"}
 
     steps:
     - name: Checkout repository

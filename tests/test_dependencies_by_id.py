@@ -147,7 +147,9 @@ class TestTheRestOfChartBookKnowsIt:
         # Found by a new user's walkthrough: it said nothing of it could be read until it was
         # pinned, while the first read of it pins it
         assert '[dependencies."acme/rates"] not pinned yet.' in said and "can be read" not in said
-        assert "`chartbook lock inputs` pins the newest snapshot of acme/rates in the store, as the first read of it does" in said
+        from chartbook.run import in_its_folder
+
+        assert f"`chartbook lock inputs{in_its_folder(forecast)}` pins the newest snapshot of acme/rates in the store, as the first read of it does" in said
         lock.pin(forecast)
         with warnings.catch_warnings():
             warnings.simplefilter("error")

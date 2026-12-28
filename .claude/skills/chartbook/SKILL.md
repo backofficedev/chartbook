@@ -44,9 +44,7 @@ chartbook init              # Scaffold new project from the cookiecutter templat
 chartbook init --git        # ...and git init + initial commit
 chartbook init --github     # ...and create a private GitHub repo with gh, then push (--public to override)
 chartbook docs build     # Render the HTML documentation website
-chartbook docs build -f  # Force overwrite existing docs
-chartbook docs build -f --incremental  # Keep _docs/ and redo only what changed since last time
-chartbook docs build -f --watch  # Incremental build, then rebuild on every file change (Ctrl-C to stop)
+chartbook docs build --watch  # ...again on every file change (Ctrl-C to stop). It replaces what it wrote before and keeps other files in docs/; where it asks before it replaces a site, ask the person before you add -f
 chartbook docs open         # Open project docs in default browser
 # every build also writes docs/index.json: one record per pipeline, dataframe, column,
 # chart, notebook and note, each with an ID (scope/pipeline:kind/name) and a content hash,
@@ -62,7 +60,7 @@ chartbook path file/<name> --files  # the asset's files, one per line, sorted: a
 chartbook path model/<name>@<version>  # a version of a model, in the store: by the start of its hash (@7f3a9c2e41b0) or by a label (@champion)
 chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version: the label as pinned in chartbook.lock; `chartbook lock inputs --update` moves it
 chartbook path <pipeline>:dataframe/<name>  # another pipeline's asset: the pinned copy (needs [dependencies] + chartbook lock inputs)
-chartbook publish           # Stage the files that may be shared into _output/to_be_published (or --publish-dir DIR); sends nothing
+chartbook publish           # Stage the files that may be shared into _output/to_be_published (or --publish-dir DIR); sends nothing. Stops where a declared file is not built, or a published page links to a `publish = false` asset (--allow-unpublished-links stages the words without the link)
 chartbook create-data-glimpses  # Create data summary report
 chartbook run --snapshot    # The build and `chartbook snapshot` in one command, for a script that MUST end with a snapshot: refuses BEFORE building if anything in its folder is uncommitted, exits 1 where no snapshot can be made, and records that the build ran in the same command. `--complete` keeps its snapshot complete
 chartbook snapshot          # ASK the person before running it: it puts the build where others read it. In a pipeline OTHERS depend on, when a build is ready: copies its built assets to the store, labelled with the commit, which is what other pipelines read. `chartbook run` does NOT do this. Builds nothing: holds what is committed and what is on disk against the note the last `chartbook run` left (`these differ from what it was built from: …` means build again with `chartbook run`; `--as-is` takes the files as they are, and is for files a run did not build: ask the person before typing it). Refuses with anything uncommitted (chartbook.lock too), and unless its pins account for every dependency (run `chartbook lock inputs` first). The store keeps it complete (every file of it in its own folder) or, where little changed since an earlier one, as an increment (only the files that differ), and the last lines say which: `Snapshot made, kept as an increment: 2 of 5 files, 409.6 KB. The rest is in the snapshot made …`. To whatever reads or pins it, it is a snapshot either way. `chartbook snapshot --complete` makes a complete one and prints its folder: use it only when a folder that stands by itself is asked for
@@ -73,7 +71,7 @@ chartbook lock               # Manage chartbook.lock (chartbook/lock/v4): separa
 chartbook lock --check       # Write nothing. Exit 1 unless every input lock is met and every built output matches; an output not built or not locked yet is said, and is no failure (optional: --strict-dates, --strict-bytes)
 chartbook lock inputs        # Freeze what [dependencies] have: each one's newest snapshot (never its folder); hashes and commit into chartbook.lock `inputs` (commit it); clones git dependencies
 chartbook lock inputs --check       # Write nothing. Exit 1 unless chartbook.lock `inputs` is complete and every pin is met: its file is in the store, or (the store does not have the pinned snapshot: no shared store) a build of YOUR OWN of the pinned commit meets every pin of that dependency, a dataframe by the same rows up to the pin's last date ("read from your own build of 0db8051, made 2026-11-17 09:22 UTC"). When it says a pin is not in the store, it says how to build that dependency yourself: `git checkout <commit>` in its folder, then `chartbook run --snapshot`. For CI and a read-only shared store (`run --frozen` builds from the lockfile and leaves the store's note that keeps these pins from gc elsewhere)
-chartbook index diff BEFORE AFTER  # What changed between two builds from their index.json (or site folders): data, pins, versions, labels, staleness. --json, --exit-code
+chartbook index diff BEFORE AFTER  # What changed between two builds from their index.json (or site folders): data, pins, versions, labels, staleness. --exit-code
 chartbook lock inputs --update [dep...]   # Move `inputs` locks forward to each dependency's newest snapshot (`lock inputs` alone asks at a terminal before it moves an existing lock, and elsewhere leaves it). Says of each dataframe "24 new rows, through 2026-11-11; earlier rows unchanged" or "earlier rows changed: the rows of … differ"; `chartbook snapshot` says the same beside the snapshot before it
 chartbook lock outputs       # Record this pipeline's own declared file-backed dataframe hashes (`outputs` in chartbook.lock, matched by local (kind, name) for fork/ZIP safety, zero store access). Prompts if an existing output lock changed; --update (-y) accepts without prompting; --as-is locks files not built by `chartbook run`
 chartbook lock outputs --update   # ASK the person first: it accepts changed data. Updates changed output hashes without prompting (also reports sample-extension drift via local `depends_on`)
@@ -86,11 +84,11 @@ chartbook run --frozen      # Pin nothing, fetch nothing, write nothing but the 
 chartbook run <script>      # ...or another named script, e.g. `chartbook run test` (pins nothing)
 chartbook run --force       # Also rebuild git dependencies (each is built once, in a clean copy); refreshes data they pull from outside
 chartbook run --remake      # Build even though a `keep = true` asset is missing while the store has a version of it. Without it, `run` STOPS before the build script and says `chartbook restore` or `--remake`. To remake one on purpose: delete the file, then --remake
-chartbook store ls [ID]     # Every snapshot in the store, each complete (its folder, under snapshots/, holds every file of its version, and can be read or copied as it is) or an increment (its folder, under increments/, holds the files that the complete one it builds on does not have), with what its folder holds. Remove snapshots with `store gc`, never by hand. A store that ChartBook 0.5 laid out (pipelines/ at the top, each file kept once) is read as it is and not written, and is listed in the same two words: there a snapshot that keeps files in another's folder is an increment
+chartbook store ls [ID]     # Every snapshot in the store, each complete (its folder, under snapshots/, holds every file of its version, and can be read or copied as it is) or an increment (its folder, under increments/, holds the files that the complete one it builds on does not have), with what its folder holds. Remove snapshots with `store gc`, never by hand.
 chartbook store info        # The catalog's stores: where each is, whose it is, how many snapshots it holds; with no catalog, or under CHARTBOOK_STORE, the one store in use and what set it (CHARTBOOK_STORE, your settings, the organization's, or the default); check it on each machine that shares a store (a synced folder, a shared disk)
-chartbook store verify      # Re-hash everything in the store (~/.chartbook/store, `[store] url` in settings, or CHARTBOOK_STORE; a folder: a store in a bucket is not available in 0.8.0); exit 1 if an object changed
+chartbook store verify      # Re-hash everything in the store (~/.chartbook/store, `[store] url` in settings, or CHARTBOOK_STORE; a folder, never a bucket); exit 1 if an object changed
 chartbook store gc          # Clear old snapshots out of the stores you own, into each store's trash for 30 days: looks at every store in the catalog, shows one screen, asks once (--dry-run, --yes, --verbose: who uses each). Kept: used by a project, newest of its pipeline, made in the last 7 days (--keep-days) or dated after today (a clock is wrong), named by a git branch, tag or model label (not with --aggressive), a version of a `keep = true` asset, needed by one that stays (--keep-lineage: everything upstream too). It goes by the notes that run, lock inputs and reads leave in a store (person's git email, project, last used), in every store; a store that cannot be reached stops it. --undo puts the last gc back, and exits 1 naming a pipeline that lacks files because they were moved to another store since
-chartbook store own NAME    # Make a store yours (its owner is whoever made it): only the owner's gc, and only the owner's `store move`, take anything out. Also turns notes from before 0.8.0 into new ones
+chartbook store own NAME    # Make a store yours (its owner is whoever made it): only the owner's gc, and only the owner's `store move`, take anything out
 chartbook store forget EMAIL [PROJECT]  # Take a person's notes out of the stores you own, when they have moved on; the next gc can then move what only they used
 chartbook store migrate     # Move a store of ChartBook 0.5 to this version's layout (snapshots/ and increments/), once, on one machine, after every machine that uses it has this ChartBook; --dry-run first: it says what is missing and how much is copied (a store made by 0.2 takes two runs)
 chartbook store export ID --to DIR  # Write one pipeline's snapshots into DIR, laid out as a store, to send someone: complete ones under DIR/snapshots/<pipeline>/, one kept as an increment under DIR/increments/<pipeline>/; its last line says which folder to send (--latest: the newest alone, complete; --snapshot COMMIT[@MADE_AT])
@@ -102,7 +100,7 @@ chartbook install claude-skill --project  # ...into ./.claude/skills/chartbook, 
 chartbook catalog init      # Make ~/.chartbook/catalog.toml ahead of time; the first command that needs the catalog (ls, get-docs, catalog build, a snapshot) makes it over the machine's store, asking at a terminal
 chartbook catalog migrate   # Upgrade an old folder catalog, keeping a backup
 chartbook store add team /path/to/shared/store --pipelines acme/rates
-chartbook store remove team # Remove the definition; keep the files
+chartbook store remove team # Remove the definition; keep the files. With `store add` after it, starts a store again where its folder is empty (an empty folder counts as a drive that is not mounted)
 chartbook store move acme/rates --to team --dry-run
 chartbook ls stores
 chartbook ls versions
@@ -115,19 +113,20 @@ chartbook ls                # List all pipelines, dataframes, charts
 chartbook ls pipelines      # List pipelines only
 chartbook ls dataframes     # List dataframes only
 chartbook ls charts         # List charts only
-chartbook ls claims         # List declared claims in this pipeline (--project-dir, --json)
-chartbook ls --json         # Every pipeline and asset of every kind, as JSON: kind, id, name, description, pipeline
-chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag, --json)
-chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes (--json)
+chartbook ls claims         # List declared claims in this pipeline (--project-dir)
+# Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; what a command says on the way is on standard error; `ok` is true exactly where the exit code is 0, and nothing is asked
+chartbook ls --json         # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind, each with id, kind, pipeline, name, description, commit, made_at; `ls dataframes --json` has the columns too
+chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag)
+chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes
 chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
 chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
-chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
-chartbook ls tables         # List declared tables with tier and data format (--project-dir, --json)
-chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows (--json)
+chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
+chartbook ls tables         # List declared tables with tier and data format (--project-dir)
+chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
 chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
-chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF, --json)
+chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF)
 chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
 chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
 chartbook get-docs <pipeline>                # A pipeline's README
@@ -155,8 +154,7 @@ For detailed catalog management commands, browsing, and data access workflows, s
 ├── git/                 # Clones of git dependencies ([git] path, CHARTBOOK_GIT_CACHE)
 ├── artifacts/           # Auxiliary files (e.g. cached data)
 ├── docs/                # Rendered catalog HTML (from `catalog build`)
-├── _docs/               # Temp Sphinx build dir (auto-cleaned)
-└── _docs_src/           # Temp source dir (auto-cleaned)
+└── _docs/, _docs_src/   # The build's own, cleaned by it
 ```
 
 **Catalog path resolution order:**
@@ -189,15 +187,6 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 A pipeline uses `chartbook.toml`; a catalog uses `catalog.toml` with `[stores]`. An explicit `type = "pipeline"`/`"catalog"` in `[project]` is allowed; contradictions with the file structure are errors. There is no format version key.
 
 For complete TOML field references, required fields, and full configuration examples, see **manifest_files.md**.
-
-### Pipeline disable/enable
-
-Pipelines in a catalog can be temporarily disabled by adding `disabled = true`:
-
-```toml
-[pipelines."ftsfr/sovereign_bonds"]
-disabled = true
-```
 
 
 ## Data Loading API
@@ -348,6 +337,7 @@ c = claims.load("claim/headline_alpha")                   # local or pinned dep:
 val = claims.get("claim/headline_alpha#alpha_bps")        # strict #part address
 pct = val.as_unit("pct")                                  # dimensional unit conversion
 claims.write("headline_alpha", {"alpha_bps": {"value": 42.0, "unit": "bps"}})
+# A share stored as 0.05 and written `[5%](#share)`: claims.val(0.05, unit="decimal"), or the check fails
 ```
 
 The `pipeline` argument accepts a bare name (resolved against the catalog when unambiguous), a scoped name (`scope/name`), or a repo URL (normalized to a scoped name). An `@rev` suffix and a registry prefix (`registry.example/scope/name`) are reserved but not yet supported.
@@ -366,7 +356,7 @@ docs = "Hive-partitioned dataset."
 
 Polars `scan_parquet` handles glob patterns natively with automatic hive partitioning. Every `format=` of `data.load` reads a glob (`"pandas"` and `"polars_eager"` collect the LazyFrame).
 
-A dataframe's file may be parquet, CSV/TSV, JSON lines (gzipped or not) or Arrow IPC. The path's ending says which (`.csv`, `.tsv`, `.csv.gz`, `.jsonl`, `.ndjson`, `.jsonl.gz`, `.arrow`, `.feather`, `.ipc`); anything else, a folder included, is parquet unless `format = "parquet" | "csv" | "jsonl" | "ipc"` says otherwise. `read_options` (polars' names: `separator`, `has_header`, `quote_char`, `skip_lines`, `null_values`, `decimal_comma`, `schema_overrides`, `infer_schema_length`) go to the CSV or JSON lines reader, in `data.load` and, under DuckDB's names and meaning the same, in `data.sql`; polars' `comment_prefix` and `skip_rows` are not taken. A file that is not a table belongs under `[files]`, not `[dataframes]`.
+A dataframe's file may be parquet, CSV/TSV, JSON lines (gzipped or not) or Arrow IPC. The path's ending says which (`.csv`, `.tsv`, `.csv.gz`, `.jsonl`, `.ndjson`, `.jsonl.gz`, `.arrow`, `.feather`, `.ipc`); anything else, a folder included, is parquet unless `format = "parquet" | "csv" | "jsonl" | "ipc"` says otherwise. `read_options` (polars' names: `separator`, `has_header`, `quote_char`, `skip_lines`, `null_values`, `decimal_comma`, `schema_overrides`, `infer_schema_length`) go to the CSV or JSON lines reader, in `data.load` and, under DuckDB's names and meaning the same, in `data.sql`; polars' `comment_prefix` and `skip_rows` are not taken. `.xlsx`, `.dta` and pickle are not among them: have the build write the table as parquet too, or declare the file under `[files]`, as any file that is not a table. A CSV with semicolons: `read_options = { separator = ";", decimal_comma = true }`.
 
 ## Directory Structure
 
@@ -386,7 +376,7 @@ my-pipeline/
 
 ## Charts
 
-Generate charts with your preferred library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare `path` (`.html`, `.png`, `.jpg`, `.svg`, or `.pdf`) in `[charts.<name>]`. For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) enables `chartbook export tex` (`\cbchart`) in LaTeX.
+Generate charts with your preferred library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare `path` (`.html`, `.png`, `.jpg`, `.svg`, or `.pdf`) in `[charts.<name>]`. For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) enables `chartbook export tex` (`\cbchart`) in LaTeX. A Quarto or R Markdown report is a chart too: write it as ONE file (`embed-resources: true`, `self_contained: true`), since a catalog has only the declared file and not the folder beside it.
 
 ## Quick Start Configuration
 
@@ -404,16 +394,15 @@ How a site looks (`writer`, `theme`, `accent_color`) is not in `chartbook.toml`:
 `~/.chartbook/settings.toml` or the organization's settings, the same for every project
 (see manifest_files.md).
 
-Every key is optional — an empty `chartbook.toml` is a valid pipeline manifest.
-
 ## Troubleshooting
 
-- **`This needs the ChartBook tool, which isn't on this computer`**: the project has the small `chartbook` package, and the command is `chartbook-cli`. Ask the person, then `uv tool install chartbook-cli` (once per computer)
+- **`The chartbook command is now a package of its own`**: the project has the small `chartbook` package, and the command is `chartbook-cli`. Tell the person, and give them the line it says, such as `uv tool install chartbook-cli` (once per computer); do not run it unasked
+- **`Upgrade: ` and a command**: the project, or a file in it, needs a later ChartBook, or there is one (said at most once a day, at a terminal; `CHARTBOOK_NO_UPDATE_CHECK=1` turns that off). The line is the right one for how this one was installed. Tell the person, and give them the line as it is; do not run it unasked: it changes the ChartBook of all their projects, or this project's pin. A project's own `chartbook` stays as pinned until someone moves it
 - **`No module named 'pandas'`** (or pyarrow, numpy, duckdb): the project's own scripts need it, and ChartBook does not bring it: `uv add pandas`. For `data.sql()`, `uv add "chartbook[sql]"`
 - **`python: command not found`, or a module the project has is not found, under `chartbook run`**: a build runs in the project's `.venv`, active or not, and otherwise in the environment that is active. Make the `.venv` (`uv sync`), or activate the conda environment, and list the module among the project's requirements
 - **Which ChartBook answers**: `uv run chartbook --version`, in the project, names the project's and the tool's
-- **Permission Errors**: On Windows, run as administrator
-- **Sphinx Build Errors**: Check all required files exist
-- **Path Errors**: Use relative paths from project root
-- **TOML Syntax**: Validate with online TOML validators
+- **Anything in `chartbook.toml`, a link, or a file that is not there**: `chartbook run --check` names it, a misspelled key too
+- **`is not a pipeline you trust`**: the site is made with no query run and nothing read through a link out of the folder. Ask the person; `chartbook trust` is theirs to type
+- **`Store 'team' is unreachable`**: a drive not mounted or a sync not finished. Reads go on; a snapshot into it, `restore`, `store gc`, and a run whose `keep = true` output is missing stop. Ask the person to connect it. Do not type `--remake`, and do not remove the store
+- **`this pipeline was acme/rates at its last build`**: its git remote gave it another ID. To keep one history, write `id = "acme/rates"` under `[project]`
 - **site_dir errors**: Ensure the directory exists and does not contain a `cb/` subdirectory (reserved namespace)

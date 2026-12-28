@@ -15,7 +15,7 @@ uv tool uninstall chartbook
 uv tool install chartbook-cli
 ```
 
-With pipx: `pipx uninstall chartbook`, then `pipx install chartbook-cli`. Uninstall the old one first, since both have a command called `chartbook`.
+With pipx: `pipx uninstall chartbook`, then `pipx install chartbook-cli`. Uninstall the old one first, since both have a command called `chartbook`. If you upgraded the old one already, with the line that 0.8.0 gives, the next `chartbook` command says what to type.
 
 Then open a new terminal, activate nothing, and look at which one answers:
 
@@ -26,7 +26,7 @@ chartbook --version
 - **It says 0.8.0:** another environment, often conda's base, has an old one that comes first on your `PATH`. In that environment, type `pip uninstall chartbook`, or `pip install -U chartbook` if something there uses it.
 - **The command is not found:** type `uv tool update-shell` (with pipx, `pipx ensurepath`), and open a new terminal. If you uninstalled the old one last, it took the new one's command with it: `uv tool install --force chartbook-cli` puts it back (with pipx, `pipx reinstall chartbook-cli`).
 
-Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a newer one.
+Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a newer one. From 0.9.0 on, `chartbook` tells you when there is one, at most once a day ({ref}`how, and how to turn it off <update-notice>`). The `chartbook` in a project stays as it is pinned there.
 
 ## Once in each project
 
@@ -112,9 +112,17 @@ An Arrow or Feather file built again with a newer pyarrow can have other bytes f
 
 If you later go back to `chartbook` alone, uninstalling the other one takes the `chartbook` command out of that environment. `uv sync --reinstall-package chartbook`, or `pip install --force-reinstall chartbook`, puts it back. To go back to 0.8.0, uninstall `chartbook-cli` first, then type `pip install chartbook==0.8.0`.
 
+## If a script reads `--json`
+
+Every command has the flag now, and all of them answer in one form: what was printed before is under `result`, beside `ok` and `warnings`. `chartbook ls --json` has a list for each kind of asset, as `result.dataframes`. A few keys have another name: the {doc}`changelog` lists them, and {doc}`reference/json` has the keys of every command.
+
 ## If you build sites with Sphinx or MkDocs
 
-The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,s3]"`: each install replaces the one before. Take `[sphinx]` out of the project's own line for `chartbook`: pip and uv only warn about it, and install no Sphinx.
+The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,databricks]"`: each install replaces the one before. Take `[sphinx]` out of the project's own line for `chartbook`: pip and uv only warn about it, and install no Sphinx.
+
+## If you publish a site
+
+Build it again with `chartbook docs build`, and publish that. In a site that 0.8.0 built, a Plotly chart has a button that sends the chart and its data to Plotly's servers when a reader clicks it. The first build over such a site asks before it replaces it: type `y`.
 
 ## If you work with others
 

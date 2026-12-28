@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from chartbook import hashing, jsonfile
-from chartbook.replacing import rename_when_let, replace_when_let
+from chartbook.replacing import rename_when_let, write_whole
 from chartbook.store import (
     holds_v1,
     _any_length,
@@ -790,9 +790,7 @@ def _switch(root: Path) -> None:
     """Say the new layout, and let the old go: a record ChartBook 0.2 cannot read is left where it looks."""
     # Said first: only now is what is left of the old layout to go, if this is cut short
     _Journal(root)._note({"switched": True})
-    temporary = root / f"{MARKER_FILE}.migrate.tmp"
-    temporary.write_text(json.dumps({"schema": SCHEMA}) + "\n", encoding="utf-8", newline="\n")
-    replace_when_let(temporary, root / MARKER_FILE)
+    write_whole(root / MARKER_FILE, (json.dumps({"schema": SCHEMA}) + "\n").encode("utf-8"))
     for name in (OBJECTS_DIR, "builds"):
         if (root / name).exists():
             _remove_tree(root / name)

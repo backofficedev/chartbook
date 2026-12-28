@@ -439,7 +439,7 @@ class TestLoadManifestValidationErrors:
 
     def test_validate_missing_chartbook_toml(self, invalid_project_missing_file):
         """Test validate_manifest_file raises for missing file."""
-        with pytest.raises(FileNotFoundError, match="No chartbook.toml found"):
+        with pytest.raises(FileNotFoundError, match="No chartbook.toml"):
             validate_manifest_file(invalid_project_missing_file)
 
     def test_load_manifest_invalid_project_type(self, invalid_project_invalid_type):

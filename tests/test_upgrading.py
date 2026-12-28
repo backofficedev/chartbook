@@ -54,21 +54,19 @@ requires_chartbook = ">=0.1.0"
 
 #: What ``pin``, ``update`` and ``add`` say when they have raised it
 RAISED = (
-    'chartbook.toml: requires_chartbook is now ">=0.8.0" (it was ">=0.5.0"). chartbook.lock is of a version that began '
-    "with ChartBook 0.8.0, and an earlier one cannot read it: with this line it is told to upgrade, and how. Commit the "
-    "manifest with the lockfile."
+    'chartbook.toml now has requires_chartbook = ">=0.8.0" (it was ">=0.5.0"), since a ChartBook from before 0.8.0 cannot '
+    "read this chartbook.lock. Commit both files."
 )
 #: What a build and a read say, which write no manifest
 TOLD = (
-    'chartbook.toml: requires_chartbook = ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is of a '
-    "version that began with 0.8.0: such a one says only which version it reads. `chartbook lock inputs` raises the line to "
-    '">=0.8.0", and it is then told to upgrade, and how.'
+    'chartbook.toml has requires_chartbook = ">=0.5.0", and is to have ">=0.8.0", since a ChartBook from before 0.8.0 '
+    "cannot read this chartbook.lock.\nTo raise it: chartbook lock inputs"
 )
 #: And what any of them says of a line that cannot be rewritten where it stands
 NOT_IN_PLACE = (
-    'chartbook.toml: write requires_chartbook = ">=0.8.0" under [project] (it says ">=0.5.0"). chartbook.lock is of a '
-    "version that began with ChartBook 0.8.0, and an earlier one cannot read it: with that line it is told to "
-    "upgrade, and how. It was not written for you: its line there is not one that can be rewritten in place."
+    'chartbook.toml: write requires_chartbook = ">=0.8.0" under [project], in place of ">=0.5.0", since a ChartBook from '
+    "before 0.8.0 cannot read this chartbook.lock. It was not written for you: its line there is not one that can be "
+    "rewritten in place."
 )
 
 
@@ -189,8 +187,7 @@ class TestPinUpdateAndAddRaiseTheLine:
         monkeypatch.setattr("chartbook.__about__.__version__", "0.5.1")
         with pytest.raises(manifest.RequiresChartbookError) as told:
             manifest.require_chartbook(tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8")))
-        assert "requires ChartBook >=0.8.0" in str(told.value) and '`pip install -U "chartbook-cli>=0.8.0"`' in str(told.value)
-        assert '`uv add "chartbook-cli>=0.8.0"`' in str(told.value)
+        assert str(told.value) == 'this project needs ChartBook 0.8.0 or later, and this is 0.5.1.\nUpgrade: pip install -U "chartbook-cli>=0.8.0"'
 
     def test_an_earlier_lockfile_written_again_raises_it(self, report, rates, store):
         snapshot.make(rates, store=store)
@@ -322,7 +319,7 @@ class TestPinUpdateAndAddRaiseTheLine:
         (report / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
         snapshot.make(rates, store=store)
         result = _run("lock", "inputs")
-        assert result.exit_code == 1 and f"requires ChartBook {was}" in result.output
+        assert result.exit_code == 1 and "this project needs ChartBook " in result.output
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == text and not (report / "chartbook.lock").exists()
 
     def test_a_floor_with_a_patch_number_asks_of_its_own_line(self):
@@ -520,12 +517,12 @@ class TestABuildAndAReadNeverWriteAManifest:
         assert first.exit_code == 0, first.output
         said = first.output.splitlines()
         # The run that pins says it with its pins
-        assert said[0] == "acme/report: pinning what it depends on" and TOLD in said and "Wrote chartbook.lock." in said
-        assert said.index("acme/report: build") > said.index(TOLD)
-        # And each run after it, in one line, until someone runs the command
+        assert said[0] == "acme/report: pinning what it depends on" and TOLD in first.output and "Wrote chartbook.lock." in said
+        assert first.output.index("\nacme/report: build") > first.output.index(TOLD)
+        # And each run after it, until someone runs the command
         again = _run("run")
         assert again.exit_code == 0, again.output
-        assert again.output.splitlines()[0] == f"acme/report: {TOLD}"
+        assert again.output.startswith(f"acme/report: {TOLD}\n")
         assert "pinning what it depends on" not in again.output
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == text
         assert _run("lock", "inputs").exit_code == 0 and _asked_for(report) == ">=0.8.0"
@@ -556,7 +553,7 @@ class TestABuildAndAReadNeverWriteAManifest:
         result = _run("run", "--snapshot", "--no-gc-reminder")
         assert result.exit_code == 0, result.output
         said = result.output.splitlines()
-        assert TOLD in said and any(line.startswith("chartbook.lock was in an earlier form") for line in said)
+        assert TOLD in result.output and any(line.startswith("chartbook.lock was in an earlier form") for line in said)
         assert made_at(said, COMPLETE) is not None  # the two lines a snapshot ends with, the report's first (tests/snapshot_lines.py)
         # The manifest is as its commit has it; the lockfile is the one file a run may write
         assert _git(report, "status", "--porcelain") == "M chartbook.lock"
@@ -583,9 +580,8 @@ class TestABuildAndAReadNeverWriteAManifest:
         assert _asked_for(b) == ">=0.5.0"
         # With the command to run, and where: the upstream's folder is not the one the run was started in
         told = (
-            f'{b / "chartbook.toml"}: requires_chartbook = ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is '
-            f"of a version that began with 0.8.0: such a one says only which version it reads. `chartbook lock inputs --project-dir {_typed(b)}` "
-            f'raises the line to ">=0.8.0", and it is then told to upgrade, and how.'
+            f'{b / "chartbook.toml"} has requires_chartbook = ">=0.5.0", and is to have ">=0.8.0", since a ChartBook from before '
+            f"0.8.0 cannot read this chartbook.lock.\nTo raise it: chartbook lock inputs --project-dir {_typed(b)}\n"
         )
         if ignored:
             assert "requires_chartbook" not in result.output and _git(work, "status", "--porcelain") == ""
@@ -624,7 +620,7 @@ class TestABuildAndAReadNeverWriteAManifest:
 
         snapshot.make(rates, store=store)
         assert data.load("acme/rates:treasury").collect().height == 80
-        assert TOLD in capsys.readouterr().err.splitlines()
+        assert f"{TOLD}\n" in capsys.readouterr().err
         assert (report / "chartbook.toml").read_text(encoding="utf-8") == REPORT
         # Once: the read after it pins nothing, and says nothing
         assert data.load("acme/rates:treasury").collect().height == 80
@@ -666,10 +662,7 @@ class TestCheckHoldsTheManifestToItsLockfile:
 class TestAFileOfALaterVersion:
     """This ChartBook, given a file a later one wrote, says so and how to get that one: the next upgrade is told as this one could not be."""
 
-    ADVICE = (
-        f". A later ChartBook than this one ({__version__}) wrote it. Install it: `pip install -U chartbook-cli`, or "
-        f"`uv sync --upgrade-package chartbook-cli` in a uv project"
-    )
+    ADVICE = f" was written by a later ChartBook than this one ({__version__}).\nUpgrade: pip install -U chartbook-cli"
 
     def later(self, taken: snapshot.Snapshot) -> None:
         os.chmod(taken.path, stat.S_IWRITE | stat.S_IREAD)
@@ -684,16 +677,14 @@ class TestAFileOfALaterVersion:
         path.write_text(path.read_text(encoding="utf-8").replace(lock.SCHEMA, "chartbook/lock/v5"), encoding="utf-8", newline="\n")
         result = _run("lock", "inputs", "--check")
         assert result.exit_code == 1
-        assert (
-            f"its schema is 'chartbook/lock/v5', and this version of ChartBook reads 'chartbook/lock/v4'{self.ADVICE}"
-        ) in result.output
+        assert result.output.endswith(f"chartbook.lock{self.ADVICE}\n")
 
     def test_a_snapshot(self, rates, store):
         taken = snapshot.make(rates, store=store).snapshot
         self.later(taken)
         with pytest.raises(snapshot.SnapshotError) as told:
             snapshot.read(taken.path)
-        assert f"its schema is 'chartbook/snapshot/v4', and this version of ChartBook reads {snapshot.SCHEMA!r}{self.ADVICE}" in str(told.value)
+        assert str(told.value).startswith("Snapshot ") and str(told.value).endswith(self.ADVICE)
 
     def test_a_listing_of_the_store_says_what_it_did_not_list(self, rates, store):
         """One it cannot read is not passed over in silence: ``No snapshots.`` of a store that has one would be false."""
@@ -705,21 +696,21 @@ class TestAFileOfALaterVersion:
         both = _run("store", "ls")
         assert both.exit_code == 0, both.output
         assert "acme/rates (1 snapshot(s))" in both.output.splitlines()
-        assert len([line for line in both.output.splitlines() if line.startswith("  not listed: Cannot read the snapshot ")]) == 1
+        assert len([line for line in both.output.splitlines() if line.startswith("  not listed: Snapshot ")]) == 1
         assert self.ADVICE in both.output
         # And where it can read none
         self.later(second)
         none = _run("store", "ls")
         assert none.exit_code == 0, none.output
-        assert len([line for line in none.output.splitlines() if line.startswith("  not listed: Cannot read the snapshot ")]) == 2
+        assert len([line for line in none.output.splitlines() if line.startswith("  not listed: Snapshot ")]) == 2
         assert none.output.splitlines()[-1] == "No snapshots that this ChartBook can read."
 
     @pytest.mark.parametrize("found", ["chartbook/lock/v1", "chartbook/lock/v2", "chartbook/lock/v3", "chartbook/snapshot/v4", "chartbook/lock/v03x", "v4", "", None, 3])
     def test_any_other_file_is_given_no_advice(self, found):
-        assert manifest.later_form_said(found, "chartbook/lock/v3") == ""
+        assert manifest.later_form_said("It", found, "chartbook/lock/v3") == ""
 
     def test_a_version_far_later(self):
-        assert manifest.later_form_said("chartbook/lock/v12", "chartbook/lock/v3") == self.ADVICE
+        assert manifest.later_form_said("It", "chartbook/lock/v12", "chartbook/lock/v3") == f"It{self.ADVICE}"
 
 
 def _earlier(count: int) -> str:
@@ -994,9 +985,9 @@ class TestWhatTheSecondReviewFound:
         (report / "chartbook.toml").write_text(REPORT + '"acme/other" = { path = "../other" }\n', encoding="utf-8", newline="\n")
         capsys.readouterr()
         assert data.load("acme/other:t").collect().height == 3
-        said = capsys.readouterr().err.splitlines()
-        assert any(line.startswith("chartbook.lock was in an earlier form") for line in said)
-        assert _earlier(2) in said and TOLD in said and said.index(_earlier(2)) < said.index(TOLD)
+        said = capsys.readouterr().err
+        assert "\nchartbook.lock was in an earlier form" in f"\n{said}"
+        assert f"{_earlier(2)}\n" in said and f"{TOLD}\n" in said and said.index(_earlier(2)) < said.index(TOLD)
         assert lock.read_lock(report).read_as == lock.SCHEMA
 
     def test_a_lockfile_git_tracks_is_not_one_it_ignores_whatever_the_rules_say(self, report, rates, store):
@@ -1090,7 +1081,7 @@ class TestWhatTheSecondReviewFound:
         monkeypatch.chdir(report / "notebooks")
         assert data.load("acme/rates:treasury").collect().height == 80
         said = capsys.readouterr().err
-        assert f"`chartbook lock inputs --project-dir {_typed(report)}` raises the line to \">=0.8.0\"" in said
+        assert f"\nTo raise it: chartbook lock inputs --project-dir {_typed(report)}\n" in said
 
     def test_a_folder_with_a_space_in_its_name_is_quoted(self, work):
         floor = lock.Floor(work / "my report (draft)" / "chartbook.toml", ">=0.5.0", ">=0.8.0")
@@ -1138,5 +1129,5 @@ class TestWhatTheSecondReviewFound:
         of_other = _run("store", "ls", "acme/other").output
         assert "acme/other (1 snapshot(s))" in of_other and "not listed" not in of_other
         of_rates = _run("store", "ls", "acme/rates").output
-        assert "  not listed: Cannot read the snapshot " in of_rates
+        assert "  not listed: Snapshot " in of_rates
         assert of_rates.splitlines()[-1] == "No snapshot of acme/rates that this ChartBook can read."

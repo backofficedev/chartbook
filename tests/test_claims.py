@@ -32,6 +32,7 @@ from chartbook.cli import main
 from chartbook.resolve import UnsupportedReferenceError
 from chartbook.writers.react import ReactWriter
 from chartbook.writers.sphinx import SphinxWriter
+from tests.fixtures import answer
 
 
 def _git(cwd: Path, *args: str) -> None:
@@ -634,13 +635,13 @@ data_path = "./claims/_data/slope.toml"
 
         res_ls_json = runner.invoke(main, ["ls", "claims", "--json"])
         assert res_ls_json.exit_code == 0, res_ls_json.output
-        payload = json.loads(res_ls_json.output)
+        payload = answer(res_ls_json)["claims"]
         assert len(payload) == 1 and payload[0]["id"].endswith(":claim/slope")
 
         # claims show
         res_show = runner.invoke(main, ["claims", "show", "claim/slope", "--json"])
         assert res_show.exit_code == 0, res_show.output
-        shown = json.loads(res_show.output)
+        shown = answer(res_show)
         assert shown["name"] == "Slope Claim"
         assert shown["values"]["intercept"]["value"] == pytest.approx(-0.0034)
 

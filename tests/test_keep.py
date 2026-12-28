@@ -499,9 +499,9 @@ class TestTheStopBeforeABuild:
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["run", "--snapshot", "--complete"])
         assert result.exit_code == 1
-        assert "\n  chartbook run --snapshot --complete --remake runs the build without it" in result.output
+        assert "\n  chartbook run --snapshot --complete --remake  runs the build without it" in result.output
         result = CliRunner().invoke(main, ["run", "--force"])
-        assert "\n  chartbook run --force --remake runs the build without it" in result.output
+        assert "\n  chartbook run --force --remake  runs the build without it" in result.output
         assert not (costly / "build.log").exists()
 
     def test_a_snapshot_refused_for_a_kept_asset_that_is_gone_says_to_restore_it_first(self, costly, monkeypatch):

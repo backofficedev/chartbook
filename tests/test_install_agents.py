@@ -343,11 +343,11 @@ class TestWhatAMarkerIs:
     @pytest.mark.parametrize("text, why", [
         (OWN + agents.section().rsplit(agents.END, 1)[0], "its `chartbook:start` line (line 4) has no `chartbook:end` line after it"),
         (OWN + agents.END + " -->\n", "its `chartbook:end` line (line 4) has no `chartbook:start` line before it"),
-        (agents.section() + agents.section(), "it has `chartbook:start` on lines 1 and 19 and `chartbook:end` on lines 18 and 36, and one section is one of each, in that order"),
+        (agents.section() + agents.section(), "it has `chartbook:start` on lines 1 and 20 and `chartbook:end` on lines 19 and 38, and one section is one of each, in that order"),
         (agents.END + " -->\n" + agents.START + " -->\n", "it has `chartbook:start` on line 2 and `chartbook:end` on line 1, and one section is one of each, in that order"),
         (
             agents.section().replace(agents.END + " -->", agents.END + " --> See also docs/agents.md for our own rules."),
-            "its `chartbook:end` line (line 18) has other text on it, which replacing the section would take with it: a marker line holds the marker and nothing else",
+            "its `chartbook:end` line (line 19) has other text on it, which replacing the section would take with it: a marker line holds the marker and nothing else",
         ),
         (
             agents.section().replace("lines. -->\n", "lines. --> NOTE: ask Ana before deploying\n"),
@@ -355,7 +355,7 @@ class TestWhatAMarkerIs:
         ),
     ])
     def test_marker_lines_that_do_not_hold_one_section_are_an_error_that_says_which_line(self, project, text, why):
-        assert len(agents.section().splitlines()) == 18
+        assert len(agents.section().splitlines()) == 19
         (project / "AGENTS.md").write_text(text, encoding="utf-8", newline="\n")
         result = _install("--force")
         assert result.exit_code == 1
@@ -595,7 +595,7 @@ class TestWhatTheSectionSays:
         """Found by review: it named `chartbook docs build`, which asks before it replaces `docs/`, and said to do what a message says."""
         text = agents.body()
         assert "docs build" not in text and "catalog open" not in text and "catalog build" not in text
-        assert "Do not answer a question it asks, add `--force` or `-f`, or run `chartbook trust` on your own" in text
+        assert "Do not answer a question it asks, add `--force`, `-f` or `--remake`, or run `chartbook trust` on your own" in text
 
     def test_its_markers_name_the_version_the_text_and_what_writes_it(self):
         first, *_, last = agents.section().splitlines()

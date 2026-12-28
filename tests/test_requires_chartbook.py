@@ -50,13 +50,12 @@ class TestTheRequirement:
         with pytest.raises(ValueError) as error:
             require_chartbook(_requiring(">=99.0"), "rates/chartbook.toml")
         assert str(error.value) == (
-            f"rates/chartbook.toml requires ChartBook >=99.0 ([project] requires_chartbook), and this is ChartBook "
-            f'{__version__}. Install one that meets it: `pip install -U "chartbook-cli>=99.0"`, or '
-            f'`uv add "chartbook-cli>=99.0"` in a uv project.'
+            f"rates/chartbook.toml: this project needs ChartBook 99.0 or later, and this is {__version__}.\n"
+            f'Upgrade: pip install -U "chartbook-cli>=99.0"'
         )
 
     def test_an_upper_bound_is_honoured(self):
-        with pytest.raises(ValueError, match="requires ChartBook <0.1"):
+        with pytest.raises(ValueError, match="needs a ChartBook from before 0.1, and this is "):
             require_chartbook(_requiring("<0.1"), "x/chartbook.toml")
 
     @pytest.mark.parametrize(
@@ -111,7 +110,9 @@ class TestEveryCommandStops:
         monkeypatch.chdir(newer)
         result = CliRunner().invoke(main, words)
         assert result.exit_code != 0
-        assert "requires ChartBook >=99.0 ([project] requires_chartbook)" in result.output, result.output
+        assert result.output.endswith(
+            f'Error: this project needs ChartBook 99.0 or later, and this is {__version__}.\nUpgrade: pip install -U "chartbook-cli>=99.0"\n'
+        ), result.output
         assert not (newer / "ran.log").exists() and not (newer / "site").exists()
 
 
@@ -120,7 +121,7 @@ class TestEveryCommandStops:
         before = (newer / "chartbook.toml").read_text(encoding="utf-8")
         monkeypatch.chdir(newer)
         result = CliRunner().invoke(main, ["add", "acme/thing"])
-        assert result.exit_code == 1 and "requires ChartBook >=99.0" in result.output
+        assert result.exit_code == 1 and "needs ChartBook 99.0 or later" in result.output
         assert (newer / "chartbook.toml").read_text(encoding="utf-8") == before
 
     @pytest.mark.parametrize("words", [["catalog", "disable", "x"], ["catalog", "enable", "x"]])
@@ -131,7 +132,7 @@ class TestEveryCommandStops:
         args = words + ([str(tmp_path / "p")] if words[1] == "add" else []) + ["--catalog", str(catalog / "chartbook.toml")]
         result = CliRunner().invoke(main, args)
         assert result.exit_code == 1, result.output
-        assert "requires ChartBook >=99.0" in result.output and result.exception is None or isinstance(result.exception, SystemExit)
+        assert "needs ChartBook 99.0 or later" in result.output and isinstance(result.exception, SystemExit)
 
     def test_a_new_project_asks_for_the_chartbook_that_made_it(self, tmp_path):
         from cookiecutter.main import cookiecutter

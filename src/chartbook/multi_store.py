@@ -15,6 +15,9 @@ from chartbook.store import (FolderStore, ObjectNotFoundError, ReadOnlyStoreErro
                             StoreUnreachableError, store_for_url)
 
 
+#: What ``[stores.NAME]`` of a ``catalog.toml`` may say
+STORE_KEYS = ("url", "read_only", "pipelines")
+
 settings_warnings = set()
 
 selected_store = contextvars.ContextVar("chartbook_selected_store", default=None)
@@ -423,7 +426,7 @@ class Stores:
                 raise ValueError(
                     f"{where}: [stores.{name}] must be a table, e.g. [stores.{name}] on a line of its own, then url = \"…\""
                 )
-            unknown = sorted(set(spec) - {"url", "read_only", "pipelines"})
+            unknown = sorted(set(spec) - set(STORE_KEYS))
             if unknown:
                 raise ValueError(
                     f"{where}: [stores.{name}] has {', '.join(map(repr, unknown))}; a store accepts url, read_only and pipelines"
@@ -557,7 +560,7 @@ class Stores:
                 said = seen_and_missing_said(entry.name, entry.store).rstrip(".") if emptied(entry.store) else away_said(entry)
                 raise StoreUnreachableError(
                     said
-                    + (f". Until it is back, `chartbook snapshot --store {other}` puts a snapshot in store {other!r}" if other else "")
+                    + (f". Until it is back, `chartbook snapshot --store {other}` in the pipeline's folder puts a snapshot in store {other!r}" if other else "")
                 )
             if entry.gone_from_here:
                 raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))

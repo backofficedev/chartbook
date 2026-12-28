@@ -123,6 +123,7 @@ from chartbook.store import (
     ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, TidyError, default_store, increment_note,
     other_store_said,
 )
+from chartbook.utils import and_also
 
 #: The lockfile's name, beside ``chartbook.toml``.
 LOCK_FILE = "chartbook.lock"
@@ -592,7 +593,7 @@ def _not_json_remedy(path: Path) -> str:
         text = ""
     if any(line.startswith(("<<<<<<< ", "=======", ">>>>>>> ")) for line in text.splitlines()):
         return (
-            "It holds the marks a git merge leaves where it could not join two changes: take one side "
+            "It holds the marks a git merge leaves where it could not join two changes: take one side in its folder "
             "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook lock inputs`, `chartbook run` and `chartbook lock outputs`, and `git add chartbook.lock`"
         )
     return "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook lock inputs` (or `chartbook lock outputs`)"
@@ -727,10 +728,11 @@ def _lock_from_document(document: dict, where: str) -> Lock:
         if not isinstance(document, dict):
             raise TypeError(document)
         if document.get("schema") not in READS:
-            raise ValueError(
-                f"its schema is {document.get('schema')!r}, and this version of "
-                f"ChartBook reads {SCHEMA!r}{later_form_said(document.get('schema'), SCHEMA)}"
-            )
+            here = os.path.normcase(os.path.dirname(os.path.realpath(where))) == os.path.normcase(os.path.realpath(os.getcwd()))
+            later = later_form_said(os.path.basename(where) if here else where, document.get("schema"), SCHEMA)
+            if later:
+                raise LockError(later)
+            raise ValueError(f"its schema is {document.get('schema')!r}, and this version of ChartBook reads {SCHEMA!r}")
         problem = _shape_problem(document)
         if problem is not None:
             raise ValueError(
@@ -1157,22 +1159,15 @@ def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str =
         manifest's: `` --project-dir FOLDER``, to follow ``chartbook lock inputs``
         (:func:`where_to_pin`).
     """
-    why = f"{lockfile} is of a version that began with ChartBook {SINCE}, and an earlier one cannot read it"
+    why = f"since a ChartBook from before {SINCE} cannot read this {lockfile}"
     if floor.written:
-        return (
-            f'{shown}: requires_chartbook is now "{floor.now}" (it was "{floor.was}"). {why}: with this line it is '
-            f"told to upgrade, and how. Commit the manifest with the lockfile."
-        )
+        return f'{shown} now has requires_chartbook = "{floor.now}" (it was "{floor.was}"), {why}. Commit both files.'
     if floor.asked or not floor.by_pin:
         return (
-            f'{shown}: write requires_chartbook = "{floor.now}" under [project] (it says "{floor.was}"). {why}: '
-            f"with that line it is told to upgrade, and how. It was not written for you: {floor.why_not}."
+            f'{shown}: write requires_chartbook = "{floor.now}" under [project], in place of "{floor.was}", {why}. '
+            f"It was not written for you: {floor.why_not}."
         )
-    return (
-        f'{shown}: requires_chartbook = "{floor.was}" admits a ChartBook that cannot read {lockfile}, which is of a '
-        f'version that began with {SINCE}: such a one says only which version it reads. `chartbook lock inputs{where}` raises '
-        f'the line to "{floor.now}", and it is then told to upgrade, and how.'
-    )
+    return f'{shown} has requires_chartbook = "{floor.was}", and is to have "{floor.now}", {why}.\nTo raise it: chartbook lock inputs{where}'
 
 
 def where_to_pin(floor: Floor) -> str:
@@ -2068,7 +2063,7 @@ def _read_pipeline(project_dir: Path) -> tuple[str, dict]:
     Only what pinning needs is read and checked, so a manifest with
     something else wrong in it can still be pinned.
     """
-    source = project_dir / MANIFEST_NAME
+    source = project_dir / ("catalog.toml" if (project_dir / "catalog.toml").is_file() else MANIFEST_NAME)
     try:
         raw = _read_manifest_file(project_dir)
         project_type = resolve_project_type(raw, source=str(source))
@@ -2787,11 +2782,11 @@ def _sync_body(
     return report
 
 
-def label_remedy(missing: Optional[str], key: str) -> str:
-    """What puts bytes behind a label pinned without them, given why it was."""
+def label_remedy(missing: Optional[str], key: str, there: str = "") -> str:
+    """What puts bytes behind a label pinned without them, given why it was; *there* as in :func:`not_in_store_said`."""
     if "share that start" in (missing or ""):
-        return f"its owner gives the label more digits of the hash, and makes a snapshot; then `chartbook lock inputs --update {key}`"
-    return f"when its owner has made a snapshot that holds that version, `chartbook lock inputs --update {key}`"
+        return f"its owner gives the label more digits of the hash, and makes a snapshot; then `chartbook lock inputs --update {key}{there}`"
+    return f"when its owner has made a snapshot that holds that version, `chartbook lock inputs --update {key}{there}`"
 
 
 def is_read_only(error: Exception) -> bool:
@@ -3006,7 +3001,7 @@ def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = No
         if named != pipeline.rsplit("/", 1)[-1]:
             of = f", in the folder of {pipeline}"
     if location.get("kind") == "path" and path:
-        where = f"in {path}"
+        where = f"in {folder_said(path, folder)}"
     elif repository:
         where = f"in a clone of {repository}{of}"
     else:
@@ -3017,6 +3012,15 @@ def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = No
         f"the same file or, for a dataframe, by the same rows up to the pin's last date. That snapshot is then the "
         f"newest of its pipeline: back on its branch, `{make}` again puts the current one first"
     )
+
+
+def folder_said(path: str, folder: Optional[Union[str, Path]]) -> str:
+    """A dependency's folder as a person reaches it from where the command was typed: *path*, as ``[dependencies]`` names it, where that is right from there, and the whole of *folder* where it is not."""
+    from chartbook.identity import plain_line
+
+    if folder is None or os.path.realpath(path) == os.path.realpath(folder):
+        return path
+    return plain_line(str(folder), 4096)
 
 
 def make_said(location: dict, folder: Optional[Union[str, Path]]) -> str:
@@ -3098,7 +3102,7 @@ def in_trash_said(store, pipeline: str, commit: str) -> str:
 
 def not_in_store_said(
     key: str, entry: dict, absent: list, pinned: int, store: Store, movable: bool = True, named_here: bool = False,
-    in_part: Iterable[str] = (), folder: Optional[Union[str, Path]] = None,
+    in_part: Iterable[str] = (), folder: Optional[Union[str, Path]] = None, there: str = "",
 ) -> list:
     """What ``chartbook lock inputs --check`` says of a dependency whose pinned bytes the store does not have, with no build of yours to stand in: once for the dependency, and each way on in a line.
 
@@ -3111,6 +3115,8 @@ def not_in_store_said(
     :param in_part: The pins of it whose file the store has in part. While
         there are any, no build is read in the place of the others: the
         store is taken to be on its way to having them.
+    :param there: What a command named here says the pipeline's own folder with
+        (:func:`chartbook.run.in_its_folder`).
     """
     one = len(absent) == 1
     commit = (entry.get("location") or {}).get("commit") or ""
@@ -3124,7 +3130,7 @@ def not_in_store_said(
             f"{commit[:7]} puts back a file that builds to the same bytes.",
         ]
         if movable:
-            lines.append(f"  To move the pin to another snapshot the store has: chartbook lock inputs --update {key}")
+            lines.append(f"  To move the pin to another snapshot the store has: chartbook lock inputs --update {key}{there}")
         return lines
     waiting = ", ".join(asset.split(":", 1)[-1] for asset in in_part)
     if waiting:
@@ -3139,13 +3145,13 @@ def not_in_store_said(
     if build:
         lines.append(f"  To build it yourself: {build}.")
         # This check fetches nothing, so it names what this pipeline lacks and no more
-        lines.append("  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order.")
+        lines.append("  What it reads in turn may not be in the store either: `chartbook run" + there + "` lists all there is to build, in order.")
     lines.append(
         f"  Where a store is shared: {other_store_said(one)}; in a "
         f"synced folder, wait for the sync to finish, here and on the machine that made the pin."
     )
     if movable:
-        lines.append(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update {key}")
+        lines.append(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update {key}{there}")
         away = _while_a_store_is_away(store)
         if away:
             lines.append(f"    ({away[0].upper()}{away[1:]}.)")
@@ -3227,8 +3233,11 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
             store, lock_path, pins or pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=True, unseen=unseen, only_there=only_there,
         )
     except Exception as error:  # noqa: BLE001 - a note is best effort, whatever the store raised
-        said = without_credentials(str(error)).rstrip(".")
-        return False, f"The store's note that {locked.root or 'this project'} uses it could not be written ({said}). `chartbook store gc` goes by the note it has."
+        why = without_credentials(str(error))
+        if "\nUpgrade: " in why:
+            return False, why  # the store is a later ChartBook's, and there is one thing to do
+        said = f"The store's note that {locked.root or 'this project'} uses it could not be written: {why}"
+        return False, and_also(said, "`chartbook store gc` goes by the note it has.")
     return wrote, _unseen_said(unseen, locked.root)
 
 
@@ -3688,6 +3697,9 @@ def verify(
             report.noted, report.unrooted = note_other_branches(project_dir, root, store)
         return report
     from chartbook.multi_store import with_dependencies
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(project_dir)
     store = with_dependencies(project_dir, store)
     if locked is None:
         if dependencies:
@@ -3697,14 +3709,14 @@ def verify(
                     None,
                     f"{lock_path} does not exist, and {MANIFEST_NAME} declares "
                     f"{len(dependencies)} dependenc{'y' if len(dependencies) == 1 else 'ies'}. "
-                    f"Run `chartbook lock inputs` and commit the lockfile.",
+                    f"Run `chartbook lock inputs{there}` and commit the lockfile.",
                 )
             )
         return report
     if any(not isinstance(entry.get("id"), str) for entry in locked.dependencies):
         raise LockError(
             f"{lock_path} lists a dependency without an id. The file is not one "
-            f"ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs`."
+            f"ChartBook wrote: restore it from git, or remove it and run `chartbook lock inputs{there}`."
         )
     if locked.read_as == EVERY_ASSET_SCHEMA:
         report.earlier, report.left_out = locked.read_as, dict(locked.left_out)
@@ -3722,7 +3734,7 @@ def verify(
         entry = entries.get(key)
         if entry is None:
             report.problems.append(
-                FrozenProblem(key, None, "is in [dependencies] and not in the lockfile. Run `chartbook lock inputs`.")
+                FrozenProblem(key, None, f"is in [dependencies] and not in the lockfile. Run `chartbook lock inputs{there}`.")
             )
             continue
         listed = _dependency_entry(key, dependencies[key])
@@ -3733,7 +3745,7 @@ def verify(
                     None,
                     f"is pinned from {_describe_entry(entry)} and "
                     f"[dependencies] now says {_describe_entry(listed)}. "
-                    f"`chartbook lock inputs --update {key}` follows it.",
+                    f"`chartbook lock inputs --update {key}{there}` follows it.",
                 )
             )
         elif moved := _results_folder_moved(entry, dependencies[key].get("_resolved_path")):
@@ -3745,7 +3757,7 @@ def verify(
                     None,
                     f"is pinned from the folder {moved[0]} of its repository, and its path, "
                     f"{entry['location'].get('path')}, now names {moved[1]}. "
-                    f"`chartbook lock inputs --update {_quoted(key)}` follows it.",
+                    f"`chartbook lock inputs --update {_quoted(key)}{there}` follows it.",
                 )
             )
         assets = locked.assets_of(key)
@@ -3761,7 +3773,7 @@ def verify(
         # lockfile: its entry names the snapshot they are read from
         if not assets and not names_a_snapshot(entry):
             report.problems.append(
-                FrozenProblem(key, None, "has nothing pinned. Run `chartbook lock inputs`, and see what it says.", "nothing_pinned")
+                FrozenProblem(key, None, f"has nothing pinned. Run `chartbook lock inputs{there}`, and see what it says.", "nothing_pinned")
             )
         elif not assets and names_a_snapshot(entry):
             # Its entry is the whole of its pin: what is read of it is read
@@ -3781,7 +3793,7 @@ def verify(
                         key, None,
                         f"is pinned to its snapshot at {commit[:7]}, and the lockfile has no record of {shown}, which "
                         f"that snapshot holds, so a read of it finds no pin: the lockfile has lost them (in a merge, "
-                        f"say). Restore chartbook.lock from git, or `chartbook lock inputs --update {key}` pins its newest snapshot whole.",
+                        f"say). Restore chartbook.lock from git, or `chartbook lock inputs --update {key}{there}` pins its newest snapshot whole.",
                         "nothing_pinned",
                     )
                 )
@@ -3796,7 +3808,7 @@ def verify(
                         f"is pinned to its snapshot at {commit[:7]}, with none of its assets in the lockfile, "
                         f"and the store at {store} has no snapshot of it at that commit to read them from. "
                         f"{NOT_SYNCED_YET}. Otherwise build that commit yourself (`{make}` "
-                        f"there), or `chartbook lock inputs --update {key}` moves to a snapshot the store has.",
+                        f"there), or `chartbook lock inputs --update {key}{there}` moves to a snapshot the store has.",
                     )
                 )
         # A results pin from git needs no store of its own: what the store lacks of it is read from git at its commit
@@ -3863,8 +3875,8 @@ def verify(
                         asset_id,
                         f"is a label pinned without its bytes: "
                         f"{assets[asset_id].get('missing') or 'the store could not supply the version it names'}. "
-                        f"{label_remedy(assets[asset_id].get('missing'), key)[0].upper()}"
-                        f"{label_remedy(assets[asset_id].get('missing'), key)[1:]}.",
+                        f"{label_remedy(assets[asset_id].get('missing'), key, there)[0].upper()}"
+                        f"{label_remedy(assets[asset_id].get('missing'), key, there)[1:]}.",
                         "not_built",
                     )
                 )
@@ -3873,7 +3885,7 @@ def verify(
                     FrozenProblem(
                         key, asset_id, "is a table or query in a source and has no pinned copy: a pin from a "
                         "repository takes no table, and a snapshot writes one out only from a DuckDB file. "
-                        "`chartbook snapshot` there, then `chartbook lock inputs --update`.",
+                        f"`chartbook snapshot` there, then `chartbook lock inputs --update{there}`.",
                         "not_built",
                     )
                 )
@@ -3884,10 +3896,10 @@ def verify(
                     FrozenProblem(
                         key, asset_id,
                         "was declared and not built when it was pinned. Where its repository has a build script, "
-                        "`chartbook run` here builds it in a clean copy and pins it; otherwise it has only what its "
+                        f"`chartbook run{there}` here builds it in a clean copy and pins it; otherwise it has only what its "
                         "repository commits, and its owner commits it (one kept in Git LFS is not fetched)."
                         if in_git else
-                        "was declared and not built when it was pinned. Build it there, declare it ready, and `chartbook lock inputs --update`.",
+                        f"was declared and not built when it was pinned. Build it there, declare it ready, and `chartbook lock inputs --update{there}`.",
                         "not_built",
                     )
                 )
@@ -3895,7 +3907,7 @@ def verify(
                 if asset_id in held_aside:
                     report.pins += 1  # read from git at its commit, as a check reads it
                     continue
-                report.problems.append(FrozenProblem(key, asset_id, results_not_read_said(key, entry, dependencies[key], from_git)))
+                report.problems.append(FrozenProblem(key, asset_id, results_not_read_said(key, entry, dependencies[key], from_git, there)))
             elif not store.has(content_hash, pinned_pipeline(entry)) and results_from_git(entry) and not fetch:
                 # Read from git and not from a store: no sync is waited for, and a check fetches nothing
                 report.problems.append(
@@ -3903,7 +3915,7 @@ def verify(
                         key, asset_id,
                         f"is pinned at {content_hash[:19]}… from {strip_url_credentials(entry['location'].get('url') or key)} "
                         f"at {entry['location']['commit'][:7]} (mode = \"results\"), and is not in the store at {store}. "
-                        f"`chartbook lock inputs` fetches it from git at the pinned commit.",
+                        f"`chartbook lock inputs{there}` fetches it from git at the pinned commit.",
                     )
                 )
             elif not store.has(content_hash, pinned_pipeline(entry)) and results_from_git(entry):
@@ -3913,29 +3925,29 @@ def verify(
                         key, asset_id,
                         f"is pinned at {content_hash[:19]}… from {strip_url_credentials(entry['location'].get('url') or key)} "
                         f"at {entry['location']['commit'][:7]}, and could not be read from there: {from_git or 'it was not put in the store'}. "
-                        f"Where the repository cannot be reached, `chartbook lock inputs` fetches it once it can; "
-                        f"where it can and the lockfile was changed, `chartbook lock inputs --update {key}` pins it again.",
+                        f"Where the repository cannot be reached, `chartbook lock inputs{there}` fetches it once it can; "
+                        f"where it can and the lockfile was changed, `chartbook lock inputs --update {key}{there}` pins it again.",
                     )
                 )
             elif not store.has(content_hash, pinned_pipeline(entry)):
                 plain = False  # a pin from a snapshot, by its bytes: said once for its dependency
                 if assets[asset_id].get("label"):
-                    remedy = f"its owner makes a snapshot that holds that version again, and then `chartbook lock inputs --update {key}`"
+                    remedy = f"its owner makes a snapshot that holds that version again, and then `chartbook lock inputs --update {key}{there}`"
                 elif entry.get("via") == "rev" and not entry.get("location", {}).get("url"):
                     remedy = (
-                        "`chartbook lock inputs`, where the store can be written and `[resolve] default_host` "
+                        f"`chartbook lock inputs{there}`, where the store can be written and `[resolve] default_host` "
                         "is set, puts it back from its repository"
                     )
                 elif entry.get("via") == "rev":
-                    remedy = "`chartbook lock inputs`, where the store can be written, puts it back from the repository"
+                    remedy = f"`chartbook lock inputs{there}`, where the store can be written, puts it back from the repository"
                 elif entry.get("mode") == "results" and not entry.get("snapshot"):
-                    remedy = "`chartbook lock inputs`, where the store can be written, puts it back from the repository"
+                    remedy = f"`chartbook lock inputs{there}`, where the store can be written, puts it back from the repository"
                 elif entry.get("location", {}).get("commit"):
                     # A build of yours stands in only where the store does not have the snapshot pinned
                     named_here = has_named(entry, snapshots_in_store(), dependencies[key].get("_resolved_path"))
                     build = "" if named_here else build_it_said(entry, dependencies[key].get("_resolved_path"))
                     away = "" if named_here else _while_a_store_is_away(store)
-                    remedy = f"`chartbook lock inputs --update {key}` moves to a snapshot the store has" + (f" ({away})" if away else "") + (
+                    remedy = f"`chartbook lock inputs --update {key}{there}` moves to a snapshot the store has" + (f" ({away})" if away else "") + (
                         ", or `chartbook snapshot` in its folder at that commit makes it again" if named_here
                         else f"; or build it yourself, {build}" if build else ""
                     )
@@ -3943,7 +3955,7 @@ def verify(
                 else:
                     # The pin names no commit (a lockfile changed by hand,
                     # or from before every pin came from a snapshot)
-                    remedy = f"its owner's `chartbook snapshot` puts it back, then `chartbook lock inputs --update {key}` pins it"
+                    remedy = f"its owner's `chartbook snapshot` puts it back, then `chartbook lock inputs --update {key}{there}` pins it"
                 report.problems.append(
                     FrozenProblem(
                         key,
@@ -3977,7 +3989,7 @@ def verify(
                     key, asset_id,
                     f"has its {which} file {declared}, which git tracks at {entry['location']['commit'][:7]}, in no snapshot "
                     f"of the store at {store} (a `store gc` removed the one that held it), so a read of that file "
-                    f"(tables.path) fails; its data reads as before. `chartbook lock inputs` puts it back from the repository.",
+                    f"(tables.path) fails; its data reads as before. `chartbook lock inputs{there}` puts it back from the repository.",
                     "display", is_a_warning=True,
                 )
             )
@@ -3988,10 +4000,10 @@ def verify(
             folder = dependencies[key].get("_resolved_path")
             named_here = has_named(entry, snapshots_in_store(), folder)
             movable = one_to_move_to(entry, folder, store, snapshots_in_store)
-            report.not_in_store[key] = not_in_store_said(key, entry, absent, pinned, store, movable, named_here, in_part, folder)
+            report.not_in_store[key] = not_in_store_said(key, entry, absent, pinned, store, movable, named_here, in_part, folder, there)
     for key in sorted(set(entries) - set(dependencies)):
         report.problems.append(
-            FrozenProblem(key, None, "is in the lockfile and no longer in [dependencies]. Run `chartbook lock inputs`.")
+            FrozenProblem(key, None, f"is in the lockfile and no longer in [dependencies]. Run `chartbook lock inputs{there}`.")
         )
     if locked.read_as == EVERY_ASSET_SCHEMA:
         report.left_out, report.kept_earlier = _left_out(locked, set(kept_earlier)), len(kept_earlier)
@@ -4056,6 +4068,9 @@ def companions_gone(
     :param declared: The dependency's entry in the manifest, as
         :func:`chartbook.manifest.validate_dependencies` gives it.
     """
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(project_dir)
     declared = declared or {}
     folder = declared.get("_resolved_path")
     pipeline = pinned_pipeline(entry)
@@ -4090,14 +4105,14 @@ def companions_gone(
                 name == which and _companion_away(store, theirs, name, its, newest.pipeline) is None
                 for name, its in record_companions(theirs)
             )
-            remedy, problem = _said_of_a_snapshots(entry, folder, yours, held, moves), not yours and held is not False
+            remedy, problem = _said_of_a_snapshots(entry, folder, yours, held, moves, there), not yours and held is not False
         else:
-            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs)
+            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs, there)
         found.append(CompanionGone(asset_id, which, part["path"], part["content_hash"], away == "in part", remedy, problem))
     return found
 
 
-def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool], moves: bool) -> str:
+def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool], moves: bool, there: str) -> str:
     """What to do about a display file of a snapshot's that the store cannot give (:func:`companions_gone`).
 
     :param yours: Whether your own build stands in for the snapshot pinned.
@@ -4107,7 +4122,7 @@ def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool],
     from chartbook.missing import _quoted
 
     commit = entry["location"]["commit"][:7]
-    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}`"
+    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}{there}`"
     sync = "If the store is in a synced folder, its sync may not have finished"
     if yours:
         return f"{sync}. Otherwise " + (
@@ -4130,7 +4145,7 @@ def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool],
     return f"{sync}. Otherwise {', or '.join(ways)}"
 
 
-def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool) -> tuple[str, bool]:
+def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool, there: str) -> tuple[str, bool]:
     """What to do about a display file pinned from git that the store cannot give, and whether a check fails for it (:func:`companions_gone`).
 
     :param asked: Whether git here has the commit pinned.
@@ -4140,23 +4155,23 @@ def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool
     from chartbook.missing import _quoted
 
     commit = entry["location"]["commit"][:7]
-    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}`"
+    update = f"`chartbook lock inputs --update {_quoted(entry['id'])}{there}`"
     if held:
-        return f"`chartbook lock inputs` puts it back from git, at {commit}", True
+        return f"`chartbook lock inputs{there}` puts it back from git, at {commit}", True
     if results_from_path(entry):
         if folder is None or not Path(folder).is_dir():
-            return f"`chartbook lock inputs` puts it back once {folder or 'its folder'} is on this machine", True
+            return f"`chartbook lock inputs{there}` puts it back once {folder or 'its folder'} is on this machine", True
         if not asked:
             return f"Git in {folder} no longer has {commit}: {update} pins the commit it is at", True
         if in_lfs:
-            return f"It is kept in Git LFS: `git lfs pull` in {folder}, with {commit} checked out, and then `chartbook lock inputs`, put it back", True
+            return f"It is kept in Git LFS: `git lfs pull` in {folder}, with {commit} checked out, and then `chartbook lock inputs{there}`, put it back", True
     elif not asked:
-        return f"`chartbook lock inputs`, where it can reach the repository, puts it back if git holds it at {commit}", True
+        return f"`chartbook lock inputs{there}`, where it can reach the repository, puts it back if git holds it at {commit}", True
     if entry.get("mode") == "results":
         return f"Git holds another file at {commit}, so chartbook.lock was changed by hand, or merged from two: {update} pins it again", True
     return (
         f"Git does not hold it at {commit}: a build of ChartBook's own copy drew it, and a build may draw another each time. "
-        f"{update}, and then `chartbook run`, pin the one drawn here"
+        f"{update}, and then `chartbook run{there}`, pin the one drawn here"
     ), False
 
 
@@ -4464,7 +4479,7 @@ def results_from_path(entry: Optional[dict]) -> bool:
     )
 
 
-def results_not_read_said(key: str, entry: dict, declared: dict, why: Optional[str]) -> str:
+def results_not_read_said(key: str, entry: dict, declared: dict, why: Optional[str], there: str = "") -> str:
     """Why a ``mode = "results"`` pin could not be read from git on this machine at its commit, and what gets it; no store or build is asked for."""
     from chartbook.missing import _quoted
 
@@ -4475,21 +4490,21 @@ def results_not_read_said(key: str, entry: dict, declared: dict, why: Optional[s
         if why == COMMIT_NOT_HERE:
             return (
                 f"is pinned from {folder} at {commit} (mode = \"results\"), and git there does not have that commit. "
-                f"`git -C {_quoted(str(folder), batch=False)} fetch` gets it, or `chartbook lock inputs --update {key}` pins the commit it is at."
+                f"`git -C {_quoted(str(folder), batch=False)} fetch` gets it, or `chartbook lock inputs --update {key}{there}` pins the commit it is at."
             )
         return (
             f"is pinned from {folder} at {commit} (mode = \"results\"), and could not be read from git there: {why}. "
-            f"`chartbook lock inputs --update {key}` pins it again from what is committed."
+            f"`chartbook lock inputs --update {key}{there}` pins it again from what is committed."
         )
     shown = strip_url_credentials(location.get("url") or key)
     if why == COMMIT_NOT_HERE:
         return (
             f"is pinned from {shown} at {commit} (mode = \"results\"), and ChartBook's clone of it on this machine does "
-            f"not have that commit; a check fetches nothing. `chartbook lock inputs` fetches it, and moves no pin."
+            f"not have that commit; a check fetches nothing. `chartbook lock inputs{there}` fetches it, and moves no pin."
         )
     return (
         f"is pinned from {shown} at {commit} (mode = \"results\"), and could not be read from git there: {why}. "
-        f"`chartbook lock inputs --update {key}` pins it again."
+        f"`chartbook lock inputs --update {key}{there}` pins it again."
     )
 
 
@@ -5480,6 +5495,9 @@ def _sync_from_snapshots(
     :returns: Its records as they should be, by asset ID, and the entry the
         lockfile should list: with the snapshot's commit and time.
     """
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(report.lockfile.parent)
     # A label's record, `key:model/x@champion`, is pinned beside the assets
     # and judged apart from them: it follows the owner's labels, not the
     # snapshot's content
@@ -5589,7 +5607,7 @@ def _sync_from_snapshots(
                 for asset in newest.assets.values() if asset.get("content_hash")
             ):
                 away = "" if has_named(was, every(), directory) else _while_a_store_is_away(store)
-                ways.append("`chartbook lock inputs --update` moves to the newest one" + (f" ({away})" if away else ""))
+                ways.append(f"`chartbook lock inputs --update{there}` moves to the newest one" + (f" ({away})" if away else ""))
             if has_named(was, every(), directory):
                 ways.append("`chartbook snapshot` in its folder at that commit makes it again")
             said = f" Otherwise a snapshot puts it there: {', or '.join(ways)}" if ways else ""
@@ -5602,7 +5620,7 @@ def _sync_from_snapshots(
             if not old:
                 # Built since, perhaps: say so, as for a pin that has changed
                 built = theirs.get(snapshot.local_name(record))
-                said = "a newer snapshot has it: `chartbook lock inputs --update` pins it" if built else _where(record)
+                said = f"a newer snapshot has it: `chartbook lock inputs --update{there}` pins it" if built else _where(record)
                 report.events.append(PinEvent("not_built", key, record["id"], detail=said))
             elif not in_lockfile(record) and not store.has(old, report.pipelines.get(key)):
                 # Kept of an earlier lockfile, on a machine whose store had its bytes: here
@@ -5656,7 +5674,7 @@ def _sync_from_snapshots(
                         "lost", key, asset_id, old=old,
                         detail=(
                             f"it is not in the store at {store}. {NOT_SYNCED_YET}. Otherwise its owner makes a "
-                            f"snapshot that holds that version again, and then `chartbook lock inputs --update {key}`"
+                            f"snapshot that holds that version again, and then `chartbook lock inputs --update {key}{there}`"
                         ),
                     )
                 )
@@ -5702,7 +5720,7 @@ def _sync_from_snapshots(
         if not why:
             why = (
                 f"it has no snapshot at or before {code.commit[:7]}, the commit "
-                f"its folder is on. In {listed['location']['path']}: commit, "
+                f"its folder is on. In {folder_said(listed['location']['path'], directory)}: commit, "
                 f"then run `chartbook snapshot`"
             )
         report.events.append(PinEvent("no_snapshot", key, detail=why))
@@ -6739,6 +6757,7 @@ def _sync_results_only_path(
 ) -> tuple[dict[str, dict], dict]:
     """Pin a local ``path`` dependency declared with ``mode = "results"`` from its git ``HEAD`` tree."""
     from chartbook.gitcache import read_blobs_in_repo, tree_entries_in_repo
+    from chartbook.run import in_its_folder
 
     had_all = {**had_assets, **had_labels}
     is_pinned = holds_a_pin(was, had_all)
@@ -6775,7 +6794,7 @@ def _sync_results_only_path(
                     head_merged = {name: entry for name, entry in head_merged.items() if name in held}
                     if new:
                         shown = ", ".join(new[:5]) + (f" and {len(new) - 5} more" if len(new) > 5 else "")
-                        report.events.append(PinEvent("passed_over", key, detail=f"New there since it was pinned: {shown}. `chartbook lock inputs --update {key}` takes what is new"))
+                        report.events.append(PinEvent("passed_over", key, detail=f"New there since it was pinned: {shown}. `chartbook lock inputs --update {key}{in_its_folder(report.lockfile.parent)}` takes what is new"))
                 # If store is missing bytes, try restoring from locked_commit in the same git repo
                 of = report.pipelines.get(key)
                 needs_restore = any(
@@ -8658,7 +8677,7 @@ def _plan_pinned(
         try:
             pinned.append(snapshot.read(path))
         except snapshot.SnapshotError as error:
-            raise LockError(f"{error}. Nothing is removed from a store when what it must keep is in doubt.") from None
+            raise LockError(and_also(error, "Nothing is removed from a store when what it must keep is in doubt.")) from None
     held = _held_by_pipeline(plan.snapshots_kept)  # by the pipeline's own snapshots alone, as a read finds them
     newest_of_commit: set = set()
     for taken in sorted(pinned, key=lambda taken: taken.made_at, reverse=True):

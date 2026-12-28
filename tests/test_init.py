@@ -795,7 +795,22 @@ class TestRenderingSaysWhatWentWrong:
         with pytest.raises(scaffold.ProjectExistsError) as raised:
             scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates Study"})
         assert raised.value.folder == tmp_path / "rates_study"
+        assert "again with another --name, or move" in str(raised.value) and "question" not in str(raised.value)  # none was asked
         assert list((tmp_path / "rates_study").iterdir()) == []
+
+    @pytest.mark.parametrize("answers, instead", [({"project_name": "{{ x"}, "with another --name"), ({"author_name": "{{ x"}, "without --name")])
+    def test_with_no_question_asked_none_is_named(self, tmp_path, answers, instead):
+        """It said to answer "the first question", where `--name` asks none."""
+        with pytest.raises(scaffold.ScaffoldError) as raised:
+            scaffold._refuse_names_the_site_does_not_take({"project_name": "Rates", "author_name": "Ann", **answers}, asked=False)
+        assert instead in str(raised.value) and "question" not in str(raised.value)
+
+    @pytest.mark.parametrize("name", ["{{ x", "Rates {{ 1 + 1 }}", "a {% b"])
+    def test_a_name_given_is_not_read_as_part_of_the_template(self, tmp_path, name):
+        """`--name "{{ x"` ended in jinja2's traceback, and `Rates {{ 1 + 1 }}` was made as "Rates 2"."""
+        with pytest.raises(scaffold.ScaffoldError, match="is read by the project's template"):
+            scaffold.render(tmp_path, no_input=True, answers={"project_name": name})
+        assert list(tmp_path.iterdir()) == []
 
     @pytest.mark.parametrize("folder", ["Rates Study", "a/b", "/abs/name", "2024_rates", "beta_𝛽", ""])
     def test_a_folder_name_it_does_not_take_leaves_nothing(self, tmp_path, folder):
@@ -806,7 +821,7 @@ class TestRenderingSaysWhatWentWrong:
 
     @pytest.mark.parametrize("name, folder", [
         ("What Moves the Term Premium? (Working Paper)", "what_moves_the_term_premium_working_paper"),
-        ("2024 Rates", "project_2024_rates"), ("🚀", "project"), ("Con", "project_con"), ("COM1", "project_com1"), ("Comp", "comp"), ("x" * 190, "x" * 100), ("My-Data Science", "my_data_science"), ("a/b", "a_b"),
+        ("2024 Rates", "project_2024_rates"), ("🚀", "project"), ("Con", "project_con"), ("Base", "project_base"), ("COM1", "project_com1"), ("Comp", "comp"), ("x" * 190, "x" * 100), ("My-Data Science", "my_data_science"), ("a/b", "a_b"),
     ])
     def test_the_folder_name_offered_is_one_it_takes(self, tmp_path, monkeypatch, name, folder):
         monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "react")  # the other writers take fewer characters

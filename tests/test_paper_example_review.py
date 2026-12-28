@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from chartbook import snapshot
+from tests.fixtures import answer
 from tests.test_claims_lock import _commit, _git, _write_toml
 
 
@@ -171,7 +172,7 @@ def test_12_check_tex_reads_the_pipelines_own_table_files_whether_or_not_the_exp
     def cited() -> list:
         result = CliRunner().invoke(main, ["claims", "check-tex", "--json"])
         assert result.exit_code == 0, result.output
-        return sorted(item["ref"] for item in json.loads(result.stdout) if item["kind"] == "cbcheck")
+        return sorted(item["ref"] for item in answer(result)["citations"] if item["macro"] == "cbcheck")
 
     before = cited()
     assert len(before) == 2, before

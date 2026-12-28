@@ -629,6 +629,8 @@ class SphinxWriter:
             record["id"]: _from_the_store(record, self.WORDS_AS_WRITTEN) if _is_from_the_store(record) else record
             for record in self.index.get("records", [])
         }
+        #: Every pipeline's ID, asked for with each link of a site
+        self.pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         self._reversed = reverse(self.records)
         if self.docs_src_dir is None:
             self.docs_src_dir = Path("_docs_src").resolve()
@@ -775,10 +777,9 @@ class SphinxWriter:
 
         if link.error or link.ref is None:
             return None
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         pipe_rec = self.records.get(pipeline_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None:
             return None
         qid = str(qref)
@@ -824,9 +825,8 @@ class SphinxWriter:
 
         if link.error or link.ref is None:
             return None
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         deps = {d["id"]: d for d in ((self.records.get(pipeline_id) or {}).get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None or qref.part is None:
             return None
         target = self.records.get(str(qref).split("#", 1)[0])
@@ -847,9 +847,8 @@ class SphinxWriter:
         """Why an embed of a pinned dependency's asset is not drawn (a link's title); None when the site has its record."""
         from chartbook import crosslinks
 
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         deps = {d["id"]: d for d in ((self.records.get(pipeline_id) or {}).get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        qref, err = crosslinks.qualify_ref(ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None or str(qref).split("#", 1)[0] in self.records:
             return None
         if self._dependency_page_owner(qref, pipeline_id, deps) is None:
@@ -926,9 +925,8 @@ class SphinxWriter:
         resolved = self.resolve_cb_url(link, from_page, pipeline_id)
         if resolved is None or resolved[0] is None:
             return False
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         deps = {d["id"]: d for d in ((self.records.get(pipeline_id) or {}).get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None:
             return False
         return (self.records.get(str(qref).split("#", 1)[0]) or {}).get("kind") in self._DRAWN_KINDS
@@ -979,10 +977,9 @@ class SphinxWriter:
         """
         from chartbook import crosslinks
 
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         pipe_rec = self.records.get(pipeline_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None:
             return None
         record = self.records.get(str(qref).split("#", 1)[0])
@@ -2917,7 +2914,7 @@ class SphinxWriter:
             if resolved is None or resolved[0] is None:
                 return None
             return crosslinks.canonical_cb(href, record["pipeline"], {d["id"]: d for d in (pipeline.get("dependencies") or []) if isinstance(d, dict) and d.get("id")},
-                                           {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}, owner_claim=owner, require_kind=False)
+                                           self.pipeline_ids, owner_claim=owner, require_kind=False)
 
         from chartbook.crosslinks import EmbedBudget
 

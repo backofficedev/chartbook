@@ -103,9 +103,16 @@ def kept_out_of_home(scratch: Path):
         # The organization's settings file, read where the user's is silent:
         # a real one on this machine must not reach a test
         monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(scratch / "system-settings.toml"))
-        # What made the environment the tests run in, uv or not, is nothing to what a message says to type in
-        # one: tests/test_installs.py asks the function itself
-        monkeypatch.setattr("chartbook._installs._made_by_uv", lambda: False)
+        # What made the environment the tests run in, uv or not, whose it is and which pip is on the PATH, is nothing
+        # to what a message says to type in one: tests/test_installs.py asks the functions themselves
+        monkeypatch.setattr("chartbook._installs._made_by_uv", lambda *_: False)
+        monkeypatch.setattr("chartbook._installs.uv_project", lambda *_: "")
+        monkeypatch.setattr("chartbook._installs._its_pip_is_first", lambda *_: True)
+        # No test asks PyPI for a later ChartBook, nor does a command that one starts. Two locks: a test that takes
+        # the first away, to see the notice, has an index of its own, or none that answers
+        # (tests/test_newer.py, which also holds that every test has both)
+        monkeypatch.setenv("CHARTBOOK_NO_UPDATE_CHECK", "1")
+        monkeypatch.setenv("CHARTBOOK_TESTS_UPDATE_INDEX", "http://127.0.0.1:9/no-index-for-tests/")
         # A test is interactive unless it says otherwise, even under `chartbook run`
         monkeypatch.delenv("CHARTBOOK_BATCH", raising=False)
         # Every folder a test builds is trusted to run, as the user's own would
@@ -882,3 +889,15 @@ def short_base_folder(windows: bool, on_several_cores: bool, parent: Optional[st
                 continue
             return folder
     return tempfile.mkdtemp(prefix="cbt-", dir=parent)
+
+
+def answer(ran) -> dict:
+    """The ``result`` of a command that click's runner ran with ``--json``, of a document that is all it printed on standard output."""
+    import json
+
+    # Before click 8.2 the runner puts standard error in the same text
+    said = ran.stdout
+    document = json.loads(said[max(said.find('{\n  "schema"'), 0):])
+    assert document["ok"] is (ran.exit_code == 0), (ran.exit_code, document)
+    assert "result" in document, document
+    return document["result"]

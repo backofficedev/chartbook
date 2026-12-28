@@ -263,7 +263,7 @@ def _date_range(resolved: str, date_col: str, entry: Optional[dict] = None) -> O
         elif not schema[date_col].is_temporal():
             return None
         first, last = (
-            frame.select(column.min().alias("first"), column.max().alias("last")).collect().row(0)
+            frame.select(column.min().alias("first"), column.max().alias("last")).collect(engine="streaming").row(0)
         )
     except (Exception, pl.exceptions.PanicException):  # noqa: BLE001 - polars raises many types for "not readable", and panics
         return None
@@ -1841,7 +1841,8 @@ def build_index(
     unpublished_ids: set[str] = set()
     if project["type"] == "catalog" and manifest.get("stores") is not None:
         from chartbook.hubs import enrich
-        stores_info = enrich(records, manifest["stores"], manifest.get("pipeline_notes"), unpublished_out=unpublished_ids)
+        with manifest["stores"].reading():  # it asks the stores for each asset of each snapshot
+            stores_info = enrich(records, manifest["stores"], manifest.get("pipeline_notes"), unpublished_out=unpublished_ids)
         from chartbook import snapshot as snapshots
         found, _ = snapshots.readable_snapshots(manifest["stores"])
         by_pipeline = {}

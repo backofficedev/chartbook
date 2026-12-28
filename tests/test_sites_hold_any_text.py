@@ -96,7 +96,7 @@ def _blocks(page: Path) -> list:
 def _one_way(text: str) -> str:
     """Without what a site tool does to any text, and what no two builds share: curly quotes, long dashes, times, sizes and hashes."""
     text = re.sub(r"-{2,3}|[\u2013\u2014]", "-", re.sub("[\u2018\u2019\u201c\u201d'\"`]", "\u2019", text))
-    text = re.sub(r"\d{4}-\d\d-\d\d[T ]?(\d\d:\d\d(:\d\d)?[.\d]*)?|\b\d+ [A-Z][a-z]+ 20\d\d|\b(?=[a-z]*\d)[0-9a-f]{7,64}\b|\b[\d.]+ (bytes|KB)", "...", text)
+    text = re.sub(r"\d{4}-\d\d-\d\d[T ]?(\d\d:\d\d(:\d\d)?[.\d]*)?|\b\d+ [A-Z][a-z]+ 20\d\d|\b[0-9a-f]{7,64}\b|\b[\d.]+ (bytes|KB)", "...", text)
     return " ".join(text.replace("\u2019", " ").split())
 
 
@@ -140,6 +140,8 @@ def _made_twice(root: Path, writer: str, own: bool) -> tuple:
             Path(os.environ["CHARTBOOK_SYSTEM_SETTINGS"]).write_text("", encoding="utf-8")
             instead = OF_THE_OWNERS_OWN if markdown else {}
             title = {} if writer == "react" else dict.fromkeys(("name", "maintainer", "copyright"), OF_A_TITLE)
+            if not markdown:
+                title["description"] = TEXTS["start"]  # which llms.txt and a catalog's home page say too
             sites.pipeline(folder, {name: words.of(name, text, plain, instead, not (markdown and name == "html")) for name, text in TEXTS.items()},
                            words.of("project", TEXTS["signs"], plain, {**instead, **title}))
             if own:
@@ -212,7 +214,7 @@ def _given_whole(words: _Words, plain: dict, texts: dict, as_written) -> None:
 def _lists_are_whole(words: _Words, plain: Path, texts: Path, as_written=str) -> None:
     """``index.json`` holds each text as it was written, and ``llms.txt`` has as many lines of each kind."""
     _given_whole(words, *(json.loads((site / "index.json").read_text(encoding="utf-8")) for site in (plain, texts)), as_written)
-    starts = [Counter(re.match(r"(#+|  - |- |>)?", line)[0] for line in (site / "llms.txt").read_text(encoding="utf-8").splitlines()) for site in (plain, texts)]
+    starts = [Counter(re.match(r"(> ?)*(#+|  - |- )?", line)[0] for line in (site / "llms.txt").read_text(encoding="utf-8").splitlines()) for site in (plain, texts)]
     assert starts[0] == starts[1]
 
 

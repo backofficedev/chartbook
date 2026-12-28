@@ -16,7 +16,7 @@ from chartbook import claims, config, hashing, index, lock, snapshot, tables, to
 from chartbook.errors import AssetNotPinnedError
 from chartbook.manifest import load_manifest
 from chartbook.store import COMPANIONS, FolderStore
-from tests.fixtures import _git
+from tests.fixtures import _git, answer
 
 MADE_AT = ("2026-12-01T09:15:00.000000Z", "2026-12-02T09:15:00.000000Z")
 
@@ -273,7 +273,7 @@ class TestTheCommandLine:
     def test_ls_tables_says_each_tier(self, paper):
         said = self._run("ls", "tables", "--project-dir", str(paper), "--json")
         assert said.exit_code == 0, said.output
-        rows = {row["id"]: row for row in json.loads(said.output)}
+        rows = {row["id"]: row for row in answer(said)["tables"]}
         assert rows["acme/paper:table/display"]["data_format"] == "display"
         assert rows["acme/paper:table/returns"]["key_cols"] == ["size", "bm"]
         assert rows["acme/paper:table/t2"]["content_hash"].startswith("sha256:")
@@ -824,6 +824,8 @@ class TestResultsModeOnAFreshMachine:
         _commit(shown, "A claim")
 
     def test_pin_check_fetches_nothing_and_writes_nothing(self, work, shown, store, monkeypatch):
+        from chartbook.run import in_its_folder
+
         self._claimed(shown)
         reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
         lock.pin(reader, store)
@@ -832,7 +834,7 @@ class TestResultsModeOnAFreshMachine:
         said = {problem.asset: problem.message for problem in checked.problems}
         assert set(said) == {"acme/shown:table/t", "acme/shown:claim/peak"}
         for message in said.values():
-            assert "is not in the store" in message and "`chartbook lock inputs` fetches it from git at the pinned commit" in message
+            assert "is not in the store" in message and f"`chartbook lock inputs{in_its_folder(reader)}` fetches it from git at the pinned commit" in message
             assert "sync" not in message
         # Offline, and nothing written: no clone in the git cache, no store
         assert not (work / "git-fresh").exists()
@@ -861,11 +863,13 @@ class TestResultsModeOnAFreshMachine:
         assert tables.get("acme/shown:table/t#beta", project_dir=reader).value == 0.42
 
     def test_the_lineage_says_the_gap_and_fetches_nothing(self, work, shown, store, monkeypatch):
+        from chartbook.run import in_its_folder
+
         reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
         lock.pin(reader, store)
         fresh = self._fresh(work, monkeypatch, "fresh")
         gaps = snapshot.lineage_gaps(reader, fresh)
-        assert len(gaps) == 1 and "`chartbook lock inputs` fetches it from git at the pinned commit" in gaps[0]
+        assert len(gaps) == 1 and f"`chartbook lock inputs{in_its_folder(reader)}` fetches it from git at the pinned commit" in gaps[0]
         assert not (work / "git-fresh").exists()
         lock.verify(reader, fresh, fetch=True)  # as `run --frozen` does
         assert snapshot.lineage_gaps(reader, fresh) == []
@@ -954,6 +958,8 @@ class TestTheDisplayOfAPinnedCommit:
 
     @pytest.mark.parametrize("before", [False, True], ids=["named", "a lockfile of 0.8.0"])
     def test_a_display_lost_is_said_and_put_back_by_a_pin(self, work, shown, store, monkeypatch, before):
+        from chartbook.run import in_its_folder
+
         snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False)
         reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
         lock.pin(reader, store)
@@ -979,7 +985,7 @@ class TestTheDisplayOfAPinnedCommit:
         assert checked.warnings == [] if not before else checked.problems == []
         said = [found.message for found in (checked.warnings if before else checked.problems)]
         assert len(said) == 1
-        assert said and "display file ./paper/t.tex" in said[0] and "`chartbook lock inputs`" in said[0]
+        assert said and "display file ./paper/t.tex" in said[0] and f"`chartbook lock inputs{in_its_folder(reader)}`" in said[0]
         assert tables.get("acme/shown:table/t#beta", project_dir=reader).value == 0.42
         report = lock.pin(reader, FolderStore(store.root))
         assert _events(report, "kept" if before else "restored") == {"acme/shown:table/t"}

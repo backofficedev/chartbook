@@ -24,7 +24,6 @@ import sys
 from pathlib import Path
 from typing import Mapping, Optional, Union
 
-from chartbook.__about__ import __version__
 
 # What every script goes through is written with os.path, not Path: a test that says it is on Windows, to see the
 # command a script is run by, could make no Path here
@@ -331,38 +330,37 @@ def no_client_said(directory: Union[str, Path], environment: Mapping[str, str]) 
     if asked.stdout.strip() != "True":
         return ""
     return (
-        f". The first Python it finds, {python}, has no `chartbook` package, which the project's code imports. If that is "
-        f"where it stopped (\"No module named 'chartbook'\"), {add_it(directory)}"
+        f". If it stopped at \"No module named 'chartbook'\", that package is missing from the environment it ran in, {python}.\n"
+        f"Install: {add_it(directory, python)}"
     )
 
 
-def add_it(directory: Union[str, Path], upgrade: bool = False) -> str:
-    """How the ``chartbook`` package is put in a project's environment, as its files say it is kept."""
+def add_it(directory: Union[str, Path], python: Union[str, Path]) -> str:
+    """The line that puts the ``chartbook`` package where a project's code runs: in its uv project, or in the environment of that Python."""
+    from chartbook._installs import line_in, uv_project
+
+    own, there = os.path.join(directory, ".venv"), os.path.dirname(python)
+    if uv_project(own):
+        return line_in(own)
+    return line_in(os.path.dirname(there) if os.path.basename(there) in ("bin", "Scripts") else there)
+
+
+def client_version(prefix: Union[str, Path], package: str = "chartbook") -> Optional[str]:
+    """The version of the ``chartbook`` package in an environment, or of the tool's, told by its files; None where it has none, or two."""
+    here, begins = Path(prefix), package.replace("-", "_") + "-"
+    found = [*here.glob(f"lib/python*/site-packages/{begins}*.dist-info"), *here.glob(f"Lib/site-packages/{begins}*.dist-info")]
+    return found[0].name[len(begins):-len(".dist-info")] if len(found) == 1 else None
+
+
+def locked_clients(prefix: Union[str, Path]) -> list:
+    """The versions of ``chartbook`` in the ``uv.lock`` beside an environment, which ``uv run`` puts there: one, but for a project that has forks; none where it says none."""
     from chartbook import tomlfile
 
-    folder = Path(directory)
     try:
-        # One that holds only a tool's settings ([tool.ruff]) is no project of uv's, which refuses to add to it
-        project = "project" in tomlfile.read(folder / "pyproject.toml")
-    except (OSError, ValueError):
-        project = False
-    if project or (folder / "uv.lock").is_file():
-        return "type `uv add \"chartbook>=" + ".".join(__version__.split(".")[:2]) + "\"`" if upgrade else "type `uv add chartbook`"
-    flag = "-U " if upgrade else ""
-    return f"activate that environment and type `pip install {flag}chartbook` (one that uv made: `uv pip install {flag}chartbook`)"
-
-
-def older_client(prefix: Union[str, Path]) -> Optional[str]:
-    """The version of the ``chartbook`` package in an environment, where it is of an earlier release than this command (0.8 beside 0.9); else None."""
-    here = Path(prefix)
-    found = [*here.glob("lib/python*/site-packages/chartbook-*.dist-info"), *here.glob("Lib/site-packages/chartbook-*.dist-info")]
-    versions = [one.name[len("chartbook-"):-len(".dist-info")] for one in found]
-    try:
-        numbers = [tuple(int(part) for part in version.split(".")[:2]) for version in versions]
-        ours = tuple(int(part) for part in __version__.split(".")[:2])
-    except ValueError:
-        return None
-    return versions[0] if len(versions) == 1 and numbers[0] < ours else None
+        packages = tomlfile.read(os.path.join(os.path.dirname(os.path.abspath(prefix)), "uv.lock"))["package"]
+        return [one["version"] for one in packages if one["name"] == "chartbook"]
+    except (OSError, ValueError, TypeError, KeyError):
+        return []
 
 
 def passed_over(directory: Union[str, Path]) -> Optional[Path]:

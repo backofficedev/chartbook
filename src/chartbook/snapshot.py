@@ -100,7 +100,7 @@ import unicodedata
 import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
 from chartbook import formats, hashing, jsonfile
@@ -1994,10 +1994,14 @@ def _from_document(path: Path, document: object) -> Snapshot:
     """
     try:
         if document.get("schema") not in READS:
-            raise ValueError(
-                f"its schema is {document.get('schema')!r}, and this version of "
-                f"ChartBook reads {SCHEMA!r}{later_form_said(document.get('schema'), SCHEMA)}"
-            )
+            from chartbook.store import is_snapshot_folder
+
+            kept = path.parent.parent  # where a store has it, that says which one it is, and the whole path is long
+            which = f"Snapshot {kept.name} of {kept.parent.name.replace('+', '/')}" if is_snapshot_folder(kept.name) else f"The snapshot {path}"
+            later = later_form_said(which, document.get("schema"), SCHEMA)
+            if later:
+                raise SnapshotError(later)
+            raise ValueError(f"its schema is {document.get('schema')!r}, and this version of ChartBook reads {SCHEMA!r}")
         code = document["code"]
         # A record may come from a store anyone on a team writes; what names
         # folders and pages must be what it claims to be
@@ -2427,6 +2431,10 @@ def unreadable_newer(
                 try:
                     read(record)
                 except (SnapshotError, OSError, ValueError) as error:
+                    if "\nUpgrade: " in str(error):  # of a later ChartBook: whole as it is, and what to type is alone on its line
+                        from chartbook.utils import and_also
+
+                        return and_also(error, "It may be the one asked for" if holding else "An older one is not read in its place")
                     return (
                         f"{'a' if holding else 'the newest'} snapshot of {pipeline_id} in the store, {name}, cannot be read "
                         f"({str(error).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "
@@ -4222,8 +4230,9 @@ def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) ->
     except (AttributeError, ValueError, OSError):
         is_tty = False
     from chartbook.config import in_ci
+    from chartbook.resolve import batch
 
-    if len(writable) > 1 and is_tty and not in_ci() and not os.environ.get("CHARTBOOK_BATCH"):
+    if len(writable) > 1 and is_tty and not in_ci() and not batch():
         return writable
     return []
 
@@ -5862,9 +5871,10 @@ def document_paths(
     kept.extend(_copies_of_tracked(directory, {plain for path, plain in asked if path in pictures} - set(names)))
     kept.sort()
     # A path the manifest names, that is there and that git does not track, is said too
+    tracked = {place.as_posix() for name in names for place in (PurePosixPath(name), *PurePosixPath(name).parents)}
     for path, plain in asked:
         if path in explicit and os.path.lexists(directory / plain):
-            if not any(name == plain or name.startswith(plain + "/") for name in names):
+            if plain.rstrip("/") not in tracked:
                 skipped.append((plain, NOT_TRACKED))
     return kept, skipped
 

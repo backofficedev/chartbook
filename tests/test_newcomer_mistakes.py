@@ -12,7 +12,7 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from chartbook import _surroundings, data, formats, lock, run, snapshot, tables, units
+from chartbook import _surroundings, data, formats, lock, manifest, run, snapshot, tables, units
 from chartbook import store as stores
 from chartbook.cli import main
 from chartbook.errors import AssetNotDeclaredError, UnreadableTableError
@@ -118,14 +118,50 @@ def test_no_command_that_people_paste_has_a_comment_on_its_line():
 
 
 def test_an_environment_with_an_older_client_is_named(tmp_path):
-    assert _surroundings.older_client(tmp_path) is None
+    assert _surroundings.client_version(tmp_path) is None
     (tmp_path / "lib" / "python3.12" / "site-packages" / "chartbook-0.8.0.dist-info").mkdir(parents=True)
-    assert _surroundings.older_client(tmp_path) == "0.8.0"
-    assert "uv add" not in _surroundings.add_it(tmp_path) and "pip install -U chartbook" in _surroundings.add_it(tmp_path, upgrade=True)
-    (tmp_path / "pyproject.toml").write_text("[tool.ruff]\nline-length = 90\n", encoding="utf-8")
-    assert "uv add" not in _surroundings.add_it(tmp_path)  # uv: "Project is missing a [project] table"
-    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
-    assert "uv add chartbook" in _surroundings.add_it(tmp_path)
+    assert _surroundings.client_version(tmp_path) == "0.8.0"
+
+
+def test_a_project_of_a_later_one_than_its_own_environment_has_stops_before_the_build(tmp_path, monkeypatch):
+    """The tool may be the newest there is: what the scripts read with is the environment's own."""
+    folder = tmp_path / "x"
+    folder.mkdir()
+    (folder / "chartbook.toml").write_text(
+        '[project]\nid = "acme/x"\nrequires_chartbook = ">=0.8.5"\n\n[scripts]\nbuild = "echo built > built.txt"\n', encoding="utf-8", newline="\n"
+    )
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(folder / ".venv")], check=True)
+    packages = next((folder / ".venv").glob("[Ll]ib*/**/site-packages"))
+    (packages / "chartbook-0.8.0.dist-info").mkdir()
+    monkeypatch.setattr(_surroundings, "_made_for_the_command", lambda: True)
+    for name in ("VIRTUAL_ENV", "CONDA_PREFIX", "PYTHONPATH"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.chdir(folder)
+    said = CliRunner().invoke(main, ["run"]).output
+    assert said == 'Error: acme/x needs ChartBook 0.8.5 or later, and its own environment has 0.8.0.\nUpgrade: pip install -U "chartbook>=0.8.5"\n'
+    assert not (folder / "built.txt").exists()
+    (packages / "chartbook-0.8.0.dist-info").rename(packages / "chartbook-0.8.5.dist-info")
+    assert CliRunner().invoke(main, ["run"]).exit_code == 0 and (folder / "built.txt").exists()
+
+
+def test_a_script_of_uv_run_is_not_stopped_by_an_environment_that_uv_is_about_to_change(tmp_path):
+    """After `git pull`, uv.lock has the later one that the manifest asks for, and `.venv` the one of yesterday until `uv run`."""
+    environment = tmp_path / ".venv"
+    (environment / "lib" / "python3.12" / "site-packages" / "chartbook-0.8.0.dist-info").mkdir(parents=True)
+    asked = {"project": {"requires_chartbook": ">=0.9"}}
+
+    def is_stopped(script) -> bool:
+        try:
+            manifest.require_client(asked, environment, script=script)
+        except manifest.RequiresChartbookError:
+            return True
+        return False
+
+    assert is_stopped("uv run python build.py")  # nothing says that uv would bring another
+    for locked, stopped in (("0.8.0", True), ("0.9.0", False)):
+        (tmp_path / "uv.lock").write_text(f'version = 1\n[[package]]\nname = "chartbook"\nversion = "{locked}"\n', encoding="utf-8", newline="\n")
+        assert is_stopped("uv run python build.py") is stopped
+        assert is_stopped("python build.py")  # which uses the environment as it is
 
 
 def _repository(folder: Path) -> Path:
@@ -174,7 +210,7 @@ def test_a_script_that_lacks_the_package_is_told_how_to_add_it(tmp_path, monkeyp
     for name in ("VIRTUAL_ENV", "CONDA_PREFIX", "PYTHONPATH"):
         monkeypatch.delenv(name, raising=False)
     report = run.run(folder, "build", echo=lambda line: None)
-    assert report.exit_code != 0 and "has no `chartbook` package" in report.reason and "pip install chartbook" in report.reason
+    assert report.exit_code != 0 and report.reason.endswith("\nInstall: pip install chartbook")
     (folder / "src" / "build.py").write_text("raise SystemExit(3)\n", encoding="utf-8", newline="\n")
     assert "package" not in run.run(folder, "build", echo=lambda line: None).reason
 

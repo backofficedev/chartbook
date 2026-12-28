@@ -123,6 +123,28 @@ def test_crsp_data_on_a_python_its_package_has_no_pandas_for_is_refused(tmp_path
     assert (tmp_path / "mine").is_dir()
 
 
+def test_no_project_is_named_as_a_package_that_it_asks_for(tmp_path):
+    """A project called Pandas, or Click, could not be installed: "your project has an incompatible dependency on itself". One
+    called Holidays was installed without `holidays`. So of every name a package here has, whichever of them ask for which."""
+    from importlib.metadata import distributions
+
+    import jinja2
+    import tomli
+    from cookiecutter.main import cookiecutter
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
+    template = Path(__file__).parent.parent / "template"
+    cookiecutter(str(template), no_input=True, output_dir=str(tmp_path), extra_context={"project_slug": "pandas", "environment_manager": "uv"})
+    made = tomli.loads((tmp_path / "pandas" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    packages = {canonicalize_name(Requirement(asked).name) for asked in made["dependencies"]} | {canonicalize_name(d.name) for d in distributions()}
+    lines = (template / "{{cookiecutter.project_slug}}" / "pyproject.toml").read_text(encoding="utf-8").splitlines()
+    named = jinja2.Template(next(line for line in lines if line.startswith("name = ")))
+    for package in packages:
+        name = tomli.loads(named.render(cookiecutter={"project_slug": package.replace("-", "_")}))["name"]
+        assert canonicalize_name(name) not in packages, package
+
+
 @pytest.mark.parametrize("answer, manager, said", [
     ("3.9", "uv", "3.10 or later"), ("abc", "uv", "is not a Python version"), ("python3.11", "pip", "is not a Python version"),
     ("3.14", "conda", "Choose Python 3.13 or earlier"), ("3.14", "uv", None), ("3.10", "pixi", None),

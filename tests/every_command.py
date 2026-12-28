@@ -12,6 +12,8 @@ kind. The newest snapshot of both is in the store ``team`` and an older one in `
 - ``test_every_command_beside_another.py``
 - ``test_every_command_with_a_broken_file.py``
 - ``test_every_command_changes_only_what_it_may.py``
+- ``test_every_command_it_names_works.py``
+- ``test_every_command_by_another_path.py``
 
 Every command runs in this process, which takes a hundredth of a second for most, and :meth:`Computer.put_back` then writes back only
 what the command changed.
@@ -316,7 +318,7 @@ date_col = "day"
 docs = "Daily returns."
 [dataframes.parts]
 name = "Parts"
-path = "_data/parts"
+path = "_data/parts/*.parquet"
 [dataframes.costly]
 name = "Costly"
 path = "_data/costly.csv"
@@ -429,7 +431,7 @@ OF_THE_MOMENT = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:?\d\d:?\d\d(\.\d+)?Z?|\d{8}
 def without_times(said: str) -> str:
     """What a command said, without what is of the moment: to be compared with what it said another time."""
     said = re.sub(r"\d+ (second|minute|hour)s? ago|\d+(\.\d+)? ?s\b|\d\d:\d\d(:\d\d)?|just now", "", OF_THE_MOMENT.sub("", said))
-    return re.sub(r"\b(?=[0-9a-f]*\d)[0-9a-f]{7,64}\b", "", said)
+    return re.sub(r"\b[0-9a-f]{7,64}\b", "", said)
 
 
 class Ended(NamedTuple):
@@ -801,11 +803,11 @@ def new_computer(root: Path) -> Computer:
         for folder in (computer.up, computer.study, computer.lone):
             _write(folder / ".gitignore", "_data/\n_output/\n_docs/\ndocs/\nchartbook.links.toml\n")
             computer.git(folder, "init", "-q", "-b", "main")
-        typed("up", f"store add team {computer.team}", "trust")
+        typed("up", "store add team {here}/team", "trust")
         typed("study", "trust")
         typed("lone", "trust")
         computer.commit(computer.lone)
-        typed("lone", "snapshot --as-is --store default", "trust --forget", f"store export acme/lone --latest --to {computer.here / 'bundle'}")
+        typed("lone", "snapshot --as-is --store default", "trust --forget", "store export acme/lone --latest --to {here}/bundle")
         (computer.lone / "_data" / "big.bin").unlink()  # for `restore` to put back
 
         def upstream(state: int, store: str) -> None:
@@ -840,7 +842,7 @@ def new_computer(root: Path) -> Computer:
         # A store with nothing in it yet that another person made
         marker = json.loads((computer.team / "store.json").read_text(encoding="utf-8"))
         _write(computer.here / "course" / "store.json", json.dumps({**marker, "owner": "someone@example.edu"}) + "\n")
-        typed("up", f"store add course {computer.here / 'course'}")
+        typed("up", "store add course {here}/course")
         # Another person's note of a lockfile, for `store forget`
         note = next(iter((computer.team / "_chartbook" / "roots").glob("*.json")))
         said = {**json.loads(note.read_text(encoding="utf-8")), "person": "someone@example.edu"}

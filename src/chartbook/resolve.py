@@ -75,6 +75,7 @@ from chartbook.identity import (
     match_pipeline_ref,
 )
 from chartbook.refs import DEFAULT_KIND, KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.utils import and_also, because
 
 MANIFEST_NAME = "chartbook.toml"
 
@@ -509,7 +510,7 @@ def locate_in_catalog(catalog_manifest: dict, pipeline: str) -> str:
         from chartbook.identity import resolve_pipeline_ref
         try:
             return resolve_pipeline_ref(catalog_manifest.get("store_pipelines", []), pipeline)
-        except KeyError as error:
+        except KeyError:
             from chartbook.snapshot import newest_unreadable
 
             wanted = "+".join(pipeline.strip().split("/")[-2:]).casefold()  # as its folder in a store is named
@@ -519,7 +520,7 @@ def locate_in_catalog(catalog_manifest: dict, pipeline: str) -> str:
             ]
             if not of_it:
                 raise
-            raise KeyError(f"{error.args[0]}. Its newest snapshot cannot be read: {of_it[0]}") from None
+            raise KeyError(of_it[0]) from None  # which names the pipeline, and what is wrong with its newest snapshot
     pipelines = catalog_manifest.get("pipelines", {})
     catalog = {key: entry["pipeline_base_dir"] for key, entry in pipelines.items()}
     try:
@@ -1556,7 +1557,8 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
             f"snapshot at {commit[:7]} are: {', '.join(same_kind) or '(none)'}. If it has declared one "
             f"since, `chartbook lock inputs --update` pins it.",
         )
-    where = location.get("repository") or (location.get("path") if location.get("kind") == "path" else None) or "its repository"
+    path = location.get("path") if location.get("kind") == "path" else None
+    where = location.get("repository") or (locks.folder_said(path, folder) if path else None) or "its repository"
     # One with no build script commits what it declares: a snapshot is all there is to make
     make = locks.make_said(location, folder)
     build_it = f"in {'its folder, ' if location.get('kind') == 'path' else 'a clone of '}{where}, at {commit[:7]}, `{make}`"
@@ -2562,7 +2564,9 @@ def _note_an_undeclared_read(asset: "AssetRef", manifest_dir: Path) -> None:
 
 def batch() -> bool:
     """Whether this is a batch run, where every read of another pipeline must be one the lockfile records."""
-    return os.environ.get(BATCH_ENV_VAR, "").strip().lower() in ("1", "true", "yes")
+    from chartbook.config import says_yes
+
+    return says_yes(BATCH_ENV_VAR)
 
 
 #: Set while a check reads (``run --check``, ``audit``, ``claims check-tex``): nothing is written then. Its value
@@ -2833,7 +2837,7 @@ def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = Non
     except StoreNotAvailableError:
         raise
     except Exception as error:  # noqa: BLE001 - an unreadable store is a reason, said in the error
-        return None, f"the store cannot be read ({error})", None, True
+        return None, because("the store cannot be read", error), None, True
     pipeline_id = asset.pipeline_id
     ids = {taken.pipeline for taken in found}
     if pipeline_id not in ids:
@@ -2941,9 +2945,11 @@ def _refuse_working_in_a_batch(asset: AssetRef, why: str, folder: Path) -> None:
         raise AssetNotPinnedError(
             str(asset),
             "working",
-            f"{asset} cannot be read: {why}. A batch run (`chartbook run`, or {BATCH_ENV_VAR}=1) "
-            f"does not read another pipeline's working folder, since nothing would record what "
-            f"was read. Its owner makes a snapshot with `chartbook snapshot` in {folder}.",
+            and_also(
+                f"{asset} cannot be read: {why}",
+                f"A batch run (`chartbook run`, or {BATCH_ENV_VAR}=1) does not read another pipeline's working folder, since "
+                f"nothing would record what was read. Its owner makes a snapshot with `chartbook snapshot` in {folder}.",
+            ),
         )
 
 
@@ -3056,7 +3062,7 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
     if location is not None:
         return location
     if settled:
-        raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.")
+        raise AssetNotPinnedError(str(asset), "no_snapshot", and_also(f"{asset} cannot be read: {why}"))
     store = default_store()
     away = getattr(store, "not_reached", lambda: [])()
     folder = getattr(store, "root", None)
@@ -3073,7 +3079,7 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
         advice = (
             f". {'If not, its' if '(did you mean' in why else 'Its'} owner makes a snapshot with `chartbook snapshot`. If that is done, "
             f"it is in a store that is not read here: {other_store_said()}"
-            + ("." if os.environ.get("CHARTBOOK_STORE") else ", or, with no `chartbook` command on this computer, set CHARTBOOK_STORE to its folder.")
+            + ("." if os.environ.get("CHARTBOOK_STORE", "").strip() else ", or, with no `chartbook` command on this computer, set CHARTBOOK_STORE to its folder.")
         )
     error = AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}{advice}")
     return working(asset, why, error)
@@ -3199,12 +3205,14 @@ def _pinned_now(report, key: str) -> None:
     """Say what a pin on first read pinned, on stderr, as ``uv`` says what it locked."""
     import sys
 
+    from chartbook.run import in_its_folder
+
     if key in report.snapshots and any(e.dependency == key and e.status in ("pinned", "unlocked") for e in report.events):
         taken = report.snapshots[key]
         sys.stderr.write(
             f"{key}: pinned to its newest snapshot, {taken.commit[:7]}, made "
             f"{taken.made_at[:16].replace('T', ' ')} UTC ({report.lockfile.name}). "
-            f"`chartbook lock inputs --update {key}` moves it.\n"
+            f"`chartbook lock inputs --update {key}{in_its_folder(report.lockfile.parent)}` moves it.\n"
         )
     from chartbook import lock
 
@@ -3271,7 +3279,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
         location, why, newest, settled = _newest_snapshot_of(asset, store=store)
         if location is None:
             if settled:
-                raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.") from None
+                raise AssetNotPinnedError(str(asset), "no_snapshot", and_also(f"{asset} cannot be read: {why}")) from None
             return working(asset, why, error)
         from chartbook.manifest import validate_dependencies
 
@@ -3327,7 +3335,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
     try:
         found = _snapshots_in(store)
     except Exception as error:  # noqa: BLE001 - an unreadable store: no folder is read for want of it
-        raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", f"the store cannot be read ({error}).") from None
+        raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", and_also(because("the store cannot be read", error))) from None
     has_snapshots = any(taken.pipeline == real_id for taken in found)
 
     # Declared, and nothing of it pinned: pin it now, from its newest
@@ -3383,7 +3391,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
         # The pipeline's folder cannot be written: read what a pin would take, and say nothing was pinned
         location, newest, reason = _as_a_pin_would_take(real, entry, store, found)
         if location is None and has_snapshots:
-            raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", f"{not_pinned.asset!r} cannot be read: {reason or why}.")
+            raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", and_also(f"{not_pinned.asset!r} cannot be read: {reason or why}"))
         if location is not None:
             _warn(
                 UnrecordedReadWarning(

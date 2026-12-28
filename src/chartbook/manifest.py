@@ -21,6 +21,7 @@ import importlib.resources
 import os
 import re
 import subprocess
+import sys
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
@@ -138,7 +139,21 @@ def _is_look_table(table) -> bool:
 
 
 class RequiresChartbookError(ValueError):
-    """A manifest's ``requires_chartbook`` that the ChartBook running does not meet."""
+    """A manifest's ``requires_chartbook`` that the ChartBook running does not meet.
+
+    What is wrong in one sentence, and then what to type, on a line of its
+    own: the last two lines of a traceback too.
+    """
+
+    @classmethod
+    def of(cls, whose: str, needs: str) -> "RequiresChartbookError":
+        """One that says whose manifest it is: ``this project``, ``the git dependency 'rates'``."""
+        return cls(f"{whose} needs {needs}")
+
+    @property
+    def needs(self) -> str:
+        """What it needs, and what to type, to be said of it by another name (:meth:`of`)."""
+        return str(self).rpartition(" needs ")[2]
 
 
 def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> None:
@@ -197,36 +212,143 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         what = "names no version" if value.strip() in ("", ",") else "is not a version specifier"
         raise ValueError(f"{where}: requires_chartbook = {shown!r} {what}. {hint}") from None
     if not met:
-        from chartbook._installs import _made_by_uv, has_tool, install_said
-
-        said = (
-            f"{source} requires ChartBook {value} ([project] requires_chartbook), and this is ChartBook {__version__}. "
-        )
-        wanted = SpecifierSet(value)
-        later = ("0.9.0", "0.9.99999", "0.10.0", "1.0.0", "99.0.0")
-        if any(wanted.contains(v) for v in _versions_before("0.9.0")) and not any(wanted.contains(v) for v in later):
-            # The tool has no such version: until 0.9 there was one package, with everything in it
-            asked = f'install "chartbook{value}"'
-            if has_tool():
-                # This environment is the tool's, conda's base say, and need not be the project's: pip typed here puts the
-                # earlier ChartBook in the tool's place, for every project
-                how = f"activate that environment and type `pip {asked}` (one that uv made: `uv pip {asked}`)"
-            else:
-                how = f"`{'uv pip' if _made_by_uv() else 'pip'} {asked}`"
-            raise RequiresChartbookError(
-                f'{said}Install one that meets it in the project\'s own environment: {how}, or `uv add "chartbook{value}"` in '
-                f"a uv project. Then type `uv run chartbook`, or `chartbook` with that environment active, so that its own "
-                f"command is the one that runs."
-            )
-        raise RequiresChartbookError(f"{said}Install one that meets it: {install_said(version=value, upgrade=True)}.")
+        how = _an_earlier_one(value, source) if _is_before_the_tool(value) or _is_for_the_project_alone(value, source) else _another_one(value)
+        raise RequiresChartbookError.of(_whose(source), f"{_in_words(value)}, and this is {__version__}.\n{how}")
 
 
-def later_form_said(found, reads: str) -> str:
-    """What to add where a file is in a later form than this ChartBook reads: that a later one wrote it, and how to get one.
+def require_client(raw_manifest: dict, environment: Optional[Union[str, Path]], source: str = "chartbook.toml", script: str = "") -> None:
+    """Stop where the environment that a project's code runs in has a ``chartbook`` that is not one the project asks for.
+
+    :param environment: Its folder; None where nothing is known of it.
+    :param script: What is to run in it. One of ``uv run`` first brings the
+        environment to what ``uv.lock`` has, which after a ``git pull`` is a
+        later one than is there yet.
+    :raises RequiresChartbookError: If that is so. One that has none says so when the code imports it.
+    """
+    from chartbook._installs import line_in
+    from chartbook._surroundings import client_version, locked_clients, makes_its_own
+
+    project = raw_manifest.get("project")
+    value = project.get("requires_chartbook", "") if isinstance(project, dict) else ""
+    there = client_version(environment) if environment is not None and value else None
+    if there is None or _admits(value, there):
+        return
+    to_be = locked_clients(environment) if makes_its_own(script) else ()
+    if to_be and all(_admits(value, one) for one in to_be):
+        return
+    raise RequiresChartbookError.of(
+        _whose(source), f"{_in_words(value)}, and its own environment has {there}.\nUpgrade: {line_in(str(environment), version=value, upgrade=True)}"
+    )
+
+
+def _whose(source: str) -> str:
+    """Whose manifest a file is, as a person names it: ``this project`` for the one they are in."""
+    path = Path(source)
+    if source == "chartbook.toml":
+        return "this project"
+    if not path.is_file():
+        return f"{source}: this project"
+    kind, folder = "catalog" if path.name == "catalog.toml" else "project", path.resolve().parent
+    return f"this {kind}" if Path.cwd().resolve().is_relative_to(folder) else f"the {kind} in {folder}"
+
+
+def _in_words(value: str) -> str:
+    """A specifier in words, where it is one that a person would say: ``ChartBook 0.10 or later``."""
+    one = re.fullmatch(r"\s*(>=|<|==)\s*([0-9][^\s,*]*?)(\.\*)?\s*(?:,\s*<\s*([0-9][^\s,*]*)\s*)?", value)
+    if one is None or one[4] and one[1] != ">=":
+        return f"ChartBook {' '.join(value.split())}"
+    if one[1] == "<":
+        return f"a ChartBook from before {one[2]}"
+    return f"ChartBook {one[2]}{' or later' if one[1] == '>=' else ''}{f', and before {one[4]}' if one[4] else ''}"
+
+
+def _is_before_the_tool(value: str) -> bool:
+    """Whether a specifier admits only a ChartBook of before 0.9, when it was one package with everything in it, the command too."""
+    from packaging.specifiers import SpecifierSet
+
+    wanted = SpecifierSet(value)
+    later = ("0.9.0", "0.9.99999", "0.10.0", "1.0.0", "99.0.0")
+    return any(wanted.contains(v) for v in _versions_before("0.9.0")) and not any(wanted.contains(v) for v in later)
+
+
+def _asks_for_a_later_one(value: str) -> bool:
+    """Whether a specifier names a version later than this one, which an upgrade is then the way to."""
+    from packaging.specifiers import SpecifierSet
+    from packaging.version import InvalidVersion, Version
+
+    from chartbook.__about__ import __version__
+
+    def is_later(one) -> bool:
+        try:
+            return Version(one.version.removesuffix(".*")) > Version(__version__)
+        except InvalidVersion:
+            return False
+
+    return any(one.operator in (">=", ">", "==", "~=") and is_later(one) for one in SpecifierSet(value))
+
+
+def _is_for_the_project_alone(value: str, source: str) -> bool:
+    """Whether a specifier admits only earlier ones than this, and this is the tool of every project: one put in its place is too old for the next."""
+    from chartbook._installs import _same_folder, has_tool, is_a_tool
+
+    if _asks_for_a_later_one(value) or _admits(value, "99.0.0") or not has_tool():
+        return False
+    own = _folder_of(source) / ".venv"
+    return is_a_tool() or own.is_dir() and not _same_folder(str(own), sys.prefix)
+
+
+def _folder_of(source: str) -> Path:
+    path = Path(source)
+    return path.resolve().parent if path.is_file() else Path.cwd()
+
+
+def _another_one(value: str) -> str:
+    """The line that puts a ChartBook a specifier admits in the place of this one."""
+    from chartbook._installs import install_line
+
+    if _asks_for_a_later_one(value):
+        return f"Upgrade: {install_line(version=value, upgrade=True)}"
+    return f"Install: {install_line(version=value)}"
+
+
+def _an_earlier_one(value: str, source: str) -> str:
+    """How a project that is kept at an earlier ChartBook is worked in, beside a later tool.
+
+    That one goes in the project's own environment, and never in the
+    tool's place, where every other project would get it; and its own
+    command is the one to type. From 0.9 on, that command is of the
+    tool's package, and with the client alone it would start the later one.
+    """
+    from chartbook._installs import _from_here, has_tool, line_in, uv_project
+    from chartbook._launcher import TOOL_PACKAGE, command_in
+    from chartbook._surroundings import client_version
+
+    package = "chartbook" if _is_before_the_tool(value) else TOOL_PACKAGE
+    environment = str(_folder_of(source) / ".venv") if has_tool() else sys.prefix
+    command = command_in(environment)
+    its_own = "uv run chartbook" if uv_project(environment) else _from_here(command)
+    there = client_version(environment, package)
+    if there is not None and Path(command).is_file() and _admits(value, there):
+        return f"Its own environment has {there}. In place of chartbook, type: {its_own}"
+    if uv_project(environment) or Path(environment).is_dir():
+        return f"Install: {line_in(environment, package, version=value)}\nThen, in place of chartbook, type: {its_own}"
+    return f'Activate the environment of that project, and install one there.\nInstall: pip install "{package}{value}"'
+
+
+def _admits(value: str, version: str) -> bool:
+    from packaging.specifiers import SpecifierSet
+
+    return SpecifierSet(value).contains(version, prereleases=True)
+
+
+def later_form_said(what: str, found, reads: str) -> str:
+    """What is said of a file in a later form than this ChartBook reads: that a later one wrote it, and how to get one.
 
     ``chartbook/lock/v4`` beside the ``chartbook/lock/v3`` this one reads
     is a later one's file. Anything else (another kind of file, an earlier
     form no longer read, no form at all) gets no advice: empty.
+
+    :param what: The file, as the message is to begin.
     """
     from chartbook.__about__ import __version__
 
@@ -235,9 +357,9 @@ def later_form_said(found, reads: str) -> str:
     ours = is_form.fullmatch(reads)
     if not theirs or not ours or theirs.group(1) != ours.group(1) or int(theirs.group(2)) <= int(ours.group(2)):
         return ""
-    from chartbook._installs import install_said
+    from chartbook._installs import install_line
 
-    return f". A later ChartBook than this one ({__version__}) wrote it. Install it: {install_said(upgrade=True)}"
+    return f"{what} was written by a later ChartBook than this one ({__version__}).\nUpgrade: {install_line(upgrade=True)}"
 
 
 def _versions_before(since: str) -> list:
@@ -573,9 +695,9 @@ def _read_manifest_file(base_dir: Path) -> dict:
     catalog_path = Path(base_dir) / "catalog.toml"
     chartbook_toml_path = catalog_path if catalog_path.is_file() else Path(base_dir) / "chartbook.toml"
     if not chartbook_toml_path.is_file():
-        raise FileNotFoundError(
-            f"No chartbook.toml found in directory: {base_dir}. Run the command in the project's folder, or name it with --project-dir."
-        )
+        from chartbook.errors import no_manifest_said
+
+        raise FileNotFoundError(no_manifest_said(base_dir))
     raw_manifest = _parse_toml_file(chartbook_toml_path)
     if detect_v1_format(raw_manifest):
         raise V1FormatError(chartbook_toml_path)
@@ -1381,7 +1503,7 @@ def dependency_line(key: str, entry: dict) -> str:
     return f"{json.dumps(key)} = {{ {inner} }}" if inner else f"{json.dumps(key)} = {{}}"
 
 
-def with_dependency(text: str, key: str, entry: dict) -> str:
+def with_dependency(text: str, key: str, entry: dict, there: str = "") -> str:
     """A manifest's text with one dependency added to ``[dependencies]``, all else as it was.
 
     The file is edited as text, not written again from what it parses to,
@@ -1395,13 +1517,14 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
     :param key: The dependency's key.
     :param entry: Its table, of strings: ``{}``, ``{"id": ...}``,
         ``{"commit": ...}``.
+    :param there: What a command named here says the pipeline's folder with (:func:`chartbook.run.in_its_folder`).
     :raises ValueError: If the key is in it already, or no edit gives the
         manifest with the entry added (the message has the line to add).
     """
     raw = tomlfile.loads(text)
     dependencies = raw.get("dependencies")
     if isinstance(dependencies, dict) and key in dependencies:
-        raise ValueError(f"[dependencies] has {key!r} already. `chartbook lock inputs` pins what chartbook.lock does not have of it.")
+        raise ValueError(f"[dependencies] has {key!r} already. `chartbook lock inputs{there}` pins what chartbook.lock does not have of it.")
     line = dependency_line(key, entry)
     newline = "\r\n" if "\r\n" in text else "\n"
     wanted = {**raw, "dependencies": {**(dependencies if isinstance(dependencies, dict) else {}), key: dict(entry)}}
@@ -2984,9 +3107,9 @@ def read_merged_manifest_with_files(
 
     root_toml = base / "chartbook.toml"
     if raw_root is None and not root_toml.is_file():
-        raise FileNotFoundError(
-            f"No chartbook.toml found in directory: {base_dir}. Run the command in the project's folder, or name it with --project-dir."
-        )
+        from chartbook.errors import no_manifest_said
+
+        raise FileNotFoundError(no_manifest_said(base_dir))
 
     # Fast cache check when reading from disk (not when caller passes an in-memory raw_root override)
     root_stamp: Optional[tuple[int, int]] = None
@@ -3670,6 +3793,11 @@ def validate_verified_by_all(
                     )
 
 
+#: The tables and lists of ``[policy]``, and what one ``[[policy.reviews]]`` rule may say
+POLICY_KEYS = ("required", "recommended", "reviews", "units", "dependencies", "locks")
+POLICY_REVIEW_KEYS = ("kinds", "scope", "min_count", "match", "label")
+
+
 def _resolve_policy(raw_manifest: dict, source: str) -> dict:
     """Resolve a [policy] section, filling defaults.
 
@@ -3691,7 +3819,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
             f"{source}: [policy] must be a table, with `[policy.required]` and "
             f"`[policy.recommended]` under it; it is {policy_raw!r}."
         )
-    unknown = sorted(set(policy_raw) - {"mode", "required", "recommended", "reviews", "units", "dependencies", "locks"})
+    unknown = sorted(set(policy_raw) - {"mode", *POLICY_KEYS})
     if unknown:
         raise ValueError(
             f"{source}: [policy] has unknown key(s) {', '.join(unknown)}. "
@@ -3754,7 +3882,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
                 f"{source}: policy.reviews must be a list of review rule tables ([[policy.reviews]])."
             )
         rules: list[dict] = []
-        allowed_rule_keys = frozenset({"kinds", "scope", "min_count", "match", "label"})
+        allowed_rule_keys = frozenset(POLICY_REVIEW_KEYS)
         for r_idx, rule in enumerate(reviews_raw):
             r_where = f"{source}: policy.reviews[{r_idx}]"
             if not isinstance(rule, dict):
@@ -3876,6 +4004,9 @@ def effective_lock_output(
         return True
     return False
 
+
+#: What ``[pipelines."ID"]`` of a ``catalog.toml`` may say
+CATALOG_NOTE_KEYS = ("disabled", "repository", "first_commit")
 
 #: Keys inside [pipelines] that configure the registry itself rather than
 #: naming a pipeline entry. A pipeline cannot use these as a bare ID.
@@ -4018,9 +4149,8 @@ def _discover_member_pipelines(
                 member = derive_pipeline_id(
                     member_raw.get("project") if isinstance(member_raw.get("project"), dict) else {}, member_dir
                 )
-                raise RequiresChartbookError(
-                    f"{source}: catalog member {error}\nTo build the catalog without it until then: "
-                    f"`chartbook catalog disable {member}`, or add {member!r} to pipelines.disabled."
+                raise RequiresChartbookError.of(
+                    f"{member}, a member of this catalog,", f"{error.needs}\nTo leave it out until then: chartbook catalog disable {member}"
                 ) from None
             if member_type != "pipeline":
                 if is_glob:
@@ -4304,7 +4434,7 @@ def _load_catalog_manifest(raw_manifest):
             validate_pipeline_id(key)
         except ValueError as error:
             raise type(error)(f"{source}: [pipelines] {key!r}: {error}") from None
-        if not isinstance(note, dict) or set(note) - {"disabled", "repository", "first_commit"}:
+        if not isinstance(note, dict) or set(note) - set(CATALOG_NOTE_KEYS):
             if (Path(base_dir) / "catalog.toml").is_file():
                 # Already a catalog.toml: `chartbook catalog migrate` would refuse it, so the entry itself is said
                 if not isinstance(note, dict):
@@ -4312,7 +4442,7 @@ def _load_catalog_manifest(raw_manifest):
                         f'{source}: [pipelines] "{key}" must be a table, [pipelines."{key}"], which takes only '
                         f"disabled, repository and first_commit."
                     )
-                unknown = ", ".join(sorted(set(note) - {"disabled", "repository", "first_commit"}))
+                unknown = ", ".join(sorted(set(note) - set(CATALOG_NOTE_KEYS)))
                 said = (
                     f'{source}: [pipelines."{key}"] takes only disabled, repository and first_commit, not {unknown}.'
                 )

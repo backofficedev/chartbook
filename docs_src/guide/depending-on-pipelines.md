@@ -70,6 +70,8 @@ backofficedev/us_treasury_curve: 1 moved
 Wrote chartbook.lock.
 ```
 
+A snapshot that somebody makes on another branch of `us_treasury_curve` is the newest until the next one. To make `main`'s files the newest again, type `chartbook snapshot` in its folder on `main`.
+
 Your own results were built on the old data, so build again and commit:
 
 ```bash
@@ -174,6 +176,10 @@ What to do then:
 `chartbook run` only warns, so that a long build is never lost. `chartbook snapshot` and `chartbook run --frozen` stop on a difference.
 
 Only dataframes are locked. A chart or a model often comes out as different bytes from the same data. To lock one that does not, or a plain file, write `lock_output = true` in its entry.
+
+## When a project needs a later ChartBook
+
+If a coworker's ChartBook is later than yours, a project or its `chartbook.lock` may need that one. Your command then stops, and its last line is the one to type, such as `Upgrade: uv tool upgrade chartbook-cli`. The `chartbook` in each project stays as it is pinned there ({ref}`more <update-notice>`).
 
 ## When git cannot merge `chartbook.lock`
 

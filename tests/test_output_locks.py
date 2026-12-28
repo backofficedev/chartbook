@@ -17,6 +17,7 @@ from click.testing import CliRunner
 from chartbook import audit, built, config, data, lock, rowhash, run as runner, snapshot, standins
 from chartbook.cli import main
 from chartbook.store import FolderStore
+from tests.fixtures import answer
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -556,9 +557,9 @@ lock_output = false
     assert cli.invoke(main, ["run", "--check", "--project-dir", str(repo)]).exit_code == 1
     aud_res = cli.invoke(main, ["audit", "--check", "--json", "--project-dir", str(repo)])
     assert aud_res.exit_code == 1
-    aud_json = json.loads(aud_res.output)
-    assert aud_json["ok"] is False
-    assert aud_json["output_locks"]["ok"] is False
+    aud_json = answer(aud_res)
+    assert aud_json["passed"] is False
+    assert aud_json["outputs_check"]["passed"] is False
     with pytest.raises(snapshot.SnapshotError, match="require_outputs"):
         snapshot.make(repo, store=store)
 
@@ -1421,7 +1422,7 @@ class TestFoundBeforeTheRelease:
     def test_a_manifest_for_another_chartbook_is_said_once(self, tmp_path, monkeypatch):
         (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/x"\nname = "X"\nrequires_chartbook = ">=99"\n', encoding="utf-8")
         monkeypatch.chdir(tmp_path)
-        assert self._say("lock", "--check", code=1).count("requires ChartBook >=99") == 1
+        assert self._say("lock", "--check", code=1).count("needs ChartBook 99 or later") == 1
 
     def test_a_file_that_is_no_table_now_is_said_to_be_that(self, tmp_path, monkeypatch):
         repo = self._growing(tmp_path, monkeypatch, [(3, 1, "zstd")])

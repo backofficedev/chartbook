@@ -139,14 +139,22 @@ class Problem:
 
 
 def display_path(path: Path, relative_to: Optional[Path] = None) -> Path:
-    """Return *path* relative to *relative_to* when it lies beneath it."""
+    """Return *path* relative to *relative_to* when it lies beneath it, by that folder's name or by its real one.
+
+    On Windows a person who came to a folder through a link stands in the
+    link, by the system's own word, and what ChartBook resolved is not
+    beneath it by name.
+    """
     if relative_to is None:
         return path
-    try:
-        relative = Path(os.path.relpath(path, relative_to))
-    except ValueError:  # different drive on Windows
-        return path
-    return path if relative.parts[:1] == ("..",) else relative
+    for folder in (os.path.abspath, os.path.realpath):
+        try:
+            relative = Path(os.path.relpath(path, folder(relative_to)))
+        except (OSError, ValueError):  # different drive on Windows
+            continue
+        if relative.parts[:1] != ("..",):
+            return relative
+    return path
 
 
 def _manifest_file(manifest: dict, pipeline_id: str, base_dir: Path) -> Path:
@@ -623,6 +631,7 @@ def check_siblings(manifest: dict, base_dir: Path) -> list[Problem]:
     declared: Optional[_Declared] = None  # read once some dataframe has siblings
     listed: dict = {}  # a folder: the names of its files
     matched: dict = {}  # (a folder, a pattern): the names that match, with their runs
+    undeclared: dict = {}  # (a folder, a pattern): those of them that no path of the manifest names
 
     def matches(folder: str, head: str, pattern: str, tail: str) -> list:
         if (folder, pattern) not in matched:
@@ -658,14 +667,17 @@ def check_siblings(manifest: dict, base_dir: Path) -> list[Problem]:
                 pattern += re.escape(name[last : run.start()]) + f"({shape})"
                 last = run.end()
             head, tail = name[: runs[0].start()], name[last:]
-            found = [(other, groups) for other, groups in matches(folder, head, pattern + re.escape(tail), tail) if other != name]
-            if not found:
+            pattern += re.escape(tail)
+            found = matches(folder, head, pattern, tail)
+            if all(other == name for other, _ in found):
                 continue
             declared = declared or _Declared(manifest)
             named = declared.names_in(folder)
             if named is None:
                 continue
-            siblings = [(other, groups) for other, groups in found if other.casefold() not in named]
+            if (folder, pattern) not in undeclared:
+                undeclared[folder, pattern] = [(other, groups) for other, groups in found if other.casefold() not in named]
+            siblings = [(other, groups) for other, groups in undeclared[folder, pattern] if other != name]
             differ = {i for i, run in enumerate(runs) if any(groups[i] != run.group() for _, groups in siblings)}
             if len(siblings) < 2 or not any(_counts(runs[i].group()) for i in differ):
                 continue
@@ -1054,12 +1066,15 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
     problem because a fresh clone is in that state on purpose, and
     ``chartbook lock inputs --check`` and ``run --frozen`` are the gates that fail on it.
     """
+    from chartbook.run import in_its_folder
+
     problems = []
     in_build = get_pipeline_dirs(manifest)
     is_catalog = manifest["project"]["type"] == "catalog"
     for pipeline_id, pipeline_dir in in_build.items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         toml_file = pipeline_dir / "chartbook.toml"
+        there = in_its_folder(pipeline_dir)
         pinned = _pinned_keys(pipeline_dir)
         too_little = _asks_for_too_little(pipeline_dir, toml_file)
         if too_little is not None:
@@ -1077,9 +1092,9 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     continue
                 if pinned is not None and key not in pinned:
                     warnings.warn(
-                        f"{toml_file}: [{table}] not pinned yet. `chartbook lock inputs` pins the newest "
+                        f"{toml_file}: [{table}] not pinned yet. `chartbook lock inputs{there}` pins the newest "
                         f"snapshot of {location.pipeline} in the store, as the first read of it does, "
-                        f"and so does `chartbook run` (the build). With a rev, it takes the newest "
+                        f"and so does `chartbook run{there}` (the build). With a rev, it takes the newest "
                         f"at or before it; with no snapshot and a [resolve] default_host set, its "
                         f"repository there.",
                         UserWarning,
@@ -1169,8 +1184,8 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     if entry.get("mode") == "results" else "pins its newest snapshot"
                 )
                 warnings.warn(
-                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs` {what}, "
-                    f"as the first read of it does, and so does `chartbook run` (the build).",
+                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs{there}` {what}, "
+                    f"as the first read of it does, and so does `chartbook run{there}` (the build).",
                     UserWarning,
                     stacklevel=2,
                 )
@@ -2154,7 +2169,7 @@ def check_series_bounds(
                     exprs.append(formats._this_column(col).is_nan().any().alias("_has_nan"))
                     exprs.append(formats._this_column(col).is_infinite().any().alias("_has_inf"))
                 try:
-                    stats = lf.select(exprs).collect().row(0, named=True)
+                    stats = lf.select(exprs).collect(engine="streaming").row(0, named=True)
                 except Exception as error:  # noqa: BLE001 - a column that cannot be read vouches for no bound
                     problems.append(
                         Problem(

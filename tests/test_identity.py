@@ -207,6 +207,7 @@ class TestPublishIsNotOverloaded:
             "project_dir",
             "verbose",
             "allow_unpublished_links",
+            "json",
         }
 
     def test_publish_help_describes_staging_to_a_directory(self):
@@ -218,7 +219,7 @@ class TestPublishIsNotOverloaded:
     def test_push_is_a_separate_reserved_command(self):
         assert "push" in main.commands
         assert main.commands["push"] is not main.commands["publish"]
-        assert main.commands["push"].params == []
+        assert [option.name for option in main.commands["push"].params] == ["json"]
 
     def test_push_refuses_and_points_at_publish(self):
         result = CliRunner().invoke(main, ["push"])

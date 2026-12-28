@@ -21,6 +21,8 @@ chartbook install agents
 
 This installs the ChartBook skill for Claude Code (`~/.claude/skills/chartbook/`) and adds a ChartBook section to `AGENTS.md` for Cursor, Codex, and other coding agents. Run it in the project's folder: the `AGENTS.md` half is written there, for everyone who works on the project, so commit it. Run it again after you upgrade ChartBook.
 
+For Claude Code alone, `chartbook install claude-skill` installs the skill and leaves `AGENTS.md` as it is. With `--project`, it goes into the project's own `.claude/skills/chartbook/`, to commit with it.
+
 ## How your agent uses ChartBook
 
 Once taught, an agent follows four steps before writing analysis code:
@@ -35,16 +37,8 @@ Once taught, an agent follows four steps before writing analysis code:
 For example:
 
 ```console
-$ chartbook ls dataframes --json
-[
-  {
-    "kind": "dataframe",
-    "id": "backofficedev/us_treasury_curve:dataframe/fed_yield_curve",
-    "name": "Fed yield curve",
-    "description": "Zero-coupon Treasury yields, daily",
-    "pipeline": "backofficedev/us_treasury_curve"
-  }
-]
+$ chartbook ls dataframes --json | jq -c '.result.dataframes[] | [.id, .description]'
+["backofficedev/us_treasury_curve:dataframe/fed_yield_curve","Zero-coupon Treasury yields, daily"]
 
 $ chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
 # Fed yield curve
@@ -64,6 +58,8 @@ Zero-coupon Treasury yields, daily
 | SVENY10 | float64 |
 ```
 
+Every command answers in JSON with `--json`, in one form: {doc}`../reference/json`.
+
 The agent then writes `data.load("us_treasury_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../us-treasury-curve/`.
 
 ## Agents build; people snapshot
@@ -71,3 +67,5 @@ The agent then writes `data.load("us_treasury_curve:fed_yield_curve")` in Python
 Coding agents can run `chartbook add`, `chartbook run`, `chartbook run --check`, `chartbook ls`, and `chartbook get-docs`. **`chartbook snapshot` is yours to run or to ask for**, after you have read the git diff and the change to `chartbook.lock`: other people may read what it puts in the store.
 
 The same goes for `chartbook lock outputs`. It accepts changed data, so look at what changed first.
+
+An agent that sees `Upgrade: ` and a command gives you that line, and does not run it unasked: it changes the ChartBook of every project on your computer, or the version that this project pins ({ref}`more <update-notice>`).

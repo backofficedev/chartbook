@@ -553,9 +553,9 @@ class TestStoreVerify:
         document["schema"] = "chartbook/snapshot/v9"
         record.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         store_module._read_records.clear()
-        said = CliRunner().invoke(main, ["store", "verify"]).output.splitlines()[2]
-        assert said.startswith(f"The snapshot record {record} cannot be read: its schema is 'chartbook/snapshot/v9', and this version of ChartBook reads ")
-        assert said.endswith(". Nothing of its snapshot is checked.") and ".. Nothing" not in said
+        said = CliRunner().invoke(main, ["store", "verify"]).output.splitlines()[2:4]
+        assert " was written by a later ChartBook than this one (" in said[0]
+        assert said[0].endswith("). Nothing of its snapshot is checked.") and said[1] == "Upgrade: pip install -U chartbook-cli"
         # Put back, the store is as it was: one file, of the one snapshot
         record.write_text(whole, encoding="utf-8", newline="\n")
         store_module._read_records.clear()

@@ -17,7 +17,7 @@ from chartbook import lock, snapshot, versions
 from chartbook.cli import main
 from chartbook.config import get_cache_path
 from chartbook.store import default_store
-from tests.fixtures import use_site
+from tests.fixtures import answer, use_site
 from tests.fixtures import create_catalog_project
 from tests.test_model_versions import _git
 from tests.fixtures import needs_symlinks, remove_tree
@@ -850,7 +850,7 @@ class TestAPipelineFromTheStoreAlone:
         single = CliRunner().invoke(main, ["ls", "--catalog", str(root / "pipelines" / "pipeline_a")]).output
         assert "  [dataframe] pipeline_a:dataframe/dataframe_0: Dataframe 0" in single
 
-    def test_ls_json_is_a_record_per_pipeline_and_asset(self, catalog, tmp_path, monkeypatch):
+    def test_ls_json_has_a_list_for_each_kind(self, catalog, tmp_path, monkeypatch):
         """`chartbook ls --json`, for a script or an agent: a pipeline known from the store alone is described by its snapshot's index."""
         root, first, second = catalog
         self._elsewhere(tmp_path)
@@ -858,24 +858,29 @@ class TestAPipelineFromTheStoreAlone:
         _build(root, monkeypatch)
         listed = CliRunner().invoke(main, ["ls", "--catalog", str(root), "--json"])
         assert listed.exit_code == 0, listed.output
-        records = json.loads(listed.output)
-        by_id = {record["id"]: record for record in records}
+        found = answer(listed)
+        by_id = {record["id"]: record for records in found.values() if isinstance(records, list) for record in records}
         assert by_id["pipeline_c"]["kind"] == "pipeline"
-        assert by_id["pipeline_c:chart/chart_0_0"] == {
+        chart, taken = by_id["pipeline_c:chart/chart_0_0"], by_id["pipeline_c"]
+        assert chart.items() >= {
             "kind": "chart", "id": "pipeline_c:chart/chart_0_0", "pipeline": "pipeline_c",
             "name": "Chart 0-0", "description": "Description for chart 0-0",
-        }
+        }.items()
+        # The snapshot it is known from, as its pipeline says it
+        assert chart["commit"] and chart["made_at"] and chart["store"]
+        assert all(chart[key] == taken[key] for key in ("commit", "made_at", "store"))
         assert by_id["pipeline_c:dataframe/dataframe_0"]["kind"] == "dataframe"
-        # A listing takes the flag too, before or after its name
-        charts = json.loads(CliRunner().invoke(main, ["ls", "--catalog", str(root), "charts", "--json"]).output)
-        assert charts and {record["kind"] for record in charts} == {"chart"}
+        # A listing takes the flag too, after its name
+        def listing(name: str) -> dict:
+            return answer(CliRunner().invoke(main, ["ls", "--catalog", str(root), name, "--json"]))
+
+        charts = listing("charts")["charts"]
+        assert charts == found["charts"] and {record["kind"] for record in charts} == {"chart"}
         assert "pipeline_c:chart/chart_0_0" in {record["id"] for record in charts}
-        pipelines = json.loads(CliRunner().invoke(main, ["ls", "--catalog", str(root), "--json", "pipelines"]).output)
-        assert {record["kind"] for record in pipelines} == {"pipeline"}
-        versions = json.loads(CliRunner().invoke(main, ["ls", "--catalog", str(root), "versions", "--json"]).output)
-        assert versions and set(versions[0]) == {"pipeline", "commit", "made_at", "store"}
-        stores = json.loads(CliRunner().invoke(main, ["ls", "--catalog", str(root), "stores", "--json"]).output)
-        assert stores and set(stores[0]) == {"name", "url", "read_only", "reachable"}
+        assert listing("pipelines")["pipelines"] == found["pipelines"]
+        assert listing("versions")["snapshots"] and listing("stores")["stores"]
+        before = CliRunner().invoke(main, ["ls", "--catalog", str(root), "--json", "charts"])
+        assert before.exit_code == 2 and "`--json` goes after the command" in before.output, before.output
 
     def test_ls_json_of_a_folder_lists_every_kind(self, catalog):
         """A pipeline's own folder: models, files and notes are listed too, which the text tree leaves out."""
@@ -883,10 +888,14 @@ class TestAPipelineFromTheStoreAlone:
         folder = root / "pipelines" / "pipeline_a"
         with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
             manifest.write('\n[models.forecaster]\nname = "Forecaster"\npath = "_models/forecaster.bin"\ndocs = "A model."\n')
-        records = json.loads(CliRunner().invoke(main, ["ls", "--catalog", str(folder), "--json"]).output)
-        assert records[0] == {"kind": "pipeline", "id": "pipeline_a", "name": "Pipeline PIPELINE_A", "description": "Description for Pipeline PIPELINE_A"}
-        assert {"kind": "model", "id": "pipeline_a:model/forecaster", "pipeline": "pipeline_a", "name": "Forecaster", "description": ""} in records
-        assert "pipeline_a:dataframe/dataframe_0" in {record["id"] for record in records}
+        found = answer(CliRunner().invoke(main, ["ls", "--catalog", str(folder), "--json"]))
+        no_snapshot = dict.fromkeys(("commit", "made_at", "store", "content_hash"))
+        assert found["pipelines"] == [{
+            "id": "pipeline_a", "kind": "pipeline", "pipeline": "pipeline_a", "name": "Pipeline PIPELINE_A", "description": "Description for Pipeline PIPELINE_A",
+            **no_snapshot,
+        }]
+        assert found["models"] == [{"id": "pipeline_a:model/forecaster", "kind": "model", "pipeline": "pipeline_a", "name": "Forecaster", "description": None, **no_snapshot}]
+        assert "pipeline_a:dataframe/dataframe_0" in {record["id"] for record in found["dataframes"]}
 
 
 def _elsewhere_with(tmp_path, asset_name: str = "", **project) -> "snapshot.Snapshot":

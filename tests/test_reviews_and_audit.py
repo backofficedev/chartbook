@@ -43,6 +43,7 @@ from chartbook.manifest import load_manifest
 from chartbook.store import FolderStore
 from chartbook.writers.react import ReactWriter
 from chartbook.writers.sphinx import SphinxWriter
+from tests.fixtures import answer
 from tests.test_writer_react import stand_in_shell
 
 
@@ -962,9 +963,9 @@ class TestLayer1PedigreeAudit:
             ["claims", "audit", "--impact", "dataframe/base_df", "--json", "--project-dir", str(proj)],
         )
         assert res.exit_code == 0, res.output
-        parsed = json.loads(res.output)
-        assert parsed["source"] == "acme/impact:base_df"
-        assert "acme/impact:claim/headline" in parsed["impacted_claims"]
+        parsed = answer(res)
+        assert parsed["id"] == "acme/impact:dataframe/base_df"
+        assert "acme/impact:claim/headline" in [one["id"] for one in parsed["assets"]]
 
 
     def test_expired_license_detected_in_local_dataframe_and_upstream_provenance(self, isolated_env):
@@ -1104,10 +1105,10 @@ class TestAuditorPluginSeam:
             ],
         )
         assert res.exit_code == 0, res.output
-        payload = json.loads(res.output)
-        assert payload["ok"] is True
-        assert len(payload["plugin_results"]) == 1
-        assert payload["plugin_results"][0]["data"] == {"threshold": 5, "trusted": False}
+        payload = answer(res)
+        assert payload["passed"] is True
+        assert len(payload["auditors"]) == 1
+        assert payload["auditors"][0]["data"] == {"threshold": 5, "trusted": False}
 
         # Failing threshold with --check exits 1
         res_fail = runner.invoke(
@@ -1381,10 +1382,10 @@ class TestReleaseGateBenchmarks:
             ["claims", "audit", "--check", "--json", "--project-dir", str(report)],
         )
         assert audit_res.exit_code == 0, audit_res.output
-        audit_json = json.loads(audit_res.output)
-        assert audit_json["ok"] is True
-        assert audit_json["assets"][0]["tex_checks_total"] == 1  # local claim hit in report.tex
-        assert audit_json["assets"][0]["unprovenanced_upstream"] == []  # lineage comes from depends_on + chartbook.lock
+        audit_json = answer(audit_res)
+        assert audit_json["passed"] is True
+        assert audit_json["assets"][0]["tex_check_count"] == 1  # local claim hit in report.tex
+        assert audit_json["assets"][0]["unprovenanced_ids"] == []  # lineage comes from depends_on + chartbook.lock
 
         # Auditing the remote WRDS claim with --run-verifiers skips remote verifier (exit 99 never runs!)
         remote_audit = audit.audit_claims(report, target="wrds:claim/factor_alpha", run_verifiers=True)

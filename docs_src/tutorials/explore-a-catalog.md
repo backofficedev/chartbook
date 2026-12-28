@@ -43,6 +43,8 @@ git clone https://github.com/backofficedev/us-macro-indicators.git
 git clone https://github.com/backofficedev/us-rates-outlook.git
 ```
 
+If you have `chartbook-cli` already, `uv tool upgrade chartbook-cli` brings the newest.
+
 ## 2. Build and snapshot `us-treasury-curve`
 
 [`backofficedev/us-treasury-curve`](https://github.com/backofficedev/us-treasury-curve) pulls Federal Reserve zero-coupon yield curve and OFR short-term funding data, computes a term-premium AR(1) model, and records the `curve_at_end` claim:
@@ -160,6 +162,8 @@ chartbook ls
 chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
 chartbook lineage --project-dir ../treasury-rate-forecasts
 ```
+
+An agent, or a script of yours, adds `--json` to any of these and gets an answer it can take apart: {doc}`../reference/json`.
 
 ## Next
 

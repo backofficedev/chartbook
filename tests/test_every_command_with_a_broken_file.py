@@ -281,12 +281,15 @@ def test_all_json_is_read_through_the_one_reader():
     source = Path(chartbook.__file__).parent
     wrong = []
     for path in sorted(source.rglob("*.py")):
+        # The program that `_newer.py` is when it is started asks PyPI, with no chartbook beside it; the tool reads what it wrote
+        asks_pypi = [one for one in ast.parse(path.read_text(encoding="utf-8")).body if path.name == "_newer.py" and getattr(one, "name", "") == "_ask"]
         if path.name == "jsonfile.py":
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or node.func.attr not in ("load", "loads"):
                 continue
             made_here = node.args and isinstance(node.args[0], ast.Call) and getattr(node.args[0].func, "attr", "") == "dumps"
-            if isinstance(node.func.value, ast.Name) and node.func.value.id in ("json", "_json") and not made_here:
+            if isinstance(node.func.value, ast.Name) and node.func.value.id in ("json", "_json") and not made_here\
+                    and not any(one.lineno <= node.lineno <= one.end_lineno for one in asks_pypi):
                 wrong.append(f"{path.relative_to(source)}:{node.lineno}: json.{node.func.attr}: use jsonfile.{node.func.attr}")
     assert not wrong, "\n".join(wrong)

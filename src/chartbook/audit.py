@@ -58,6 +58,10 @@ DEFAULT_VERIFIER_TIMEOUT = 120.0
 _LEAN_THEOREM_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'.]*\Z")
 
 
+class TargetNotFoundError(ValueError):
+    """Raised when what is to be audited is declared nowhere that is known."""
+
+
 class VerifierTrustError(PermissionError):
     """Raised when ``--run-verifiers`` is invoked on an untrusted folder or store snapshot."""
 
@@ -1532,7 +1536,7 @@ def _audit(
                 where="chartbook claims audit" if tuple(kinds) == ("Claim",) else "chartbook audit",
             )
         if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != noun:
-            raise ValueError(f"{noun} {target!r} (resolved to {_shown(canon_target)!r}) not found.")
+            raise TargetNotFoundError(f"{noun} {target!r} (resolved to {_shown(canon_target)!r}) not found.")
         target_ids = [canon_target]
     else:
         target_ids = sorted(
