@@ -80,6 +80,27 @@ def fenced(text: object, info: str = "text") -> list:
     return [f"{fence}{info if _INFO.match(info or '') else 'text'}", *shown.rstrip("\n").split("\n"), fence]
 
 
+#: A block of YAML at the very top of a Markdown file, which says things of the page and is no part of its text
+_FRONT_MATTER = re.compile(r"\ufeff?---[ \t]*\r?\n(.{0,65536}?\n)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", re.DOTALL)
+
+
+def without_front_matter(text: str) -> str:
+    """A Markdown file's text without its front matter (``---``, ``title: ...``, ``---``), as Sphinx, MkDocs and GitHub read it.
+
+    Only a block that YAML reads as names and values: text between two rules stays.
+    """
+    found = _FRONT_MATTER.match(text)
+    if found is None:
+        return text
+    import yaml
+
+    try:
+        said = yaml.safe_load(found[1])
+    except (yaml.YAMLError, ValueError, RecursionError):  # ValueError: a date that is none, such as 2020-13-45
+        return text
+    return text[found.end():].lstrip("\r\n") if isinstance(said, dict) else text
+
+
 def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_written: bool = False) -> str:
     """A write-up from a store as Markdown a catalog's page can hold: its structure kept, its text inert.
 
@@ -101,6 +122,7 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
     """
     if not isinstance(text, str) or not text.strip():
         return ""
+    text = without_front_matter(text)
     # Not in the `try` below: with a package missing, every write-up of a catalog was its own source, and nothing said why
     from markdown_it import MarkdownIt
     from mdit_py_plugins.footnote import footnote_plugin

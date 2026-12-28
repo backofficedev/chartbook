@@ -1522,7 +1522,7 @@ class ReactWriter(SphinxWriter):
 
     def _write_up_text(self, record: dict) -> Optional[str]:
         """The write-up as MyST: read from the pipeline's folder, or, for a record from the store, made inert."""
-        from chartbook.writers.stored import inert_markdown
+        from chartbook.writers.stored import inert_markdown, without_front_matter
 
         if "write_up" in record:
             resolve = lambda href: self._stored_cb(href, record)  # noqa: E731
@@ -1539,7 +1539,7 @@ class ReactWriter(SphinxWriter):
                 loc = record.get("location") or {}
                 rp = loc.get("resolved_path")
                 if isinstance(rp, str) and Path(rp).is_file():
-                    return Path(rp).read_text(encoding="utf-8") or None
+                    return without_front_matter(Path(rp).read_text(encoding="utf-8")) or None
             return self._write_up(record, base, None) or None
         except (OSError, UnicodeDecodeError):
             return None
@@ -1685,6 +1685,7 @@ class ReactWriter(SphinxWriter):
     def _site_pages(self, pipeline: dict) -> dict:
         """The pipeline's own site pages (guides, methodology…), by their path in its site folder, as MyST text."""
         from chartbook.snapshot import safe_relative
+        from chartbook.writers.stored import without_front_matter
 
         folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {}
@@ -1694,7 +1695,7 @@ class ReactWriter(SphinxWriter):
                 continue  # a table of contents is Sphinx's; the shell makes its own
             path = Path(folder) / plain
             try:
-                pages[str(page)] = path.read_text(encoding="utf-8")
+                pages[str(page)] = without_front_matter(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError):
                 continue
         return pages

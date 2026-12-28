@@ -217,3 +217,36 @@ def test_each_writer_shows_a_progress_bar_once(tmp_path, writer):
     _chartbook(folder, "docs build", writer)
     pages = [p.read_text(encoding="utf-8") for p in (folder / "docs").rglob("*") if p.is_file() and "notebooks" in p.parts and p.suffix in (".html", ".js")]
     assert any("step 2 of 2" in page for page in pages) and not any("step 1 of 2" in page for page in pages)
+
+
+FRONT = "---\ntitle: Its title\ntags: [a, b]\n---\n\n"
+
+
+@pytest.mark.parametrize("writer", ["react", "sphinx", "mkdocs"])
+def test_the_front_matter_of_a_text_is_no_part_of_it(tmp_path, writer):
+    """``title: Its title`` was the first line of a note's page, a model card's and a README's, between two rules."""
+    folder = _project(tmp_path, '[notes.found]\npath = "found.md"\n[tables.picture]\npath = "./a.png"\ndocs_path = "table.md"\n', {
+        "README.md": FRONT + "# P\n\nthe readme\n", "found.md": FRONT + "# Found\n\nthe note\n", "table.md": FRONT + "the table\n", "site/method.md": FRONT + "# Method\n\nthe page\n",
+        "site/index_toc.md": "```{toctree}\nmethod\n```\n", "a.png": PICTURE,
+    })
+    text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(text.replace("[scripts]", 'site_dir = "./site/"\n[scripts]', 1), encoding="utf-8")
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qam", "site"], cwd=folder, check=True)
+    _chartbook(folder, "docs build", writer)
+    for site in (folder / "docs", _catalog(folder, writer)):
+        if writer == "react":
+            pages = [json.dumps(_records(site))]
+        else:
+            pages = [re.sub(r"(?s)<(script|style|head)\b.*?</\1>", "", p.read_text(encoding="utf-8")) for p in site.rglob("*.html")]
+        for words in ("the readme", "the note", "the table"):
+            assert any(words in page for page in pages), (site, words)
+        assert not [page for page in pages if "title: Its title" in page], site
+
+
+def test_text_between_two_rules_is_not_front_matter():
+    from chartbook.writers.stored import without_front_matter
+
+    assert without_front_matter(FRONT + "# P\n") == "# P\n"
+    assert without_front_matter(FRONT.replace("\n", "\r\n") + "# P\r\n") == "# P\r\n"
+    for kept in ("---\nSome words.\n---\n\nMore\n", "---\n\n---\nx\n", "---\na: [\n---\nx\n", "---\na: 1\n", "# P\n\n---\na: 1\n---\n", "---\na: 2020-13-45\n---\n", ""):
+        assert without_front_matter(kept) == kept

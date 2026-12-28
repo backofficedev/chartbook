@@ -197,6 +197,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A table's merged cells (`colspan`, `rowspan`) are drawn merged on a React site, and a `mermaid` drawing shows as code, where it was an unknown block.
 - A long word in a name, a tag or a text breaks on a React site, where it pushed the whole page to the side on a phone.
 - A progress bar in a notebook shows once, as it ended, as Jupyter shows it: a site drew every step of it, one after another.
+- The front matter of a README, a note, a write-up or a model card (`title: ...` between two lines of `---`) is no longer shown as its first lines.
 
 ## [0.8.0] - 2026-12-24
 

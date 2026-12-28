@@ -2373,6 +2373,10 @@ class SphinxWriter:
 
     def _readme_lines(self, pipeline: dict, base_dir: Path) -> list:
         """The pipeline's README, line by line, from the file its record names."""
+        from io import StringIO
+
+        from chartbook.writers.stored import without_front_matter
+
         docs = pipeline.get("docs") or {}
         if not docs.get("path"):
             return []
@@ -2385,7 +2389,7 @@ class SphinxWriter:
         # readlines(), not splitlines(): a form feed or a NEL inside a line
         # is not a line break to the page
         with open(readme_path, encoding="utf-8") as file:
-            return file.readlines()
+            return StringIO(without_front_matter(file.read())).readlines()
 
     def _model_manifest(self, record: dict) -> dict:
         """The model as the templates read it: its declared fields and its path."""
@@ -2709,11 +2713,12 @@ class SphinxWriter:
         elif docs.get("path"):
             # Text, read from the pipeline's folder; never a template, and never from elsewhere
             from chartbook.snapshot import safe_relative
+            from chartbook.writers.stored import without_front_matter
 
             plain = safe_relative(docs["path"])
             if plain is None:
                 raise FileNotFoundError(f"The write-up {docs['path']!r} is not a path inside {base_dir}.")
-            text = (Path(base_dir) / plain).read_text(encoding="utf-8")
+            text = without_front_matter((Path(base_dir) / plain).read_text(encoding="utf-8"))
         if text and environment is not None:
             # Rewrite cb: cross-links for Sphinx/MkDocs (React passes environment=None and uses site.js cb_links)
             try:

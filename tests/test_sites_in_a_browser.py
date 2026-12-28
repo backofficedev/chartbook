@@ -443,16 +443,7 @@ FOUND = {
 }
 
 
-#: Those not mended yet
-OPEN = {"a note's front matter"}
-
-
-def _until_mended(bug):
-    """The mark of a test of a bug that is still there: taken away with the fix, or the test fails for passing."""
-    return pytest.mark.xfail(bug in OPEN, strict=True, raises=AssertionError, reason="found on 2026-12-27")
-
-
-@pytest.mark.parametrize("bug", [pytest.param(bug, marks=_until_mended(bug)) for bug in FOUND])
+@pytest.mark.parametrize("bug", FOUND)
 def test_what_opening_pages_found(found, browser, bug):
     which, page, holds = FOUND[bug]
     reader = _Reader(browser, 1280, "light")
