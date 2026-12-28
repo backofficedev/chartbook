@@ -49,7 +49,7 @@ Without uv, add them to `requirements.txt`.
 
 If you miss one, the build stops with a message such as `No module named 'pandas'`, once the old packages are gone. With uv, the `uv sync` below takes them out. pip leaves them where they are, so with pip you see it only in a new environment: make one and build there to be sure.
 
-**2. Install 0.9.0, build, and commit.** A build of `python …` or `doit` runs in the project's `.venv`, whether or not it is active. If the project uses a conda environment, or a virtual environment by another name, activate it first.
+**2. Install 0.9.0, build, and commit.** A build of `python …` or `doit` runs in the project's `.venv`, whether or not it is active. If the project uses a conda environment, or a virtual environment by another name, activate it first. Where `pip` put `chartbook-cli` in an environment you work in, such as conda's base, a build runs in whichever environment is active, and so in base if you do not activate the project's.
 
 ::::{tab-set}
 :sync-group: installer
