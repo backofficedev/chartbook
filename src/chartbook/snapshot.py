@@ -1785,13 +1785,13 @@ def record_name(subdirectory: str) -> str:
     """The name a pipeline's records are kept under in a store, from its folder in its repository.
 
     The folder names it, with ``--`` for ``/``. A folder whose own name
-    holds ``--``, or is ``_top``, would then be mistaken for another; such
-    a one gets a short hash of itself as well, so that two pipelines never
-    share a name here.
+    holds ``--``, has a ``-`` beside a ``/`` (``a-/b`` and ``a/-b``), or is
+    ``_top``, would then be mistaken for another; such a one gets a short
+    hash of itself as well, so that two pipelines never share a name here.
     """
     clean = subdirectory.strip("/")
     name = clean.replace("/", "--") or TOP
-    if clean and ("--" in clean or name == TOP):
+    if clean and ("--" in clean or "---" in name or name == TOP):
         name += "~" + hashlib.sha256(clean.encode("utf-8")).hexdigest()[:8]
     return name
 

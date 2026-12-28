@@ -1234,7 +1234,9 @@ class ReactWriter(SphinxWriter):
         if record["kind"] == "Pipeline":
             return self.pipeline_key(record["id"])
         digest = hashlib.sha256(record["id"].encode("utf-8")).hexdigest()[:10]
-        return f"{self.pipeline_key(record['pipeline'])}--{_SEGMENT.get(record['kind'], 'x')}--{_local_name(record)}--{digest}"
+        # A long ID and a long name each fit in a file's name, and may not together: the hash tells it, so its start will do
+        readable = f"{self.pipeline_key(record['pipeline'])}--{_SEGMENT.get(record['kind'], 'x')}--{_local_name(record)}"[:200]
+        return f"{readable}--{digest}"
 
     def page_path(self, record: dict) -> str:
         """A record's page: a route of the shell, relative to the site's root (the assistant file links it)."""
