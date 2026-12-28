@@ -190,6 +190,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook docs build` says that `chartbook.toml` does not parse before it asks anything, and `claims.write` refuses a missing date (`NaT`), which broke the file.
 - **A dataset with a column named `constructor` has its Columns tab.** Formula 1 data has one, and the whole site became "Something went wrong!", as it did for `toString` and `valueOf`. An error in one page now leaves the menu, the search and the other pages.
 - **A catalog's page of a table shows its picture, HTML page, Markdown or PDF**, where the table is such a file alone. It said "Nothing of this table was recorded to show", though the snapshot has the file. A Sphinx or MkDocs catalog shows the picture and the page too.
+- `chartbook docs build --incremental` with nothing changed writes nothing. It gave `.nojekyll` a new time at each build.
 
 ## [0.8.0] - 2026-12-24
 
