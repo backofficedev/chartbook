@@ -1139,7 +1139,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             "not_in_lockfile",
             f"{dependency.id!r} had no {pinned.kind} {pinned.name!r} when it was pinned."
             f"{f' Did you mean {close[0]!r}?' if close else ''}\nIts {KIND_TABLES[pinned.kind]} in "
-            f"{manifest_dir / 'chartbook.lock'}: {', '.join(same_kind) or 'none'}.\nIf it has one since:\n"
+            f"{manifest_dir / 'chartbook.lock'}: {_say.a_few(same_kind, 10) or 'none'}.\nIf it has one since:\n"
             f"  chartbook lock inputs --update{_in_its_folder(manifest_dir)}",
         )
     content_hash = record.get("content_hash")
@@ -1560,7 +1560,7 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
             "not_in_lockfile",
             f"{dependency.id!r} had no {pinned.kind} {pinned.name!r} when it was pinned."
             f"{f' Did you mean {close[0]!r}?' if close else ''}\nIts {KIND_TABLES[pinned.kind]} in the "
-            f"snapshot at {commit[:7]}: {', '.join(same_kind) or 'none'}.\nIf it has one since:\n"
+            f"snapshot at {commit[:7]}: {_say.a_few(same_kind, 10) or 'none'}.\nIf it has one since:\n"
             f"  chartbook lock inputs --update{_in_its_folder(manifest_dir)}",
         )
     where = location.get("repository") or (location.get("path") if location.get("kind") == "path" else None) or "its repository"

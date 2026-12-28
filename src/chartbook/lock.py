@@ -9482,12 +9482,21 @@ def format_output_check(check: standins.OutputCheck) -> str:
 
 
 def locked_said(events: Sequence, where: str, word: str = "Locked") -> list[str]:
-    """What was locked, or updated: ``Locked 1 output in chartbook.lock: few (1 row)``, and a line for each where there are several."""
+    """What was locked, or updated: ``Locked 1 output in chartbook.lock: few (1 row)``, and a line for each where there are several: the lockfile has them all, and of many the first are said."""
 
     head = f"{word} {_say.count(len(events), 'output')} in {where}:"
     if len(events) == 1:
         return [f"{head} {events[0].name} ({events[0].detail})"]
-    return [head, *(f"  {one.name}: {one.detail}" for one in events)]
+    more = [f"  and {len(events) - 10:,} more"] if len(events) > 10 else []
+    return [head, *(f"  {one.name}: {one.detail}" for one in events[:10]), *more]
+
+
+def tips_said(tips: Sequence[str]) -> list[str]:
+    """The tips to print: each, but for the one about `date_col`, which every dataframe with a date may have, the first ten of it and how many more."""
+    of_dates = [tip for tip in tips if "adding date_col = " in tip]
+    left_out = set(of_dates[10:])
+    more = [f"{len(of_dates) - 10:,} more dataframes have a date column and no date_col."] if left_out else []
+    return [f"Tip: {tip}" for tip in (*(tip for tip in tips if tip not in left_out), *more)]
 
 
 def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Sequence = ()) -> list[str]:

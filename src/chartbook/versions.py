@@ -573,11 +573,13 @@ def _what_the_build_said(output: str, folder: Path) -> str:
     named = {}
     rest = lines[starts[-1] + 1:]
     if rest and rest[0].strip() == "The following files were not found:":
-        # The missing files, each "  - Readme: ../README.md" with a "Referenced by" line under it
+        # The missing files, each "  - Readme: ../README.md" with a "Referenced by" line under it, and of many how many more
         missing = [line.strip()[2:].partition(": ")[2] for line in rest[1:] if line.strip().startswith("- ")]
         missing = [path for path in missing if path]
         if missing:
-            more = f" (and {len(missing) - 1} more)" if len(missing) > 1 else ""
+            unsaid = sum(int(number.replace(",", "")) for number in re.findall(r"(?m)^  and ([\d,]+) more$", "\n".join(rest)))
+            others = len(missing) - 1 + unsaid
+            more = f" (and {others:,} more)" if others else ""
             said = said.rstrip(".") + f": {missing[0]} is not there{more}"
         rest = []
     for line in rest:

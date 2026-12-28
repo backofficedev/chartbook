@@ -4017,7 +4017,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         }
         # What changed upstream is named beside its number, where there is no more to say of it
         stale = [e for e in assets if e.status == "stale"]
-        named = {"stale": f" ({_a_few(_in_its_pipeline(e.asset) for e in stale)})"} if stale and not any(e.detail for e in stale) else {}
+        named = {"stale": f" ({_say.a_few(_in_its_pipeline(e.asset) for e in stale)})"} if stale and not any(e.detail for e in stale) else {}
         summary = ", ".join(
             f"{counts[status]} {words[status]}{named.get(status, '')}" for status in words if status in counts
         )
@@ -4171,12 +4171,6 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
 def _in_its_pipeline(asset: str) -> str:
     """An asset's name without its pipeline's ID, for a line under that pipeline: `returns`, `model/ar`."""
     return asset.split(":", 1)[-1]
-
-
-def _a_few(names, most: int = 4) -> str:
-    """Names in a row, the first few of many: `a, b, c, d and 12 more`."""
-    names = list(names)
-    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
 
 
 def _say_not_pinned(events: list, others: bool) -> None:
@@ -4391,8 +4385,8 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
         click.echo(f"No longer locked: {', '.join(ev.name for ev in removed)}")
     for ev in unbuilt:
         click.echo(f"Not locked: {ev.name} ({ev.detail})")
-    for tip in report.tips:
-        _say.line(f"Tip: {tip}")
+    for tip in lock.tips_said(report.tips):
+        _say.line(tip)
     if report.skipped_sources:
         click.echo(f"Not locked, having no path: {', '.join(report.skipped_sources)}")
     floor = getattr(report, "floor", None)
@@ -6188,7 +6182,7 @@ def _run_script(
         click.echo(f"{_say.good('Built')} {step.id}.")
     others = [step.id for step in report.ran if step not in report.to_snapshot]
     if others:
-        click.echo(f"{_say.good('Ran')} {script} in {_a_few(others)}.")
+        click.echo(f"{_say.good('Ran')} {script} in {_say.a_few(others)}.")
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
         _say_where_a_snapshot_shows()

@@ -2534,8 +2534,8 @@ def run(
                         if locked_events:
                             for line in lock.locked_said(locked_events, lock.LOCK_FILE):
                                 echo(line)
-                            for tip in out_lock.tips:
-                                echo(f"  Tip: {tip}")
+                            for tip in lock.tips_said(out_lock.tips):
+                                echo(f"  {tip}")
                         if out_lock.floor is not None and not step.has_dependencies:  # else said as it pinned
                             echo(lock.floor_said(out_lock.floor, str(step.directory / MANIFEST_NAME), where=lock.where_to_pin(out_lock.floor)))
                     except (lock.LockError, ValueError, OSError, RuntimeError) as error:

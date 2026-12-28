@@ -13,6 +13,7 @@ from click.testing import CliRunner
 
 from chartbook.cli import main
 from chartbook.errors import DependencyNotDeclaredError
+from chartbook.versions import _what_the_build_said
 from tests.every_command import Line
 
 
@@ -106,3 +107,36 @@ class TestOneSnapshotOfTwoToExport:
         assert other.exit_code == 1 and "has no snapshot of acme/lone at" in other.output
         sent = CliRunner().invoke(main, [*words, f"{one['commit'][:7]}@{at}"])
         assert sent.exit_code == 0 and "Exported 1 snapshot" in sent.output, sent.output
+
+
+class TestHundredsOfThem:
+    """A list that grows with the project says the first ten and how many more: what was asked for is then still on the screen."""
+
+    @pytest.fixture
+    def many(self, computer):
+        """``acme/up`` with 200 more dataframes, all of one file, in a snapshot that ``acme/study`` pins."""
+        manifest = computer.up / "chartbook.toml"
+        with manifest.open("a", encoding="utf-8", newline="\n") as file:
+            file.writelines(f'\n[dataframes.month_{number:03d}]\npath = "./_data/returns.parquet"\n' for number in range(200))
+        computer.commit(computer.up)
+        _typed(computer, "snapshot --as-is --store team", where="up")
+        _typed(computer, "lock inputs --update")
+        return computer
+
+    def test_what_was_locked(self, many):
+        said = _typed(many, "lock outputs --as-is", where="up").splitlines()
+        assert re.fullmatch(r"Locked 20\d outputs in chartbook.lock:", said[0])
+        assert said[11] == f"  and {int(said[0].split()[1]) - 10} more"
+        assert len(said) == 23 and all(line.startswith("Tip: ") for line in said[12:]) and re.fullmatch(r"Tip: 19\d more dataframes have a date column and no date_col\.", said[-1])
+
+    def test_the_names_a_dependency_has(self, many):
+        listed = next(line for line in _typed(many, "path acme/up:dataframe/none", code=1).splitlines() if line.startswith("Its dataframes"))
+        assert listed.count(",") == 9 and re.search(r" and 19\d more\.$", listed)
+
+    def test_the_files_a_site_lacks(self, many):
+        (many.up / "_data" / "returns.parquet").unlink()
+        said = _typed(many, "docs build -f", where="up", code=1)
+        named = re.search(r"\n  and (\d+) more\n", said)
+        assert said.count("  - ") == 10 and int(named[1]) >= 190
+        # What a catalog says of a version whose site could not be built counts them all
+        assert _what_the_build_said(said, many.up).endswith(f" (and {int(named[1]) + 9} more)")

@@ -522,13 +522,15 @@ class MissingSourceFilesError(Exception):
             "The following files were not found:",
         ]
 
-        for mf in self.missing_files:
+        for mf in self.missing_files[:10]:
             label, key = _where_declared(mf)
             lines.append(f"  - {label}: {click.style(str(mf.file_path), fg='cyan')}")
             lines.append(
                 f"    Referenced by: {click.style(key, fg='yellow')} "
                 f"in pipeline {click.style(mf.pipeline_id, fg='yellow')}"
             )
+        if len(self.missing_files) > 10:
+            lines.append(f"  and {len(self.missing_files) - 10:,} more")
 
         lines.append("")
         first, *rest = self.hint
