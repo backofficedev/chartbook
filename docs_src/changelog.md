@@ -230,6 +230,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A project of `chartbook init` keeps ruff's settings in `ruff.toml`.** With pip, conda or pixi it had none, and the commands of its README found errors in a new project. ruff leaves the skill files alone.
 - In such a project, a dataframe that no task makes is said to need one. The message said to type `chartbook run`, which had just been typed.
 - A page that `index_toc.md` lists and the site folder does not have is named by `chartbook docs build`. It was left out without a word.
+- **`5%` in a text for a stored `0.05` with no unit is told how to store a share,** `{ value = 0.05, unit = "decimal" }`. It said only that 0 pct was expected.
 - A `git` dependency on a repository whose pipelines are in folders of it says so, and how to read one of them. The message gave a folder of ChartBook's own cache.
 - `chartbook store add` of a folder that is not there says to make it, or to look at the drive or the sync.
 

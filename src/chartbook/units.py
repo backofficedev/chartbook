@@ -1251,11 +1251,20 @@ def check_prose_match(
     rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
     unit_hint = f" {disp_unit}" if disp_unit else ""
     stored_hint = f"{stored_value} {src_spec.canonical}" if src_spec is not None else f"{stored_value}"
+    meant = ""
+    if src_spec is None and parsed.unit is not None and "scale" not in q:
+        # A share kept as 0.05, with no unit to say so, and written as 5%
+        try:
+            as_share = convert(stored_value, parse_unit("decimal"), parsed.unit, allow_strip_period=True)
+        except UnitError:
+            as_share = None
+        if as_share is not None and abs(written - as_share) <= half_ulp:
+            meant = f" If {stored_value} is a share, store its unit with it: {{ value = {stored_value}, unit = \"decimal\" }}."
     return MatchResult(
         ok=False,
         message=(
             f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint} "
-            f"(exact {_display_number(expected)}{unit_hint}, stored {stored_hint})."
+            f"(exact {_display_number(expected)}{unit_hint}, stored {stored_hint}).{meant}"
         ),
         expected_display=f"{rounded}{unit_hint}",
     )
