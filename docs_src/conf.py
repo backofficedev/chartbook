@@ -15,7 +15,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 project = "chartbook"
 copyright = "2026, Jeremiah Bejarano"
 author = "Jeremiah Bejarano"
-from chartbook import __version__ as release  # noqa: E402
+from chartbook import __version__  # noqa: E402
+
+release = __version__
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

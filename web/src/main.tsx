@@ -1,5 +1,5 @@
 import "./index.css";
-import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Link, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { PageStopped } from "./components/PageStopped";
@@ -34,7 +34,17 @@ if (site.brand?.accent && /^#(?:[0-9a-f]{3}){1,2}$/i.test(site.brand.accent)) {
 
 // Code-based routes: the same tree a TanStack Start app would have, so moving to
 // server rendering later keeps every page and every link.
-const root = createRootRoute({ component: Shell, notFoundComponent: () => <p className="text-ink-3">Nothing is here.</p> });
+const root = createRootRoute({
+  component: Shell,
+  notFoundComponent: () => (
+    <p className="text-ink-3">
+      Nothing is here.{" "}
+      <Link to="/" className="font-medium text-accent-ink hover:underline">
+        Go to the first page
+      </Link>
+    </p>
+  ),
+});
 const r = (path: string, component: any) => createRoute({ getParentRoute: () => root, path, component });
 
 const pipeRoute = createRoute({

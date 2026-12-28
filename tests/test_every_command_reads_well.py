@@ -26,7 +26,7 @@ LINES_AT_MOST = {
     "add": 3, "audit": 4, "catalog build": 10, "catalog disable": 1, "catalog enable": 1, "catalog init": 1, "catalog migrate": 1, "catalog open": 3,
     "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims write": 1, "config": 5, "create-data-glimpses": 1,
     "data get-docs": 15, "data get-docs-path": 1, "data get-path": 1, "docs build": 2, "docs open": 1, "export tex": 3, "get-docs": 15, "index diff": 15,
-    "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 3, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 13,
+    "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 3, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
     "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls pipelines": 3, "ls stores": 3, "ls tables": 1, "ls versions": 7, "path": 1, "publish": 10,
     "push": 3, "restore": 1, "review add": 1, "run": 8, "search": 3, "snapshot": 4, "store add": 1, "store export": 5, "store forget": 3, "store gc": 15,
     "store import": 2, "store info": 12, "store ls": 17, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,

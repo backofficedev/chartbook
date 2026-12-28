@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronRight, Copy } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { linkOf, pipelineColor, pipelineOf, siteName, type Rec } from "../data";
+import { outOfSight, toShow } from "../tabRow";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -144,24 +145,63 @@ export function PageHeader({ eyebrow, title, description, children, aside }: { e
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; count?: number }[]; value: T; onChange: (t: T) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  // On a phone the row is wider than the page: it scrolls, and each end that has more says so
+  const [more, setMore] = useState({ before: false, after: false });
+  const look = () => {
+    if (!row.current) return;
+    const now = outOfSight(row.current);
+    setMore((was) => (was.before === now.before && was.after === now.after ? was : now));
+  };
+  useEffect(() => {
+    const own = row.current;
+    // The open tab is brought into sight, and again when a tab's width changes, as when the page's font has loaded
+    const show = () => {
+      const open = own?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (own && open) own.scrollLeft = toShow(own, { left: open.offsetLeft, width: open.offsetWidth });
+      look();
+    };
+    show();
+    if (!own || typeof ResizeObserver === "undefined") return;
+    const sized = new ResizeObserver(show);
+    [own, ...own.children].forEach((one) => sized.observe(one));
+    return () => sized.disconnect();
+  }, [tabs.length, value]);
+  const sign = (side: "before" | "after") => (
+    <button
+      aria-hidden
+      tabIndex={-1}
+      onClick={() => row.current?.scrollBy({ left: (side === "after" ? 0.7 : -0.7) * row.current.clientWidth, behavior: "smooth" })}
+      className={cx(
+        "absolute inset-y-0 flex w-10 items-center pb-1 text-ink-2",
+        side === "after" ? "right-0 justify-end bg-gradient-to-l from-bg from-50% to-transparent" : "left-0 justify-start bg-gradient-to-r from-bg from-50% to-transparent",
+      )}
+    >
+      {side === "after" ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
+    </button>
+  );
   return (
-    <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line scrollbar-thin" role="tablist">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          role="tab"
-          aria-selected={value === t.id}
-          onClick={() => onChange(t.id)}
-          className={cx(
-            "relative -mb-px whitespace-nowrap px-3 pb-2.5 pt-1 text-[14px] font-medium transition-colors",
-            value === t.id ? "text-ink" : "text-ink-3 hover:text-ink-2",
-          )}
-        >
-          {t.label}
-          {t.count != null && <span className="tnum ml-1.5 text-[12px] text-ink-3">{t.count}</span>}
-          {value === t.id && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-ink" />}
-        </button>
-      ))}
+    <div className="relative mb-6">
+      <div ref={row} onScroll={look} className="relative flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line scrollbar-thin" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={value === t.id}
+            onClick={() => onChange(t.id)}
+            className={cx(
+              "relative -mb-px whitespace-nowrap px-3 pb-2.5 pt-1 text-[14px] font-medium transition-colors",
+              value === t.id ? "text-ink" : "text-ink-3 hover:text-ink-2",
+            )}
+          >
+            {t.label}
+            {t.count != null && <span className="tnum ml-1.5 text-[12px] text-ink-3">{t.count}</span>}
+            {value === t.id && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-ink" />}
+          </button>
+        ))}
+      </div>
+      {more.before && sign("before")}
+      {more.after && sign("after")}
     </div>
   );
 }

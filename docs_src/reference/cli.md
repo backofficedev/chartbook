@@ -29,14 +29,14 @@ Each takes `--json`, for a script or an agent: {doc}`json`.
 | `chartbook data` | Look up dataset paths or docs from the catalog. |
 | `chartbook docs` | Build or open this pipeline's documentation site (catalogs use `chartbook catalog build` / `open`). |
 | `chartbook export` | Export a pipeline's values and exhibits (e.g., `export tex` for LaTeX papers). |
-| `chartbook get-docs` | Print the documentation of a cataloged asset or pipeline README without loading data. |
+| `chartbook get-docs` | Print the page of a cataloged asset, which begins with its name, ID and snapshot, or a pipeline's README, without loading data. |
 | `chartbook index` | Query or read the `index.json` written beside the built site. |
 | `chartbook init` | Scaffold a new project from the cookiecutter template. |
 | `chartbook install` | Install coding-agent skills and instructions (`install agents`, `install claude-skill`). |
 | `chartbook lineage` | Show every upstream snapshot and commit this pipeline depends on. |
 | `chartbook link` | Temporarily read a dependency's local working folder while developing two pipelines together. |
 | `chartbook lock` | Lock, check, update, or clear upstream `inputs` and own `outputs` in `chartbook.lock`. |
-| `chartbook ls` | List pipelines, dataframes, charts, versions, and stores in your stores, or claims and tables in this pipeline. |
+| `chartbook ls` | List the pipelines in your stores and every asset of each, or one kind (`ls dataframes`, `ls charts`), or a pipeline's versions, or the stores; `ls claims` and `ls tables` are of this pipeline. |
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
 | `chartbook restore` | Put missing `keep = true` outputs, or the ones you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |

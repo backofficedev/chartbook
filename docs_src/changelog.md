@@ -322,6 +322,16 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A project from `chartbook init` can have the name of a package.** With uv, one called Pandas or Click could not be installed ("your project has an incompatible dependency on itself"), and one called Holidays went without the package `holidays`. The name in its `pyproject.toml` now ends in `_project`; its folder and its ID are as they were. One called Base is offered the folder `project_base`, since conda has an environment of that name already.
 - `chartbook upgrade`, `docs build`, `catalog build`, `snapshot` and `run --check` no longer slow down with the square of the number of dataframes and charts: `chartbook upgrade` on a project with 1,200 of each took 27.6 seconds and takes 0.9.
 - **A snapshot's own site names the commit each dependency was pinned at.** Under Connections it said "pinned at", and nothing after it.
+- A `chartbook run` that stops because what it reads is not in your store leaves `chartbook.lock` as it found it, and makes none where there was none. It wrote one with the pins it could make, and said so before the error.
+- Of a dependency given as `{}` that no store has, the list of what to do says "In a clone of the repository of acme/rates", and the line for `[dependencies]` that has its address. It said "In a clone of it".
+- `chartbook init` names `chartbook run` first. It began with `chartbook docs build`, which made a site with nothing in it.
+- `chartbook run` says to commit only where something is not committed. After it, or a second run with nothing changed, it says `For other pipelines to read it:` and `chartbook snapshot`.
+- **`chartbook ls` lists everything a pipeline declares**: its models, notebooks, notes and files too, which only `--json` had.
+- **`chartbook get-docs` of a chart, table, model, files asset, note or claim begins as a dataframe's does,** with its name, description, ID and snapshot. It began with the write-up, and nothing said of which snapshot it was. A notebook's page says where its file is; it was refused. `chartbook.assets.get_docs()` gives the write-up alone, as before.
+- `chartbook docs build` says, in one warning, how many `cb:` links of the pages are broken and where the first ones are, and builds the site. Only `chartbook run --check` said so.
+- **On a phone, a row of tabs that does not fit says that there is more**, with an arrow at that end, and the open tab is in sight. A dataframe's Use it and Versions tabs were cut off.
+- A Snapshots or Versions tab says how a dataframe grew: `66 more rows, through Dec 31, 2025`, where it said "data changed; data reaches further", and a pipeline's said only how many assets changed.
+- The page of a site that is not there has a link to the first page.
 
 ## [0.8.0] - 2026-12-24
 

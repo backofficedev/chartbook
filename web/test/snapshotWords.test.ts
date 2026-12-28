@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityWords, changeWords, latestVerdict, pinWords, reviewedCommit, reviewStatusLabel, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewedCommit, reviewStatusLabel, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -71,4 +71,25 @@ test("a dependency says its commit, and nothing where none is known", () => {
   // found on a snapshot's own site, 2026-12-28: "pinned at", and nothing after it
   assert.equal(pinWords({}), "");
   assert.equal(pinWords(undefined), "");
+});
+
+test("a dataframe that grew says by how many rows and through which date", () => {
+  // found by a newcomer, 2026-12-28: `chartbook snapshot` said "66 new rows, through 2025-12-31" and the site "data changed; data reaches further"
+  const day = (iso: string) => iso.slice(0, 10);
+  const before = { row_count: 16775, last: "2025-09-30T00:00:00" };
+  const now = { row_count: 16841, last: "2025-12-31T00:00:00" };
+  assert.equal(grownWords(now, before, day), "66 more rows, through 2025-12-31");
+  assert.equal(grownWords({ row_count: 16776, last: before.last }, before, day), "1 more row");
+  assert.equal(grownWords({ row_count: 16776 }, { row_count: 16775 }, day), "1 more row");
+  // nothing is said of one that shrank, stayed as it was, is new, or has no count
+  for (const [a, b] of [[before, now], [now, now], [now, undefined], [now, { present: false }], [now, {}], [{ last: now.last }, before], [{ ...now, present: false }, before]] as const)
+    assert.equal(grownWords(a, b, day), "");
+});
+
+test("the count takes the place of the words that say only that the data changed, and of no others", () => {
+  const grown = "66 more rows, through 2025-12-31";
+  assert.equal(changeWordsGrown({ words: "data changed; data reaches further" }, false, grown), grown);
+  assert.equal(changeWordsGrown({ words: "columns changed; data changed" }, false, grown), `${grown}; columns changed`);
+  assert.equal(changeWordsGrown({ words: "data changed" }, false, ""), "data changed");
+  assert.equal(changeWordsGrown({ changes: "Nothing changed." }, false, ""), "Nothing changed.");
 });

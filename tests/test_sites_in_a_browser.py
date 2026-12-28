@@ -310,3 +310,36 @@ def test_a_chart_whose_plotly_is_beside_it_is_drawn(found, browser, which):
         assert reader.page.evaluate(drawn) or reader.page.frames[-1].evaluate(drawn)
     finally:
         reader.context.close()
+
+
+def test_a_row_of_tabs_wider_than_a_phone_says_that_there_is_more(found, browser):
+    """A dataframe's last tabs were cut off at a phone's width, and nothing said that the row scrolls."""
+    signs = "[...document.querySelector('[role=tablist]').parentElement.querySelectorAll(':scope > button')].map((sign) => sign.className.includes('right-0') ? 'after' : 'before')"
+    whole = """() => { const row = document.querySelector('[role=tablist]').getBoundingClientRect();
+        const open = document.querySelector('[role=tab][aria-selected=true]').getBoundingClientRect(); return open.left >= row.left && open.right <= row.right; }"""
+    reader = _Reader(browser, 390, "light")
+    page = reader.page
+    try:
+        reader.open(found["catalog"], "/p/acme--found/data/races")
+        assert page.evaluate(signs) == ["after"]
+        page.locator("[role=tablist] + button").click()  # the sign is a way there too
+        page.wait_for_function(f"{signs}.includes('before')", timeout=5_000)
+        # A tab opened by its address is in sight
+        reader.open(found["catalog"], "/p/acme--found/data/races?tab=versions")
+        assert page.locator("[role=tab][aria-selected=true]").inner_text().startswith("Versions") and page.evaluate(whole)
+        assert page.evaluate(signs) == ["before"]
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.wait_for_function(f"!{signs}.length", timeout=5_000)
+    finally:
+        reader.context.close()
+
+
+def test_a_page_that_is_not_there_has_a_link_to_the_first(found, browser):
+    reader = _Reader(browser, 390, "light")
+    try:
+        reader.open(found["own"], "/nowhere/at/all")
+        assert "Nothing is here." in reader.page.locator("main").inner_text()
+        reader.page.locator("main a").click()
+        reader.page.wait_for_function("location.hash === '#/' && !/Nothing is here/.test(document.body.innerText)", timeout=5_000)
+    finally:
+        reader.context.close()

@@ -2682,6 +2682,36 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+#: How many broken links a build of the site names, before how many more there are
+_LINKS_NAMED = 3
+
+
+def broken_links_said(manifest: dict, base_dir: Path) -> str:
+    """In one sentence, that ``cb:`` links of a pipeline's own pages lead nowhere: how many, and where the first of them are; empty where none do.
+
+    For a build of its site, which draws the page all the same. ``chartbook
+    run --check`` stops on them, and says of each what is wrong.
+    """
+    from chartbook.refs import declared_in
+    from chartbook.resolve import reads_only
+
+    base_dir = Path(base_dir).resolve()
+    with reads_only(), declared_in(base_dir):
+        found = check_crosslinks(manifest, base_dir)
+    places = []
+    for problem in found:
+        line = re.match(r"line \d+(?=:)", problem.message)
+        if line is None:
+            continue  # a file that is not text
+        # Text in the manifest is by its table: the line is of that text
+        where = f"[{problem.table}] {problem.field}" if problem.file.suffix == ".toml" else display_path(problem.file, base_dir)
+        cell = f" {problem.field}" if problem.field.startswith("cell[") else ""
+        places.append(f"{where}{cell} {line.group()}")
+    if not places:
+        return ""
+    return f"{_say.count(len(places), 'broken `cb:` link')}: {_say.a_few(places, _LINKS_NAMED)}. `chartbook run --check` says what is wrong."
+
+
 def _is_git_repo(directory: Path) -> bool:
     import subprocess
     from chartbook.identity import _git_environment

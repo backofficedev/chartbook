@@ -209,9 +209,6 @@ print("  cd {{ cookiecutter.project_slug }}")
 # `uv run` needs no environment made or activated first
 typed = "uv run chartbook" if environment_manager == "uv" else "chartbook"
 # No note stands after a command on its line: zsh, the shell of a Mac, takes a `#` there for one more argument
-if include_chartbook:
-    print(f"  {typed} docs build")
-
 if environment_manager == "pip":
     # A Mac has `python3`, and `python` only in an environment; Windows has `python`
     print("  python -m venv .venv" if os.name == "nt" else "  python3 -m venv .venv")
@@ -231,8 +228,9 @@ if include_chartbook:
     print(f"  {typed} run")
     print(f"  {typed} docs open")
     print(f"  {typed} run --check")
-    print("\nThe first builds the project's site, with nothing in it yet. The run builds the rest, and the site again.")
-    print("The last one says what chartbook.toml still needs.")
+    print("\nThe run builds the project and its site. The last one says what chartbook.toml still needs.")
+    print("To build the site alone, once more:")
+    print(f"  {typed} docs build")
 elif environment_manager == "uv":
     print("  uv run doit")
 else:

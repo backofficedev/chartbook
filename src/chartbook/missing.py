@@ -38,6 +38,7 @@ commands would hold such a sign is given no command.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import posixpath
 import re
@@ -137,6 +138,10 @@ class Wanted:
             given no command that would act on it.
         trust: And the command that makes git trust it, which is all its
             line is given. Empty where there is none to give.
+        entry: For a dependency of the pipeline itself that its manifest
+            names by its ID alone, with no address known: its line in
+            ``[dependencies]`` with ``repository`` in it, for the reader
+            to fill in.
     """
 
     pipeline: str
@@ -161,6 +166,7 @@ class Wanted:
     unknown: str = ""
     not_trusted: str = ""
     trust: str = ""
+    entry: str = ""
 
 
 @dataclass
@@ -243,6 +249,13 @@ def _address(value: object) -> Optional[str]:
     from chartbook.identity import web_link
 
     return web_link(value) or None
+
+
+def _entry_with_its_repository(key: str, entry: dict) -> str:
+    """A dependency's line in ``[dependencies]`` as it is, with a ``repository`` for the reader to fill in; empty where it holds what a terminal cannot show."""
+    values = [f"{name} = {json.dumps(entry[name], ensure_ascii=False)}" for name in ("id", "commit", "store", "mode") if isinstance(entry.get(name), str)]
+    line = f"{json.dumps(key, ensure_ascii=False)} = {{ {', '.join([*values, 'repository = ' + json.dumps(ADDRESS_TO_FILL_IN)])} }}"
+    return line if line == _plain(line, most=1000) else ""
 
 
 def _an_id(value: object) -> str:
@@ -359,6 +372,8 @@ class _Walk:
                         if wanted.repository is None:
                             wanted.repository, wanted.clone = self._cloned_by_its_id(pipeline)
                         wanted.expected = _plain(_text(entry.get("path"))) if by_path else ""
+                        if not by_path and wanted.repository is None:
+                            wanted.entry = _entry_with_its_repository(key, entry)
                 found.append(_Need(key, pipeline, wanted))
             elif entry.get("_store"):
                 if entry.get("rev"):
@@ -384,6 +399,8 @@ class _Walk:
                     if repository is None:
                         repository, clone = self._cloned_by_its_id(pipeline)
                     wanted = Wanted(pipeline, at or None, repository, clone=clone)
+                    if repository is None:
+                        wanted.entry = _entry_with_its_repository(key, entry)
                 found.append(_Need(key, pipeline, wanted))
             elif folder is not None:
                 if not (folder / MANIFEST_NAME).is_file():
@@ -864,6 +881,8 @@ def find(
                 wanted = need.wanted
                 if wanted is None:
                     continue
+                if not first:
+                    wanted.entry = ""  # in the manifest of another, which is not the reader's to change
 
                 def find_known(pipeline: str, commit: Optional[str]) -> Optional[int]:
                     if (pipeline, commit) in numbered:
@@ -972,6 +991,9 @@ def after_pin(
 #: On Windows, in the place of a word that one of its shells would read even inside quotes: a command a
 #: message prints never holds such a word. The list says it better, and gives no command at all
 NOT_TEXT = "ITS-NAME-HOLDS-A-SIGN-A-SHELL-READS"
+
+#: The address a line of ``[dependencies]`` is printed with, where it is the reader who knows it
+ADDRESS_TO_FILL_IN = "https://github.com/OWNER/NAME"
 
 #: Said of a repository whose pipeline could not be placed in it, where the command names the repository's top
 NOT_AT_THE_TOP = "if it is not at the top of its repository, give its folder there to `--project-dir`"
@@ -1520,7 +1542,10 @@ def said(
             # another name it was another pipeline, and the same line was printed again
             if not within and "/" not in line.pipeline:
                 within = f", in a folder named {_plain(line.pipeline)}"
-            commands = [f"In a clone of it{within}:", *([f"  git checkout {commit}"] if pinned else []), f"  {make}"]
+            commands = [
+                f"In a clone of the repository of {_plain(line.pipeline)}{within}:", *([f"  git checkout {commit}"] if pinned else []), f"  {make}",
+                *(["To have its address in this list, give it in chartbook.toml, under [dependencies]:", f"  {line.entry}"] if line.entry else []),
+            ]
             unknown = ""
         if not line.not_trusted and not line.absent and any(above in waiting for above in line.reads):
             # It reads a line that cannot be built yet, so its own build would be refused for what is not in
