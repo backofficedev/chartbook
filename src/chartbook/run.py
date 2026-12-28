@@ -944,7 +944,9 @@ def plan(
             raise
         except FileNotFoundError:
             done.add(directory)
-            order.append(Step(name, None, source, missing=f"no pipeline at {directory}"))
+            # A git dependency's folder is ChartBook's own copy, which says nothing to the user
+            missing = lock.no_pipeline_at_its_top(directory) if source == "git" else f"no pipeline at {directory}"
+            order.append(Step(name, None, source, missing=missing))
             return
         if not is_pipeline:
             done.add(directory)
