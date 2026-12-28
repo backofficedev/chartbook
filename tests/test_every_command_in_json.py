@@ -1,0 +1,490 @@
+"""Every command answers in JSON with ``--json``: one document, in one form, whatever happens.
+
+``chartbook/_answers.py`` runs a command that way, and ``chartbook/_answer_shapes.py`` has the keys of every
+answer. This walks the tree of commands and holds each to both, so a command added later without an answer
+fails here, and :data:`LINES` is where it is told how to run it.
+
+Each command is run in a process of its own on a small computer of the test's own, where it does what it is
+for, where it refuses, and where it finds something wrong. Everything around it prints on standard output as
+it runs: a script, a library, a program it starts. Beside it, on another such computer, the same commands run
+without ``--json``: the exit codes are the same.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import NamedTuple
+
+import click
+import pytest
+from click.testing import CliRunner
+
+from chartbook import _answers, cli
+from chartbook._answer_shapes import FINDS, KEYS, OBJECTS, RESULTS, TYPES, as_page, fields, variants, wrong_with
+from chartbook.cli import JSON_HELP, main
+from tests.test_every_command_is_fast import World, _command_of, _commands, _world
+
+#: Runs a command as ``chartbook`` does, in a process where everything else prints too
+NOISY = """
+import os, subprocess, sys, warnings, webbrowser
+import click
+from chartbook.cli import main
+webbrowser.open = lambda *args, **kwargs: True
+
+def loud(command):
+    does = command.callback
+    def run(*args, **kwargs):
+        print("a line of a script")
+        sys.stdout.write("half a line")
+        os.write(1, b"a library's own\\n")
+        subprocess.run([sys.executable, "-c", "print('a program it started')"])
+        warnings.warn("a library's warning")
+        try:
+            return does(*args, **kwargs)
+        finally:
+            print("and at the end")
+    command.callback = run
+    for one in getattr(command, "commands", {}).values():
+        loud(one)
+
+loud(main)
+main(prog_name="chartbook")
+"""
+
+
+class Line(NamedTuple):
+    """One command as it is typed."""
+
+    args: str
+    #: The exit code, with ``--json`` and without
+    code: int = 0
+    #: The folder it is run in, on the test's computer
+    folder: str = "study"
+    #: Whether it finds something wrong, and so has a ``result`` though it fails
+    finds: bool = False
+
+
+def does(args: str, folder: str = "study") -> Line:
+    return Line(args, 0, folder)
+
+
+def refused(args: str, code: int = 1, folder: str = "study") -> Line:
+    return Line(args, code, folder)
+
+
+def finds(args: str, folder: str = "study") -> Line:
+    return Line(args, 1, folder, True)
+
+
+def _write(file: Path, text: str) -> None:
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _add_to(file: Path, text: str) -> None:
+    _write(file, file.read_text(encoding="utf-8") + text)
+
+
+def _the_stores_of_the_catalog(world: World) -> None:
+    """And not the one store that a variable names."""
+    del world.env["CHARTBOOK_STORE"]
+
+
+def _a_store_of_a_later_version(world: World) -> None:
+    """One of the catalog's stores cannot be read, and the commands that go through all of them say which."""
+    _write(world.root / "later" / "store.json", '{"schema": "chartbook/store/v99"}\n')
+    (world.root / "later" / "snapshots").mkdir()
+    _add_to(world.root / "home" / ".chartbook" / "catalog.toml", f"\n[stores.later]\nurl = {json.dumps(str(world.root / 'later'))}\n")
+    _the_stores_of_the_catalog(world)
+
+
+def _back_to_one_store(world: World) -> None:
+    world.env["CHARTBOOK_STORE"] = str(world.root / "others" / "store")
+
+
+def _another_value_than_the_paper_has(world: World) -> None:
+    _write(world.project / "claims" / "slope.toml", "slope = 0.31\n")
+
+
+def _a_file_of_a_snapshot_is_damaged(world: World) -> None:
+    """In the store, and in the folder that was sent."""
+    for store in (world.root / "others" / "store", world.root / "sent"):
+        for file in (store / "snapshots").glob("acme+study/*/**/plot.html"):
+            file.chmod(0o644)
+            file.write_text("another page", encoding="utf-8")
+
+
+def _another_output_than_the_lock_has(world: World) -> None:
+    import polars as pl
+
+    pl.DataFrame({"day": ["2026-01-01"], "ret": [0.5]}).with_columns(pl.col("day").str.to_date()).write_parquet(world.project / "_output" / "copy.parquet")
+
+
+def _a_dependency_with_no_snapshot(world: World) -> None:
+    _add_to(world.project / "chartbook.toml", '\n[dependencies."acme/nobody"]\n')
+
+
+def _a_manifest_with_a_mistake(world: World) -> None:
+    _add_to(world.project / "chartbook.toml", '\n[charts.other]\nname = "Other"\npath = "_output/plot.html"\ndocs_path = "nowhere.md"\n')
+
+
+#: How each command is run, in this order: once where it does what it is for, and once where it refuses. One of
+#: ``FINDS`` is run where it finds something too. A function in between changes the computer. A new command goes here
+LINES = [
+    does("ls"), refused("ls --catalog nowhere"),
+    does("ls pipelines"), refused("ls pipelines --catalog nowhere", 2),
+    does("ls dataframes"), refused("ls dataframes --catalog nowhere", 2),
+    does("ls charts"), refused("ls charts --catalog nowhere", 2),
+    does("ls claims"), refused("ls claims", folder="empty"),
+    does("ls tables"), refused("ls tables", folder="empty"),
+    does("ls versions"), refused("ls versions --catalog nowhere", 2),
+    does("ls stores"), refused("ls stores --catalog nowhere", 2),
+    does("search returns"), refused("search returns --type nothing", 2),
+    does("get-docs acme/up"), does("get-docs acme/up:dataframe/returns"), refused("get-docs acme/nobody"),
+    does("data get-docs --pipeline acme/up --dataframe returns"), refused("data get-docs --pipeline acme/up --dataframe nothing"),
+    does("data get-docs-path --pipeline acme/up --dataframe returns"), refused("data get-docs-path --pipeline acme/up --dataframe nothing"),
+    does("data get-path --pipeline acme/up --dataframe returns"), refused("data get-path --pipeline acme/up --dataframe nothing"),
+    does("path dataframe/copy"), does("path acme/up:dataframe/returns --files"), refused("path dataframe/nothing"),
+    does("lineage"), does("lineage --check"), refused("lineage", 2, "empty"),
+    does("claims show claim/slope"), refused("claims show claim/nothing"),
+    does("claims get claim/slope#slope"), refused("claims get claim/slope#nothing"),
+    does("tables show table/fit"), refused("tables show table/nothing"),
+    does("tables get table/fit#ols/beta"), refused("tables get table/fit#nothing"),
+    does("claims check-tex paper.tex"), refused("claims check-tex nothing.tex", 2),
+    does("audit"), does("audit --impact dataframe/copy"), refused("audit claim/nothing"),
+    does("claims audit"), does("claims audit --impact dataframe/copy"), refused("claims audit claim/nothing"),
+    does("lock"), does("lock --check"), does("lock inputs --check"), does("lock outputs --check"), refused("lock --check", folder="empty"),
+    does("upgrade"), refused("upgrade nowhere", 2),
+    does("run --check"), does("run"), refused("run nothing"),
+    does("snapshot"), refused("snapshot", folder="empty"),
+    does("lock inputs"), refused("lock inputs", folder="empty"),
+    does("add acme/study", folder="third"), refused("add up", folder="empty"),
+    does("link acme/study ../study", "third"), refused("link acme/study nowhere", 2, "third"),
+    does("lock outputs"), refused("lock outputs", folder="empty"),
+    does("export tex out.tex"), refused("export tex out.tex", folder="empty"),
+    does("publish"), refused("publish", folder="empty"),
+    does("create-data-glimpses"), refused("create-data-glimpses", folder="empty"),
+    does("docs build -f"), refused("docs build", folder="empty"),
+    does("docs open"), refused("docs open", folder="empty"),
+    does("catalog init"), refused("catalog init --nothing", 2),
+    does("catalog build"), does("catalog build --gc"), refused("catalog build --watch-interval 0", 2),
+    does("catalog migrate --catalog ../old-catalog"), refused("catalog migrate --catalog nowhere"),
+    does("catalog open"), refused("catalog open extra", 2),
+    does("catalog disable acme/up"), does("catalog enable acme/up"), refused("catalog disable up"), refused("catalog enable acme/up --catalog nowhere"),
+    does("config --catalog ../home/.chartbook/catalog.toml"), refused("config --catalog nowhere"),
+    does("index diff ../old ../new"), finds("index diff ../old ../new --exit-code"), refused("index diff nowhere nowhere", 2),
+    does("trust"), does("trust --list"), does("trust", "third"), does("trust --forget", "third"), refused("trust nowhere"),
+    does("restore"), refused("restore", folder="empty"), finds("restore dataframe/nothing"),
+    does("review add claim/slope"), refused("review add claim/nothing"),
+    does("claims write claim/slope --set slope=0.42"), refused("claims write claim/nothing --set slope=0.42"),
+    does("tables write fit --from-json fit.json"), refused("tables write nothing --from-json fit.json"),
+    refused("push"),
+    does("store ls"), refused("store ls --store nothing"),
+    does("store info"), refused("store info --store nothing"),
+    does("store verify"), refused("store verify --store nothing"),
+    does("store migrate"), refused("store migrate --store nothing"),
+    does("store own default"), refused("store own nothing"),
+    does("store export acme/study --to ../sent"), refused("store export acme/nobody --to ../sent"),
+    does("store import ../sent"), refused("store import nowhere", 2),
+    does("store add second ../second"), refused("store add second ../second"),
+    does("store gc --dry-run"), does("store gc --yes"), does("store gc --undo"), refused("store gc --undo --verbose", 2),
+    _the_stores_of_the_catalog,
+    does("store move acme/up --to second --dry-run"), does("store move acme/up --to second --keep --no-route"), refused("store move acme/up --to nothing"),
+    _back_to_one_store,
+    does("store forget t@example.invalid acme/study --yes"), refused("store forget nobody@example.invalid --yes"),
+    does("store remove second"), refused("store remove second"),
+    does("install claude-skill"), refused("install claude-skill --nothing", 2),
+    does("install agents"), refused("install agents", folder="wrong"),
+    does("init --name New", folder="empty"), refused("init --name New", folder="empty"),
+    # What finds something wrong, once it is
+    _a_store_of_a_later_version,
+    finds("store ls"), finds("store info"), finds("store verify"),
+    _back_to_one_store,
+    _another_value_than_the_paper_has,
+    finds("claims check-tex paper.tex"), finds("audit --check"), finds("claims audit --check"),
+    _a_file_of_a_snapshot_is_damaged,
+    finds("store verify"), finds("store export acme/study --to ../again"), finds("store import ../sent"),
+    _another_output_than_the_lock_has,
+    finds("lock outputs --check"),
+    _a_dependency_with_no_snapshot,
+    finds("lock inputs"), finds("lock --check"), finds("add acme/nobody --project-dir ../up"),
+    _a_manifest_with_a_mistake,
+    finds("run --check"),
+]
+
+
+#: The commands that ``FINDS`` has and nothing here makes find something, each with why
+NOT_FOUND = {"store forget": "a note that cannot be removed needs a folder that cannot be written, which not every system has"}
+
+#: The commands that never do what they are for, each with why
+NEVER = {"push": "was removed: it says what to type"}
+
+
+def _to_run() -> list:
+    return [line for line in LINES if isinstance(line, Line)]
+
+
+def _computer(root: Path) -> World:
+    """The computer the lines are run on, with what a few of them read."""
+    world = _world(root, 2)
+    (root / "empty").mkdir()
+    (root / "second").mkdir()
+    _write(root / "third" / "chartbook.toml", '[project]\nid = "acme/third"\nname = "Third"\n')
+    _write(root / "old-catalog" / "chartbook.toml", '[catalog]\nname = "Old"\n[pipelines.study]\npath = "../study"\n')
+    _write(root / "wrong" / "chartbook.toml", "this is = = no TOML\n")
+    for name, rows in (("old", 1), ("new", 2)):
+        records = [{"kind": "Dataframe", "id": "acme/up:returns", "name": "Returns", "content_hash": f"sha256:{rows}", "row_count": rows}]
+        _write(root / name / "index.json", json.dumps({"records": records}))
+    return world
+
+
+def _run(world: World, line: Line, *more: str) -> subprocess.CompletedProcess:
+    env = {**world.env, "PYTHONPATH": str(world.root / "stand-in"), "PYTHONIOENCODING": "cp1252" if "ls" in line.args else "utf-8"}
+    return subprocess.run(
+        [sys.executable, "-c", NOISY, *line.args.split(), *more], cwd=world.root / line.folder, env=env, capture_output=True, stdin=subprocess.DEVNULL,
+    )
+
+
+def _run_all(world: World, *more: str) -> list:
+    done = []
+    for line in LINES:
+        if isinstance(line, Line):
+            done.append(_run(world, line, *more))
+        else:
+            line(world)
+    return done
+
+
+def test_every_command_has_a_line_here():
+    every, lines = set(_commands()), _to_run()
+    well = {_command_of(line.args) for line in lines if line.code == 0}
+    badly = {_command_of(line.args) for line in lines if line.code and not line.finds}
+    found = {_command_of(line.args) for line in lines if line.finds}
+    where = f"Give it a line in LINES, in {Path(__file__).name}"
+    assert not every - well - set(NEVER), f"No test knows how to run these commands. {where}, as `does(...)`"
+    assert not every - badly, f"No test knows how these commands refuse. {where}, as `refused(...)`"
+    assert not set(FINDS) - found - set(NOT_FOUND), f"These commands can find something wrong, and no test has them do so. {where}, as `finds(...)`"
+    assert not (well | badly | found) - every
+
+
+def test_every_command_answers_in_one_document_whatever_happens(tmp_path):
+    """All in one test, since they share two computers that take seconds to make; everything wrong is said at once."""
+    with ThreadPoolExecutor(2) as pool:
+        in_json, as_text = pool.map(
+            lambda one: _run_all(_computer(tmp_path.resolve() / one[0]), *one[1]), (("json", ["--json"]), ("text", [])),
+        )
+    wrong, answered = [], set()
+    for line, ran, beside in zip(_to_run(), in_json, as_text):
+        said = f"chartbook {line.args} --json"
+        printed, errors = ran.stdout.decode("utf-8"), ran.stderr.decode("utf-8", "replace")
+        try:
+            document = json.loads(printed, parse_constant=lambda name: pytest.fail(f"{said}: {name} is not JSON"))
+        except ValueError:
+            wrong.append(f"{said}: standard output is no JSON document: {printed[:300]!r}\n{errors[-1500:]}")
+            continue
+        if ran.returncode != line.code:
+            wrong.append(f"{said}: exit {ran.returncode}, and not {line.code}: {printed[:600]}\n{errors[-600:]}")
+        if beside.returncode != ran.returncode:
+            wrong.append(f"{said}: exit {ran.returncode}, and {beside.returncode} without --json: {beside.stderr.decode('utf-8', 'replace')[-600:]}")
+        wrong += [f"{said}: {one}" for one in wrong_with(document)]
+        if document["ok"] is not (ran.returncode == 0):
+            wrong.append(f"{said}: ok is {document['ok']}, and the exit code {ran.returncode}")
+        if document["command"] != _command_of(line.args):
+            wrong.append(f"{said}: command is {document['command']!r}")
+        if ("result" in document) is not (line.code == 0 or line.finds):
+            wrong.append(f"{said}: has {'a result' if 'result' in document else 'an error'}: {printed[:600]}")
+        if not printed.endswith("}\n") or printed != json.dumps(document, indent=2, ensure_ascii=False) + "\n":
+            wrong.append(f"{said}: is not written as every document is, indented by two")
+        if "Traceback" in errors:
+            wrong.append(f"{said}: {errors[-1500:]}")
+        if "a line of a script" in errors and "a program it started" not in errors:
+            wrong.append(f"{said}: what a program printed is lost")
+        if document.get("result") is not None:
+            command = document["command"]
+            answered |= {
+                name for name in variants(command) if {field.key for field in fields(RESULTS[name])} == set(document["result"])
+            }
+    assert not wrong, f"{len(wrong)} wrong:\n" + "\n".join(wrong)
+    shapes = {name for name, shape in RESULTS.items() if shape is not None}
+    assert not shapes - answered, f"No line in LINES gives these answers of RESULTS: {sorted(shapes - answered)}"
+
+
+@pytest.fixture
+def in_an_empty_folder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+
+class TestTheOption:
+    def test_every_command_and_every_group_that_does_something_alone_has_it(self):
+        def walk(command, path):
+            if isinstance(command, click.Group):
+                for name, one in command.commands.items():
+                    yield from walk(one, (*path, name))
+                if not command.invoke_without_command:
+                    return
+            yield " ".join(path), command
+
+        for name, command in walk(main, ()):
+            (option,) = [one for one in command.params if "--json" in getattr(one, "opts", ())]
+            assert (option.opts, option.secondary_opts, option.help, option.is_flag, option.hidden) == (["--json"], [], JSON_HELP, True, False), name
+
+    def test_one_added_later_has_it_too(self):
+        """The groups put it on, so that nobody has to think of it."""
+        group = type(main)("later")
+
+        @group.command("one")
+        def one():
+            pass
+
+        @group.group("many", invoke_without_command=True)
+        def many():
+            pass
+
+        @many.command("two")
+        def two():
+            pass
+
+        for command in (one, many, two):
+            assert [option.help for option in command.params] == [JSON_HELP]
+
+    @pytest.mark.parametrize("command", sorted(_commands()))
+    def test_a_wrong_option_is_answered_in_json(self, command, in_an_empty_folder):
+        ran = CliRunner().invoke(main, [*command.split(), "--no-such-option", "--json"])
+        document = json.loads(ran.stdout[ran.stdout.find('{\n  "schema"'):])
+        assert (ran.exit_code, document["ok"], document["command"]) == (2, False, command)
+        assert "--no-such-option" in document["error"]["message"] and "--help" in document["error"]["hint"]
+
+    def test_what_builds_until_it_is_stopped_refuses_it(self, in_an_empty_folder):
+        def walk(command, path):
+            for name, one in getattr(command, "commands", {}).items():
+                yield from walk(one, [*path, name])
+            if any(option.name == "watch" for option in command.params):
+                yield path
+
+        watching = list(walk(main, []))
+        assert len(watching) >= 2, watching
+        for path in watching:
+            needed = ["x" for one in main.commands[path[0]].params if isinstance(one, click.Argument) and one.required]
+            ran = CliRunner().invoke(main, [*path, *needed, "--watch", "--json"])
+            document = json.loads(ran.stdout[ran.stdout.find('{\n  "schema"'):])
+            assert ran.exit_code == 2 and "--watch builds until you stop it" in document["error"]["message"], (path, document)
+
+    @pytest.mark.parametrize("words", (["--json", "ls"], ["ls", "--json", "pipelines"], ["store", "--json"], ["--json"]))
+    def test_before_the_command_it_says_where_it_goes(self, words, in_an_empty_folder):
+        ran = CliRunner().invoke(main, words)
+        document = json.loads(ran.stdout[ran.stdout.find('{\n  "schema"'):])
+        assert ran.exit_code == 2 and "`--json` goes after the command. Try: " in document["error"]["message"]
+
+    def test_help_and_the_version_are_answered_too(self):
+        for words, key in ((["ls", "--help"], "help"), (["--version"], "version"), (["--help"], "help")):
+            ran = CliRunner().invoke(main, [*words, "--json"])
+            document = json.loads(ran.stdout)
+            assert ran.exit_code == 0 and list(document["result"]) == [key], document
+        assert "Traceback" not in ran.output
+
+    def test_after_two_dashes_it_is_a_word(self, in_an_empty_folder):
+        ran = CliRunner().invoke(main, ["search", "--", "--json"])
+        assert '"schema"' not in ran.output
+
+
+class TestNothingIsAsked:
+    def test_a_question_is_an_error_that_names_the_option(self):
+        @click.command()
+        @click.option("--yes", is_flag=True)
+        def asks(yes):
+            yes or click.confirm("Go on?")
+
+        said = []
+        assert _answers.run(main, lambda: asks.main([], standalone_mode=False), [], said.append, own_process=False) == 1
+        assert click.confirm.__module__ == "click.termui"  # as it was
+
+    def test_no_command_waits_for_an_answer(self, monkeypatch, in_an_empty_folder):
+        """`chartbook init` and `chartbook config` ask first of all, and name what to type here."""
+        monkeypatch.setattr(cli, "_can_ask", lambda: True)
+        for words, option in ((["init"], "--name"), (["config"], "--catalog")):
+            ran = CliRunner().invoke(main, [*words, "--json"], input="yes\n")
+            document = json.loads(ran.stdout[ran.stdout.find('{\n  "schema"'):])
+            assert ran.exit_code == 1 and option in document["error"]["hint"], document
+
+
+class TestTheDocument:
+    def test_is_strict_json(self):
+        import datetime
+
+        import polars as pl
+
+        said = _answers.plain({
+            "nan": float("nan"), "inf": float("-inf"), "time": datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc), "day": datetime.date(2026, 1, 2),
+            "path": Path("x"), "set": {"b", "a"}, "one": pl.Series([1.5])[0], "tuple": (1, True, None),
+        })
+        assert said == {
+            "nan": None, "inf": None, "time": "2026-01-02T00:00:00Z", "day": "2026-01-02", "path": os.path.abspath("x"), "set": ["a", "b"],
+            "one": 1.5, "tuple": [1, True, None],
+        }
+
+    def test_an_exception_nobody_thought_of_is_an_error_and_its_traceback_is_beside_it(self, monkeypatch):
+        monkeypatch.setattr(cli, "_catalog_or_make_one", lambda *args, **kwargs: 1 / 0)
+        ran = CliRunner().invoke(main, ["ls", "--json"])
+        document = json.loads(ran.stdout[ran.stdout.find('{\n  "schema"'):])
+        assert ran.exit_code == 1 and document["error"]["message"] == "ZeroDivisionError: division by zero"
+        assert "Traceback" in ran.output and "Traceback" not in json.dumps(document)
+
+    def test_nothing_of_it_is_loaded_where_it_is_not_asked_for(self):
+        code = "import sys; from chartbook.cli import main; main(['--version'], standalone_mode=False); print([m for m in sys.modules if '_answer' in m])"
+        ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8")
+        assert ran.stdout.splitlines()[-1] == "[]", ran.stdout + ran.stderr
+
+
+class TestTheShapes:
+    """What is written down says what it means, and names nothing that is not there."""
+
+    def test_every_key_is_written_down_once_and_used(self):
+        used = {field.key for shape in (*RESULTS.values(), *OBJECTS.values()) if shape for field in fields(shape)}
+        assert not used - set(KEYS), "A key has no type and no meaning in KEYS"
+        assert not set(KEYS) - used, "KEYS has a key that nothing answers with"
+        assert list(KEYS) == sorted(KEYS), "KEYS is in the order of the alphabet, so that two people adding to it seldom meet"
+        assert all(kind in TYPES and words and not words.endswith(".") for kind, words in KEYS.values())
+
+    def test_a_list_or_an_object_says_of_what_and_nothing_else_does(self):
+        for name, shape in {**RESULTS, **OBJECTS}.items():
+            for field in fields(shape or ""):
+                assert (field.of is not None) == (KEYS[field.key][0] in ("list", "object")), (name, field)
+                assert field.of is None or field.of in OBJECTS, (name, field)
+
+    def test_a_keys_name_says_its_type(self):
+        for key, (kind, _) in KEYS.items():
+            assert key == key.lower() and " " not in key
+            for ending, wanted in (("_count", "count"), ("_bytes", "bytes"), ("_at", "time"), ("_hash", "text"), ("_ids", ("ids", "texts"))):
+                assert not key.endswith(ending) or kind in (wanted if isinstance(wanted, tuple) else (wanted,)), key
+
+    def test_every_command_is_written_down_and_no_other(self):
+        every = set(_commands())
+        assert {name.split(" --")[0] for name in RESULTS} == every
+        assert set(FINDS) <= every and all(key in KEYS for key in FINDS.values())
+
+    def test_the_reference_page_has_them_as_they_are_here(self):
+        page = Path(__file__).parent.parent / "docs_src" / "reference" / "json.md"
+        said = page.read_text(encoding="utf-8")
+        assert as_page() in said, f"{page} is not of today's keys. `python -m chartbook._answer_shapes` writes it"
+
+    def test_a_document_that_is_not_as_written_down_is_found(self):
+        good = _answers.document("config", result={"catalog": Path("c.toml"), "catalog_before": None}, ok=True)
+        assert wrong_with(good) == []
+        for change, said in (
+            (lambda d: d["result"].pop("catalog"), "has no 'catalog'"),
+            (lambda d: d["result"].update(more=1), "written down nowhere"),
+            (lambda d: d["result"].update(catalog=None), "is null"),
+            (lambda d: d["result"].update(catalog="c.toml"), "is not a path"),
+            (lambda d: d["result"].update(catalog_before=""), "is not a path"),
+            (lambda d: d.update(ok=False), "FINDS does not say"),
+            (lambda d: d.update(schema="another"), "schema"),
+            (lambda d: d.update(more=1), "the document has the keys"),
+        ):
+            changed = json.loads(json.dumps(good))
+            change(changed)
+            assert any(said in one for one in wrong_with(changed)), (said, wrong_with(changed))

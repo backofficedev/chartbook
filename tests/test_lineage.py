@@ -10,7 +10,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from tests.fixtures import clear_keeping_its_bytes
+from tests.fixtures import answer, clear_keeping_its_bytes
 from chartbook import lineage, lock, snapshot
 from chartbook.cli import main
 from chartbook.store import default_store
@@ -150,17 +150,17 @@ class TestTheCommand:
         assert CliRunner().invoke(main, ["lineage"]).exit_code == 0
         checked = CliRunner().invoke(main, ["lineage", "--check"])
         assert checked.exit_code == 1 and "gap: its manifest declares the dependency 'fred'" in checked.output
-        shown = json.loads(CliRunner().invoke(main, ["lineage", "--json"]).output)
-        assert shown["gaps"] == 1 and shown["root"]["children"][0]["gaps"]
+        shown = answer(CliRunner().invoke(main, ["lineage", "--json"]))
+        assert shown["gap_count"] == 1 and shown["root"]["children"][0]["gaps"]
 
     def test_a_pin_that_names_no_snapshot(self, chain, monkeypatch):
         """In this pipeline's lockfile, or in a snapshot's record of its inputs: one changed by hand."""
         fred, rates, forecast = chain
         name_no_snapshot(forecast, "rates")
         monkeypatch.chdir(forecast)
-        shown = json.loads(CliRunner().invoke(main, ["lineage", "--json"]).output)
+        shown = answer(CliRunner().invoke(main, ["lineage", "--json"]))
         (node,) = shown["root"]["children"]
-        assert (node["label"], node["kind"]) == ("rates", "no_snapshot")
+        assert (node["label"], node["status"]) == ("rates", "no_snapshot")
         assert "└── rates: its pin names no snapshot" in CliRunner().invoke(main, ["lineage"]).output
 
         lock.update(forecast)  # which names its snapshot again
@@ -168,9 +168,9 @@ class TestTheCommand:
             _snapshot_of("acme/rates"),
             lambda d: [d["inputs"][0]["location"].pop("commit"), d["inputs"][0].pop("snapshot")],
         )
-        shown = json.loads(CliRunner().invoke(main, ["lineage", "--json"]).output)
+        shown = answer(CliRunner().invoke(main, ["lineage", "--json"]))
         (upstream,) = shown["root"]["children"][0]["children"]
-        assert (upstream["label"], upstream["kind"]) == ("fred", "no_snapshot")
+        assert (upstream["label"], upstream["status"]) == ("fred", "no_snapshot")
         assert upstream["gaps"] == ["its pin named no snapshot, so nothing says which commit its bytes came from"]
 
     def test_rehash_says_how_many(self, chain, monkeypatch):
@@ -372,7 +372,7 @@ class TestNames:
         monkeypatch.chdir(rates)
         output = CliRunner().invoke(main, ["lineage"]).output
         assert "└── fred: acme/fred " in output and ", tagged paper-2026, made " in output, output
-        shown = json.loads(CliRunner().invoke(main, ["lineage", "--json"]).output)
+        shown = answer(CliRunner().invoke(main, ["lineage", "--json"]))
         assert shown["root"]["children"][0]["tags"] == ["paper-2026"]
         # The catalog's index lists the snapshot's tags, for its Versions page
         from chartbook.index import _add_snapshots

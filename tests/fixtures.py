@@ -882,3 +882,15 @@ def short_base_folder(windows: bool, on_several_cores: bool, parent: Optional[st
                 continue
             return folder
     return tempfile.mkdtemp(prefix="cbt-", dir=parent)
+
+
+def answer(ran) -> dict:
+    """The ``result`` of a command that click's runner ran with ``--json``, of a document that is all it printed on standard output."""
+    import json
+
+    # Before click 8.2 the runner puts standard error in the same text
+    said = ran.stdout
+    document = json.loads(said[max(said.find('{\n  "schema"'), 0):])
+    assert document["ok"] is (ran.exit_code == 0), (ran.exit_code, document)
+    assert "result" in document, document
+    return document["result"]

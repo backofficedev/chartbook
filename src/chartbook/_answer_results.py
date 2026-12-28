@@ -1,7 +1,7 @@
 """The ``result`` of each command with ``--json``, made from what the command found.
 
 What a command finds in a word or two it gives itself, where it finds it
-(``_json.give(path=...)``). What takes more is made here, out of the
+(``_answer.give(path=...)``). What takes more is made here, out of the
 command's way. The same thing has the same key in every answer:
 :mod:`chartbook._answer_shapes` says what each key is.
 """
@@ -67,7 +67,7 @@ class Results:
     def searched(self, query: str, found: dict, shown: list) -> None:
         extra = ("snippet", "collection", "lead_id", "note_count")
         self.give(
-            query=query, total=found["total"],
+            query=query, match_count=found["total"],
             results=[{**listed_asset(one), "tags": list(one.get("tags") or []), **{key: one.get(key) for key in extra}} for one in shown],
             by_kind=found["by_type"], by_pipeline=found["by_pipeline"],
         )
@@ -80,9 +80,9 @@ class Results:
             return [{"field": name, **change} for name, change in changed.items()]
 
         self.give(
-            same=not any(found.values()), index=fields(found["envelope"]), added=[line(one) for one in found["added"]],
-            removed=[line(one) for one in found["removed"]],
-            changed=[{**line(one), "said": one["words"], "fields": fields(one["fields"])} for one in found["changed"]],
+            same=not any(found.values()), index_changes=fields(found["envelope"]), added_assets=[line(one) for one in found["added"]],
+            removed_assets=[line(one) for one in found["removed"]],
+            changed_assets=[{**line(one), "said": one["words"], "changes": fields(one["fields"])} for one in found["changed"]],
         )
 
     def staged(self, pipeline: str, folder, count: int, summary: dict, in_a_source: list, reviews: list, dead: list) -> None:
@@ -125,11 +125,11 @@ class Results:
     def citations(self, results: list, macros: list, appendices) -> None:
         """``claims check-tex``: every ``\\cbcheck``, and each other macro that names nothing."""
         wrong = [{
-            "macro": one.kind, "number": None, "file": Path(one.file), "line": one.line, "written": one.written, "ref": one.ref or None, "passed": False,
+            "macro": one.kind, "number": None, "file": Path(one.file), "line": one.line, "cited": one.written, "ref": one.ref or None, "passed": False,
             "unchecked": False, "message": one.message, "stored_value": None, "stored_unit": None, "content_hash": None, "warnings": [],
         } for one in macros]
         checked = [{
-            "macro": "cbcheck", "number": one.index, "file": Path(one.hit.file), "line": one.hit.line, "written": one.hit.written,
+            "macro": "cbcheck", "number": one.index, "file": Path(one.hit.file), "line": one.hit.line, "cited": one.hit.written,
             "ref": one.resolved_ref or one.hit.raw_ref or None, "passed": one.ok, "unchecked": bool(one.unchecked), "message": one.message or None,
             "stored_value": one.stored_value, "stored_unit": one.stored_unit, "content_hash": one.content_hash, "warnings": list(one.warnings),
         } for one in results]
@@ -143,7 +143,7 @@ class Results:
             id=asset_id(found["source"]),
             assets=[{"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"]} for one in found["impacted_assets"]],
             citations=[
-                {"file": Path(base) / one["file"], "line": one["line"], "macro": one["macro"], "written": one["written"] or None, "id": asset_id(one["claim"])}
+                {"file": Path(base) / one["file"], "line": one["line"], "macro": one["macro"], "cited": one["written"] or None, "id": asset_id(one["claim"])}
                 for one in found["impacted_tex"]
             ],
             depth_capped=found["depth_capped"],
@@ -160,7 +160,7 @@ class Results:
                 "auditor": one["auditor"], "passed": one["ok"], "summary": one["summary"] or None, "data": one["data"],
                 "findings": [_about(finding, "code", "severity", "message", "details") for finding in one["findings"]],
             } for one in found["plugin_results"]],
-            problems=found["problems"], outputs_check=output_locks(root, found.get("output_locks")),
+            problems=[{"message": one} for one in found["problems"]], outputs_check=output_locks(root, found.get("output_locks")),
         )
 
     def lineage(self, found, rehashed: bool) -> None:
@@ -222,7 +222,7 @@ class Results:
     def checked(self, manifest, problems: list, not_built: list) -> None:
         """``run --check``."""
         def line(one) -> dict:
-            return {"file": Path(one.file), "table": one.table or None, "field": one.field or None, "message": one.message}
+            return {"file": Path(one.file), "section": one.table or None, "field": one.field or None, "message": one.message}
 
         self.give(path=manifest, passed=not problems, problems=[line(one) for one in problems], not_built=[line(one) for one in not_built])
 
@@ -241,7 +241,7 @@ class Results:
     def upgraded(self, plan, diff: str, written: bool, undecided) -> None:
         self.give(
             written=written, diff=diff, old_catalog=plan.old_catalog,
-            files=[{"path": one.path, "changed": one.changed, "by_hand": list(one.by_hand)} for one in plan.files],
+            manifests=[{"path": one.path, "changed": one.changed, "by_hand": list(one.by_hand)} for one in plan.files],
             undecided_notebooks=[{"path": path, "name": name} for path, name in undecided],
         )
 
@@ -285,7 +285,7 @@ class Results:
             return dict(zip(("pipeline", "commit", "made_at"), one))
 
         self.give(
-            **found, copied=[line(one) for one in done.copied], already_there=[line(one) for one in done.there],
+            **found, snapshots=[line(one) for one in done.copied], already_there=[line(one) for one in done.there],
             refused=[{"name": str(what), "message": str(why)} for what, why in done.refused], size_bytes=done.size_bytes,
         )
 
@@ -325,7 +325,7 @@ class Results:
             kept=[line(one, taken, own_size(taken), why) for one in plans for taken, why in one.kept],
             going=[line(one, taken, one.sizes[str(taken.path)], why) for one in plans for taken, why in one.going],
             left_alone=[
-                {"store": one.entry.name, "pipeline": pipeline, "path": record.parent.parent, "file": str(file), "missing_count": count}
+                {"store": one.entry.name, "pipeline": pipeline, "path": record.parent.parent, "missing": str(file), "missing_count": count}
                 for one in plans for pipeline, (record, file, count) in sorted(one.plan.held_back.items())
             ],
             left_over=[{"store": one.entry.name, "size_bytes": one.left_over} for one in plans if one.left_over],
@@ -425,7 +425,7 @@ def made_snapshot(report) -> dict:
         "path": taken.path.parent.parent, "complete": None if kept is None else not kept.increment, "file_count": None if kept is None else kept.files,
         "size_bytes": None if kept is None else kept.size_bytes, "added_bytes": None if kept is None else kept.own_bytes,
         "asset_ids": [asset_id(one, taken.pipeline) for one, record in taken.assets.items() if record.get("content_hash")],
-        "not_built": left(report.not_built, "declared_path"), "new_versions": left(report.new_versions, "version"),
+        "not_built": left(report.not_built, "declared_path"), "new_versions": left(report.new_versions, "version_name"),
         "rows_not_hashed": left([*report.not_hashed, *report.not_hashed_now]),
         "documents_skipped": [{"name": name, "message": why} for name, why in report.documents_skipped],
         "index_skipped": report.index_skipped or None,
@@ -463,7 +463,7 @@ def audited_asset(found: dict) -> dict:
         "lock_errors": found["lock_errors"], "own_reviews": reviewed(found["own_reviews"]) if found["own_reviews"] else None,
         "cone": [reviewed(one) for one in found["cone_assets"]], "open_holes": [asset_id(one) for one in found["open_holes"]],
         "shared_sources": [{"id": asset_id(one["source_id"]), "shared_by": [asset_id(by) for by in one["shared_by"]]} for one in found["shared_sources"]],
-        "unprovenanced": [asset_id(one) for one in found["unprovenanced_upstream"]],
+        "unprovenanced_ids": [asset_id(one) for one in found["unprovenanced_upstream"]],
         "verifiers": [{key: one.get(key) for key in ("tool", "target", "status", "message", "exit_code", "stdout", "stderr", "note")} for one in found["verifiers"]],
         "licenses": [{"id": asset_id(one["asset_id"]), "expiration": one["expiration"], "expired": one["expired"], "message": one["message"]} for one in found["license_issues"]],
         "unresolved": found["unresolved_upstream"],

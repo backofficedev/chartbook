@@ -459,7 +459,7 @@ def test_cli_get_docs_takes_a_scoped_id_and_a_repository_url(tmp_path):
     from click.testing import CliRunner
 
     from chartbook.cli import _split_docs_id, main
-    from tests.fixtures import create_catalog_project, publish_catalog
+    from tests.fixtures import answer, create_catalog_project, publish_catalog
 
     root = create_catalog_project(tmp_path / "catalog_scoped", pipeline_ids=["pipeline_s"])
     manifest = root / "pipelines" / "pipeline_s" / "chartbook.toml"
@@ -469,7 +469,7 @@ def test_cli_get_docs_takes_a_scoped_id_and_a_repository_url(tmp_path):
     catalog = ["--catalog", str(publish_catalog(root))]
     listed = CliRunner().invoke(main, ["ls", "--json", *catalog])
     assert listed.exit_code == 0, listed.output
-    (pipeline_id,) = [r["id"] for r in json.loads(listed.output) if r["kind"] == "pipeline"]
+    (pipeline_id,) = [r["id"] for r in answer(listed)["pipelines"]]
     assert pipeline_id == "acme/pipeline_s"
     for id_given in (f"{pipeline_id}:chart/chart_0_0", f"https://github.com/{pipeline_id}:chart/chart_0_0"):
         chart = CliRunner().invoke(main, ["get-docs", id_given, *catalog])

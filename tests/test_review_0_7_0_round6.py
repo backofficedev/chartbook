@@ -13,6 +13,7 @@ from click.testing import CliRunner
 from chartbook import lock
 from chartbook.cli import main
 from chartbook.missing import _quoted
+from tests.fixtures import answer
 from tests.test_claims_lock import _commit, _git, _write_toml
 from tests.test_claims_lock import finm_upstream  # noqa: F401 - fixture
 from tests.test_review_0_7_0_round5 import _files, _paper, _report, _write, cache, store, work  # noqa: F401 - fixtures
@@ -371,18 +372,16 @@ def test_c15_json_keys(work, store):
     import json
 
     folder = _paper_in_a_folder(work, "R2 \\cbcheck{0.31}{claim/fitc#r2} \\cbval{claim/fitc}{nope} \\cbtable{nope}.\n")
-    audit = json.loads(_cli("audit", "--json", "--project-dir", str(folder)).stdout)
+    audit = answer(_cli("audit", "--json", "--project-dir", str(folder)))
     assert "claims" not in audit
-    assert {(a["asset"], a["kind"]) for a in audit["assets"]} >= {("acme/paper:claim/fitc", "claim")}
-    rows = json.loads(_cli("claims", "check-tex", "--json", "--project-dir", str(folder)).stdout)
-    by_kind = {row["kind"]: row for row in rows}
+    assert {(a["id"], a["kind"]) for a in audit["assets"]} >= {("acme/paper:claim/fitc", "claim")}
+    rows = answer(_cli("claims", "check-tex", "--json", "--project-dir", str(folder)))["citations"]
+    by_kind = {row["macro"]: row for row in rows}
     assert set(by_kind) == {"cbcheck", "cbval", "cbtable"}
     assert by_kind["cbval"]["ref"] == "claim/fitc#nope" and by_kind["cbtable"]["ref"] == "table/nope"
-    assert by_kind["cbcheck"]["index"] == 1
+    assert by_kind["cbcheck"]["number"] == 1
     failed = _cli("claims", "get", "claim/nope#x", "--json", "--project-dir", str(folder))
-    assert failed.exit_code == 1 and failed.stdout == ""
-    reference = (Path(__file__).resolve().parents[1] / "docs_src" / "reference" / "claims-and-tables.md").read_text(encoding="utf-8")
-    assert "`asset`, `kind`, `name`" in reference and "`cbcheck`, `cbval`, `cbtable`, `cbchart`" in reference
+    assert failed.exit_code == 1 and "result" not in json.loads(failed.stdout)
 
 
 # C16 -------------------------------------------------------------------------------------------

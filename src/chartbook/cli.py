@@ -86,6 +86,13 @@ class _Group(click.Group):
             raise click.UsageError(f"`{old}` is `{new}` now. Try: {' '.join([new, *rest])}", ctx)
         return super().parse_args(ctx, args)
 
+    def resolve_command(self, ctx, args):
+        """The command that follows, where `--json` was not typed before it: `chartbook ls --json charts` is told its order, as every other is."""
+        found = super().resolve_command(ctx, args)
+        if ctx.get_parameter_source("json") is click.core.ParameterSource.COMMANDLINE:
+            _json_goes_after_the_command(ctx, ["--json", *args])
+        return found
+
 
 #: A group made with no class of its own is one too, so that its commands get `--json`
 _Group.group_class = _Group
@@ -105,7 +112,7 @@ def _json_goes_after_the_command(ctx, args: list) -> list:
         return args
     if {"--help", "--version"} & set(args[:first]):
         return [word for word in args[:first] if word != "--json"] + args[first:]
-    after = " ".join(args[first:]) or "COMMAND"
+    after = " ".join(word for word in args[first:] if word != "--json") or "COMMAND"
     raise click.UsageError(f"`--json` goes after the command. Try: {ctx.command_path} {after} --json", ctx)
 
 
@@ -530,7 +537,7 @@ def _say_site_look() -> None:
 
     line = describe_site_look()
     if line:
-        click.echo(line)
+        click.echo(line, err=True)
 
 
 def _default_catalog_path():
@@ -2011,7 +2018,7 @@ def path_command(ref, kind, project_dir, list_files):
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     if _answer:
-        _answer.give(path=None if list_files else found, files=list(found) if list_files else None)
+        _answer.give(path=None if list_files else found, paths=list(found) if list_files else None)
         return
     # Nothing but the paths on stdout: this output gets captured
     for asset_path in found if list_files else [found]:
@@ -2082,7 +2089,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
                 project_dir=project_dir,
             )
         if _answer:
-            _answer.give(path=report, changed=changed, assets=[f"{one.pipeline_id}:dataframe/{one.dataframe_id}" for one in described])
+            _answer.give(path=report, changed=changed, asset_ids=[f"{one.pipeline_id}:dataframe/{one.dataframe_id}" for one in described])
     except (FileNotFoundError, NotADirectoryError) as e:
         click.echo(f"Error: {e}", err=True)
         import sys
@@ -2925,7 +2932,7 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
         store = shown_store_url(get_store_url())
     except (ValueError, OSError) as e:
         return _handle_catalog_error(e)
-    if ask and _can_ask():
+    if ask and _answer is None and _can_ask():
         click.echo("No catalog yet" + (", to show it in." if to_show_a_snapshot else "."), err=True)
         try:
             agreed = _confirm(f"Create one over your store at {store}?", default=True)
@@ -3654,7 +3661,7 @@ def data_get_docs(pipeline, dataframe, catalog):
     try:
         docs = get_docs_page(pipeline, parse_asset_ref(dataframe, kind="dataframe"), catalog_path=catalog)
         if _answer:
-            _answer.give(text=docs)
+            _answer.give(text=docs, path=None)
             return
         click.echo(docs.rstrip("\n"))
     except (KeyError, ValueError, StoreError) as e:
@@ -3951,10 +3958,11 @@ def _echo_pin_report(report, listed=()):
         one = len(followed) == 1
         click.echo(
             f"{len(followed)} link(s) in use (chartbook.links.toml): the build reads {', '.join(followed)} from "
-            f"{'its working folder' if one else 'their working folders'}, not from {'its pin' if one else 'their pins'}."
+            f"{'its working folder' if one else 'their working folders'}, not from {'its pin' if one else 'their pins'}.",
+            err=True,
         )
     elif linked:
-        click.echo(f"{len(linked)} link(s) in place, not used here.")
+        click.echo(f"{len(linked)} link(s) in place, not used here.", err=True)
 
     by_dependency = {}
     for event in report.events:
@@ -6714,7 +6722,7 @@ def store_info(store_name):
             if _answer:
                 from chartbook.config import get_cache_path
 
-                _answer.give(catalog=configured.catalog, cache=get_cache_path(), origin="catalog", stores=[])
+                _answer.give(catalog=configured.catalog, cache=get_cache_path(), set_by="catalog", stores=[])
             with code_remembered():
                 for entry in entries:
                     about = _answer.stores_info(entry) if _answer else {}
@@ -6806,7 +6814,7 @@ def store_info(store_name):
         said_by += "; nothing is there yet"
     what = {"folder": "a folder", "s3": "an S3 bucket"}.get(kind, f"a {kind}:// store")
     if _answer:
-        _answer.give(catalog=None, cache=cache, origin=origin, stores=[])
+        _answer.give(catalog=None, cache=cache, set_by=origin, stores=[])
     click.echo(f"Store: {shown}")
     click.echo(f"  {what}, {said_by}")
     if not_usable is not None:
@@ -8656,7 +8664,7 @@ def store_forget(email, project, yes):
         raise click.ClickException(_said(error)) from None
     if _answer:
         _answer.give(
-            notes=[
+            forgotten=[
                 {"store": name, "person": roots[0].person, "project": of, "last_used": max(root.last_used for root in roots) or None}
                 for (name, of), (_, roots) in sorted(found.items())
             ],
@@ -9158,7 +9166,8 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
         return
     click.echo(
         f"It is still trusted to {now}, by {', and '.join(by)}"
-        + ("; `chartbook trust --forget` with that folder (or --repository) takes it out." if not by[0].startswith(("CI", config.TRUST_ENV_VAR)) else ".")
+        + ("; `chartbook trust --forget` with that folder (or --repository) takes it out." if not by[0].startswith(("CI", config.TRUST_ENV_VAR)) else "."),
+        err=True,
     )
 
 
@@ -9267,7 +9276,7 @@ def install_claude_skill(force, project):
 
     def found(changed: bool) -> None:
         if _answer:
-            _answer.give(path=target_dir, files=sorted(expected_names), changed=changed, version=__version__, version_before=before)
+            _answer.give(path=target_dir, paths=[target_dir / name for name in sorted(expected_names)], changed=changed, version=__version__, version_before=before)
 
     try:
         existed = target_dir.is_dir() and (any(_visible_files()) or old_stamp.is_file())
@@ -9399,7 +9408,7 @@ def install_agents(ctx, force):
             f"The skill in {claude_skill.shown(yours)} is for ChartBook {newer}, newer than this one, {__version__}. "
             "Left as it is (--force installs this version's)."
         )
-        skill = {"path": yours, "files": None, "changed": False, "version": newer, "version_before": newer}
+        skill = {"path": yours, "paths": None, "changed": False, "version": newer, "version_before": newer}
     else:
         try:
             ctx.invoke(install_claude_skill, force=force, project=False)
@@ -10840,7 +10849,7 @@ def _others_who_read(stores, pipeline: str, to: str) -> list:
         with contextlib.suppress(StoreError, OSError, ValueError):  # what cannot be read, the move itself says
             for root in entry.store.roots():
                 if root.person and not same_person(root.person, person) and any(item[0] == pipeline for item in root.snapshots or ()):
-                    found.add(f"{_printable(root.person)}, {_printable(root.project)}")
+                    found.add((root.person, root.project))
     return sorted(found)
 
 
@@ -10870,12 +10879,12 @@ def store_move(pipeline, to, keep, dry_run, no_route):
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
     if readers and count and not keep:
-        click.echo(f"Used by {'; '.join(readers)}. {'They need' if len(readers) > 1 else 'That project needs'} {to} in the catalog too, or --keep leaves a copy where it is.")
+        click.echo(f"Used by {'; '.join(f'{_printable(person)}, {_printable(project)}' for person, project in readers)}. {'They need' if len(readers) > 1 else 'That project needs'} {to} in the catalog too, or --keep leaves a copy where it is.", err=True)
     rerouted = bool(not no_route and stores.catalog and sent_to != [to])
     if _answer:
         _answer.give(
             pipeline=pipeline, store=to, dry_run=dry_run, moved=bool(count) and not dry_run and not keep, copied=bool(count) and not dry_run,
-            snapshot_count=count, size_bytes=size, rerouted=rerouted, used_by=readers if count else [],
+            snapshot_count=count, size_bytes=size, rerouted=rerouted, used_by=[{"person": person, "project": project} for person, project in readers] if count else [],
         )
     if count == 0:
         click.echo(
@@ -10885,7 +10894,7 @@ def store_move(pipeline, to, keep, dry_run, no_route):
         return
     click.echo(f"{'Would move' if dry_run else 'Copied' if keep else 'Moved'} {count} snapshot(s), {_format_bytes(size)}, to {to}.")
     if not keep and not dry_run:
-        click.echo("Paths previously printed from source stores may be gone; resolve them again with `chartbook path`.")
+        click.echo("Paths previously printed from source stores may be gone; resolve them again with `chartbook path`.", err=True)
 
 
 if __name__ == "__main__":

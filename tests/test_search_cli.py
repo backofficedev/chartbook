@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from chartbook.cli import main
 from chartbook.search import normalize_kind, search_records
+from tests.fixtures import answer
 
 
 def test_normalize_kind_aliases():
@@ -97,8 +98,8 @@ tags = ["macro"]
     # Filter by --type data --json
     res = runner.invoke(main, ["search", "--project-dir", str(proj), "--type", "data", "--json"])
     assert res.exit_code == 0, res.output
-    payload = json.loads(res.output)
-    assert payload["total"] == 1
+    payload = answer(res)
+    assert payload["match_count"] == 1
     assert payload["results"][0]["id"] == "demo/pipe:dataframe/gdp"
 
     # Query + --tag + --sort name
@@ -114,7 +115,7 @@ tags = ["macro"]
     # Subsequence does not false-match across pipeline prefix on short queries like "CPI"
     res4 = runner.invoke(main, ["search", "CPI", "--project-dir", str(proj), "--json"])
     assert res4.exit_code == 0, res4.output
-    assert json.loads(res4.output)["total"] == 0
+    assert answer(res4)["match_count"] == 0
 
 
 def test_a_column_is_found_after_a_name_and_before_a_write_up():

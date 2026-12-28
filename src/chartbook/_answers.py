@@ -197,6 +197,14 @@ class Answer(Results):
         return said if self._failure is not None else said[:-1]
 
 
+def refuse(said: str, arguments: list) -> None:
+    """Write the document of a command that was not run at all, as the launcher stops one (:mod:`chartbook._launcher`)."""
+    if asked(arguments) and sys.stdout is not None:
+        from chartbook.cli import main
+
+        write(document(command_of(main, arguments), error=_parted(said)), sys.stdout)
+
+
 def _parted(text: str) -> tuple:
     """A message as its first line, and the rest of it: what is wrong, and what to do."""
     first, _, rest = text.strip().partition("\n")

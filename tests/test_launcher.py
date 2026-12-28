@@ -22,6 +22,7 @@ import pytest
 import chartbook
 from chartbook import _launcher
 from chartbook.__about__ import __version__
+from chartbook._answer_shapes import wrong_with
 from tests.small_client import make_environment
 
 WINDOWS = sys.platform == "win32"
@@ -413,6 +414,21 @@ class TestAProjectWithOnlyTheClient:
         for arguments in (["run"], ["ls"], ["run", "--help"]):
             done = _run(client, *arguments)
             assert (done.returncode, done.stdout, done.stderr) == (1, "", NO_TOOL), arguments
+
+    def test_with_json_what_stops_it_is_the_document(self, client, tmp_path):
+        """A script that asked for JSON reads why there is none of what it asked for, and is not left with nothing to parse."""
+        gone = str(tmp_path / "gone" / "chartbook")
+        for arguments, variables, command, message in (
+            (["ls", "versions", "--json"], {}, "ls versions", "This needs the ChartBook tool, which isn't on this computer."),
+            (["run", "--json"], {"CHARTBOOK_TOOL": gone}, "run", f"CHARTBOOK_TOOL names {gone}, and there is no such file."),
+            (["no-such-command", "--json"], {}, None, "This needs the ChartBook tool, which isn't on this computer."),
+        ):
+            done = _run(client, *arguments, **variables)
+            said = json.loads(done.stdout)
+            assert not wrong_with(said), wrong_with(said)
+            assert (done.returncode, said["ok"], said["command"], said["error"]["message"]) == (1, False, command, message)
+            assert message in done.stderr
+            assert "uv tool install chartbook-cli" in said["error"]["hint"] or "unset it" in said["error"]["hint"]
 
     def test_in_a_conda_environment_pip_is_named_too(self, tmp_path):
         """Someone with conda alone was sent to two installers they do not have (0.9.0's review)."""

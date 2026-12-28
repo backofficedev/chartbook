@@ -11,7 +11,7 @@ from click.testing import CliRunner
 from chartbook import config, incremental
 from chartbook.build_docs import generate_docs
 from chartbook.cli import main
-from tests.fixtures import create_pipeline_project
+from tests.fixtures import answer, create_pipeline_project
 
 
 def _catalog_beside(folder: Path, store: Path) -> Path:
@@ -379,14 +379,12 @@ class TestAudit21ANewestSnapshotWithNoIndexHoldsWhatItHolds:
         note = " ".join(result.output.split())
         assert "Note: the index of the newest snapshot of acme/upstream" in note
         assert "was not recorded when the snapshot was made, so its assets are listed by ID" in note
-        try:
-            apart = CliRunner(mix_stderr=False)
-        except TypeError:  # click 8.2 and later keep stderr apart always
-            apart = CliRunner()
-        listed = apart.invoke(main, ["ls", "--json"])
+        listed = CliRunner().invoke(main, ["ls", "--json"])
         assert listed.exit_code == 0, listed.output
-        assert {"acme/upstream:dataframe/dataframe_0", "acme/upstream:chart/chart_0_0"} <= {r["id"] for r in json.loads(listed.stdout)}
-        assert "Note: the index of the newest snapshot" in listed.stderr
+        found = answer(listed)
+        assert "acme/upstream:dataframe/dataframe_0" in {r["id"] for r in found["dataframes"]}
+        assert "acme/upstream:chart/chart_0_0" in {r["id"] for r in found["charts"]}
+        assert "Note: the index of the newest snapshot" in listed.output
 
 
 class TestAudit21PublishStagesNoPathOfThePublishersMachine:

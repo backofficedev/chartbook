@@ -492,6 +492,16 @@ def _say(text: str) -> None:
         sys.stderr.write(text)
 
 
+def _stop(said: str, arguments: list) -> int:
+    """Say why the command does not run, as a document too where ``--json`` was typed; the exit code."""
+    _say(said)
+    if "--json" in arguments:
+        from chartbook import _answers
+
+        _answers.refuse(said, arguments)
+    return 1
+
+
 def _leave_the_projects_path() -> None:
     """Take what ``PYTHONPATH`` names out of the tool's own search for modules. The scripts it runs still have the variable.
 
@@ -538,16 +548,14 @@ def main() -> int:
                     if sys.stdout is not None:
                         sys.stdout.flush()
                     _say(f"\nThese need the ChartBook tool, which isn't on this computer.\n{_how_to_install()}")
-            _say(f"This needs the ChartBook tool, which isn't on this computer.\n{_how_to_install()}")
-            return 1
+            return _stop(f"This needs the ChartBook tool, which isn't on this computer.\n{_how_to_install()}", arguments)
         if command is None:
             return _run_here()
         if asks_version and not has_tool():
             return _say_versions(command)
         return hand_over(command, arguments)
     except NotTheToolError as error:
-        _say(f"{error}\n")
-        return 1
+        return _stop(f"{error}\n", arguments)
 
 
 if __name__ == "__main__":

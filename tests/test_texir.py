@@ -7,6 +7,7 @@ import pytest
 
 from chartbook import texir
 from chartbook.texir import TexTableError
+from tests.fixtures import answer
 
 ESTTAB = r"""
 {
@@ -400,7 +401,7 @@ class TestInAPipeline:
         assert said.exit_code == 0, said.output
         assert "warning:" in said.output and "p-value is 0.5" in said.output
         as_json = CliRunner().invoke(main, ["claims", "check-tex", str(folder / "paper.tex"), "--json", "--project-dir", str(folder)])
-        assert "p-value is 0.5" in json.loads(as_json.stdout)[0]["warnings"][0]
+        assert "p-value is 0.5" in answer(as_json)["citations"][0]["warnings"][0]
 
     def test_a_table_citing_itself_is_not_its_own_link(self, tmp_path):
         records = _records(_pipeline(tmp_path / "paper"))
@@ -495,11 +496,11 @@ class TestAuditOfAnyKind:
         monkeypatch.chdir(folder)
         result = CliRunner().invoke(main, ["audit", "table/t2", "--json"])
         assert result.exit_code == 0, result.output
-        assert [c["asset"] for c in json.loads(result.output)["assets"]] == ["acme/paper:table/t2"]
+        assert [c["id"] for c in answer(result)["assets"]] == ["acme/paper:table/t2"]
         impact = CliRunner().invoke(main, ["audit", "--impact", "claim/fit", "--json"])
         assert impact.exit_code == 0, impact.output
-        cited = json.loads(impact.output)["impacted_tex"]
-        assert [(c["file"], c["ref"]) for c in cited] == [("_output/t2.tex", "claim/fit#r2")]
+        (cited,) = answer(impact)["citations"]
+        assert Path(cited["file"]).samefile(folder / "_output" / "t2.tex") and cited["id"] == "acme/paper:claim/fit"
 
 
 class TestWhatTheSecurityReviewFound:
