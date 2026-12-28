@@ -571,3 +571,23 @@ def test_the_rule_for_a_file_beside_another_finds_a_wrong_one():
 
     assert wrong('def w(path):\n    new = path.with_name(f"{path.name}.tmp")\n    new.write_text("x")\n    new.replace(path)') == 2
     assert wrong('def w(path):\n    new = path.with_name(f"{uuid.uuid4().hex}.tmp")\n    try:\n        new.replace(path)\n    finally:\n        new.unlink()') == 0
+
+
+def _exact(text: str) -> list:
+    """Each requirement of *text* that names one version alone."""
+    return re.findall(r"(?m)^[^#\n]*?\b([\w.-]+(?:\[[\w,.-]+\])?\s*===?\s*\d[\w.]*)", text)
+
+
+@pytest.mark.parametrize("name", ["pyproject.toml", "requirements.txt"])
+def test_a_new_project_names_no_exact_version(name):
+    """One exact version had no wheel for a new Python, and one held NumPy at a version another package refused (2 past bugs).
+
+    uv and pip then stop, or build for minutes, in a project a person has just made. A lockfile is where one version is named.
+    (``pixi.toml`` and ``environment.yml`` name exact ones, for which the template refuses a Python that they do not have.)
+    """
+    wrong = _exact((ROOT / "template" / "{{cookiecutter.project_slug}}" / name).read_text(encoding="utf-8"))
+    assert not wrong, f"template/…/{name}: write the oldest version that will do, with >=: {', '.join(wrong)}"
+
+
+def test_the_rule_for_exact_versions_finds_one():
+    assert _exact('    "pandas==2.2.3",\nwrds == 3.1.6\n"polars>=1.33",\n# numpy==1\n{% if a == "b" %}\n') == ["pandas==2.2.3", "wrds == 3.1.6"]
