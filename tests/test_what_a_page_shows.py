@@ -505,6 +505,19 @@ def test_publish_stages_the_script_beside_a_chart(tmp_path):
     assert {"pie.html", "plotly.min.js"} <= staged and "outside.js" not in staged
 
 
+def test_publish_stages_no_script_that_the_project_keeps_back(tmp_path):
+    """``publish = false`` keeps a file out of the staged folder, also where a chart that is staged loads it."""
+    folder = tmp_path / "pipe"
+    folder.mkdir()
+    page = '<script src="../inner/data.js"></script><script src="rows.js"></script><script src="draw.js"></script>'
+    _project(folder, '[charts.c]\npath = "./out/c.html"\n[files.inner]\npath = "./inner"\npublish = false\n[files.rows]\npath = "./out/rows.js"\npublish = false\n', {
+        "out/c.html": page, "out/draw.js": "draw()", "out/rows.js": "rows = 1", "inner/data.js": "data = 1",
+    })
+    _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
+    staged = {path.name for path in (tmp_path / "staged").rglob("*") if path.is_file()}
+    assert {"c.html", "draw.js"} <= staged and not {"rows.js", "data.js"} & staged
+
+
 @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
 def test_a_dataframe_with_no_name_has_no_dash_after_its_id(tmp_path, writer):
     folder = _project(tmp_path, '[dataframes.d]\npath = "./d.csv"\n', {"d.csv": "a\n1\n"})
