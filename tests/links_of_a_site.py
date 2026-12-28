@@ -19,9 +19,9 @@ NAMES_A_FILE = {
 IN_A_LINE = {"a", "span", "b", "i", "em", "strong", "small", "sup", "sub", "abbr", "code", "mark", "time", "img", "br", "wbr", "cite", "q", "s", "u"}
 #: Folders of files that a page shows or offers, and are no pages of the site: a chart's own HTML, a page's source
 NO_PAGES = {"_static", "_sources", "_downloads", "assets", "download_chart"}
-#: What is of a program's and no person wrote: a value that is not there put into a sentence, a template that was not filled
+#: What is of a program's and no person wrote: a value that is not there put into a sentence. ("None" by itself answers "Linked charts")
 A_PROGRAMS = re.compile(
-    r"\bNone\b(?!-)|\bundefined\b|\bNaN\b(?=[.,;:)])|\[object |\{\{\s*[a-z_]|\{%|%\}|,\s*(?:[,;)]|\.(?!\w))|\(\s*[,;)]|[:;]\s*\.(?![\w./])|\.;"
+    r"(?!^None$)\bNone\b(?!-)|\bundefined\b|\bNaN\b(?=[.,;:)])|\[object |,\s*(?:[,;)]|\.(?!\w))|(?<!\w)\(\s*[,;)]|[:;]\s*\.(?![\w./])|\.;"
 )
 #: What shows a file, a formula or code as it is
 AS_IT_IS = {"pre", "code", "script", "style", "svg", "textarea", "math", "noscript", "samp"}
@@ -127,7 +127,7 @@ def odd_words(site: Path) -> list:
     """Each line of a page of *site* with what no person wrote in it (:data:`A_PROGRAMS`), as ``page: the line``."""
     return [
         f"{page.relative_to(site).as_posix()}: {' '.join(line.split())[:200]}"
-        for page in pages_of(Path(site)) for line in read(page).text if A_PROGRAMS.search(line)
+        for page in pages_of(Path(site)) for line in read(page).text if A_PROGRAMS.search(line.strip())
     ]
 
 

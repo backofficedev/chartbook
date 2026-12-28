@@ -100,7 +100,7 @@ import unicodedata
 import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
 from chartbook import formats, hashing, jsonfile
@@ -5864,10 +5864,10 @@ def document_paths(
     kept.extend(_copies_of_tracked(directory, {plain for path, plain in asked if path in pictures} - set(names)))
     kept.sort()
     # A path the manifest names, that is there and that git does not track, is said too
+    tracked = {*names, *(str(folder) for name in names for folder in PurePosixPath(name).parents)}
     for path, plain in asked:
-        if path in explicit and os.path.lexists(directory / plain):
-            if not any(name == plain or name.startswith(plain + "/") for name in names):
-                skipped.append((plain, NOT_TRACKED))
+        if path in explicit and os.path.lexists(directory / plain) and plain not in tracked:
+            skipped.append((plain, NOT_TRACKED))
     return kept, skipped
 
 

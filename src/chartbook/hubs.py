@@ -19,7 +19,7 @@ describes it (``shown_from``).
 from __future__ import annotations
 
 import re
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from chartbook import snapshot
 from chartbook.identity import plain_line
@@ -126,6 +126,31 @@ def _pins(pipelines) -> set:
     return pins
 
 
+class _Listed(NamedTuple):
+    """The records of one snapshot's index by what is asked of them for each asset: looked through once, and not again for every asset."""
+
+    #: By ID, in the order they are listed
+    by_id: dict[str, list]
+    #: The columns' own, by the dataframe they are of
+    series: dict[str, list]
+    #: What a chart is made from
+    charted: set[str]
+
+    @classmethod
+    def of(cls, listed) -> _Listed:
+        found = cls({}, {}, set())
+        for record in listed:
+            if not isinstance(record, dict):
+                continue
+            if isinstance(record.get("id"), str):
+                found.by_id.setdefault(record["id"], []).append(record)
+            if record.get("kind") == "Series" and isinstance(record.get("dataframe"), str):
+                found.series.setdefault(record["dataframe"], []).append(record)
+            if record.get("kind") == "Chart" and isinstance(record.get("inputs"), list):
+                found.charted.update(one for one in record["inputs"] if isinstance(one, str))
+        return found
+
+
 def enrich(records, stores, notes=None, *, unpublished_out=None):
     found, unreadable = snapshot.readable_snapshots(stores)
     whole = read_whole(stores, unreadable)
@@ -137,6 +162,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
         if not versions:
             continue
         indexes = [(taken, snapshot._stored_records(taken, stores)) for taken in versions]
+        looked_up = {id(listed): _Listed.of(listed) for _, listed in indexes}
         # The pipeline's README, as the newest snapshot whose index has the pipeline holds it: a catalog's page
         # of the pipeline has no folder to read it from
         for taken, listed in indexes:
@@ -214,7 +240,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 from chartbook.versions import name_of
                 entry["name"] = name_of(taken, found)
                 entry["store"] = stores.name_of(taken.path)
-                own = next((r for r in listed if isinstance(r, dict) and r.get("id") == asset_id), None)
+                own = next(iter(looked_up[id(listed)].by_id.get(asset_id, ())), None)
                 entry["present"] = own is not None or asset_id in held[i]
                 if own is not None:
                     entry.update(_facts(own))
@@ -226,7 +252,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                         entry["no_index"] = no_index[(taken.commit, taken.made_at)]
                 if own is not None and i + 1 < len(indexes) and _records_of(indexes[i + 1][1]):
                     # (An index before that is not there, or cannot be read, says nothing of whether this was added)
-                    before = [r for r in indexes[i + 1][1] if isinstance(r, dict) and r.get("id") == asset_id]
+                    before = looked_up[id(indexes[i + 1][1])].by_id.get(asset_id, [])
                     try:
                         diff = indexdiff.diff({"records": before}, {"records": [own]}, snapshots=True)
                         entry["changes"] = indexdiff.format_diff(diff)
@@ -277,15 +303,13 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if history[0][0] is not versions[0]:
                 # The page is made of an earlier snapshot's index: the newest has none, or does not have the asset
                 hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}
-            hub["series"] = sum(
-                1 for r in history[0][2]
-                if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and r.get("declared") is True
-            )  # documented ones: every column that can be addressed has a Series record
+            columns = looked_up[id(history[0][2])].series.get(asset_id, [])
+            hub["series"] = sum(r.get("declared") is True for r in columns)  # documented ones: every column that can be addressed has a Series record
             if latest["kind"] == "Dataframe":
                 # What each column declares of itself: the pipeline's index has it in a record of its own, which a catalog's does not list
                 said = {}
-                for r in history[0][2]:
-                    if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and isinstance(r.get("column"), str):
+                for r in columns:
+                    if isinstance(r.get("column"), str):
                         declared = {k: kept_for_a_page(r[k]) for k in ("description", "unit", "units", "bounds", "range") if k in r}
                         if declared:
                             said[r["column"]] = declared
@@ -293,10 +317,10 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     hub["series_meta"] = dict(list(said.items())[:STORED_ITEMS])
             if latest["kind"] == "Dataframe":
                 present = set(hub["metadata_present"])
-                current_records = indexes[0][1]
-                if any(isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and r.get("declared") is True for r in current_records):
+                newest = looked_up[id(indexes[0][1])]
+                if any(r.get("declared") is True for r in newest.series.get(asset_id, ())):
                     present.add("series")
-                if any(isinstance(r, dict) and r.get("kind") == "Chart" and isinstance(r.get("inputs"), list) and asset_id in r["inputs"] for r in current_records):
+                if asset_id in newest.charted:
                     present.add("linked_charts")
                 hub["metadata_present"] = sorted(present)
             from chartbook.index import stored_modified_at

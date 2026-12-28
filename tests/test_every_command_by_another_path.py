@@ -74,10 +74,11 @@ WAYS = {
 
 def _plainly(computer: Computer, said: str) -> str:
     """*said* with each folder by one name, and without what is of the moment."""
-    said = without_times(said).replace("\\\\", "/").replace("\\", "/")
+    said = said.replace("\\\\", "/").replace("\\", "/")
     for here in (computer.here / "linked", computer.here):
         for spelled in {here.as_posix(), os.path.realpath(computer.here).replace("\\", "/") + here.as_posix()[len(computer.here.as_posix()):]}:
             said = said.replace(spelled, "HERE")
+    said = without_times(said)
     said = re.sub(r"HERE/(STUDY|UP|LONE|OLD|OUT)\b", lambda name: name[0].lower().replace("here", "HERE"), said)
     said = re.sub(r"(?<=[ `])--project-dir \S+?(?=[`\s,;:]|$)", "", said)
     return re.sub(r"\s+", " ", said.replace(" `", "`")).strip()
@@ -146,3 +147,34 @@ def test_from_a_folder_inside_the_project_it_is_found_or_named(computer):
         if ended.crash or ended.code not in (0, line.code) and "Invalid value for" not in ended.said and str(computer.here / line.where) not in ended.said:
             wrong.append(f"`chartbook {line.args}`: {ended.crash or ended.said.strip()[-400:]} (it wrote {changed})")
     assert not wrong, "these neither work nor say where the project is (errors.no_manifest_said):\n" + "\n".join(wrong)
+
+
+#: Legal in a folder's name on every system, and each one something else to a pattern, a shell, a web address, a format or a page
+AN_ODD_NAME = "Ana's [a-c] 50% of {x} & #2 é"
+
+
+def test_a_folder_with_an_odd_name_is_a_folder_like_any_other(tmp_path_factory, computer, as_plainly_typed):
+    """A project in a folder named ``[a-c]`` was read as a pattern: nothing was found, or one file was taken for many (about 10 past bugs)."""
+    from tests.every_command import new_computer
+
+    odd = new_computer(tmp_path_factory.mktemp("odd").resolve() / AN_ODD_NAME)
+    wrong = []
+    for line in LINES:
+        if line.args.startswith(("init", "docs open")):
+            continue
+        if (line, None) not in as_plainly_typed:
+            as_plainly_typed[line, None] = _outcome(computer, line, None)
+        with odd.as_the_person():
+            other = _outcome(odd, line, None)
+        plain = as_plainly_typed[line, None]
+        # (A path with a space is quoted where it is said)
+        if [_unquoted(part) for part in plain] != [_unquoted(part) for part in other]:
+            wrong.append(f"`chartbook {line.args}` in {line.where}:\n    in a plain folder: {plain}\n  in {AN_ODD_NAME}: {other}")
+    assert not wrong, "the answer is another in a folder with an odd name (glob.escape a folder before a pattern is put after it):\n" + "\n".join(wrong)
+
+
+def _unquoted(part):
+    """*part* of an outcome without its quotes, and without what is of the moment too: the names of commits, and sizes, for a record names its folder."""
+    if isinstance(part, dict):
+        return {_unquoted(name): number for name, number in part.items()}
+    return re.sub(r"\b[0-9a-f]{7,64}\b|\b[\d.]+ [KMG]?B\b", "", part.replace("'", "").replace('"', "")) if isinstance(part, str) else part

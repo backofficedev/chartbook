@@ -23,6 +23,7 @@ from __future__ import annotations
 import array
 import ast
 import base64
+import functools
 import hashlib
 import html
 import importlib.resources
@@ -1222,6 +1223,21 @@ class ReactWriter(SphinxWriter):
 
     # --- the link scheme: the shell's routes ---------------------------------------
 
+    @functools.cached_property
+    def _pipeline_ids(self) -> set:
+        """The pipelines this site has: looked for once, and not again for every link of every page."""
+        return {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+
+    @functools.cached_property
+    def _pages_of_files(self) -> dict:
+        """The page of each notebook and note by its file, for each pipeline: ``asset:<kind>/<name>``."""
+        found: dict = {}
+        for asset in self.records.values():
+            named = (asset.get("location") or {}).get("path")
+            if asset.get("kind") in ("Notebook", "Note") and isinstance(named, str):
+                found.setdefault(asset.get("pipeline"), {})[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
+        return found
+
     def pipeline_key(self, pipeline_id: str) -> str:
         """A pipeline's name in a route: its ID with ``/`` as ``--``, as the versions folder names it."""
         return _slug(pipeline_id)
@@ -1321,7 +1337,7 @@ class ReactWriter(SphinxWriter):
 
         pipe_rec = self.records.get(pipeline_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        pipeline_ids = self._pipeline_ids
         qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
         if err or qref is None:
             return None
@@ -1357,7 +1373,7 @@ class ReactWriter(SphinxWriter):
             return None
         pipe_rec = self.records.get(pipe_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        pipeline_ids = self._pipeline_ids
         return crosslinks.canonical_cb(href, pipe_id, deps, pipeline_ids, owner_claim=owner, require_kind=False)
 
     def _resolve_cb_route(self, link, pipeline_id: str) -> Optional[dict]:
@@ -1367,7 +1383,7 @@ class ReactWriter(SphinxWriter):
 
         if link.error or link.ref is None:
             return None
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        pipeline_ids = self._pipeline_ids
         pipe_rec = self.records.get(pipeline_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
         qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
@@ -1596,11 +1612,7 @@ class ReactWriter(SphinxWriter):
             return {}
         site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {str(page) for page in pipeline.get("site_pages") or []}
-        assets = {}
-        for asset in self.records.values():
-            named = (asset.get("location") or {}).get("path")
-            if asset.get("kind") in ("Notebook", "Note") and asset.get("pipeline") == pipeline.get("id") and isinstance(named, str):
-                assets[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
+        assets = self._pages_of_files.get(pipeline.get("id"), {})
         links = {}
         for written in (targets if targets is not None else link_targets(text)):
             # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)

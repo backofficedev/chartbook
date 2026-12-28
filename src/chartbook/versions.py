@@ -419,7 +419,8 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT, show_reviews: bool
             folder = Path(scratch) / slug(taken.pipeline).split("--")[-1]
             try:
                 # Its documents, charts, notebooks and notes; the data is shown from the snapshot's index
-                laid = snapshots.materialize(taken, folder, store, data=False, published_only=True)
+                with store.reading():  # or the store's records are looked through again for every asset of it
+                    laid = snapshots.materialize(taken, folder, store, data=False, published_only=True)
             except snapshots.StoreNotReadyError as error:
                 # Not all in the store yet, a sync not finished perhaps: tried again next time
                 why = f"it is not all in the store yet: {_one_line(error)}"
