@@ -178,13 +178,19 @@ def _differences(words: _Words, plain: Path, texts: Path, alike) -> list:
     return wrong
 
 
+def _which(record, number: int) -> str:
+    """What tells one record of a list from the others: its ID. A review's is made of its words, so it goes by its time."""
+    said = {**record, **(record.get("fields") or {})} if isinstance(record, dict) else {}
+    return str(said.get("reviewed_at") or said.get("id") or number)
+
+
 def _strings(value, at: str = "") -> list:
     """Every string in a JSON value, with where it is."""
     if isinstance(value, dict):
         return [found for key, inside in value.items() for found in _strings(inside, f"{at}.{key}")]
     if isinstance(value, list):
         # An asset by its ID: a list in the order of the names has another order with other names
-        return [found for number, inside in enumerate(value) for found in _strings(inside, f"{at}[{inside.get('id', number) if isinstance(inside, dict) else number}]")]
+        return [found for number, inside in enumerate(value) for found in _strings(inside, f"{at}[{_which(inside, number)}]")]
     return [(at, value)] if isinstance(value, str) else []
 
 
@@ -251,3 +257,16 @@ def test_every_field_in_the_reference_is_given_a_text_or_says_why_not():
 def test_no_reason_is_kept_for_a_field_that_is_gone():
     assert set(sites.NOT_TEXT) - set(manifest._ASSET_KEYS) == set()
     assert set(sites.PROJECT_NOT_TEXT) - set(manifest.PROJECT_DEFAULTS) - {"id", "requires_chartbook"} == set()
+
+
+@pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+def test_a_description_of_several_blocks_makes_none_in_a_list(writer, tmp_path):
+    """On its own page a description is Markdown, headings and all. In the list of the charts it is one line."""
+    sites.one_of_each(tmp_path / "p")
+    raw = (tmp_path / "p/chartbook.toml").read_text(encoding="utf-8")
+    lists = []
+    for name, said in (("one", "Words."), ("several", "First.\\n\\n# Second\\n\\n- third\\n\\n| a | b |\\n|---|---|\\n| c | d |")):
+        sites.put(tmp_path / "p", "chartbook.toml", raw.replace("[charts.one]\n", f'[charts.one]\ndescription = "{said}"\n'))
+        sites.chartbook(tmp_path / "p", f"docs build -f {tmp_path / name}", writer)
+        lists.append(Counter(kind for page in ("index.html", "cb/charts.html") for kind, _ in _blocks(tmp_path / name / page)))
+    assert lists[0] == lists[1]

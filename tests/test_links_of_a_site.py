@@ -32,6 +32,9 @@ def project(tmp_path):
         sites.put(folder, name, sites.notebook(text) if name.endswith(".ipynb") else text)
         sites.put(folder, f"{name.rpartition('/')[0] or 'pictures'}/a picture.png", sites.PICTURE)
     sites.put(folder, "write_ups/a picture.png", sites.PICTURE)
+    # What a site tool makes no page of, or one of another name: a menu listed them all the same
+    for name in ("README.md", "more/README.md", "more/index.md", "alone/README.md"):
+        sites.put(folder, f"site_pages/{name}", f"# Of {name}\n")
     sites.put(folder, "write_ups/of_an_asset.md", f"## Of an asset\n\n{_links('write_ups')}")
     sites.put(folder, "chart.html", "<html><body><p>a chart</p></body></html>")
     sites.put(folder, "model.bin", b"model")

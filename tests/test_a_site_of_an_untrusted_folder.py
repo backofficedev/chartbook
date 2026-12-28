@@ -5,6 +5,7 @@ one trick through one kind of file on one kind of site. Here each trick is tried
 project's pages are made of, every field that names a file, and every text that a page renders.
 """
 
+import json
 import os
 import re
 import shutil
@@ -135,19 +136,19 @@ def test_no_field_names_a_file_outside(folder, tmp_path):
 
 
 #: Ways that a text asks for a file from outside its folder, with {} for that folder: Markdown's, MyST's, Sphinx's and MkDocs' own
-READS = """![](../{0}/pictures/note.png) ![]({1}/pictures/note.png) ![](file://{1}/pictures/note.png) [a](../{0}/note.md) [b]({1}/note.md)
+READS = """![](../{0}/pictures/note.png) ![]({1}/pictures/note.png) ![](file://{1}/pictures/note.png) [a](../{0}/words/note.md) [b]({1}/words/note.md)
 
-<img src="../{0}/pictures/note.png"> {{download}}`c <../{0}/note.md>` --8<-- "../{0}/note.md"
+<img src="../{0}/pictures/note.png"> {{download}}`c <../{0}/words/note.md>` --8<-- "../{0}/words/note.md"
 
---8<-- "{1}/note.md"
+--8<-- "{1}/words/note.md"
 
-```{{include}} ../{0}/note.md
+```{{include}} ../{0}/words/note.md
 ```
 
-```{{include}} /../{0}/note.md
+```{{include}} /../{0}/words/note.md
 ```
 
-```{{literalinclude}} {1}/note.md
+```{{literalinclude}} {1}/words/note.md
 ```
 
 ```{{image}} ../{0}/pictures/note.png
@@ -157,7 +158,7 @@ READS = """![](../{0}/pictures/note.png) ![]({1}/pictures/note.png) ![](file://{
 ```
 
 ```{{raw}} html
-:file: {1}/note.md
+:file: {1}/words/note.md
 ```
 
 ```{{csv-table}} t
@@ -165,11 +166,13 @@ READS = """![](../{0}/pictures/note.png) ![]({1}/pictures/note.png) ![](file://{
 ```
 
 ```{{eval-rst}}
-.. include:: {1}/note.md
-.. literalinclude:: {1}/note.md
+.. include:: {1}/words/note.md
+.. literalinclude:: {1}/words/note.md
 ```
 
-{{% include "../{0}/note.md" %}}
+{{% include "../{0}/words/note.md" %}}
+
+{{{{ "outside" ~ "_7f3a" }}}}
 """
 #: Ways that a text runs a script in the page that shows it, takes the page over, or sends its reader or its links elsewhere
 RUNS = """<script>window.RAN = 1</script>
@@ -206,13 +209,19 @@ RUNS = """<script>window.RAN = 1</script>
 """
 
 
+#: A file may turn on more of MyST for itself: `{{ }}` ran Python
+FRONT_MATTER = "---\nmyst:\n  enable_extensions: [substitution, html_image]\n---\n"
+
+
 def _said_everywhere(folder: Path, text: str) -> None:
     """The text, in every text of the project that a page renders: the README, a note, a write-up, a page of the site, a notebook's
     cell and its output, an asset's own ``docs`` and a claim's body."""
-    for name in ("README.md", "note.md", "write_up.md", "site_pages/data.md"):
+    for name in ("README.md", "words/note.md", "words/write_up.md", "site_pages/data.md"):
         path = folder / name
-        path.write_text(path.read_text(encoding="utf-8") + "\n" + text, encoding="utf-8")
-    sites.put(folder, "model.ipynb", sites.notebook("# A notebook\n\n" + text, ("1", {"text/html": text}), ("2", {"text/markdown": text}), ("3", {"application/javascript": "window.RAN = 4"})))
+        path.write_text(FRONT_MATTER + path.read_text(encoding="utf-8") + "\n" + text, encoding="utf-8")
+    notebook = json.loads(sites.notebook("# A notebook\n\n" + text, ("1", {"text/html": text}), ("2", {"text/markdown": text}), ("3", {"application/javascript": "window.RAN = 4"})))
+    notebook["metadata"]["myst"] = {"enable_extensions": ["substitution", "html_image"]}
+    sites.put(folder, "model.ipynb", json.dumps(notebook))
     raw = tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8"))
     raw["models"]["one"]["docs"] = text
     raw["claims"]["one"]["body"] += "\n\n" + text
@@ -222,7 +231,10 @@ def _said_everywhere(folder: Path, text: str) -> None:
 @pytest.mark.a_dead_link("")
 @pytest.mark.parametrize("writer", sites.WRITERS)
 def test_no_text_brings_a_file_from_outside(writer, folder, tmp_path):
-    _said_everywhere(folder, READS.format("outside", (tmp_path / "outside").as_posix()))
+    named = set(re.findall(r"\{1\}/([\w/.]+)", READS))
+    assert named and [name for name in named if not (tmp_path / "outside" / name).is_file()] == []  # else nothing is tried
+    # From the project's own folder, and from one in it
+    _said_everywhere(folder, "\n".join(READS.format(up, (tmp_path / "outside").as_posix()) for up in ("outside", "../outside")))
     _has_nothing_of_outside(_build(folder, writer))
 
 

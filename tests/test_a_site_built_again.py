@@ -68,7 +68,7 @@ def _change_file(name: str):
 
             pl.DataFrame({"date": ["2020-01-01", "2021-02-03"], "x": [1.5, 2.5]}).write_parquet(path)
         elif path.suffix == ".png":
-            path.write_bytes(path.read_bytes() + b"\0")
+            path.write_bytes(path.read_bytes()[:-1] + b"\0")  # of the same size
         else:
             text = path.read_text(encoding="utf-8")
             other = text.replace("first", "later").replace("First", "Later").replace("5.02", "5.03").replace("0.1", "0.2").replace("a,1", "a,2")
@@ -126,41 +126,58 @@ def _gone(name: str):
     return lambda folder: (folder / name).unlink()
 
 
-def _changes(folder: Path) -> dict:
-    """Every change, by what it is called: each file of the project, then what is declared."""
+def _changes(folder: Path) -> list:
+    """Every change, by what it is called, in lots of which none hides another: each file of the project, then what is declared."""
     files = subprocess.run(["git", "ls-files"], cwd=folder, check=True, capture_output=True, text=True).stdout.splitlines()
-    changes = {f"another {name}": _change_file(name) for name in files if name not in ("chartbook.toml", ".gitignore", "references.bib")}
-    return {
-        **changes,
-        "an asset of each kind added": _of_each_kind(_add), "every asset renamed": _of_each_kind(_rename), "other tags": _of_each_kind(_tag),
-        "an asset of each kind taken away": _of_each_kind(_drop), "another name for the project": _project_says(name="Again and again"),
-        "a page of the site taken away": lambda folder: (_gone("site_pages/data.md")(folder), sites.put(folder, "site_pages/other.md", "# Other\n")),
-        "no logo": _project_says(logo=""), "a commit": sites.commit,
-    }
+    changes = {f"another {name}": _change_file(name) for name in files if name not in ("chartbook.toml", ".gitignore")}
+    return [
+        changes,
+        # A page added has Sphinx draw every page's menu again, which hid that a name's change did not
+        {"an asset of each kind added": _of_each_kind(_add)}, {"every asset renamed": _of_each_kind(_rename)}, {"other tags": _of_each_kind(_tag)},
+        {"an asset of each kind taken away": _of_each_kind(_drop),
+         "a page of the site taken away": lambda folder: (_gone("site_pages/data.md")(folder), sites.put(folder, "site_pages/other.md", "# Other\n"))},
+        {"another name for the project": _project_says(name="Again and again"), "no logo": _project_says(logo=""), "a commit": sites.commit},
+    ]
 
 
 def _built_again(folder: Path, writer: str, at_once: int) -> None:
     sites.chartbook(folder, "docs build --incremental", writer)
-    changes = list(_changes(folder).items())
-    assert len(changes) > 25
-    for start in range(0, len(changes), at_once):
-        for _, change in (some := changes[start:start + at_once]):
+    lots = [list(lot.items()) for lot in _changes(folder)]
+    assert sum(map(len, lots)) > 25
+    for start, some in enumerate(lot[first:first + at_once] for lot in lots for first in range(0, len(lot), at_once)):
+        for _, change in some:
             change(folder)
         sites.chartbook(folder, "docs build --incremental", writer)
         fresh = folder.parent / f"fresh{start}"
         sites.chartbook(folder, f"docs build -f {fresh} --docs-build-dir {folder.parent / f'built{start}'}", writer)
         _same(" and ".join(name for name, _ in some), _files(folder / "docs"), _files(fresh))
+    # `git checkout` of an older site: newer than what was built, of the same size, and not the same
+    (page := folder / "docs/index.html").write_bytes(page.read_bytes().replace(b"<html", b"<HTML"))
+    sites.chartbook(folder, "docs build --incremental", writer)
+    _same("a page of the site put back", _files(folder / "docs"), _files(fresh))
     before = _stamps(folder / "docs")
     sites.chartbook(folder, "docs build --incremental", writer)
     after = _stamps(folder / "docs")
     assert before == after, "a second build with nothing changed wrote files again"
 
 
-@pytest.mark.parametrize(("writer", "at_once"), [("react", 1), ("sphinx", 5)])
+@pytest.mark.parametrize(("writer", "at_once"), [("react", 1), ("sphinx", 8)])
 def test_a_pipelines_site(writer, at_once, tmp_path):
     """Sphinx takes two seconds a build, so there a few changes are made between two of them: each is of another page."""
     sites.one_of_each(tmp_path / "p")
     _built_again(tmp_path / "p", writer, at_once)
+
+
+def test_every_file_a_page_is_made_of_is_one_that_a_build_looks_at(tmp_path):
+    """A picture of a note, and a script beside a chart, were each a file that ``docs build --incremental`` and ``--watch`` did not know of."""
+    from chartbook.incremental import snapshot_inputs
+    from chartbook.manifest import load_manifest
+
+    folder = tmp_path / "p"
+    sites.one_of_each(folder)
+    there = {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file() and ".git" not in path.parts}
+    looked_at = {Path(path).relative_to(folder).as_posix() for path in snapshot_inputs(load_manifest(folder), folder) if Path(path).is_relative_to(folder)}
+    assert len(there) > 20 and there - looked_at == {".gitignore"}
 
 
 def _new_version(change):
@@ -177,6 +194,8 @@ def _another_pipeline(folder: Path) -> None:
     sites.one_of_each(other)
     raw = _declared(other)
     raw["project"].update(id="acme/other", name="Other")
+    raw["dependencies"] = {"acme/again": {"path": "../p"}}
+    raw["charts"]["one"]["depends_on"] = ["acme/again:dataframe/one"]  # so that its page says what the first one's record does
     _declare(other, raw)
     _new_version(lambda _: None)(other)
 

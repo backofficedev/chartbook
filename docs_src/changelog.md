@@ -228,6 +228,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **An HTML report that keeps its files beside it, as Quarto and R Markdown write one (`report_files/`), has its pictures, styles and fonts** on every site a project builds, and `chartbook publish` stages them. They were left out, and nothing said so. A catalog has only the file that is declared, so `chartbook run --check` says so, and which files a report names that are not there.
 - `chartbook docs build --incremental`, `--watch` and `chartbook catalog build` with Sphinx show the new name of a chart or a dataframe in the menu of every page. Pages that did not change kept the old one, and the page of a tag that nothing has any more stayed.
 - A chart or a dataframe whose ID has `--` in it was shown with a dash on a Sphinx site.
+- In a Sphinx or an MkDocs catalog, the page of a chart made from another pipeline's dataframe listed that dataframe's charts as this pipeline's own, with links to pages that are not there.
+- `chartbook docs build --watch` builds again when a picture of the README changes, or a column's `docs_path` file or a picture in it. It did not look at them.
+- The index page of a Sphinx site lost its list of tags at an incremental build in which no page had changed.
 
 ## [0.8.0] - 2026-12-24
 

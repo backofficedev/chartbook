@@ -2706,7 +2706,8 @@ class SphinxWriter:
                 "file_count", "files", "links_out", "cited_by"}
         shown = {key: value for key, value in record.items() if key not in skip}
         location = record.get("location") or {}
-        # The charts made from this dataframe, by their local names
+        # The charts made from this dataframe, by their local names: they are its pipeline's, and the page may be another's chart
+        shown["linked_charts_of"] = record["pipeline"]
         shown["linked_charts"] = sorted(
             _local_name(other)
             for other_id in self._reversed["used_by"].get(record["id"], [])
@@ -3286,6 +3287,7 @@ class SphinxWriter:
             "name": _as_text(record.get("name")) or _as_text(name),
             "pull_method": _as_text(stored.get("pull_method")),
             "provider_links": _links(stored.get("provider_links")),
+            "linked_charts_of": record["pipeline"],
             "linked_charts": sorted(
                 _local_name(other)
                 for other_id in self._reversed["used_by"].get(record["id"], [])

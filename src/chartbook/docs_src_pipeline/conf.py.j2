@@ -255,7 +255,17 @@ def _tex_table_math(app, pagename, templatename, context, doctree):
         pass
 
 
+def _tags_from_before(app, env):
+    """ABlog reads the posts of an earlier build when it writes a page of one: with none to write, the index lost its list of tags."""
+    from ablog.blog import Blog
+    from ablog.post import register_posts
+
+    if not Blog(app):
+        register_posts(app)
+
+
 def setup(app):
+    app.connect("env-updated", _tags_from_before)
     app.connect("html-page-context", _tex_table_math, priority=400)
     app.connect("config-inited", _never_execute)
     app.connect("config-inited", _no_substitutions)
