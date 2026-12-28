@@ -37,8 +37,8 @@ def _client(monkeypatch):
 
 def _on_the_path(monkeypatch, tmp_path, *names):
     """A ``PATH`` that has these commands, and no other."""
-    folder = tmp_path / "on the path"
-    folder.mkdir(exist_ok=True)
+    folder = tmp_path / "another environment" / "bin"
+    folder.mkdir(parents=True, exist_ok=True)
     for name in names:
         command = folder / (f"{name}.exe" if sys.platform == "win32" else name)
         command.write_text("", encoding="utf-8", newline="\n")
@@ -87,8 +87,19 @@ class TestInAnyOtherEnvironment:
     def test_a_pip_that_is_anothers_is_not_the_one_named(self, here, monkeypatch, tmp_path):
         """The tool in conda's base, and a project's own environment active: `pip` there is the project's."""
         monkeypatch.setattr(_installs, "_its_pip_is_first", ITS_PIP_IS_FIRST)
+        for name in ("CHARTBOOK_RUN_DIR", "UV_RUN_RECURSION_DEPTH"):  # with either, no pip is looked at
+            monkeypatch.delenv(name, raising=False)
         _on_the_path(monkeypatch, tmp_path, "pip")
         assert _installs.install_line(upgrade=True) == f"{_installs._from_here(sys.executable)} -m pip install -U chartbook-cli"
+
+    @pytest.mark.parametrize("mark", [f"lib/python{sys.version_info[0]}.{sys.version_info[1]}", "Lib"])
+    def test_a_system_python_is_told_to_take_it(self, here, monkeypatch, mark):
+        """Debian's, or Homebrew's: `pip install` alone ends in "externally-managed-environment" (PEP 668)."""
+        (here / mark).mkdir(parents=True)
+        (here / mark / "EXTERNALLY-MANAGED").write_text("[externally-managed]\n", encoding="utf-8", newline="\n")
+        assert _installs.install_line(upgrade=True) == "pip install --break-system-packages -U chartbook-cli"
+        (here / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8", newline="\n")
+        assert _installs.install_line(upgrade=True) == "pip install -U chartbook-cli"  # an environment made from it takes what it is given
 
 
 class TestInAUvProject:

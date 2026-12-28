@@ -227,7 +227,24 @@ def _pip_line(environment: str, wanted: str, how: str = "") -> str:
     how = how.replace("--reinstall", "--force-reinstall")
     python = _python_in(environment)
     pip = "pip" if not python or _its_pip_is_first(environment) else f"{_from_here(python)} -m pip"
-    return f"{pip} install {how}{wanted}"
+    anyway = "--break-system-packages " if _is_the_systems(environment) else ""
+    return f"{pip} install {anyway}{how}{wanted}"
+
+
+def _is_the_systems(environment: str) -> bool:
+    """Whether pip installs nothing in an environment unless it is told to (PEP 668), as in the Python of Debian or Homebrew.
+
+    ChartBook is there because somebody told it to: a line that does not
+    ends in an error, and an environment of its own would be a second one.
+    """
+    from glob import escape, glob
+
+    marks = (os.path.join("lib", "python3*", "EXTERNALLY-MANAGED"), os.path.join("Lib", "EXTERNALLY-MANAGED"))
+    if os.path.isfile(os.path.join(environment, "pyvenv.cfg")):
+        return False
+    if _same_folder(environment, sys.prefix):  # one folder may have two Pythons, as /usr has
+        marks = (marks[0].replace("3*", f"{sys.version_info[0]}.{sys.version_info[1]}"), marks[1])
+    return any(glob(os.path.join(escape(environment), mark)) for mark in marks)
 
 
 def _python_in(environment: str) -> str:
