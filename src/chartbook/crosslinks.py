@@ -42,7 +42,7 @@ _SKIP_DIRECTIVES = frozenset({
 })
 
 _COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
-_FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})([^\n]*)$")
+_FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})([^\n]*)\Z")
 _INLINE_CODE_RE = re.compile(r"(`+)(?!`)([^\n]*?)\1(?!`)")
 #: A comment or a code span, whichever starts first, as CommonMark reads them: `<!--` in code opens no comment
 _COMMENT_OR_CODE_RE = re.compile(_COMMENT_RE.pattern + "|" + _INLINE_CODE_RE.pattern, re.S)
@@ -125,7 +125,7 @@ def _blank_preserving_newlines(text: str) -> str:
     return re.sub(r"[^\n]", " ", text)
 
 
-_FENCE_CLOSE_RE = re.compile(r"^[ \t]*(`+|~+|:+)[ \t]*$")
+_FENCE_CLOSE_RE = re.compile(r"^[ \t]*(`+|~+|:+)[ \t]*\Z")
 
 
 class _FirstAtLeast:

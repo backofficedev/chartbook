@@ -62,7 +62,7 @@ class SiteConfig:
     # \s takes in a line break, which ends the Python string the value is
     # rendered into: _validate_text_field refuses one before this is asked.
     SAFE_TEXT_PATTERN: ClassVar[re.Pattern] = re.compile(
-        r"^[a-zA-Z0-9\s\-_.,!?&:'\u00C0-\u00FF]+$"
+        r"^[a-zA-Z0-9\s\-_.,!?&:'\u00C0-\u00FF]+\Z"
     )
 
     # What a value may hold besides what the pattern takes: the copyright
@@ -231,7 +231,7 @@ class SiteConfig:
         return cls(
             title=project.get("name") or "chartbook",
             author=project.get("maintainer", ""),
-            copyright=project.get("copyright") or str(datetime.now().year),
+            copyright=project.get("copyright") or str(datetime.now().year),  # noqa: DTZ005 - the year it is here
             sphinx_theme=sphinx_theme,
             writer=writer,
         )

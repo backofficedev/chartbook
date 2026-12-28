@@ -234,7 +234,7 @@ class _Walker:
         """A node made from records anyone may have written: a gap, not an error, if they are not what they should be."""
         try:
             return make()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - a gap in the graph that says so
             key = entry.get("id") if isinstance(entry, dict) else None
             node = Node(label=_text(key) or "?", kind="unreadable")
             node.gaps.append(f"its record is not one ChartBook wrote ({type(error).__name__}: {error})")

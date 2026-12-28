@@ -1790,7 +1790,7 @@ def check_licenses(
         expiring today.
     :param today: The date to measure from. Defaults to the current date.
     """
-    today = today or date.today()
+    today = today or date.today()  # noqa: DTZ011 - the day it is here
     problems = []
     for pipeline_id in _working_pipeline_ids(manifest):
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
@@ -2491,7 +2491,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                                     read_options=reading.get("read_options"),
                                 )
                                 known_cols |= set(lf.collect_schema().names())
-                            except Exception:  # noqa: BLE001
+                            except Exception:  # noqa: BLE001 - a table that is not built: nothing is said of the link
                                 pass
                     if qref.part not in known_cols and (declared_cols or known_cols):
                         problems.append(
@@ -2548,7 +2548,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                                             f"series '{qref.part}' not found on dataframe '{qref.name}' of dependency '{target_pipe}'.",
                                         )
                                     )
-                        except Exception:  # noqa: BLE001
+                        except Exception:  # noqa: BLE001 - what cannot be read of a dependency says nothing of the link
                             pass
 
         for link in crosslinks.extract_links(text, owner_claim=owner_claim, require_kind=True):
@@ -3338,6 +3338,7 @@ def check_output_locks(
                 f"locked in chartbook.lock outputs but no longer declared or eligible. {lock.orphan_remedy(kind, name, base_dir)}",
             )
         )
+    missing: list = []
     if report.date_col_drift:
         from chartbook.run import date_cols_missing
 

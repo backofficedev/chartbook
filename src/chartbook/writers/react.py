@@ -458,7 +458,7 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
             "rows": [[_jsonable(v) for v in row] for row in frame.tail(PREVIEW_ROWS).reverse().select([_this_column(c) for c in columns]).iter_rows()],
         }
     }
-    if not (date_col and date_col in frame.columns and frame.schema[date_col].is_temporal() and len(frame)):
+    if not (date_col and date_col in frame.columns and frame.schema[date_col].base_type() in (pl.Date, pl.Datetime) and len(frame)):
         return out
     dates = frame[date_col].alias("dates")  # a method of a series named `^a$` reads the name as a pattern too
     first, last = dates.min(), dates.max()
@@ -1236,7 +1236,9 @@ class ReactWriter(SphinxWriter):
         if record["kind"] == "Pipeline":
             return self.pipeline_key(record["id"])
         digest = hashlib.sha256(record["id"].encode("utf-8")).hexdigest()[:10]
-        return f"{self.pipeline_key(record['pipeline'])}--{_SEGMENT.get(record['kind'], 'x')}--{_local_name(record)}--{digest}"
+        # A long ID and a long name each fit in a file's name, and may not together: the hash tells it, so its start will do
+        readable = f"{self.pipeline_key(record['pipeline'])}--{_SEGMENT.get(record['kind'], 'x')}--{_local_name(record)}"[:200]
+        return f"{readable}--{digest}"
 
     def page_path(self, record: dict) -> str:
         """A record's page: a route of the shell, relative to the site's root (the assistant file links it)."""
@@ -1972,9 +1974,9 @@ class ReactWriter(SphinxWriter):
                 pages = self._site_pages(record)
                 index_toc = self._index_toc(record)
                 if pages or index_toc is not None:
-                    site_folder = Path(record["site_dir"]["resolved_path"])
-                    self._site_navigation(record, view, pages, index_toc, site_folder, html_dir)
+                    self._site_navigation(record, view, pages, index_toc, Path(record["site_dir"]["resolved_path"]), html_dir)
                 if pages:
+                    site_folder = Path(record["site_dir"]["resolved_path"])
                     view["pages"] = pages
                     page_links = {
                         page: links
@@ -2461,14 +2463,14 @@ class ReactWriter(SphinxWriter):
             if kind is not None:
                 view["file_kind"] = kind
                 size = path.stat().st_size
+                location = record.get("location") or {}
+                copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
                 if size > MAX_DATA_BYTES:
                     view["too_large"] = size
                 elif suffix == ".svg" and untrusted:
                     view["withheld"] = "svg"
                 else:
-                    location = record.get("location") or {}
                     if location.get("kind") == "file":
-                        copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}{suffix}"
                         if kind != "html":
                             self._copy(path, copy)
                         view["file"] = copy.relative_to(html_dir).as_posix()

@@ -233,6 +233,17 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **`5%` in a text for a stored `0.05` with no unit is told how to store a share,** `{ value = 0.05, unit = "decimal" }`. It said only that 0 pct was expected.
 - A `git` dependency on a repository whose pipelines are in folders of it says so, and how to read one of them. The message gave a folder of ChartBook's own cache.
 - `chartbook store add` of a folder that is not there says to make it, or to look at the drive or the sync.
+- **Every way of reading a dataframe gives the same names, types and values**, for these, where one differed:
+  - JSON lines: a file with more than 32 fields came with its columns in another order on each read, one of many or sparse fields was a single column in `data.sql()`, and whole numbers of both signs were decimals there.
+  - CSV: a column with an `inf` was text in `data.sql()`, and a header with a space or a quote at its edge had another name.
+  - `format="pandas"` stopped at a parquet file with a 128-bit number, or with a list of fixed length that has a gap.
+  - A folder of Arrow IPC files that hold its key as a column too: a key `007` was 7.
+  - `data.sql()` stopped at a query that ends in `; /* a note */`. An `INTERVAL` from DuckDB names its column and what to do, where polars crashed.
+  - A dataframe whose `date_col` is a time of day or a length of time has its preview.
+- **Two names no longer share a file.** Pipelines `a-/b` and `a/-b` had one folder in a store. `chartbook publish` staged `../data/a.csv` and `../../data/a.csv` as one file. On a React site a long ID with a long name made a file name too long for the disk.
+- A snapshot whose documents could not be read from the store is not laid out for a published site. It was, with the documents of assets that are not to be published among them. The same holds where its `chartbook.toml`, or a file that it includes, cannot be read.
+- An ID, a name, a commit or a hash that ends in a line break is refused wherever one is read.
+- The links in the data glimpses' report, and from the diagnostics to a note, lead to what they name.
 
 ## [0.8.0] - 2026-12-24
 

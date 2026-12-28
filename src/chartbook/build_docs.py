@@ -1364,7 +1364,7 @@ def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
     # Sphinx colours its lines on Windows (with colorama) even when they are captured
     stderr = re.sub(r"\x1b\[[0-9;]*m", "", stderr)
     for line in stderr.splitlines():
-        match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)$", line)
+        match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)\Z", line)
         if match is None or match.group("what").startswith(_PLOTLY_FIGURE_SKIPPED):
             continue
         # a site page index_toc.md does not list is built by design; Sphinx before 7.3

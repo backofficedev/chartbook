@@ -893,7 +893,7 @@ def _check_cone_licenses(
     within_days: int = check_mod.DEFAULT_WITHIN_DAYS,
     today: Optional[_dt.date] = None,
 ) -> list[LicenseIssue]:
-    ref_today = today or _dt.date.today()
+    ref_today = today or _dt.date.today()  # noqa: DTZ011 - the day it is here
     issues: list[LicenseIssue] = []
     seen: set[tuple[str, str]] = set()
 
@@ -2013,6 +2013,7 @@ def impact_analysis(
                 if isinstance(pitem, Mapping) and isinstance(pitem.get("ref"), str):
                     _add_edge(pitem["ref"].strip(), rid, "provenance")
 
+    pinned_recs: Mapping = {}
     if is_pipeline:
         pinned_recs, _, _ = _load_pinned_claim_records(base, manifest)
         for pid, prec in pinned_recs.items():

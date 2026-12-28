@@ -339,22 +339,26 @@ def format_file_size(size_bytes):
         return f"{size_mb / 1024:.1f} GB"
 
 
-def heading_to_anchor(heading):
-    """Convert a section heading to its markdown anchor.
+def heading_anchors(headings):
+    """The anchor of each heading of one report, in their order, as GitHub and Sphinx name it.
 
-    :param heading: The heading text to convert.
-    :type heading: str
-    :returns: The markdown anchor link.
-    :rtype: str
+    In small letters, a space as ``-`` and any other sign but ``-`` and ``_``
+    left out: ``acme/rates:my_data`` is ``#acmeratesmy_data``. The second of
+    two alike gets ``-1``, so each place is its own.
+
+    :param headings: Every heading in the report, in order, whether linked to or not.
+    :returns: Their anchors, without ``#``.
     """
-    # Convert to lowercase and replace non-alphanumeric characters with hyphens
-    anchor = heading.lower()
-    anchor = "".join(c if c.isalnum() else "-" for c in anchor)
-    # Remove multiple consecutive hyphens and leading/trailing hyphens
-    while "--" in anchor:
-        anchor = anchor.replace("--", "-")
-    anchor = anchor.strip("-")
-    return anchor
+    anchors, seen = [], set()
+    for heading in headings:
+        plain = "".join(c for c in heading.strip().lower().replace(" ", "-") if c.isalnum() or c in "-_")
+        anchor, number = plain, 0
+        while anchor in seen:
+            number += 1
+            anchor = f"{plain}-{number}"
+        seen.add(anchor)
+        anchors.append(anchor)
+    return anchors
 
 
 def _section_headings(dataframes):
@@ -416,12 +420,14 @@ def create_txt_report(
     for dataframe in dataframes:
         by_pipeline.setdefault(dataframe.pipeline_id, []).append(dataframe)
 
+    # Those of the summary come first, and count: a dataframe may be named as its pipeline is
+    before = ["Data Glimpses Report", "Summary of Dataframes by Pipeline", *by_pipeline]
+    anchors = dict(zip(dataframes, heading_anchors([*before, *(headings[d] for d in dataframes)])[len(before):]))
     for pipeline_id, pipeline_dataframes in by_pipeline.items():
         output_lines.append(f"### {pipeline_id}")
         for dataframe in pipeline_dataframes:
-            anchor = heading_to_anchor(headings[dataframe])
             output_lines.append(
-                f"- [`{dataframe.dataframe_id}`](#{anchor}): {dataframe.name}"
+                f"- [`{dataframe.dataframe_id}`](#{anchors[dataframe]}): {dataframe.name}"
             )
         output_lines.append("")
 

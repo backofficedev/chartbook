@@ -133,3 +133,17 @@ def test_a_chart_with_no_name_is_titled_by_its_key(project, writer_class):
     built = index.build_index(load_manifest(base_dir=project))
     chart = next(r for r in built["records"] if r["id"] == "acme/x:chart/pic")
     assert "# Chart: pic" in writer_class(built, theme="pipeline").page(chart)
+
+
+@pytest.mark.parametrize("name", ["chartbook.toml", "claims.toml"])
+def test_a_snapshot_whose_private_entries_cannot_be_told_is_not_laid_out_for_a_site(tmp_path, name):
+    """A file that says what is private and cannot be read was taken to say that nothing is."""
+    manifest = tmp_path / "chartbook.toml"
+    manifest.write_text('[project]\nid = "acme/a"\nincludes = ["claims.toml"]\n', encoding="utf-8", newline="\n")
+    (tmp_path / "claims.toml").write_text('[claims.secret]\nbody_path = "secret.md"\npublish = false\n', encoding="utf-8", newline="\n")
+    kept = {one: tmp_path / one for one in ("chartbook.toml", "claims.toml", "secret.md")}
+    names, documents = snapshot._unpublished_in_documents(kept)
+    assert "claim/secret" in names and documents == {"secret.md"}
+    kept[name].write_text("[claims.secret\n", encoding="utf-8", newline="\n")
+    with pytest.raises(snapshot.SnapshotError, match=f"{name} cannot be read, so what it does not publish is not known"):
+        snapshot._unpublished_in_documents(kept)

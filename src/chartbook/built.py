@@ -505,7 +505,7 @@ def _is_another(path: Path, before: dict, since: Optional[int], is_root_lock: bo
     try:
         return _lock_inputs_digest(path, companions=False, lists=True) != before["hash"]
     except (OSError, ValueError, StoreError):
-        return True  # no store to ask for the lists
+        return True  # no store to ask for the lists, or it is away
 
 
 def _as_it_is(

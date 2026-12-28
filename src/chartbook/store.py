@@ -1356,7 +1356,7 @@ def today() -> str:
     """The day it is here, as a note says when it was last used: ``2026-12-23``."""
     from datetime import date
 
-    return date.today().isoformat()
+    return date.today().isoformat()  # noqa: DTZ011 - the day it is here
 
 
 def root_document(root: Root) -> dict:
@@ -3027,9 +3027,9 @@ def _write_summary(path: Path, stamp: Optional[tuple], fields: dict, document: d
         "version": _SUMMARY_VERSION, "chartbook": _chartbook_version(), "schema": document.get("schema"),
         "path": str(path), "stamp": list(stamp), "kept": fields,
     }
+    partial = file.with_name(f"{file.stem}.{uuid.uuid4().hex}.part")
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
-        partial = file.with_name(f"{file.stem}.{uuid.uuid4().hex}.part")
         with open(partial, "w", encoding="utf-8", newline="\n") as f:
             # JSON written without indent is one line: a newline in a string is written as \n
             json.dump(head, f)
@@ -3038,7 +3038,7 @@ def _write_summary(path: Path, stamp: Optional[tuple], fields: dict, document: d
             f.write("\n")
         os.replace(partial, file)
     except (OSError, TypeError, ValueError):
-        with contextlib.suppress(OSError, UnboundLocalError):
+        with contextlib.suppress(OSError):
             os.remove(partial)
         return
     parents = Path(os.path.abspath(path)).parents
@@ -6435,9 +6435,9 @@ class _FolderPending(PendingSnapshot):
             its record is not written, and whoever lets it go leaves
             nothing of it (:meth:`discard`).
         """
-        if self.builds_on is not None:
-            on = self.store.pipeline_path(self.pipeline) / self.builds_on
-            its_record = _any_length(on / OWN_DIR / RECORD_FILE)
+        on = None if self.builds_on is None else self.store.pipeline_path(self.pipeline) / self.builds_on
+        its_record = None if on is None else _any_length(on / OWN_DIR / RECORD_FILE)
+        if on is not None and its_record is not None:
             # An increment's record is written only while the record of what it builds on is there. Looked for
             # here, again once this one has looked at what that one has, and a last time just before the record
             gone = BuiltOnGoneError(f"The snapshot {self.store._shown(on)}, which this one builds on, has gone from the store.")
@@ -6456,7 +6456,7 @@ class _FolderPending(PendingSnapshot):
         self._alive()
         self._before_record()
         own.mkdir(exist_ok=True)
-        if self.builds_on is not None:
+        if self.builds_on is not None and on is not None and its_record is not None:
             # One line for a person: where the rest of this snapshot's files are. Before the record, as every file
             # of a snapshot is: nothing is written into a snapshot's folder once its record is
             (own / INCREMENT_FILE).write_text(increment_note(self.pipeline_path.name, self.builds_on), encoding="utf-8", newline="\n")

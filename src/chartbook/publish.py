@@ -243,6 +243,13 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                         inner = Path(full_path.name)
                     root_parts = _clean_parts(found.root.parts)
                     rel = Path("_external", *root_parts, inner) if root_parts else Path("_external", inner)
+                taken = {str(place).casefold() for source, place in publishing_plan.items() if source != Path(os.path.abspath(candidate))}
+                if str(publish_dir / rel).casefold() in taken:
+                    # `../data/a.csv` and `../../data/a.csv` are both data/a.csv without their dots: the second has a mark of its own folder
+                    import hashlib
+
+                    where = hashlib.sha256(str(Path(os.path.abspath(candidate)).parent).encode("utf-8", "surrogateescape")).hexdigest()[:8]
+                    rel = rel.with_name(f"{rel.stem}-{where}{rel.suffix}")
             dest = publish_dir / rel
             if dest.resolve() != full_path:
                 # By the path as declared: a link and its target, both declared, are both staged

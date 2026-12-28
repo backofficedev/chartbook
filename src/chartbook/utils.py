@@ -506,8 +506,8 @@ def most_recent_valid_datapoints(
         if dates_of is None:
             return "N/A", "N/A"
         frame = frame.with_columns(dates_of.alias(date_col))
-    elif not frame[date_col].dtype.is_temporal():
-        return "N/A", "N/A"  # 20200131, as a number, is no count of microseconds
+    elif frame[date_col].dtype.base_type() not in (pl.Date, pl.Datetime):
+        return "N/A", "N/A"  # 20200131, as a number, is no count of microseconds; nor is a time of day or a length of time a date
     elif frame[date_col].dtype != pl.Datetime:
         frame = frame.with_columns(date_expr.cast(pl.Datetime, strict=False).alias(date_col))
     other_cols = [col for col in frame.columns if col != date_col]

@@ -1468,7 +1468,7 @@ def watch(
         except SystemExit:
             # The build already printed why it stopped
             echo("Build failed. Still watching.")
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - said, and watched on
             echo(f"Build failed: {error}. Still watching.")
         else:
             echo(f"Built in {time.monotonic() - started:.1f}s.")
@@ -1478,7 +1478,7 @@ def watch(
     def take_snapshot(previous: dict) -> dict:
         try:
             current = snapshot()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - said once, below
             # Usually a manifest caught mid-edit. Say so once, since nothing
             # can be rebuilt until it loads, and look again at the next poll.
             if str(error) != unreadable["error"]:

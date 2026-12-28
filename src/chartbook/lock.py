@@ -963,7 +963,7 @@ def still_pinned(
                 for taken in builds
             )
         except (OSError, StoreError, snapshot.SnapshotError, KeyError, TypeError, ValueError):
-            read = False  # it cannot be told: kept, which loses nothing
+            read = False  # it cannot be told, as with a store that is away: kept, which loses nothing
         if not read:
             kept[asset_id] = record
     return kept
@@ -3027,7 +3027,7 @@ def your_build(entry: dict, assets: dict, store: Store, snapshots: Callable[[], 
     try:
         found = standins.find(entry, assets, store, snapshots(), folder)
     except (OSError, StoreError, snapshot.SnapshotError):
-        return None  # a store that cannot be read now: said as bytes that are not there
+        return None  # a store that is away or cannot be read now: said as bytes that are not there
     return found if found.snapshot is not None else None
 
 
@@ -3143,7 +3143,7 @@ def whose_trash(store, pipeline: str, commit: str) -> Optional[str]:
             if hasattr(one, "in_trash") and one.in_trash(pipeline, commit):
                 owners.append(one.owner())
         except (StoreError, OSError):
-            continue  # a store that cannot be read now
+            continue  # a store that is away or cannot be read now
     if not owners:
         return None
     return "" if any(not owner or same_person(owner, get_person() or "") for owner in owners) else owners[0]
@@ -3320,7 +3320,7 @@ def note_other_branches(project_dir: Path, project: str, store: Optional[Store] 
             return False, ""
         store = with_dependencies(project_dir, store)
     except (LockError, StoreError, OSError, ValueError):
-        return False, ""  # said by what reads them
+        return False, ""  # said by what reads them, a store that is away too
     return note_this_machine(lock_path, locked, store, pins, only_there=True)
 
 
@@ -3870,6 +3870,7 @@ def verify(
         )
         # Or, for a check (read_results), into a scratch store thrown away, with nothing fetched
         aside: Optional[Store] = None
+        held_aside: set = set()
         companions_aside: set = set()
         if read_results and not fetch and results_pinned_at_a_commit(entry) and any(
             _lacks_bytes(store, record, pinned_pipeline(entry)) for record in assets.values()
@@ -4821,7 +4822,7 @@ def by_its_id(key: str, pinned: Optional[dict], found: Callable[[], list]) -> st
                 (t.pipeline for t in found() if t.same_moment(location["commit"], pinned["snapshot"])), None
             )
         except (StoreError, snapshot.SnapshotError, OSError, ValueError):
-            pipeline_id = None  # a store that cannot be read: the key is said instead
+            pipeline_id = None  # a store that is away or cannot be read: the key is said instead
     if pipeline_id is None and "/" not in key:
         return f'"{key}" = {{ id = "<its ID>" }}'
     if pipeline_id is None or pipeline_id == key:
@@ -7568,7 +7569,7 @@ def _pin_asset(
     try:
         lacking = bool(unsynced and same and names) and store.lacks(old, names, single=single)
     except (OSError, StoreError):
-        lacking = False  # a store that cannot be asked now: said as before
+        lacking = False  # a store that is away or cannot be asked now: said as before
     if lacking:
         # The store has these bytes under another name only: two assets with
         # the same bytes, put back one at a time, or pinned by another
@@ -7578,7 +7579,7 @@ def _pin_asset(
         try:
             stored = store.put(absolute, links=PIN_LINKS, base=within, key=key)
         except (OSError, StoreError):
-            stored = None  # a store this user cannot write, or the file gone: said as before
+            stored = None  # a store that is away or this user cannot write, or the file gone: said as before
         if stored is not None and isinstance(store, _PutLater):
             # Put once the lockfile may be written, and said restored then if that makes it whole
             store.recheck[stored.content_hash] = (asset_id, had, of)
@@ -7851,7 +7852,7 @@ class _PutLater:
             validate_pipeline_id(pipeline)
             pending = self._store.begin(pipeline, commit, snapshot._now(), base=base, made_by="pin")
         except (ValueError, TypeError, StoreError):
-            pending = None  # no pipeline or commit to file it under: an object no pipeline owns
+            pending = None  # no pipeline or commit to file it under: an object no pipeline owns. With the store away, its put below says so
         stored = {}
         try:
             for stand_in, path, links, _, place in held:
@@ -7878,7 +7879,7 @@ class _PutLater:
                     try:
                         put = pending.put(path, place=place_at, links=PIN_LINKS)
                     except (OSError, StoreError):
-                        continue  # gone from the clone since: the table is its bundle, and that is put
+                        continue  # gone from the clone since: the table is its bundle, and that is put (and says so where the store is away)
                     companions.setdefault(asset_id, []).append((which, declared, put))
                     self.drawn.setdefault(asset_id, {})[which] = _companion_as_locked(declared, put.content_hash, put.size_bytes)
             wanted = {put.content_hash for put in stored.values() if put.stored}

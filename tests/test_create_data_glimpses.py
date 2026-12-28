@@ -15,7 +15,7 @@ from chartbook.create_data_glimpses import (
     create_txt_report,
     find_declared_dataframes,
     get_dataset_report,
-    heading_to_anchor,
+    heading_anchors,
 )
 from chartbook.create_data_glimpses import main as create_data_glimpses_main
 from chartbook.manifest import load_manifest
@@ -135,7 +135,7 @@ class TestReports:
         assert "Total dataframes: 2" in report
         assert "## Summary of Dataframes by Pipeline" in report
         assert "### multi_df" in report
-        assert "- [`dataframe_0`](#dataframe-0): Dataframe 0" in report
+        assert "- [`dataframe_0`](#dataframe_0): Dataframe 0" in report
         assert "\n## dataframe_0\n**Name:** Dataframe 0\n**Path:** `" in report
         assert "\n## dataframe_1\n" in report
         assert "### Columns" in report
@@ -170,7 +170,7 @@ class TestReports:
         assert "### pipeline_a" in report and "### pipeline_b" in report
         assert "\n## pipeline_a:dataframe_0\n" in report
         assert "\n## pipeline_b:dataframe_0\n" in report
-        assert "- [`dataframe_0`](#pipeline-a-dataframe-0): Dataframe 0" in report
+        assert "- [`dataframe_0`](#pipeline_adataframe_0): Dataframe 0" in report
 
     def test_unreadable_data_is_reported_in_place(self, pipeline_project):
         declared = find_declared_dataframes(load_manifest(pipeline_project))
@@ -189,9 +189,13 @@ class TestReports:
         report = create_txt_report(declared)
         assert "empty: min=None, max=None, mean=None, median=None" in report
 
-    def test_heading_to_anchor(self):
-        assert heading_to_anchor("pipeline_a:dataframe_0") == "pipeline-a-dataframe-0"
-        assert heading_to_anchor("Repo.Public") == "repo-public"
+    def test_heading_anchors(self):
+        """As GitHub makes them: a link to ``#pipeline-a-dataframe-0`` led nowhere."""
+        assert heading_anchors(["pipeline_a:dataframe_0", "Repo.Public"]) == ["pipeline_adataframe_0", "repopublic"]
+
+    def test_the_summary_links_each_dataframe_to_its_heading(self, pipeline_project):
+        report = create_txt_report(find_declared_dataframes(load_manifest(pipeline_project)))
+        assert "- [`dataframe_0`](#dataframe_0):" in report and "\n## dataframe_0\n" in report
 
 
 class TestCommand:

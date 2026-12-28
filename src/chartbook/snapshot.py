@@ -1785,13 +1785,13 @@ def record_name(subdirectory: str) -> str:
     """The name a pipeline's records are kept under in a store, from its folder in its repository.
 
     The folder names it, with ``--`` for ``/``. A folder whose own name
-    holds ``--``, or is ``_top``, would then be mistaken for another; such
-    a one gets a short hash of itself as well, so that two pipelines never
-    share a name here.
+    holds ``--``, has a ``-`` beside a ``/`` (``a-/b`` and ``a/-b``), or is
+    ``_top``, would then be mistaken for another; such a one gets a short
+    hash of itself as well, so that two pipelines never share a name here.
     """
     clean = subdirectory.strip("/")
     name = clean.replace("/", "--") or TOP
-    if clean and ("--" in clean or name == TOP):
+    if clean and ("--" in clean or "---" in name or name == TOP):
         name += "~" + hashlib.sha256(clean.encode("utf-8")).hexdigest()[:8]
     return name
 
@@ -6029,7 +6029,7 @@ def _process_is_there(number: int) -> bool:
                 return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259  # STILL_ACTIVE
             finally:
                 kernel.CloseHandle(handle)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - taken to run still, which removes nothing of it
             return True
     try:
         os.kill(number, 0)
@@ -6374,6 +6374,11 @@ class Materialized:
 DATA_KINDS = frozenset({"Dataframe", "File", "Model"})
 
 
+def _not_told_private(name: str, error: Exception) -> str:
+    """Why a snapshot is not laid out for a published site: a file that says what is private cannot be read."""
+    return f"The snapshot's {name} cannot be read, so what it does not publish is not known: {error}"
+
+
 def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     """Inspect a snapshot's stored ``chartbook.toml`` (+ ``[project] includes``) for ``publish = false`` assets.
 
@@ -6383,6 +6388,9 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     - ``private_doc_paths`` holds plain relative document paths referenced exclusively by
       ``publish = false`` assets (never manifest/include files or paths shared with a
       ``publish = true`` asset).
+
+    :raises SnapshotError: If one of those files cannot be read. Taken to
+        declare nothing, a site would show what its owner keeps private.
     """
     import fnmatch
     from chartbook import tomlfile
@@ -6394,8 +6402,8 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
         return set(), set()
     try:
         raw = tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT)))
-    except Exception:  # noqa: BLE001 - corrupt/unreadable manifest falls back to normal materialize
-        return set(), set()
+    except Exception as error:  # noqa: BLE001 - whatever it is, what is private is not known
+        raise SnapshotError(_not_told_private(MANIFEST_NAME, error)) from error
     if not isinstance(raw, dict):
         return set(), set()
 
@@ -6429,8 +6437,8 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
                         inc_data = tomlfile.loads(
                             tomlfile.text_of(_read_regular_file(Path(kept[rel_doc]), STORED_INDEX_LIMIT))
                         )
-                    except Exception:  # noqa: BLE001
-                        continue
+                    except Exception as error:  # noqa: BLE001 - as of the manifest itself
+                        raise SnapshotError(_not_told_private(rel_doc, error)) from error
                     if not isinstance(inc_data, dict):
                         continue
                     for section_name in ENTITY_SECTIONS:
@@ -6544,11 +6552,9 @@ def materialize(
     private_doc_paths: set[str] = set()
     kept_docs_preview: Optional[dict] = None
     if published_only and docs_present:
-        try:
-            kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
-            unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
-        except StoreError:
-            kept_docs_preview = None
+        # Not read, it stops here: laid out without this, a site would show what its owner does not publish
+        kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+        unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
 
     def _is_unpublished_asset(asset_key: str, rec: dict) -> bool:
         if not published_only:

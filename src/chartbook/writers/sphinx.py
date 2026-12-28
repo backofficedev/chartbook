@@ -355,9 +355,9 @@ def _readme_body(lines: list) -> str:
             break
     if rest and re.match(r"^ {0,3}#(?:[ \t]|$)", rest[0]):
         rest = rest[1:]
-    elif rest and re.match(r"^ {0,3}<h1[\s>].*</h1>\s*$", rest[0], re.I):
+    elif rest and re.match(r"^ {0,3}<h1[\s>].*</h1>\s*\Z", rest[0], re.I):
         rest = rest[1:]
-    elif len(rest) > 1 and rest[0].strip() and re.match(r"^ {0,3}=+[ \t]*$", rest[1]):
+    elif len(rest) > 1 and rest[0].strip() and re.match(r"^ {0,3}=+\s*\Z", rest[1]):
         rest = rest[2:]
     else:
         while whole and not whole[0].strip():

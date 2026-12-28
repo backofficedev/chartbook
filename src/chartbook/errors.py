@@ -8,7 +8,7 @@ import difflib
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional, Sequence
+from typing import Mapping, NoReturn, Optional, Sequence
 
 import click
 
@@ -62,7 +62,7 @@ class ChartBookError:
 
         return "\n".join(lines)
 
-    def exit_with_message(self) -> None:
+    def exit_with_message(self) -> NoReturn:
         """Print formatted message to stderr and exit with code 1.
 
         :raises SystemExit: Always exits with code 1.
@@ -437,7 +437,7 @@ class UnreadableTableError(ValueError):
         super().__init__(message)
 
 
-def handle_validation_error(error: ValidationError, config_path: Path) -> None:
+def handle_validation_error(error: ValidationError, config_path: Path) -> NoReturn:
     """Handle validation error with user-friendly output.
 
     This function converts a ValidationError to a ChartBookError and
@@ -581,7 +581,7 @@ class MissingSourceFilesError(Exception):
                 warnings.append(f"  - {mf.file_type}: {mf.file_path}")
         return warnings
 
-    def exit_with_message(self) -> None:
+    def exit_with_message(self) -> NoReturn:
         """Print formatted message to stderr and exit with code 1.
 
         :raises SystemExit: Always exits with code 1.

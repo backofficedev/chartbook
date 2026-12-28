@@ -442,7 +442,7 @@ def _v1_project(v1: dict, project_type: str, by_hand: list) -> dict:
     if readme and readme.lstrip("./") != "README.md":
         project["readme"] = readme
     copyright_ = site.get("copyright", "")
-    if copyright_ and copyright_ != str(datetime.now().year):
+    if copyright_ and copyright_ != str(datetime.now().year):  # noqa: DTZ005 - the year it is here
         project["copyright"] = copyright_
     put("logo", site.get("logo_path"))
     put("favicon", site.get("favicon_path"))

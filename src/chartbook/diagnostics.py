@@ -187,6 +187,7 @@ def _build_page_link(object_type: str, identifier: str, pipeline_id: str) -> str
     - ./dataframes/{pipeline_id}/{dataframe_id}.html
     - ./models/{pipeline_id}/{model_id}.html
     - ./files/{pipeline_id}/{files_id}.html
+    - ./{note_id}.html
     - ../index.html (for pipelines, from cb/ up to root)
     """
     pipeline_slug = pipeline_id.replace("/", "--")
@@ -203,7 +204,7 @@ def _build_page_link(object_type: str, identifier: str, pipeline_id: str) -> str
     elif object_type == "claim":
         return f"./claims/{pipeline_slug}/{identifier}.html"
     elif object_type == "note":
-        return f"./notes/{pipeline_slug}/{identifier}.html"
+        return f"./{identifier}.html"
     elif object_type == "pipeline":
         return f"./pipelines/{pipeline_slug}_README.html"
     else:

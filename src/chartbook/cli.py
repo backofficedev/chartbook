@@ -6,6 +6,7 @@ import math
 import sys
 import warnings
 from pathlib import Path
+from typing import NoReturn
 
 import click
 
@@ -1179,7 +1180,7 @@ def _ask_before_running(project_dir, script, may_render, upstream=False) -> str:
     try:
         steps = runner.plan(project_dir, git=False, upstream=upstream)
     except (runner.RunError, ValueError, OSError, StoreError):
-        return "go"  # the run says what is wrong
+        return "go"  # the run says what is wrong, a store that is away too
     try:
         waiting = [
             step for step in steps
@@ -1671,10 +1672,12 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         pass
     from chartbook.store import StoreError
 
+    caught: list = []  # the manifest's warnings
     try:
         # Manifest warnings (e.g. unknown [project] keys) belong in the
         # report, not in Python's warning format
-        with warnings.catch_warnings(record=True) as caught:
+        with warnings.catch_warnings(record=True) as heard:
+            caught = heard
             warnings.simplefilter("always")
             manifest = load_manifest(base_dir=named_dir)
             if manifest["project"]["type"] == "catalog":
@@ -2032,7 +2035,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
         import sys
 
         sys.exit(1)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - said on one line, with exit 1
         click.echo(f"Error generating data glimpses: {e}", err=True)
         import sys
 
@@ -3183,6 +3186,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
             from chartbook import tomlfile
 
             document = tomlfile.parse_for_edit(catalog_toml)
+            unheld = False
             if disabled:
                 unheld = _held_by_no_store(pipeline_id, catalog_toml)
                 notes = document.setdefault("pipelines", tomlkit.table())
@@ -4147,12 +4151,12 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
         if on_refused is not None:
             on_refused()
         raise SystemExit(1)
+    from chartbook import missing
+
     listing, no_order = None, None
     if dependencies is None and report.problems:
         # What it reads that is not in the store, in the order to build it. Not for --update, which
         # wants the newest of each, and not the commit its pin names
-        from chartbook import missing
-
         try:
             listing = missing.after_pin(project_dir, report, echo=click.echo)
         except missing.NoOrder as e:
@@ -4456,7 +4460,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
             try:
                 loop, pipeline_id = lineage.cycle(folder), pipeline_in(folder)
             except (SnapshotError, ValueError, OSError):
-                loop = None
+                loop = pipeline_id = None
             if loop is not None:
                 click.echo(
                     click.style("Error: ", fg="red", bold=True)
@@ -4545,10 +4549,10 @@ def lock_inputs(names, project_dir, moving, check_only):
     if report.refused:
         click.echo(click.style("Error: ", fg="red", bold=True) + report.refused, err=True)
         raise SystemExit(1)
+    from chartbook import missing
+
     listing, no_order = None, None
     if report.problems:
-        from chartbook import missing
-
         try:
             listing = missing.after_pin(folder, report, echo=click.echo)
         except missing.NoOrder as e:
@@ -4749,7 +4753,7 @@ def _explain_os_error(error, snapshot: bool = False):
         try:
             the_store = default_store()
             root = str(getattr(the_store, "root", ""))
-        except Exception:  # pragma: no cover - the store path is unreadable
+        except Exception:  # noqa: BLE001 - the store path is unreadable
             the_store, root = None, ""
         if root and str(getattr(error, "filename", "") or "").startswith(root):
             return _said(
@@ -4777,7 +4781,7 @@ def _run_check(project_dir):
 
     from chartbook.snapshot import pipeline_in
 
-    loop = None
+    loop = pipeline_id = None
     if not report.stops:
         try:
             folder = resolve_project_dir(project_dir)
@@ -5008,12 +5012,12 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                 f"Nothing was written."
             )
         # What the ID was likely meant for, where every store was read and none has it: nothing is written for a slip
+        from chartbook.identity import CAPITALS_COUNT, close_to
+
         meant = near = None
         if not repository:
             with contextlib.suppress(StoreError, OSError):  # a store that cannot be read is said by the pin
                 if pipeline not in stored.ids and not _beside(project_dir, pipeline):
-                    from chartbook.identity import CAPITALS_COUNT, close_to
-
                     near = close_to([one for one in stored.ids if one != itself], pipeline)
                     meant = near if not stored.unread and not stored.unreachable else None
         if meant and meant.casefold() == pipeline.casefold():
@@ -5103,7 +5107,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                 from chartbook.multi_store import with_dependencies
 
                 _lock.write_note(lock_file, _lock.read_lock(lock_file), with_dependencies(lock_file.parent))
-            except Exception:
+            except Exception:  # noqa: BLE001 - the refusal below is what is said; the note is written again by the next pin
                 pass
         click.echo(f"{pipeline} was not added: {manifest_file} is as it was.", err=True)
         if relocked:
@@ -5127,7 +5131,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
             try:
                 nowhere = not repository and pipeline not in stored.ids and not stored.unread and not stored.unreachable
             except (StoreError, OSError, ValueError):
-                nowhere = False  # a store that cannot be read: said by the pin
+                nowhere = False  # a store that is away or cannot be read: said by the pin
             if nowhere and not pinned:
                 # It may be one yet to be built here, or a slip: the project does not build until it is one or the other
                 held = f"the stores hold {', '.join(stored.ids[:8])}{' and more' if len(stored.ids) > 8 else ''}" if stored.ids else "the stores hold no snapshots"
@@ -5968,7 +5972,7 @@ def _offer_to_add(project_dir, report, strict, frozen, added):
             return None
         newest = max(taken, key=lambda one: one.made_at)
     except (ValueError, StoreError, OSError):
-        return None  # none of that name, or several, or a store that cannot be read: the build's error says the rest
+        return None  # none of that name, or several, or a store that is away or cannot be read: the build's error says the rest
     count = "1 snapshot" if len(taken) == 1 else f"{len(taken)} snapshots"
     click.echo(f"{report.failed.id}: its code reads from a pipeline that chartbook.toml does not declare:", err=True)
     click.echo(f"  {found}   (in your store: {count}, the newest of {newest.commit[:7]})", err=True)
@@ -6709,6 +6713,7 @@ def store_info(store_name):
     if folder is None or folder.exists():
         from chartbook.store import StoreError
 
+        the_store = None
         try:
             the_store = store_for_url(url)
             if folder is not None:
@@ -7780,7 +7785,7 @@ def _unused_projects(mine: list) -> dict:
             if not root.old:
                 key = (root.person.casefold(), root.project)
                 last[key] = max(last.get(key, ("", "")), (root.last_used, root.person))
-    long_ago = (date.today() - timedelta(days=UNUSED_DAYS)).isoformat()
+    long_ago = (date.today() - timedelta(days=UNUSED_DAYS)).isoformat()  # noqa: DTZ011 - the day it is here, as a note says it (store.today)
     return {(person, project): day for (_, project), (day, person) in last.items() if day < long_ago}
 
 
@@ -8354,7 +8359,7 @@ def _convert_old_notes(entry, person: str) -> None:
         pins = lock.pins_for_note(path, locked)
         snapshots = set(root.snapshots or ()) | pins.snapshots
         keep_newest = root.keeps_newest()
-        used = date.fromtimestamp((the_store.roots_path() / root.note).stat().st_mtime)
+        used = date.fromtimestamp((the_store.roots_path() / root.note).stat().st_mtime)  # noqa: DTZ012 - the day it was here, as a note says it
         new = dataclasses.replace(
             root, person=person, project=locked.root, last_used=used.isoformat(), note=root_name(root.lockfile, here),
             hashes=tuple(set(root.hashes) | pins.hashes), snapshots=None if keep_newest and not snapshots else tuple(snapshots),
@@ -8550,7 +8555,7 @@ def init(use_git, use_github, public):
     use_git = use_git or use_github
     cwd = Path.cwd()
 
-    def fail(error):
+    def fail(error) -> NoReturn:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
         raise SystemExit(1)
 
@@ -8777,7 +8782,7 @@ def trust(path, render_only, repository, list_, forget):
     if forget and render_only:
         raise click.UsageError("--forget takes a PATH, and --repository; a level means nothing to it.")
 
-    def fail(message):
+    def fail(message) -> NoReturn:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(message), err=True)
         raise SystemExit(1)
 
@@ -9138,7 +9143,7 @@ def install_agents(ctx, force):
     from chartbook import agents, tomlfile
     from chartbook.check import display_path
 
-    def stop(said: str) -> None:
+    def stop(said: str) -> NoReturn:
         click.echo(click.style("Error: ", fg="red", bold=True) + said, err=True)
         raise SystemExit(1)
 
@@ -10463,7 +10468,7 @@ def _say_which_stores_to_move(entries) -> bool:
         try:
             wanted = migrate.plan(the_store.root).needed or migrate_0_5.to_move(the_store.root) or the_store.earlier_layout()
         except (StoreError, OSError):
-            wanted = True  # neither layout, whole: its own command says which, and what to do
+            wanted = True  # neither layout, whole, or away since: its own command says which, and what to do
         if wanted and entry.read_only:
             # Its own command would only say that it is read-only here
             to_move.append(f"  {entry.name}  {the_store}\n      read-only in this catalog: it is moved from a machine whose catalog may write it")
@@ -10548,7 +10553,7 @@ def _store_selection(command, all_stores=False):
                     away.append(entry.name)
                     continue
                 except StoreError:
-                    pass  # the command reports a layout or integrity error below
+                    pass  # a store that is away was said above: the command reports a layout or integrity error below
             if command.name not in ("verify", "info", "export") and entry.read_only:
                 if all_stores and not scoped:
                     click.echo(f"Skipping store {entry.name}: read-only")
