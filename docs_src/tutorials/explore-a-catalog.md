@@ -136,6 +136,8 @@ chartbook catalog open
 :align: center
 ```
 
+A pipeline's **Snapshots** tab lists every snapshot of it in your store. Yours has one so far. After more commits and snapshots, it shows each, and how many assets changed since the one before:
+
 ```{image} ../_static/screenshots/tutorial-versions-light.png
 :alt: A pipeline's Snapshots tab, listing each snapshot with its commit and when it was made
 :class: only-light cb-screenshot
