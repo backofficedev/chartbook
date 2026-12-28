@@ -30,9 +30,24 @@ FINISHED_BY = {"add acme/lone": ("`chartbook lock inputs`", Line("lock inputs"))
 LEFT_LYING = re.compile(r"\.tmp$|\.upgrade$|\.partial$|\.pending$|\.[0-9a-f]{12,32}$")
 
 
-def _wrong_now(computer: Computer, killed: bool) -> list[str]:
+def _cut_short(computer: Computer, finished: dict) -> list[str]:
+    """The files, of any kind, that hold the beginning of what the finished command leaves in them: a file of data or a picture says nothing itself."""
+    wrong = []
+    for plain, names in computer.changed_files().items():
+        for name in names:
+            file = computer.here / name
+            if plain not in finished or name.startswith(WRITTEN_ANEW) or LEFT_LYING.search(name) or not file.is_file():
+                continue
+            now = file.read_bytes()
+            if len(now) < len(finished[plain]) and finished[plain].startswith(now):
+                wrong.append(f"{name} is cut short: {len(now)} bytes of {len(finished[plain])}")
+    return wrong
+
+
+def _wrong_now(computer: Computer, killed: bool, finished: dict) -> list[str]:
     """What must not be, whatever a command was stopped at."""
-    wrong = [one for one in computer.not_whole() if not one.startswith(WRITTEN_ANEW) and not LEFT_LYING.search(one.split(" is cut")[0])]
+    wrong = _cut_short(computer, finished)
+    wrong += [one for one in computer.not_whole() if not one.startswith(WRITTEN_ANEW) and not LEFT_LYING.search(one.split(" is cut")[0])]
     try:
         computer.snapshots()
     except AssertionError as error:
@@ -62,7 +77,7 @@ def _again(computer: Computer, line: Line, whole: set, code: int, killed: bool) 
         whole, now = ({name for name in names if not name.startswith(passed)} for names in (whole, now))
     if ended.code != code and now != whole:
         return [f"typed again: exit {ended.code}: {ended.said[-300:]!r}"]
-    wrong = _wrong_now(computer, killed)
+    wrong = _wrong_now(computer, killed, {})
     if now != whole:
         wrong.append(f"typed again, it leaves out {sorted(whole - now)[:4]}, and leaves {sorted(now - whole)[:4]}")
     return wrong
@@ -86,6 +101,10 @@ def test_what_is_left_is_whole_and_the_same_command_finishes(computer, monkeypat
     first = computer.run(line)
     assert not first.crash and first.code == line.code, first.crash or first.said
     whole = set(computer.changed_files())
+    finished = {
+        plain: (computer.here / names[0]).read_bytes()
+        for plain, names in computer.changed_files().items() if len(names) == 1 and (computer.here / names[0]).is_file()
+    }
     computer.put_back()
     few = 2 if line.args.startswith("catalog build") else 3 if line.args.startswith(SLOW) else 6
     writes = _of_each_kind(first.wrote, few)
@@ -104,7 +123,7 @@ def test_what_is_left_is_whole_and_the_same_command_finishes(computer, monkeypat
     computer.put_back()
     for (number, where), found in moments.items():
         computer.make_differ(found)
-        said = _wrong_now(computer, killed=True) + _again(computer, line, whole, line.code, killed=True)
+        said = _wrong_now(computer, True, finished) + _again(computer, line, whole, line.code, killed=True)
         wrong += [f"killed at write {number} ({where}): {one}" for one in said]
         computer.put_back()
 
@@ -120,7 +139,7 @@ def test_what_is_left_is_whole_and_the_same_command_finishes(computer, monkeypat
                 said.append(f"exit {ended.code}, and does not say that the disk is full: {ended.said[-300:]!r}")
             if not ended.code and whole - set(computer.changed_files()):
                 said.append(f"exit 0, and left out {sorted(whole - set(computer.changed_files()))[:4]}: {ended.said[-300:]!r}")
-            said += _wrong_now(computer, killed=False) + _again(computer, line, whole, line.code, killed=False)
+            said += _wrong_now(computer, False, finished) + _again(computer, line, whole, line.code, killed=False)
             wrong += [f"{why} at write {number} ({where}): {one}" for one in said]
             computer.put_back()
     assert not wrong, "\n".join([f"chartbook {line.args}: {len(wrong)} of them:", *wrong])
