@@ -10372,12 +10372,18 @@ def store_add(name, url, pipelines, read_only, catalog_path):
 @click.option("--catalog", "catalog_path", type=click.Path())
 def store_remove(name, catalog_path):
     """Remove a store from the catalog; its files are untouched."""
+    from chartbook import tomlfile
     from chartbook.catalog_config import edit_store
+
+    said: list = []
     try:
-        edit_store(name, catalog=catalog_path)
+        path = edit_store(name, catalog=catalog_path, said=said)
+        left = list(tomlfile.read(path).get("stores") or {})
     except (ValueError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Removed {name}; its files are untouched.")
+    if left and said:  # it was the first: added again, it is the last
+        click.echo(f"New snapshots go to store {left[0]} now, the first that the catalog lists: put the stores in the order you want in {path}.")
 
 
 def _entries_holding(entries, pipeline):

@@ -170,6 +170,8 @@ def _edit_store(name, spec, path, said):
     if spec is None:
         if name not in tables:
             raise ValueError(f"Unknown store {name!r}")
+        if said is not None and name == next(iter(tables)):
+            said.append(name)  # the first store listed, which took every snapshot that no store is named for
         del tables[name]
     else:
         if name in tables:
