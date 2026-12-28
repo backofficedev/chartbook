@@ -6734,6 +6734,8 @@ def materialize(
         )
         if record is not taken.documents and record is not index_record and not is_materialized_table and safe_relative(declared) is None:
             continue  # not laid out at all, and said so below
+        if record is taken.documents and kept_docs_preview is not None:
+            continue  # asked above
         if record.get("content_hash") in named:
             refuse_half_synced(record)
     folder.mkdir(parents=True, exist_ok=True)
