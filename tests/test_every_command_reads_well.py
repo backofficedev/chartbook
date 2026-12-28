@@ -85,7 +85,7 @@ OF_THE_STORES = (
 )
 
 #: What a line to copy begins with
-A_COMMAND = re.compile(r"^ {2,}(chartbook|git|uv|uvx|pip|pipx|python|cd|conda|export|set|\$env:\w+|setx) ?\S*")
+A_COMMAND = re.compile(r"^ {2,}(chartbook|git|uv|uvx|pip|pipx|python|cd|conda|export|set|\$env:\w+|setx)(?!\w) ?\S*")  # and no hash that begins with "cd"
 #: What leads to a command that is typed in another project's folder, so that it does not name this one's
 FOR_ANOTHER_PROJECT = ("In a pipeline that depends on it, move to it with:", "In a clone of it:")
 #: The end of a sentence that another one follows on the same line
