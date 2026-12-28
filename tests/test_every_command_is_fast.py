@@ -310,7 +310,7 @@ BUDGETS = [
     Budget("publish", opens=36, stats=(305, 0), git=(1, 0), imports=READS_AND_TEMPLATES),
     Budget("create-data-glimpses", opens=7, stats=(65, 0), git=(1, 0), imports=READS),
     Budget("docs build -f", opens=111, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4),
-    Budget("catalog build", opens=1762, each=230, stats=(6510, 856), git=(27, 2), programs=(7, 1), imports=READS_AND_TEMPLATES, seconds=25),
+    Budget("catalog build", opens=1762, each=224, stats=(6510, 856), git=(27, 2), programs=(7, 1), imports=READS_AND_TEMPLATES, seconds=25),
     Budget("catalog build", opens=1074, each=129, stats=(3685, 458), git=(15, 0), imports=READS_AND_TEMPLATES, seconds=4),  # nothing changed since: far less than the first
     Budget("trust", opens=7, stats=(45, 0), git=(1, 0)),
     Budget("restore", opens=7, stats=(35, 0)),

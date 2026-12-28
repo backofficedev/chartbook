@@ -680,6 +680,7 @@ class Computer:
             else:
                 if os.path.lexists(path):
                     os.chmod(path, 0o600)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
                 Path(path).write_bytes(held)
                 os.utime(path, ns=(written, written))
                 os.chmod(path, mode)

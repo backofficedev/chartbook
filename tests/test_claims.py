@@ -677,6 +677,11 @@ data_path = "./claims/_data/slope.toml"
         assert res_json_write.exit_code == 0, res_json_write.output
         assert claims.get("claim/slope#intercept", as_unit="percent", project_dir=tmp_path) == pytest.approx(-0.5)
 
+        # A script that had nothing to write left `null`: said to be unchanged, and ended 0
+        payload_file.write_text("null", encoding="utf-8")
+        nothing = runner.invoke(main, ["claims", "write", "claim/slope", "--from-json", str(payload_file)])
+        assert nothing.exit_code == 1 and "in.json holds null, and no values" in nothing.output
+
 
 # ---------------------------------------------------------------------------
 # 5. Index schema, hashing bundle parity, React & Sphinx writers

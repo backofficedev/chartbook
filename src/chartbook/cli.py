@@ -9567,9 +9567,12 @@ def _parse_cli_set_value(raw: str):
 def _payload_in(file):
     """What the JSON file of ``--from-json`` holds. :raises ValueError: That names the file, where it is no JSON."""
     try:
-        return jsonfile.loads(Path(file).read_text(encoding="utf-8"))
+        payload = jsonfile.loads(Path(file).read_text(encoding="utf-8"))
     except ValueError as error:
         raise ValueError(f"{file} is not JSON: {error}") from None
+    if payload is None:  # taken for no file given, it was a write of nothing that ended well
+        raise ValueError(f"{file} holds null, and no values")
+    return payload
 
 
 def _items_before(load, name: str, base: Path) -> dict:

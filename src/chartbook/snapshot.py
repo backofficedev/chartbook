@@ -6494,10 +6494,10 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     :raises SnapshotError: If one of those files cannot be read. Taken to
         declare nothing, a site would show what its owner keeps private.
     """
-    import fnmatch
     from chartbook import tomlfile
     from chartbook.manifest import ENTITY_SECTIONS
     from chartbook.refs import KIND_TABLES
+    from chartbook.utils import path_matches
 
     manifest_file = kept.get(MANIFEST_NAME)
     if manifest_file is None:
@@ -6532,7 +6532,7 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
             for rel_doc in sorted(kept):
                 if rel_doc == MANIFEST_NAME or rel_doc in seen_inc:
                     continue
-                if rel_doc == norm_pat or fnmatch.fnmatch(rel_doc, norm_pat):
+                if rel_doc == norm_pat or path_matches(rel_doc, norm_pat):
                     seen_inc.add(rel_doc)
                     public_docs.add(rel_doc)
                     try:

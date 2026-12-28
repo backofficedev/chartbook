@@ -278,10 +278,7 @@ def test_every_command_works_in_a_folder_with_an_odd_name(tmp_path):
 
 
 #: What writes, and has nothing to write the second time. Not `review add`, which adds another review
-AGAIN = [
-    "run", "lock inputs", "lock outputs", "snapshot", "docs build -f", "catalog build", "trust", "claims write claim/slope --set slope=0.42",
-    "tables write fit --from-json fit.json", "create-data-glimpses", "export tex out.tex", "publish", "restore", "link acme/up ../up",
-]
+AGAIN = ["run", "snapshot", "docs build -f", "catalog build", "publish"]  # with several projects; every other is in tests/test_every_command_changes_only_what_it_may.py
 
 
 class TestWhatIsWritten:

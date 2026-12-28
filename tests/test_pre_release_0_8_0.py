@@ -135,6 +135,16 @@ def test_a_chart_with_no_name_is_titled_by_its_key(project, writer_class):
     assert "# Chart: pic" in writer_class(built, theme="pipeline").page(chart)
 
 
+@pytest.mark.parametrize("name, pattern", [("claims/a.toml", "claims/**/*.toml"), ("a.toml", "**/*.toml"), ("claims/b/c/a.toml", "./claims/**/a.toml")])
+def test_what_an_included_file_keeps_private_is_known_by_the_manifests_own_patterns(tmp_path, name, pattern):
+    """`**` stands for no folder too: the claims of `claims/a.toml` were taken for public ones."""
+    (tmp_path / "chartbook.toml").write_text(f'[project]\nid = "acme/a"\nincludes = ["{pattern}"]\n', encoding="utf-8", newline="\n")
+    (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / name).write_text('[claims.secret]\nbody_path = "secret.md"\npublish = false\n', encoding="utf-8", newline="\n")
+    names, documents = snapshot._unpublished_in_documents({one: tmp_path / one for one in ("chartbook.toml", name, "secret.md")})
+    assert "claim/secret" in names and documents == {"secret.md"}
+
+
 @pytest.mark.parametrize("name", ["chartbook.toml", "claims.toml"])
 def test_a_snapshot_whose_private_entries_cannot_be_told_is_not_laid_out_for_a_site(tmp_path, name):
     """A file that says what is private and cannot be read was taken to say that nothing is."""
