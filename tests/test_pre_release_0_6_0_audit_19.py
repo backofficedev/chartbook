@@ -738,7 +738,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         (tmp_path / "second.not-mounted").rename(tmp_path / "second")
         lines = _run("lock", "inputs", "--check", "--project-dir", str(from_a_colleague["consumer"])).output.splitlines()
         offered = lines.index("    chartbook lock inputs --update acme/prod")
-        assert "cannot be reached" not in lines[offered + 1]
+        assert not any("cannot be reached" in line for line in lines[offered + 1:])
 
 
 class TestAudit19TheStoreIsToldByWhatTheDiskSaysNotByItsSpelling:

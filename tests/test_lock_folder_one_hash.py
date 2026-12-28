@@ -440,7 +440,7 @@ class TestAFolderNoSnapshotNames:
             _load(large)
         assert "does not hold the files that were pinned" in str(error.value) and "synced" not in str(error.value)
         said = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(large)]).output
-        assert "not as pinned: rates:hive: " in said and "not fully synced" not in said
+        assert "not as pinned: hive: " in said and "not fully synced" not in said
         _remove_a_file(folder.joinpath("y=9").rename(folder / "y=2").parent)
         with pytest.raises(AssetNotPinnedError, match="not fully synced yet"):
             _load(large)

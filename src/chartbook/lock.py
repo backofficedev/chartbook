@@ -3110,7 +3110,10 @@ def not_in_store_said(
     one = len(absent) == 1
     commit = (entry.get("location") or {}).get("commit") or ""
     names = ", ".join(asset.split(":", 1)[-1] for asset in absent)
-    counted = f"{len(absent)} of its {pinned} pin{'' if pinned == 1 else 's'} {'is' if one else 'are'} not in the store at {store}"
+    counted = (
+        f"its one pin is not in the store at {store}" if pinned == 1
+        else f"{len(absent)} of its {pinned} pins {'is' if one else 'are'} not in the store at {store}"
+    )
     if named_here:
         lines = [
             f"{counted}, which has the snapshot {'it is' if one else 'they are'} of: {names}",
@@ -3119,7 +3122,7 @@ def not_in_store_said(
             f"{commit[:7]} puts back a file that builds to the same bytes.",
         ]
         if movable:
-            lines.append(f"  To move the pin to another snapshot the store has: chartbook lock inputs --update {key}")
+            lines += ["  To move the pin to another snapshot the store has:", f"    chartbook lock inputs --update {key}"]
         return lines
     waiting = ", ".join(asset.split(":", 1)[-1] for asset in in_part)
     if waiting:
@@ -3140,7 +3143,7 @@ def not_in_store_said(
         f"synced folder, wait for the sync to finish, here and on the machine that made the pin."
     )
     if movable:
-        lines.append(f"  To move the pin to a snapshot the store has: chartbook lock inputs --update {key}")
+        lines += ["  To move the pin to a snapshot the store has:", f"    chartbook lock inputs --update {key}"]
         away = _while_a_store_is_away(store)
         if away:
             lines.append(f"    ({away[0].upper()}{away[1:]}.)")

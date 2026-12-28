@@ -849,7 +849,7 @@ class TestCommands:
         assert second.exit_code == 0, second.output
         assert "Incremental build: regenerated 0 of 1 pipeline;" in second.output
         assert "0 source files changed, 0 removed" in second.output
-        assert "Successfully generated documentation" in second.output
+        assert "Built the site: " in second.output
 
     def test_plain_build_is_still_a_clean_build(self, pipeline_project, monkeypatch):
         monkeypatch.chdir(pipeline_project)
@@ -919,7 +919,7 @@ class TestCommands:
         assert second.exit_code == 0, second.output
         assert "Incremental build: 0 source files changed" in second.output
         assert "nothing to render" in second.output
-        assert "Catalog site generated" in second.output
+        assert "Built the catalog's site: " in second.output
 
         # --clean starts over, and leaves a fresh record for next time
         cleaned = runner.invoke(main, ["catalog", "build", "-f", "--clean"])

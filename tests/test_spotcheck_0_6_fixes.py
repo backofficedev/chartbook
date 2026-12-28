@@ -310,8 +310,8 @@ def test_multistore_verify_goes_on_after_a_failure_and_gc_moves_nothing(tmp_path
     broken_file.unlink()
     verify_res = CliRunner().invoke(main, ["store", "verify"])
     assert verify_res.exit_code != 0
-    assert "Store broken:" in verify_res.output
-    assert "Store healthy:" in verify_res.output
+    assert "\nbroken   " in f"\n{verify_res.output}"  # its name, over what is wrong in it
+    assert "healthy: OK (" in verify_res.output
     assert "Maintenance failed in stores: broken" in verify_res.output
 
     # An unreadable note in `broken` may name what is in `healthy`: `store gc` stops, and says which file

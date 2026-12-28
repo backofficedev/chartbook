@@ -151,7 +151,7 @@ def test_a_snapshot_of_a_folder_not_trusted_runs_no_query(tmp_path, monkeypatch)
     with pytest.raises(snapshot.SnapshotError) as raised:
         snapshot.make(directory, store=FolderStore(tmp_path / "store"))
     said = str(raised.value)
-    assert "is not trusted" in said and "[dataframes.leak]" in said and "chartbook trust" in said
+    assert "not a pipeline you trust" in said and "[dataframes.leak]" in said and "chartbook trust" in said
     assert not list((tmp_path / "store").rglob("*.parquet"))
 
 

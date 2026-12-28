@@ -460,7 +460,7 @@ class TestWithNoBuildOfYours:
         (problem,) = checked.problems
         assert problem.asset == "acme/rates:treasury" and "does not have it" in problem.message
         # The store has a snapshot of it, of that other commit: `chartbook lock inputs --update` has one to move to
-        assert checked.not_in_store["acme/rates"][-1] == "  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/rates"
+        assert checked.not_in_store["acme/rates"][-2:] == ["  To move the pin to a snapshot the store has:", "    chartbook lock inputs --update acme/rates"]
 
     def test_where_the_store_is_shared_nothing_is_looked_for(self, report, work, monkeypatch):
         """The same file: the cheapest check, and a team with a shared store stops there every time."""
@@ -848,7 +848,7 @@ class TestLineageOfWhatReadAStandIn:
         assert [problem.dependency for problem in lock.verify(report, student).problems] == ["acme/zeta"]
         gaps = snapshot.lineage_gaps(report, student)
         assert len(gaps) == 2, gaps
-        assert gaps[0].startswith("acme/zeta: 1 of its 1 pin is not in the store at ")
+        assert gaps[0].startswith("acme/zeta: its one pin is not in the store at ")
         assert gaps[1].startswith("acme/rates: the lockfile pins its snapshot at ") and "has no such snapshot" in gaps[1]
 
 

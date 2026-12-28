@@ -7558,6 +7558,9 @@ def store_verify():
 
     if _answer:
         _answer.verified(the_store, total, problems)
+    named = click.get_current_context().meta.get("chartbook.store")
+    if problems and named:  # one of several stores: whose files these are
+        click.echo(f"{_say.bold(named)}   {_near(the_store)}")
     # A count for each snapshot first: the lines for each file run to thousands where a store has lost many,
     # and what they add up to was only to be had by counting them
     for line in _wrong_by_snapshot(the_store, problems):
