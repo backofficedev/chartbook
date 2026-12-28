@@ -194,9 +194,10 @@ class ManifestNotFoundError(FileNotFoundError):
         searched = " or ".join(str(d) for d in self.start_dirs)
         super().__init__(
             f"No chartbook.toml found in {searched}, or in any parent "
-            f"directory. A bare asset name resolves against the chartbook.toml "
-            f"of the pipeline you are in: run from inside a pipeline, or say "
-            f"which one with project_dir (--project-dir on the command line)."
+            f"directory. A name alone means an asset of the pipeline you are "
+            f"in: run from inside a pipeline, or say which one with project_dir "
+            f"(--project-dir on the command line). From anywhere, a dataframe "
+            f"in your store is 'pipeline:name', as in data.load('rates:yields')."
         )
 
 

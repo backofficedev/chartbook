@@ -293,3 +293,14 @@ def test_a_table_of_another_program_is_said(tmp_path, name, what):
     assert checked.exit_code == 0 and f"[dataframes.rates] path: {name} is {what}" in " ".join(checked.output.split()), checked.output
     with pytest.raises(UnreadableTableError, match=f"{name} is {what}.*declare the file under"):
         data.load("rates", project_dir=tmp_path)
+
+
+def test_completion_names_the_modules():
+    """In a fresh Python: once `chartbook.data` is loaded the module names it anyway."""
+    named = subprocess.run([sys.executable, "-c", "import chartbook; print(*dir(chartbook))"], capture_output=True, text=True, check=True).stdout
+    assert {"assets", "claims", "data", "files", "models", "tables"} <= set(named.split())
+
+
+def test_a_name_alone_outside_a_pipeline_says_how_to_name_one_in_the_store(tmp_path):
+    with pytest.raises(FileNotFoundError, match="data.load..rates:yields"):
+        data.load("yields", project_dir=tmp_path)
