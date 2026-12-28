@@ -4,8 +4,11 @@
   user to was refused for the pin of what is no longer a dependency.
 """
 
+import os
+import subprocess
 import sys
 
+import pytest
 import tomli
 import tomli_w
 from click.testing import CliRunner
@@ -72,6 +75,19 @@ def test_a_reader_that_stops_reading_is_no_error(consumer, monkeypatch):  # noqa
     monkeypatch.setattr(cli.click, "echo", gone)
     result = CliRunner().invoke(main, ["ls"])
     assert result.exit_code == 0
+
+
+@pytest.mark.parametrize("typed", [["--help"], ["ls"], ["run", "--check"]])
+def test_a_pipe_that_is_closed_is_no_error_on_any_system(consumer, typed):  # noqa: F811
+    """`chartbook run | head -3` ended in a traceback on Windows, which has no error of its own for a closed pipe."""
+    read, write = os.pipe()
+    os.close(read)
+    try:
+        done = subprocess.run([sys.executable, "-m", "chartbook._launcher", *typed], cwd=consumer, stdout=write, stderr=subprocess.PIPE)
+    finally:
+        os.close(write)
+    assert "Traceback" not in done.stderr.decode() and "Invalid argument" not in done.stderr.decode(), done.stderr.decode()
+    assert done.returncode in (0, 1)  # click says 1 of it where the system names a closed pipe
 
 
 def test_frozen_with_snapshot_or_upstream_is_a_usage_error(consumer):  # noqa: F811

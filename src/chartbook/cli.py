@@ -183,7 +183,12 @@ class _Main(_Group):
         """Run what was typed; with `--json`, for the one JSON document it prints (:func:`chartbook._answers.run`)."""
         typed = list(sys.argv[1:] if args is None else args)
         if "--json" not in typed:
-            return super().main(args, prog_name, complete_var, standalone_mode, **extra)
+            try:
+                return super().main(args, prog_name, complete_var, standalone_mode, **extra)
+            except OSError as error:
+                if not _reader_is_gone(error):
+                    raise
+                _reader_gone()
         from chartbook import _answers
 
         if not _answers.asked(typed):
@@ -324,6 +329,29 @@ class _Catalog(_Group):
         return super().parse_args(ctx, args)
 
 
+def _reader_is_gone(error: Exception) -> bool:
+    """Whether an error says that what reads the output stopped reading.
+
+    Windows says of a pipe that was closed what it says of much else, that
+    the argument is not valid: so what is left to write is tried once more.
+    """
+    import errno
+    import os
+
+    if isinstance(error, BrokenPipeError):
+        return True
+    if os.name != "nt" or not isinstance(error, OSError) or error.errno != errno.EINVAL or error.filename is not None:
+        return False
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except OSError:
+            return True
+        except (AttributeError, ValueError):  # none, or closed by this process
+            continue
+    return False
+
+
 def _reader_gone() -> None:
     """What reads the output stopped reading (`chartbook ls | head`): stop, without a word and without Python's own.
 
@@ -351,9 +379,9 @@ class _Ls(_Group):
 
         try:
             return super().invoke(ctx)
-        except BrokenPipeError:
-            _reader_gone()
         except (StoreError, ValueError, OSError) as error:  # a store this version does not read, or one with two layouts in it
+            if _reader_is_gone(error):
+                _reader_gone()
             _say.error(_said(error))
             raise SystemExit(1)
 
