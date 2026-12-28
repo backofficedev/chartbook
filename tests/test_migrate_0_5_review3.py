@@ -612,7 +612,7 @@ class TestAMovedStoreThatStillHasTheMovesOwnFolder:
         clear()
         assert not migrate_0_5.to_move(store) and store_module.FolderStore(store).verify() == []
         again = CliRunner().invoke(main, ["store", "migrate"])
-        assert again.exit_code == 0 and "nothing to move" in again.output
+        assert again.exit_code == 0 and "Nothing to move" in again.output
 
     def test_a_folder_somebody_made_in_it_is_nothing_for_the_command_to_do(self, store, monkeypatch):
         """No file the move wrote: it stays, and the command does not say each time that it removes what it leaves."""
@@ -621,7 +621,7 @@ class TestAMovedStoreThatStillHasTheMovesOwnFolder:
         (own / "somebody's" / "note.txt").write_bytes(b"kept")
         assert not migrate_0_5.temporaries_left(store) and not migrate_0_5.to_move(store)
         result = CliRunner().invoke(main, ["store", "migrate"])
-        assert result.exit_code == 0 and "nothing to move" in result.output and (own / "somebody's" / "note.txt").read_bytes() == b"kept"
+        assert result.exit_code == 0 and "Nothing to move" in result.output and (own / "somebody's" / "note.txt").read_bytes() == b"kept"
 
     @needs_symlinks
     def test_a_link_where_the_folder_was_is_nothing_of_the_moves(self, store, monkeypatch, work):

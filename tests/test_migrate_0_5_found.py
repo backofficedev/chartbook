@@ -214,7 +214,7 @@ class TestTheStoreFound:
         found_ = migrate_0_5.plan(root)
         assert found_.second == [("acme+news", names["r2"])] and found_.set_aside == []
         dry, said = typed("store", "migrate", "--dry-run")
-        assert f"  1 second record of a snapshot that is moved in go aside: acme+news/{names['r2']}." in said
+        assert f"  1 second record of a snapshot that is moved in goes aside: acme+news/{names['r2']}." in said
         assert "without being moved in" not in said and "Run that pipeline again" not in said
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0 and f"  1 second record of a snapshot that was moved in went aside: acme+news/{names['r2']}." in said
@@ -226,7 +226,7 @@ class TestTheStoreFound:
         moved = tree_of(root)
         for words in (["store", "migrate"], ["store", "migrate", "--dry-run"], ["store", "migrate", "--yes"]):
             again, said = typed(*words)
-            assert again.exit_code == 0 and "has the layout of this version already: nothing to move." in said and tree_of(root) == moved
+            assert again.exit_code == 0 and "has this version's layout already." in said and tree_of(root) == moved
 
     def test_a_record_of_another_snapshot_that_a_sync_brings_into_that_folder_after_the_move_is_named_to_be_made_again(self, found_store):
         """Not A's own record (the test above), but one of a snapshot the store does not have, made in the same second: as any record that arrives on a moved store."""

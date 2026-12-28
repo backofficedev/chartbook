@@ -442,7 +442,7 @@ class TestTheQuestion:
         assert "moved inside the store by rename: nothing is copied or uploaded again for these." in said[2]
         assert said[3].endswith("are copied: each is in two folders that must each hold it. In a synced folder every copied byte is uploaded again.")
         # The copies are more than a hundredth of this small store: what it will take, and which snapshots are given them
-        assert said[4].startswith("  The store takes ") and " now, and will take " in said[4] and said[4].endswith(" snapshots, the largest first:")
+        assert said[4].startswith("  The store takes ") and " now, and will take " in said[4] and said[4].endswith("The copies go to 1 snapshot:")
         assert said[-2:] == [advice, left] and all(line.startswith("    acme+") and " files" in line for line in said[5:-2]) and len(said) > 7
         no = CliRunner().invoke(main, ["store", "migrate"], input="n\n")
         assert no.exit_code == 0 and no.output.splitlines()[-1] == "Nothing was moved." and _tree(root) == before
@@ -465,7 +465,7 @@ class TestTheQuestion:
         assert done[-2] == "The old folder, with its records, is kept at _chartbook/left-by-0.5/pipelines: it may be removed once the move has been checked."
         assert done[-1] == "In a synced folder, let the sync finish before another machine uses the store."
         again = CliRunner().invoke(main, ["store", "migrate"])
-        assert again.exit_code == 0 and "has the layout of this version already: nothing to move." in again.output
+        assert again.exit_code == 0 and "has this version's layout already." in again.output
 
 
 
@@ -823,7 +823,7 @@ class TestTheQuestionIsSkippedOnlyForThisMachinesJournal:
         result = CliRunner().invoke(main, ["store", "migrate"], input="n\n")
         assert result.exit_code == 0 and "it looks half moved, and the move goes on from the folders as they are." in result.output.replace("\n", " ")
         assert "Move it?" in result.output and result.output.splitlines()[-1] == "Nothing was moved." and _tree(root) == before
-        assert "snapshots become complete" in result.output
+        assert " complete (" in result.output
 
 
 class TestWhatGoesAsideIsSaid:

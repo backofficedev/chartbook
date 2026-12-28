@@ -7039,7 +7039,7 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
             moved_in.append(
                 f"  The store {'takes' if now else 'took'} {_format_bytes(found.store_bytes)} {'now' if now else 'before the move'}, "
                 f"and {'will take' if now else 'takes'} {_format_bytes(found.store_after)}{'' if now else ' now'}. The copies "
-                f"{'go' if now else 'went'} to {_counted(len(found.copied_into), 'snapshot')}, the largest first:"
+                f"{'go' if now else 'went'} to {_counted(len(found.copied_into), 'snapshot')}{', the largest first' if len(found.copied_into) > 1 else ''}:"
             )
             moved_in += [f"    {pipeline}/{snapshot}: {_format_bytes(size)} in {_counted(files, 'file')}" for pipeline, snapshot, files, size in found.copied_into[:5]]
             if len(found.copied_into) > 5:

@@ -701,7 +701,7 @@ class TestOnceTheOldFolderIsAsideTheStoreIsMoved:
         assert "wait for the sync to finish, and move nothing here. If a move on this machine was cut short at its end, this finishes it. What ChartBook 0.5 keeps at a store's top is there (pipelines/): a yes moves its notes under _chartbook/ and puts pipelines/ aside whole." in said and "it is finished now" not in said
         assert f"1 snapshot went aside without being moved in: acme+p/{C0}. Run that pipeline again with this ChartBook." in said
         again, said = typed("store", "migrate", "--yes")
-        assert again.exit_code == 0 and "nothing to move" in said
+        assert again.exit_code == 0 and "Nothing to move" in said
 
     @pytest.mark.parametrize("made_by", ["", "pin"], ids=["its owner's", "a pin's"])
     def test_after_a_run_cut_short_at_any_step_before_it_the_snapshot_that_arrived_is_whole_with_the_others(self, work, made_by):
@@ -733,7 +733,7 @@ class TestOnceTheOldFolderIsAsideTheStoreIsMoved:
         assert "What ChartBook 0.5 keeps" not in said and migrate_0_5.marker_of(store) == "chartbook/store/v3"
         assert "has this version's layout: 1 pipeline, 2 snapshots." in said and fresh(store).verify() == []
         again, said = typed("store", "migrate", "--yes")
-        assert again.exit_code == 0 and "nothing to move" in said
+        assert again.exit_code == 0 and "Nothing to move" in said
 
     def test_a_desktops_file_where_the_old_folder_goes_does_not_make_a_store_a_moved_one(self, work):
         root = empty_store(work)
@@ -759,7 +759,7 @@ class TestAFolderThatIsNoPipelines:
         dry, said = typed("store", "migrate", "--dry-run")
         line = "  1 folder under pipelines/ {are} named as no pipeline's folder is, and {go} aside whole with it: acme+p 2. ChartBook 0.5 read no record in such a folder, and nothing in it {isw} moved in."
         assert dry.exit_code == 0 and line.format(are="is", go="goes", isw="is") in said
-        assert f"1 second record of a snapshot that is moved in go aside: acme+p 2/{r}." in said
+        assert f"1 second record of a snapshot that is moved in goes aside: acme+p 2/{r}." in said
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0 and line.format(are="was", go="went", isw="was") in said
         assert read_through(store) == {("acme/p", r, "_data/a.parquet"): sha(A)}
@@ -1162,7 +1162,7 @@ class TestWhereTheCopiesGoAndWhatTheStoreWillTake:
         assert said[2].endswith("moved inside the store by rename: nothing is copied or uploaded again for these.")
         assert said[3:7] == [
             f"  1 file, 4.9 KB, is {self.UPLOADED}",
-            f"  The store takes {self._size(takes)} now, and will take {self._size(takes + 5000)}. The copies go to 1 snapshot, the largest first:",
+            f"  The store takes {self._size(takes)} now, and will take {self._size(takes + 5000)}. The copies go to 1 snapshot:",
             f"    acme+p/{s2}: 4.9 KB in 1 file",
             self.ADVICE,
         ]
@@ -1173,7 +1173,7 @@ class TestWhereTheCopiesGoAndWhatTheStoreWillTake:
         last = done[done.index(next(line for line in done if "has this version's layout" in line)):]
         assert last[3:6] == [
             "  1 file, 4.9 KB, was copied: each is in two folders that must each hold it. In a synced folder every copied byte is uploaded again.",
-            f"  The store took {self._size(takes)} before the move, and takes {self._size(takes + 5000)} now. The copies went to 1 snapshot, the largest first:",
+            f"  The store took {self._size(takes)} before the move, and takes {self._size(takes + 5000)} now. The copies went to 1 snapshot:",
             f"    acme+p/{s2}: 4.9 KB in 1 file",
         ]
         assert self.ADVICE not in last and last[6].startswith("  What is left of pipelines/ went aside whole")
@@ -1289,7 +1289,7 @@ class TestWhatIsMissingIsSaidFirstAndBySnapshot:
             "    under _data/articles/ (36), _data/ (1)",
             self.WAIT_FOR_THEM,
         ]
-        assert "snapshots become complete" in said[6]  # before the other counts
+        assert " complete (" in said[6]  # before the other counts
         # Each line of a snapshot or of the folders fits a terminal; the sentences are longer, as every sentence of the command is
         assert all(len(line) <= 88 for line in said[2:5]) and "part-0" not in dry.output
 
@@ -1301,7 +1301,7 @@ class TestWhatIsMissingIsSaidFirstAndBySnapshot:
         done = result.output.splitlines()
         print(result.output)
         last = done[done.index(next(line for line in done if "has this version's layout" in line)):]
-        assert last[1:5] == no.output.splitlines()[1:5] and last[5] == self.AFTERWARDS and "snapshots became complete" in last[6]
+        assert last[1:5] == no.output.splitlines()[1:5] and last[5] == self.AFTERWARDS and " became complete (" in last[6]
         assert len(fresh(store).verify()) == 37  # and `store verify` lists every one
 
     def test_a_folder_is_the_first_two_parts_of_a_path_and_five_are_said_the_largest_first(self, store):
@@ -1352,4 +1352,4 @@ class TestWhatIsMissingIsSaidFirstAndBySnapshot:
         put(store, "acme+p", folder_of("2025-10-01", "a"), "_data/a.parquet", A)
         record(store, "acme/p", "2025-10-01", "a", [("_data/a.parquet", A, None, None)])
         dry, said = typed("store", "migrate", "--dry-run")
-        assert "snapshots become complete" in dry.output.splitlines()[1] and "are missing" not in said
+        assert " complete (" in dry.output.splitlines()[1] and "are missing" not in said

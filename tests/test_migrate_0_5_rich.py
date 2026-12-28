@@ -448,7 +448,7 @@ class TestTheAsideFolderMayHaveBeenRemovedAsTheLastLineAllows:
         first, said = typed("store", "migrate", "--yes")
         assert first.exit_code == 0 and not (root / late.split("/")[0]).exists(), said
         again, said = typed("store", "migrate", "--yes")
-        assert again.exit_code == 0 and "nothing to move" in said
+        assert again.exit_code == 0 and "Nothing to move" in said
         assert fresh(root).verify() is not None  # and the store opens
 
 
@@ -647,7 +647,7 @@ class TestWhatIsMissingIsSaidAfterTheMoveToo:
             "    under _data/ (2)",
         ]
         # Said first, before the other counts; and with what to ask oneself before the move, and what is so after it
-        assert dry.output.splitlines()[1] == self.MISSING and "snapshots become complete" in dry.output.splitlines()[6]
+        assert dry.output.splitlines()[1] == self.MISSING and " complete (" in dry.output.splitlines()[6]
         assert (
             "If a sync may still be bringing these files, wait for it to finish before the move: a file that arrives afterwards goes "
             "aside, and does not reach its snapshot. `chartbook store verify` lists every one."
