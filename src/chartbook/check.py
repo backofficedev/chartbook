@@ -102,12 +102,9 @@ def not_built_hint(manifest: dict, there: str = "") -> str:
     :param there: `` --project-dir FOLDER`` where the pipeline is not in the
         folder the check was typed in (:func:`chartbook.run.in_its_folder`).
     """
-    build = (
-        f"`chartbook run{there}` builds it"
-        if manifest["project"].get("build")
-        else "build its outputs (it has no build script for `chartbook run` to run)"
-    )
-    return f"Nothing is built yet: {build}."
+    if manifest["project"].get("build"):
+        return f"Nothing is built yet. To build it:\n  chartbook run{there}"
+    return "Nothing is built yet, and there is no build script for `chartbook run` to run."
 
 
 @dataclass(frozen=True)
@@ -136,6 +133,15 @@ class Problem:
         if not self.field:  # a fault of the whole table: no key to name
             return f"{shown}: [{self.table}] {self.message}"
         return f"{shown}: [{self.table}] {self.field}: {self.message}"
+
+
+class Recommended(UserWarning):
+    """A field that the policy recommends and an entry does not have: one warning each, which a person is shown an entry a line."""
+
+    def __init__(self, file, table: str, field: str):
+        super().__init__(f"{file}: [{table}] {field}: recommended, but missing or empty")
+        self.table = table
+        self.field = field
 
 
 def display_path(path: Path, relative_to: Optional[Path] = None) -> Path:
@@ -236,11 +242,7 @@ def check_required_fields(
     for toml_file, table, field in missing(("required",)):
         problems.append(Problem(toml_file, table, field, f"required by {policy_label}, but missing or empty"))
     for toml_file, table, field in missing(("recommended",)):
-        warnings.warn(
-            f"{display_path(toml_file, base_dir)}: [{table}] {field}: recommended, but missing or empty",
-            UserWarning,
-            stacklevel=2,
-        )
+        warnings.warn(Recommended(display_path(toml_file, base_dir), table, field), stacklevel=2)
     return problems
 
 

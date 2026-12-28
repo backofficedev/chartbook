@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import _surroundings, built, jsonfile, lock
+from chartbook import _say, _surroundings, built, jsonfile, lock
 from chartbook import snapshot as snapshots
 from chartbook.gitcache import (
     GitCache,
@@ -378,6 +378,11 @@ def in_its_folder(folder: Union[str, Path]) -> str:
     return " --project-dir " + _quoted(folder)
 
 
+def _as_an_argument(folder: Union[str, Path]) -> str:
+    """:func:`in_its_folder` for `chartbook trust`, which takes the folder with no option before it."""
+    return in_its_folder(folder).replace(" --project-dir", "", 1)
+
+
 class RunError(Exception):
     """Raised when the pipelines to run cannot be put in an order, or found."""
 
@@ -476,6 +481,8 @@ class RunReport:
     reason: str = ""
     output_locks: list = field(default_factory=list)
     output_verify: list = field(default_factory=list)
+    #: How many pipelines it was to run in: with one, nothing was to come after it
+    steps: int = 1
 
 
 #: A run's ``reason`` where all that stopped it is in its ``not_in_store``: the list says the rest.
@@ -1255,22 +1262,16 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
 
     if len(refused) == 1 and refused[0][0].directory == here:
         step, level = refused[0]
-        raise RunError(
-            f"{step.id} is {standing(level)}, so its {script!r} script was not run. A build script is "
-            f"code, and it runs here once you say the pipeline is yours to run: `chartbook trust` in "
-            f"{step.directory} trusts it."
-        )
+        raise RunError(_say.then(
+            f"{step.id} is {standing(level)}, so its {script!r} script was not run.\nA script is code. If it is yours to run:",
+            f"chartbook trust{_as_an_argument(step.directory)}",
+        ))
     listed = "\n".join(
-        f"  {step.id}: {step.directory} ({standing(level)}{', an upstream --upstream would build' if step.source == 'upstream' else ''})"
-        for step, level in refused
-    )
-    remedy = (
-        "`chartbook trust` in a folder trusts that one, once you have read what its build runs; "
-        "`chartbook trust FOLDER` trusts a folder and every pipeline under it."
+        f"  chartbook trust{_as_an_argument(step.directory)}" for step, level in refused
     )
     raise RunError(
-        f"These pipelines are not trusted to run, so nothing was run:\n{listed}\n"
-        f"A build script is code, and it runs here once you say the pipeline is yours to run: {remedy}"
+        f"Nothing was run: {_say.count(len(refused), 'pipeline is', 'pipelines are')} not trusted to run ({', '.join(step.id for step, _ in refused)}).\n"
+        f"A script is code. Of those that are yours to run:\n{listed}"
     )
 
 
@@ -1997,7 +1998,7 @@ def run(
                 + "\nNothing was built."
             )
 
-    report = RunReport(script=script)
+    report = RunReport(script=script, steps=len(steps))
     if upstreams:
         # Said before anything runs: what --upstream builds, and snapshots, that is not this run's own
         echo("Upstream with no snapshot to pin, built and snapshotted first:")
@@ -2074,7 +2075,7 @@ def run(
             former = _former_id(step.directory, step.id) if building and step.source == "asked" else None
             if former is not None:
                 echo(
-                    f"note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
+                    f"Note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
                     f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, unless this is a "
                     f"new project that began as a copy of {former}, write id = \"{former}\" under [project] in {MANIFEST_NAME}."
                 )
@@ -2240,7 +2241,7 @@ def run(
                 )
                 break
             if broken is not None and not _surroundings.makes_its_own(command):
-                echo(f"note: the project's environment, {broken}, has no working Python. Nothing in the script seems to need it, so it is run without.")
+                echo(f"Note: the project's environment, {broken}, has no working Python. Nothing in the script seems to need it, so it is run without.")
 
             # What this build runs on, noted now that it has pinned and its script is about to start: a
             # snapshot is held against it (chartbook.built). Of a pipeline of one's own, which a snapshot is
@@ -2272,7 +2273,7 @@ def run(
                 above = _surroundings.passed_over(step.directory)
             if above is not None:
                 echo(
-                    f"note: the environment in {above} is not used, since that folder is not trusted to run. "
+                    f"Note: the environment in {above} is not used, since that folder is not trusted to run. "
                     f"If you trust it, run `chartbook trust` there."
                 )
             unused = None
@@ -2282,7 +2283,7 @@ def run(
                 unused = _surroundings.left_unused(step.directory, os.environ)
             if unused is not None:
                 echo(
-                    f"note: python is {unused[1]} here, not that of this project's {unused[0].name}.\n"
+                    f"Note: python is {unused[1]} here, not that of this project's {unused[0].name}.\n"
                     f"      Activate the project's first, or install ChartBook with `uv tool install chartbook-cli`, which finds it."
                 )
             where = "" if step.directory == here else f"    in {step.directory}"
@@ -2290,7 +2291,7 @@ def run(
                 where += f"{',' if where else '   '} with the project's .venv"
             elif own is not None and not _surroundings.names_its_python(command):
                 echo(
-                    f"note: the script runs in the active environment, {chosen}, not in this project's {own.name}.\n"
+                    f"Note: the script runs in the active environment, {chosen}, not in this project's {own.name}.\n"
                     f"      To use the project's, deactivate that one first."
                 )
             echo(f"{step.id}: {script}{where}")
@@ -2406,7 +2407,7 @@ def run(
                     # An upstream built on the way (an old commit, an unmigrated path): said, and the run goes on
                     _step_manifest = None
                     echo(
-                        f"{step.id}: warning: its series bounds, cb: links and claims were not checked, "
+                        f"Warning: {step.id}: its series bounds, cb: links and claims were not checked, "
                         f"since {MANIFEST_NAME} does not load: {error}"
                     )
                 try:
@@ -2426,7 +2427,7 @@ def run(
                     finally:
                         # Said whether or not a check raised after them
                         for _one in _said_of_checks(_said):
-                            echo(f"{step.id}: warning: {_one}")
+                            echo(f"Warning: {step.id}: {_one}")
                 except Exception as error:  # noqa: BLE001 - said, never passed over: a check that could not run vouches for nothing
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
@@ -2511,7 +2512,7 @@ def run(
                 lock_command = f"chartbook lock outputs{in_its_folder(step.directory)}"
                 newly_locked: set[tuple[str, str]] = set()
                 if is_linked_build and not no_output_lock and not frozen and not snapshot and step.source != "git":
-                    echo(f"{step.id}: skipping automatic output locking (dependency link active or inherited).")
+                    echo(f"{step.id}: its outputs are not locked, since its build read a dependency's working files.")
                 elif replaced and not no_output_lock and not frozen and not snapshot and step.source != "git":
                     echo(f"{step.id}: its outputs were not locked, as another run of it began before this one ended. Once that has ended, `chartbook lock outputs` locks them.")
                 if not skip_auto_lock:
@@ -2523,20 +2524,17 @@ def run(
                         locked_events = [e for e in out_lock.events if e.status == "locked"]
                         for ev in out_lock.events:
                             if ev.status == "skipped_lfs":
-                                echo(f"{step.id}: warning: {ev.name}: {ev.detail}")
+                                echo(f"Warning: {step.id}: {ev.name}: {ev.detail}")
                         newly_locked = {(e.kind, e.name) for e in locked_events}
                         if locked_events:
-                            echo(f"Locked {len(locked_events)} output(s) in {lock.LOCK_FILE}:")
-                            for ev in locked_events:
-                                echo(f"  {ev.name}: {ev.detail}")
+                            for line in lock.locked_said(locked_events, lock.LOCK_FILE):
+                                echo(line)
                             for tip in out_lock.tips:
                                 echo(f"  Tip: {tip}")
-                            if snapshots.ignored_by_git(step.directory / lock.LOCK_FILE) is not True:
-                                echo(f"Commit {lock.LOCK_FILE} so others can verify their pulls.")
                         if out_lock.floor is not None and not step.has_dependencies:  # else said as it pinned
                             echo(lock.floor_said(out_lock.floor, str(step.directory / MANIFEST_NAME), where=lock.where_to_pin(out_lock.floor)))
                     except (lock.LockError, ValueError, OSError, RuntimeError) as error:
-                        echo(f"{step.id}: warning: could not lock outputs: {error}")
+                        echo(f"Warning: {step.id}: could not lock outputs: {error}")
                 try:
                     out_ver = lock.verify_outputs(step.directory)
                     report.output_verify.append((step, out_ver))
@@ -2545,41 +2543,25 @@ def run(
                         if (c.kind, c.name) not in newly_locked and c.status != "UNBUILT"
                     ]
                     req_unlocked = out_ver.unlocked if out_ver.require_outputs else []
-                    if shown_checks or out_ver.orphans or out_ver.date_col_drift or req_unlocked:
-                        echo(f"Verified against {lock.LOCK_FILE}:")
-                        for chk in shown_checks:
-                            echo(f"  {lock.format_output_check(chk)}")
-                            if chk.drift_source:
-                                echo("    (To match an exact historical sample, set an end date in code or split analysis into a downstream pipeline.)")
-                        for kind, name in out_ver.orphans:
-                            echo(f"  ✗ {name} ({kind}): locked in {lock.LOCK_FILE} but no longer declared or eligible. {lock.orphan_remedy(kind, name, step.directory)}")
-                        for kind, name, lock_dc, man_dc in out_ver.date_col_drift:
-                            echo(f"  ✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in {lock.LOCK_FILE}")
-                        for kind, name in req_unlocked:
-                            echo(f"  ✗ {name} ({kind}): not locked in {lock.LOCK_FILE} ([policy.locks] require_outputs = true)")
+                    beside = lock.outputs_said(out_ver, shown_checks, req_unlocked)
+                    if beside:
+                        echo(("" if out_ver.ok else "Warning: ") + "\n".join(beside))
                     if not out_ver.ok:
                         if frozen and step.source != "git":
                             report.failed, report.exit_code = step, 1
                             report.reason = (
-                                f"output verification failed against {lock.LOCK_FILE} (--frozen)"
+                                f"what it built is not what {lock.LOCK_FILE} has, and --frozen asks for the same"
                             )
                             break
                         if (snapshot or step.snapshot_first) and step.source != "git":
                             report.failed, report.exit_code = step, 1
                             report.reason = (
-                                f"output verification failed against {lock.LOCK_FILE}, so no snapshot was made. "
-                                f"If the change is intended, run `{lock_command} --update` and commit {lock.LOCK_FILE}"
+                                f"what it built is not what {lock.LOCK_FILE} has, so no snapshot was made.\n"
+                                f"If the change is meant, lock it, commit {lock.LOCK_FILE}, and snapshot again:\n"
+                                f"  {lock_command} --update"
                             )
                             break
-                        bad_count = len({
-                            *((check.kind, check.name) for check in (*out_ver.mismatches, *out_ver.unverifiable)),
-                            *out_ver.orphans, *(tuple(drift[:2]) for drift in out_ver.date_col_drift),
-                            *(out_ver.unlocked if out_ver.require_outputs else ()),
-                        })
-                        echo(f"Warning: {bad_count} output(s) differ from or could not be verified against {lock.LOCK_FILE}.")
                         report.not_as_locked.append(step.id)
-                        if step.source != "git" and not is_linked_build:
-                            echo(f"  If this change is intended, run `{lock_command} --update` to update {lock.LOCK_FILE}.")
                     elif (
                         out_ver.unlocked
                         and not newly_locked
@@ -2589,14 +2571,13 @@ def run(
                         and not snapshot
                         and not frozen
                     ):
-                        count_unlocked = len(out_ver.unlocked)
-                        echo(f"Tip: {count_unlocked} output(s) are not locked yet. Run `chartbook lock outputs` to record their hashes.")
+                        echo(f"{_say.count(len(out_ver.unlocked), 'output')} not locked in {lock.LOCK_FILE} yet. To lock what was built:\n  {lock_command}")
                 except (lock.LockError, ValueError, OSError, RuntimeError) as error:
                     if (frozen or snapshot) and step.source != "git":
                         report.failed, report.exit_code = step, 1
                         report.reason = f"could not verify outputs against {lock.LOCK_FILE}: {error}"
                         break
-                    echo(f"{step.id}: warning: could not verify outputs: {error}")
+                    echo(f"Warning: {step.id}: could not verify outputs: {error}")
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
                 # A build that changes a committed file, or that commits, leaves

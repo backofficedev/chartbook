@@ -2297,11 +2297,10 @@ def repositories_under(taken: "Snapshot", store: Store, records: Optional[list] 
 
 
 def said_of_claiming(one: dict) -> str:
-    """One repository of :func:`claiming` in a few words: how many snapshots, the newest, and that it has no remote where it has none."""
+    """One repository of :func:`claiming` in a few words: how many snapshots, the newest, with its time."""
     newest = one["newest"]
-    count = "1 snapshot" if one["count"] == 1 else f"{one['count']} snapshots, the newest"
-    remote = "" if one["repository"] else "a repository with no remote: "
-    return f"{remote}{count} of {newest.commit[:7]}, made {newest.made_at[:10]} {newest.made_at[11:16]} UTC"
+    count = "1 snapshot," if one["count"] == 1 else f"{one['count']} snapshots, newest"
+    return f"{count} {newest.commit[:7]}, {newest.made_at[:10]} {newest.made_at[11:16]} UTC"
 
 
 def find(store: Store, commit: str, subdirectory: str = "") -> list[Snapshot]:

@@ -82,7 +82,7 @@ import uuid
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Iterable, Optional, Union
+from typing import TYPE_CHECKING, Callable, Iterable, Optional, Sequence, Union
 
 if TYPE_CHECKING:
     import threading
@@ -9461,16 +9461,66 @@ def format_output_check(check: standins.OutputCheck) -> str:
         one = check.drift_newer == 1
         since_as_of = f" after {check.drift_as_of}" if check.drift_as_of else ""
         return (
-            f"! {check.name}: rows differ — depends on {check.drift_source}, "
-            f"which gained {check.drift_newer:,} newer row{'' if one else 's'}{since_as_of}"
+            f"! {check.name}: rows differ, as {check.drift_source}, which it reads, "
+            f"gained {check.drift_newer:,} newer row{'' if one else 's'}{since_as_of}"
         )
     if check.status in ("EXACT", "MATCH", "APPENDED"):
-        return f"✓ {check.name}: {check.detail}"
+        return f"✓ {check.name}" + (f": {check.detail}" if check.detail != "exact match" else "")
     if check.status == "UNBUILT":
         return f"- {check.name}: not built yet"
     if check.status == "UNVERIFIABLE":
         return f"? {check.name}: {check.detail}"
     return f"✗ {check.name}: {check.detail}"
+
+
+def locked_said(events: Sequence, where: str, word: str = "Locked") -> list[str]:
+    """What was locked, or updated: ``Locked 1 output in chartbook.lock: few (1 row)``, and a line for each where there are several."""
+    from chartbook import _say
+
+    head = f"{word} {_say.count(len(events), 'output')} in {where}:"
+    if len(events) == 1:
+        return [f"{head} {events[0].name} ({events[0].detail})"]
+    return [head, *(f"  {one.name}: {one.detail}" for one in events)]
+
+
+def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Sequence = ()) -> list[str]:
+    """How a pipeline's outputs stand beside its lockfile, for a run and for ``chartbook lock --check``: how many match, then a line for each there is more to say of.
+
+    ``3 outputs match chartbook.lock.``, or ``1 of 3 outputs does not match
+    chartbook.lock:`` with those that do not. One that is exactly what was
+    locked is only counted.
+
+    :param checks: The checks to say: a run leaves out what it has just locked.
+    :param unlocked: What has to be locked and is not, as ``(kind, name)``.
+    """
+    from chartbook import _say
+
+    where = report.lockfile.name
+    fine = [one for one in checks if one.status in ("EXACT", "MATCH", "APPENDED") and not one.drift_source]
+    waiting = [one for one in checks if one.status == "UNBUILT"]
+    wrong = [f"  {format_output_check(one)}" for one in checks if one not in fine and one not in waiting]
+    wrong += [
+        f"  ✗ {name} ({kind}): locked, and no longer declared. {orphan_remedy(kind, name, report.lockfile.parent)}"
+        for kind, name in report.orphans
+    ]
+    wrong += [
+        f"  ✗ {name} ({kind}): date_col is {now!r} in chartbook.toml but {then!r} in {where}"
+        for kind, name, then, now in report.date_col_drift
+    ]
+    wrong += [f"  ✗ {name} ({kind}): not locked, and [policy.locks] asks for it" for kind, name in unlocked]
+    news = [f"  {format_output_check(one)}" for one in fine if one.detail != "exact match"]
+    news += [f"  {format_output_check(one)}" for one in waiting if fine or wrong]
+    if wrong:
+        total = len(fine) + len(wrong)
+        head = f"{len(wrong)} of {_say.count(total, 'output')} {'does' if len(wrong) == 1 else 'do'} not match {where}:" if total > 1 else f"The output does not match {where}:"
+        lines = [head, *wrong, *news]
+    elif fine:
+        lines = [f"{_say.count(len(fine), 'output')} {'matches' if len(fine) == 1 else 'match'} {where}{':' if news else '.'}", *news]
+    else:
+        lines = [f"{_say.count(len(waiting), 'locked output')} not built yet."] if waiting else []
+    if any(one.drift_source for one in checks):
+        lines.append("    To keep to one sample, end it at a date in the code.")
+    return lines
 
 
 def verify_outputs(

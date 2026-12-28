@@ -459,6 +459,55 @@ def said_which(note) -> dict:
     return {"repository": note.get("repository"), "first_commit": note.get("first_commit")}
 
 
+class SeveralProjects(ValueError):
+    """An ID that snapshots of several projects have, where the catalog does not say which of them it means.
+
+    What reads or writes by the ID stops on it. A listing leaves the
+    pipeline out, lists the rest, and says so (:func:`without_several`).
+    """
+
+    def __init__(self, pipeline: str, why: str, projects: list):
+        self.pipeline = pipeline
+        self.why = why
+        #: Each of them, newest first (:func:`chartbook.snapshot.claiming`)
+        self.projects = projects
+        super().__init__(self.said())
+
+    def said(self, left_out: bool = False, catalog: str = "catalog.toml") -> str:
+        """The pipeline's ID and what is wrong, the line that names each project, and what to do.
+
+        :param left_out: Whether the rest is listed all the same.
+        :param catalog: The file to write the line in, as it is shown.
+        """
+        lines = [f"{self.pipeline}{' is left out' if left_out else ''}: {self.why}.", f"To choose one, write its line in {catalog}, under the first:"]
+        lines += [f'  [pipelines."{self.pipeline}"]', *(f"  {one['line']}  # {snapshot.said_of_claiming(one)}" for one in self.projects)]
+        return "\n".join([*lines, "Or leave the pipeline out of the catalog:", f"  chartbook catalog disable {self.pipeline}"])
+
+
+def without_several(manifest: dict) -> list:
+    """A catalog without the pipelines whose ID several projects have, so that a listing shows the rest; and the :class:`SeveralProjects` of each.
+
+    For what lists: `ls`, `search` and the catalog's site. What reads or
+    writes by an ID loads the catalog whole, and stops on it.
+    """
+    if not manifest.get("store_pipelines") or manifest.get("_snapshots") is None:
+        return []
+    found, unreadable = manifest["_snapshots"]
+    whole = read_whole(manifest.get("stores"), unreadable)
+    of: dict = {}
+    for taken in found:
+        of.setdefault(taken.pipeline, []).append(taken)
+    several = []
+    for pipeline in manifest["store_pipelines"]:
+        try:
+            selected_snapshots(of.get(pipeline, []), pipeline, **said_which(manifest.get("pipeline_notes", {}).get(pipeline)), complete=whole)
+        except SeveralProjects as error:
+            several.append(error)
+    left_out = {error.pipeline for error in several}
+    manifest["store_pipelines"] = [pipeline for pipeline in manifest["store_pipelines"] if pipeline not in left_out]
+    return several
+
+
 def selected_snapshots(found, pipeline, repository=None, first_commit=None, complete=True):
     """Keep a catalog's versions within its selected repository identity.
 
@@ -490,32 +539,12 @@ def selected_snapshots(found, pipeline, repository=None, first_commit=None, comp
         if chosen and not kept and complete:
             # A note naming none of the repositories whose snapshots claim the ID (one renamed or moved, a hash
             # from another) would show the pipeline with no snapshot, and say nothing
-            lines = [
-                f"catalog.toml's [pipelines.\"{pipeline}\"] says {line}, and no snapshot of {pipeline!r} in the "
-                f"stores is of that repository.",
-                "The repositories whose snapshots claim it:",
-                "",
-            ]
-            lines += [f"    {one['line']}    # {snapshot.said_of_claiming(one)}" for one in snapshot.claiming(chosen)]
-            lines += ["", "Write one of these lines in its place, or take the note out if one repository claims it."]
-            raise ValueError("\n".join(lines))
+            raise SeveralProjects(
+                pipeline, f"the catalog's {line} is of none of the projects that have this ID", snapshot.claiming(chosen)
+            )
         return kept
     if len(groups) > 1:
-        lines = [
-            f"Several repositories claim {pipeline!r}; say which one the catalog shows, in catalog.toml.",
-            "One ID is one pipeline. Write one of these lines under",
-            "",
-            f'    [pipelines."{pipeline}"]',
-        ]
-        lines += [f"    {one['line']}    # {snapshot.said_of_claiming(one)}" for one in snapshot.claiming(chosen)]
-        lines += [
-            "",
-            "A repository with no remote is told from another by its first commit alone: amending the first commit, "
-            "or `git init` anew, makes it another repository. Where the others are that pipeline's earlier history, "
-            "name the newest; where one is another pipeline, name the one that keeps this ID, and give the other an ID "
-            f"of its own for its next snapshot ([project] id in its chartbook.toml). `chartbook catalog disable {pipeline}` leaves the pipeline out of the catalog instead.",
-        ]
-        raise ValueError("\n".join(lines))
+        raise SeveralProjects(pipeline, f"{len(groups)} projects have this ID", snapshot.claiming(chosen))
     return chosen
 
 

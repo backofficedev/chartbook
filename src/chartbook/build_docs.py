@@ -11,7 +11,7 @@ from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from chartbook import hashing, index, jsonfile, sitefiles
+from chartbook import _say, hashing, index, jsonfile, sitefiles
 from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
@@ -574,6 +574,11 @@ def generate_docs(
 
     # Load configuration
     manifest = load_manifest(project_dir)
+    from chartbook.hubs import without_several
+
+    # A catalog's site shows the rest of its pipelines where several projects have one's ID
+    for error in without_several(manifest):
+        _say.warning(_say.plain(error.said(left_out=True, catalog=_say.near(Path(project_dir) / "catalog.toml"))))
     # The look, read once: a manifest that sets its own stops the build here, before anything else
     site_writer = site_look_of(manifest)["writer"]
     pipeline_theme = manifest["project"]["type"]
@@ -630,12 +635,10 @@ def generate_docs(
             if pipeline_theme == "pipeline":
                 # Skipping only helps a catalog, which has other pipelines
                 # left to build. A pipeline on its own has nothing left.
-                click.echo(
-                    click.style("Error: ", fg="red", bold=True)
-                    + "This project is a single pipeline, so there is nothing "
+                _say.error(
+                    "This project is a single pipeline, so there is nothing "
                     "left to build once it is skipped.\n"
-                    + "\n".join(error.hint),
-                    err=True,
+                    + "\n".join(error.hint)
                 )
                 raise SystemExit(1)
 
@@ -643,11 +646,9 @@ def generate_docs(
     if writer == "mkdocs" and incremental:
         import click
 
-        click.echo(
-            click.style("Error: ", fg="red", bold=True)
-            + "--incremental and --watch build with Sphinx or the React shell; a site with [site] writer = "
-            f"\"{writer}\" is built whole. Run `chartbook docs build` without them.",
-            err=True,
+        _say.error(
+            "--incremental and --watch build with Sphinx or the React shell; a site with [site] writer = "
+            f"\"{writer}\" is built whole. Run `chartbook docs build` without them."
         )
         raise SystemExit(1)
     if writer == "react":
@@ -684,11 +685,9 @@ def generate_docs(
 
         from chartbook._installs import install_line
 
-        click.echo(
-            click.style("Error: ", fg="red", bold=True)
-            + 'this site is built with Sphinx ([site] writer = "sphinx"), which is not installed: '
-            f"{install_line(sphinx_writer.EXTRA)}",
-            err=True,
+        _say.error(
+            'this site is built with Sphinx ([site] writer = "sphinx"), which is not installed: '
+            f"{install_line(sphinx_writer.EXTRA)}"
         )
         raise SystemExit(1)
 
@@ -798,12 +797,10 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
             alike.setdefault(record["id"].casefold(), []).append(record["id"])
     for ids in alike.values():
         if len(ids) > 1:
-            click.echo(
-                click.style("warning: ", fg="yellow")
-                + f"{' and '.join(sorted(ids))} differ only in letter case. A page is named by its pipeline's ID, and "
+            _say.warning(
+                f"{' and '.join(sorted(ids))} differ only in letter case. A page is named by its pipeline's ID, and "
                 f"on a disk that ignores case (macOS, Windows) the pages of both are one file, so a catalog cannot show "
-                f"both. Leave out the one whose snapshots are older: `chartbook catalog disable {sitefiles.older_of(ids, built)}`.",
-                err=True,
+                f"both. Leave out the one whose snapshots are older: `chartbook catalog disable {sitefiles.older_of(ids, built)}`."
             )
 
     return versions.render_listed(
@@ -812,7 +809,7 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
         into=into,
         all_versions=bool(manifest.get("all_versions")),
         show_reviews=shown_on_sites(manifest),
-        echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
+        echo=lambda line: _say.warning(line.removeprefix("warning: ")),
         progress=lambda line: click.echo(line, err=True),
     )
 
@@ -821,7 +818,6 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
     """In a catalog, put each snapshot's own site into the rendered site, under ``versions/``."""
     if manifest["project"]["type"] != "catalog":
         return
-    import click
 
     from chartbook import versions
     from chartbook.reviews import shown_on_sites
@@ -830,7 +826,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
         built,
         html_build_dir,
         store=manifest.get("stores"),
-        echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
+        echo=lambda line: _say.warning(line.removeprefix("warning: ")),
         rendered_by_moment=rendered,
         react=site_look_of(manifest)["writer"] == "react",
         show_reviews=shown_on_sites(manifest),
@@ -969,15 +965,12 @@ def _generate_docs_mkdocs(
     from chartbook.writers import mkdocs as mkdocs_writer
 
     if not mkdocs_writer.is_installed():
-        import click
 
         from chartbook._installs import install_line
 
-        click.echo(
-            click.style("Error: ", fg="red", bold=True)
-            + f"this site is built with MkDocs ([site] writer = \"mkdocs\"), which is not installed: "
-            f"{install_line(mkdocs_writer.EXTRA)}",
-            err=True,
+        _say.error(
+            f"this site is built with MkDocs ([site] writer = \"mkdocs\"), which is not installed: "
+            f"{install_line(mkdocs_writer.EXTRA)}"
         )
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
@@ -1103,7 +1096,6 @@ def _generate_docs_react(
     """
     import json
 
-    import click
 
     from chartbook import incremental as kept_tree
     from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
@@ -1111,7 +1103,7 @@ def _generate_docs_react(
     from chartbook.writers import react
 
     if not react.is_installed():
-        click.echo(click.style("Error: ", fg="red", bold=True) + react.NOT_INSTALLED, err=True)
+        _say.error(react.NOT_INSTALLED)
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
     html_dir = _docs_dir / "_build" / "html"
@@ -1234,15 +1226,12 @@ def _sync_site(html_dir: Path, output_dir: Path, project_dir: Path, by_content: 
         keep_time=True,
     ), mirrors=True)
     _no_jekyll(output_dir)
-    click.echo(
-        f"Site: {len(result.written)} file(s) written, {len(result.deleted)} removed, {result.unchanged} unchanged.",
-        err=True,
-    )
+    done = [f"{_say.count(len(files), 'file')} {what}" for files, what in ((result.written, "written"), (result.deleted, "removed")) if files]
+    click.echo(f"Site: {', '.join(done) or 'nothing changed'}.", err=True)
 
 
 def _recent_work(manifest: dict, built: dict) -> dict:
     """What a catalog's front page says was worked on lately (:mod:`chartbook.recent`), as this machine's settings ask."""
-    import click
 
     from chartbook import recent
     from chartbook.store import default_store
@@ -1250,7 +1239,7 @@ def _recent_work(manifest: dict, built: dict) -> dict:
     try:
         chosen = recent.settings()
     except ValueError as error:
-        click.echo(click.style("Error: ", fg="red", bold=True) + str(error), err=True)
+        _say.error(str(error))
         raise SystemExit(1)
     store = manifest.get("stores")
     store = store if store is not None else default_store()
@@ -1264,7 +1253,6 @@ def _recent_work(manifest: dict, built: dict) -> dict:
 
 def _warn_about_sphinx_syntax_in_site_pages(built: dict, pages_dir: Path) -> None:
     """Say which of a pipeline's own site pages carry a MyST fence, which MkDocs shows as code."""
-    import click
 
     for record in built.get("records", []):
         if record.get("kind") != "Pipeline":
@@ -1272,11 +1260,9 @@ def _warn_about_sphinx_syntax_in_site_pages(built: dict, pages_dir: Path) -> Non
         for page in record.get("site_pages") or []:
             path = pages_dir / page
             if path.is_file() and "```{" in path.read_text(encoding="utf-8", errors="replace"):
-                click.echo(
-                    click.style("warning: ", fg="yellow")
-                    + f"{page} uses Sphinx syntax (a ```{{...}} block), which MkDocs shows as code; "
-                    f"this site is built with MkDocs ([site] writer = \"mkdocs\").",
-                    err=True,
+                _say.warning(
+                    f"{page} uses Sphinx syntax (a ```{{...}} block), which MkDocs shows as code; "
+                    f"this site is built with MkDocs ([site] writer = \"mkdocs\")."
                 )
 
 
@@ -1307,11 +1293,10 @@ def _echo_site_tool_warnings(output: str, prefix: str) -> None:
     Both tools say when a link on a page goes nowhere, and a build that
     swallowed that would hide a broken link scheme.
     """
-    import click
 
     for line in output.splitlines():
         if line.startswith(prefix):
-            click.echo(click.style("warning: ", fg="yellow") + line.removeprefix(prefix).lstrip(" -"), err=True)
+            _say.warning(line.removeprefix(prefix).lstrip(" -"))
 
 
 #: What myst-nb says of every Plotly figure in a notebook, beside the HTML form it draws instead
@@ -1359,7 +1344,6 @@ def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
     """
     import re
 
-    import click
 
     roots = sorted({str(Path(_docs_dir).resolve()), str(Path(_docs_dir))}, key=len, reverse=True)
     # Sphinx colours its lines on Windows (with colorama) even when they are captured
@@ -1373,7 +1357,7 @@ def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
         if match.group("what").startswith(_NOT_IN_A_TOCTREE):
             continue
         where = _in_site(match.group("where") or "", roots)
-        click.echo(click.style("warning: ", fg="yellow") + (f"{where}: " if where else "") + match.group("what"), err=True)
+        _say.warning((f"{where}: " if where else "") + match.group("what"))
 
 
 def _write_index(
@@ -1477,13 +1461,13 @@ class IncrementalBuildSummary:
         elif self.pages_read is None:
             sphinx = "Sphinx ran"
         else:
-            sphinx = f"Sphinx re-read {self.pages_read} page(s)"
+            sphinx = f"Sphinx re-read {_say.count(self.pages_read, 'page')}"
         # A catalog's pipelines are its stores' snapshots, whose pages are written again on every
         # build and kept only where they differ: there is no working pipeline to count
-        pipelines = f"regenerated {len(self.regenerated)} of {total} pipeline(s); " if total else ""
+        pipelines = f"regenerated {len(self.regenerated)} of {_say.count(total, 'pipeline')}; " if total else ""
         return (
             f"{lead}: {pipelines}"
-            f"{self.sources_written} source file(s) changed, "
+            f"{_say.count(self.sources_written, 'source file')} changed, "
             f"{self.sources_deleted} removed; {sphinx}."
         )
 

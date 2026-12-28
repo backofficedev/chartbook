@@ -706,9 +706,10 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
                 except ValueError:
                     continue
         if to_build:
+            from chartbook._say import count
+
             progress(
-                f"Building the site of {len(to_build)} version(s) not built on this machine yet; "
-                f"each is kept, so later builds reuse it."
+                f"Building the pages of {count(len(to_build), 'snapshot')}, once each:"
             )
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline" or not record.get("snapshots"):
