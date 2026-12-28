@@ -169,7 +169,7 @@ export function SearchPage() {
         </div>
 
         {site.mode === "catalog" && pipelines.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 [overflow-wrap:anywhere]">
             <span className="mr-1 text-[11.5px] font-medium uppercase tracking-wider text-ink-3">Pipeline</span>
             <button
               type="button"
@@ -215,7 +215,7 @@ export function SearchPage() {
         )}
 
         {tags.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 [overflow-wrap:anywhere]">
             <span className="mr-1 text-[11.5px] font-medium uppercase tracking-wider text-ink-3">Tags</span>
             {[...tags.filter(([t]) => t === tag), ...tags.filter(([t]) => t !== tag).slice(0, 15)].map(([t, count]) => (
               <button
@@ -259,7 +259,7 @@ export function SearchPage() {
                   <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-surface">
                     <Icon className="size-4 text-ink-2" strokeWidth={1.8} />
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                       <Link {...(linkOfFound(r) as any)} className="text-[14px] font-medium text-ink hover:underline">
                         {r.name}

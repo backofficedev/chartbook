@@ -195,6 +195,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **No backslash is shown before a dollar in code.** On a React site, `export A=$HOME` in code by its indent, or in a fence deep in a list, had one, and so did a price in an HTML table of a README.
 - On a React site, a link to a folder or to a file that is not there is its words, where it left the site for an error, and a link to a heading (`#costs`, `other.md#costs`) opens at it. A link that begins with `/` is read from the pipeline's folder, as GitHub reads it.
 - A table's merged cells (`colspan`, `rowspan`) are drawn merged on a React site, and a `mermaid` drawing shows as code, where it was an unknown block.
+- A long word in a name, a tag or a text breaks on a React site, where it pushed the whole page to the side on a phone.
 
 ## [0.8.0] - 2026-12-24
 

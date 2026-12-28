@@ -16,7 +16,7 @@ export function RecLink({ r, className, children }: { r: Rec; className?: string
 
 export function Tag({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-line bg-surface px-2.5 py-0.5 text-[12px] font-medium text-ink-2">
+    <span className="inline-flex items-center rounded-full border border-line bg-surface px-2.5 py-0.5 text-[12px] font-medium text-ink-2 [overflow-wrap:anywhere]">
       {children}
     </span>
   );
@@ -134,8 +134,8 @@ export function PageHeader({ eyebrow, title, description, children, aside }: { e
     <header className="mb-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0 max-w-3xl">
         {eyebrow && <div className="mb-3 flex flex-wrap items-center gap-3">{eyebrow}</div>}
-        <h1 className="title-serif text-[34px] leading-[1.1] text-ink md:text-[42px]">{title}</h1>
-        {description && <p className="mt-3 text-[16.5px] leading-relaxed text-ink-2">{description}</p>}
+        <h1 className="title-serif text-[34px] leading-[1.1] text-ink [overflow-wrap:anywhere] md:text-[42px]">{title}</h1>
+        {description && <p className="mt-3 text-[16.5px] leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{description}</p>}
         {children && <div className="mt-4 flex flex-wrap items-center gap-2 empty:hidden">{children}</div>}
       </div>
       {aside && <div className="shrink-0">{aside}</div>}

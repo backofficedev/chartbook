@@ -81,6 +81,8 @@ x = "<script>alert(1)</script>"  # $HOME [[x]]
 
 <script>window.RAN = 1</script>
 """
+LONG = "aVeryLongWordWithNoPlaceToBreakIt" * 5
+TEXT += f"\n## {LONG}\n\n{LONG}\n\n- in a list {LONG}\n\n> {LONG}\n"
 KINDS = {"Chart": "chart", "Dataframe": "data", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim", "Table": "table"}
 LISTS = ["/", "/charts", "/data", "/tables", "/notes", "/claims", "/models", "/notebooks", "/files", "/pipelines", "/lineage", "/search", "/search?q=%245", "/search?tag=GDP", "/diagnostics"]
 
@@ -155,7 +157,7 @@ def _pipeline(folder):
     said = json.dumps(NAME, ensure_ascii=False)
     charts = "".join(
         f'[charts.{name}]\nname = {said if name == "line" else json.dumps(name)}\ndescription = {said}\npath = "./_data/{name}.html"\n'
-        f'depends_on = ["dataframe/rates"]\ntags = ["GDP", "a b/c?&#%"]\ndocs_path = "./notes/main.md"\n'
+        f'depends_on = ["dataframe/rates"]\ntags = ["GDP", "a b/c?&#%", "{LONG}"]\ndocs_path = "./notes/main.md"\n'
         for name in figures
     )
     put("chartbook.toml", f"""[project]
@@ -413,8 +415,9 @@ def found(tmp_path_factory):
         (folder / "pic.png").write_bytes(PICTURE)
         (folder / "README.md").write_text(
             "# R\n\n- [Introduction](#1-introduction)\n- [Résumé](#résumé)\n\n## 1. Introduction\n\n    export A=$HOME\n\n"
-            '<table><tr><td colspan="2">Costs $5</td></tr><tr><td>a</td><td>b</td></tr></table>\n\n## Résumé\n\nx\n', encoding="utf-8")
-        (folder / "front.md").write_text("---\ntitle: My title\n---\n\n# Real\n\ntext\n", encoding="utf-8")
+            '<table><tr><td colspan="2">Costs $5</td></tr><tr><td>a</td><td>b</td></tr></table>\n\n## Résumé\n\n'
+            "[the costs](front.md#2-costs) and [a folder](src/) and [none](gone.txt)\n\n```mermaid\ngraph TD;\n  A-->B;\n```\n", encoding="utf-8")
+        (folder / "front.md").write_text("---\ntitle: My title\n---\n\n# Real\n\n" + "text\n\n" * 60 + "## 2. Costs\n\nmoney\n\n" + "text\n\n" * 60, encoding="utf-8")
         (folder / ".gitignore").write_text("docs/\n_docs*/\n", encoding="utf-8")
         (folder / "chartbook.toml").write_text(
             '[project]\nid = "acme/found"\n[scripts]\nbuild = "echo built"\n[dataframes.races]\npath = "./races.parquet"\ndate_col = "season"\n'
@@ -432,15 +435,16 @@ FOUND = {
     "a dollar in code": ("own", "/p/acme--found?tab=readme", "() => !/\\\\\\$/.test(document.querySelector('main pre').innerText)"),
     "a dollar in an HTML table": ("own", "/p/acme--found?tab=readme", "() => !/\\\\\\$/.test(document.querySelector('main table').innerText)"),
     "a cell over two columns": ("own", "/p/acme--found?tab=readme", "() => document.querySelector('main td').colSpan === 2"),
-    "a link to a numbered heading": ("own", "/p/acme--found?tab=readme", "() => !!document.getElementById('1-introduction') || !document.querySelector('main a[href=\"#1-introduction\"]')"),
     "a table's picture in a catalog": ("catalog", "/p/acme--found/table/picture", "() => !!document.querySelector('main img')"),
+    "a drawing in mermaid": ("own", "/p/acme--found?tab=readme", "() => [...document.querySelectorAll('main pre')].some((pre) => /graph TD;\\n  A-->B;/.test(pre.textContent))"),
+    "a link to a folder": ("own", "/p/acme--found?tab=readme", "() => !/src|gone/.test([...document.querySelectorAll('main .prose-cb a')].map((a) => a.getAttribute('href')))"),
     "a progress bar": ("own", "/p/acme--found/notebook/bar", "() => !/0\\/2/.test(document.querySelector('main').innerText)"),
     "a note's front matter": ("own", "/p/acme--found/note/front", "() => !/My title/.test(document.querySelector('main .prose-cb').innerText)"),
 }
 
 
 #: Those not mended yet
-OPEN = set(FOUND) - {"a column named constructor", "a table's picture in a catalog", "a dollar in code", "a dollar in an HTML table"}
+OPEN = {"a progress bar", "a note's front matter"}
 
 
 def _until_mended(bug):
@@ -457,6 +461,29 @@ def test_what_opening_pages_found(found, browser, bug):
         assert reader.page.evaluate(holds)
     finally:
         reader.context.close()
+
+
+def test_a_link_to_a_heading_brings_it_into_view(found, browser):
+    """Links of a table of contents did nothing where the heading begins with a number or has a letter past ASCII; one to another note opened its top."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    in_view = """(words) => { const h = [...document.querySelectorAll('main .prose-cb h2')].find((h) => h.innerText === words);
+        const at = h && h.getBoundingClientRect(); return !!at && at.top >= 0 && at.bottom <= innerHeight; }"""
+    page.set_viewport_size({"width": 1280, "height": 300})
+    for link, heading in {"Introduction": "1. Introduction", "Résumé": "Résumé", "the costs": "2. Costs"}.items():
+        reader.open(found["own"], "/p/acme--found?tab=readme")
+        page.evaluate("window.scrollTo(0, 0)")
+        assert not page.evaluate(in_view, heading)
+        page.locator("main .prose-cb a", has_text=re.compile(f"^{link}$")).click()
+        page.wait_for_function(in_view, arg=heading, timeout=5_000)
+        page.wait_for_timeout(300)
+        assert page.evaluate(in_view, heading), f"{heading} did not stay in view"
+    page.go_back()
+    page.wait_for_function("/tab=readme/.test(location.hash)")
+    # and the address itself, as a new tab or a copied link opens it
+    reader.open(found["own"], "/p/acme--found/note/front?at=2-costs")
+    page.wait_for_function(in_view, arg="2. Costs", timeout=5_000)
+    reader.context.close()
 
 
 @pytest.mark.parametrize("which", ["own", "catalog"])
