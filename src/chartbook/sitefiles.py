@@ -296,6 +296,11 @@ PREVIEW_SHOWN = "Its preview_path is shown in its place."
 NAME_A_PREVIEW = "Where the chart names a preview_path (a .png), that picture is shown in its place."
 
 
+#: A script that sets formulas, and draws no chart: Plotly's write_html(include_mathjax="cdn") names it beside its own, which is in the file
+_SETS_FORMULAS = re.compile(r"""(?<![\w-])src\s*=\s*["']?[^"'\s>]*mathjax""", re.IGNORECASE)
+_SCRIPT_TAG = re.compile(r"<script\b[^>]{0,1000}>", re.IGNORECASE)
+
+
 def withheld_chart_page(source: Path, preview: Optional[Path] = None) -> Optional[str]:
     """What a site made from a store shows for an ``.html`` chart whose scripts its frame does not run; None for one that it draws.
 
@@ -310,7 +315,8 @@ def withheld_chart_page(source: Path, preview: Optional[Path] = None) -> Optiona
 
     from chartbook.writers.react import draws_with_blocked_scripts
 
-    if not draws_with_blocked_scripts(Path(source).read_text(encoding="utf-8", errors="replace")):
+    text = Path(source).read_text(encoding="utf-8", errors="replace")
+    if not draws_with_blocked_scripts(_SCRIPT_TAG.sub(lambda tag: "<script>" if _SETS_FORMULAS.search(tag[0]) else tag[0], text)):
         return None
     picture = ""
     if preview is not None and Path(preview).is_file():

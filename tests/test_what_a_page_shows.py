@@ -476,6 +476,21 @@ def test_a_catalog_says_why_a_chart_is_not_drawn(tmp_path, writer):
     assert (folder / "docs/_static/acme--shown/web.html").read_text(encoding="utf-8") == ALTAIR
 
 
+def test_a_chart_that_asks_the_web_only_for_its_formulas_is_drawn(tmp_path):
+    """Plotly's ``write_html(include_mathjax="cdn")`` has the chart whole: its frame draws it, with the formulas as they were typed."""
+    import plotly.graph_objects as go
+
+    from chartbook.sitefiles import withheld_chart_page
+
+    chart = tmp_path / "chart.html"
+    whole = go.Figure(go.Bar(x=["a"], y=[1])).to_html(include_plotlyjs=True, include_mathjax="cdn")
+    assert re.search(r"src=.{0,60}mathjax", whole, re.IGNORECASE)
+    chart.write_text(whole, encoding="utf-8")
+    assert withheld_chart_page(chart) is None
+    chart.write_text(go.Figure(go.Bar(x=["a"], y=[1])).to_html(include_plotlyjs="cdn", include_mathjax="cdn"), encoding="utf-8")
+    assert "drawn by scripts that are not in its file" in withheld_chart_page(chart)
+
+
 def test_publish_stages_the_script_beside_a_chart(tmp_path):
     """The staged chart was an empty box: ``include_plotlyjs="directory"`` leaves plotly.min.js beside it."""
     folder = tmp_path / "pipe"
