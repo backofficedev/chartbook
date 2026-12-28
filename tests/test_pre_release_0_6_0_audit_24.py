@@ -329,7 +329,7 @@ class TestAudit24ANameTheSiteDoesNotTake:
         said = str(refused.value)
         assert said.startswith(f"The project name {self.REFUSED!r} cannot be used: ")
         assert _hint_of(self.REFUSED) in said  # the build's own hint
-        assert said.endswith("Nothing was created. Run `chartbook init` again and give another at the first question.")
+        assert said.endswith("Nothing was created. Run `chartbook init` again with another --name.")
         assert list(tmp_path.iterdir()) == []
 
     def test_init_refuses_an_authors_name_the_same_way(self, tmp_path):
@@ -338,7 +338,7 @@ class TestAudit24ANameTheSiteDoesNotTake:
         with pytest.raises(scaffold.ScaffoldError) as refused:
             scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates Study", "author_name": "Jane Doe [Chicago];"})
         said = str(refused.value)
-        assert said.startswith("The name 'Jane Doe [Chicago];' cannot be used: ") and said.endswith("at the fourth question.")
+        assert said.startswith("The name 'Jane Doe [Chicago];' cannot be used: ") and said.endswith("without --name, which asks for each answer.")
         assert list(tmp_path.iterdir()) == []
 
     def test_the_questions_named_are_the_templates(self):
