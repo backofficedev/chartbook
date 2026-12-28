@@ -73,7 +73,7 @@ chartbook lock               # Manage chartbook.lock (chartbook/lock/v4): separa
 chartbook lock --check       # Write nothing. Exit 1 unless every input lock is met and every built output matches; an output not built or not locked yet is said, and is no failure (optional: --strict-dates, --strict-bytes)
 chartbook lock inputs        # Freeze what [dependencies] have: each one's newest snapshot (never its folder); hashes and commit into chartbook.lock `inputs` (commit it); clones git dependencies
 chartbook lock inputs --check       # Write nothing. Exit 1 unless chartbook.lock `inputs` is complete and every pin is met: its file is in the store, or (the store does not have the pinned snapshot: no shared store) a build of YOUR OWN of the pinned commit meets every pin of that dependency, a dataframe by the same rows up to the pin's last date ("read from your own build of 0db8051, made 2026-11-17 09:22 UTC"). When it says a pin is not in the store, it says how to build that dependency yourself: `git checkout <commit>` in its folder, then `chartbook run --snapshot`. For CI and a read-only shared store (`run --frozen` builds from the lockfile and leaves the store's note that keeps these pins from gc elsewhere)
-chartbook index diff BEFORE AFTER  # What changed between two builds from their index.json (or site folders): data, pins, versions, labels, staleness. --json, --exit-code
+chartbook index diff BEFORE AFTER  # What changed between two builds from their index.json (or site folders): data, pins, versions, labels, staleness. --exit-code
 chartbook lock inputs --update [dep...]   # Move `inputs` locks forward to each dependency's newest snapshot (`lock inputs` alone asks at a terminal before it moves an existing lock, and elsewhere leaves it). Says of each dataframe "24 new rows, through 2026-11-11; earlier rows unchanged" or "earlier rows changed: the rows of … differ"; `chartbook snapshot` says the same beside the snapshot before it
 chartbook lock outputs       # Record this pipeline's own declared file-backed dataframe hashes (`outputs` in chartbook.lock, matched by local (kind, name) for fork/ZIP safety, zero store access). Prompts if an existing output lock changed; --update (-y) accepts without prompting; --as-is locks files not built by `chartbook run`
 chartbook lock outputs --update   # ASK the person first: it accepts changed data. Updates changed output hashes without prompting (also reports sample-extension drift via local `depends_on`)
@@ -115,19 +115,20 @@ chartbook ls                # List all pipelines, dataframes, charts
 chartbook ls pipelines      # List pipelines only
 chartbook ls dataframes     # List dataframes only
 chartbook ls charts         # List charts only
-chartbook ls claims         # List declared claims in this pipeline (--project-dir, --json)
-chartbook ls --json         # Every pipeline and asset of every kind, as JSON: kind, id, name, description, pipeline
-chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag, --json)
-chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes (--json)
+chartbook ls claims         # List declared claims in this pipeline (--project-dir)
+# Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {message, hint}, warnings} where it failed; what a command says on the way is on standard error; `ok` is true exactly where the exit code is 0, and nothing is asked
+chartbook ls --json         # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind, each with id, kind, pipeline, name, description
+chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag)
+chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes
 chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
 chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
-chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
-chartbook ls tables         # List declared tables with tier and data format (--project-dir, --json)
-chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows (--json)
+chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
+chartbook ls tables         # List declared tables with tier and data format (--project-dir)
+chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
 chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
-chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF, --json)
+chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF)
 chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
 chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
 chartbook get-docs <pipeline>                # A pipeline's README

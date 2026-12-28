@@ -36,15 +36,25 @@ For example:
 
 ```console
 $ chartbook ls dataframes --json
-[
-  {
-    "kind": "dataframe",
-    "id": "backofficedev/us_treasury_curve:dataframe/fed_yield_curve",
-    "name": "Fed yield curve",
-    "description": "Zero-coupon Treasury yields, daily",
-    "pipeline": "backofficedev/us_treasury_curve"
-  }
-]
+{
+  "schema": "chartbook/cli/v1",
+  "command": "ls dataframes",
+  "chartbook": "0.9.0",
+  "ok": true,
+  "result": {
+    "catalog": "/home/ana/.chartbook/catalog.toml",
+    "dataframes": [
+      {
+        "id": "backofficedev/us_treasury_curve:dataframe/fed_yield_curve",
+        "kind": "dataframe",
+        "pipeline": "backofficedev/us_treasury_curve",
+        "name": "Fed yield curve",
+        "description": "Zero-coupon Treasury yields, daily"
+      }
+    ]
+  },
+  "warnings": []
+}
 
 $ chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
 # Fed yield curve
@@ -63,6 +73,8 @@ Zero-coupon Treasury yields, daily
 | DATE | date |
 | SVENY10 | float64 |
 ```
+
+Every command answers in this form with `--json` ({doc}`../reference/json`).
 
 The agent then writes `data.load("us_treasury_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../us-treasury-curve/`.
 

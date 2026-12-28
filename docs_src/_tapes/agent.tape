@@ -9,7 +9,7 @@ Type `cp -r /src /work/my-pipeline && cd /work/my-pipeline && git init -q && exp
 Sleep 1s
 Show
 
-Type `chartbook ls --json | jq -c '.[0:8][] | {kind, id}'` Sleep 300ms Enter
+Type `chartbook ls --json | jq -c '[.result[] | arrays[]][0:8][] | {kind, id}'` Sleep 300ms Enter
 Sleep 3s
 Type "chartbook get-docs treasury_rate_forecasts:model/rate_forecast" Sleep 300ms Enter
 Sleep 4s

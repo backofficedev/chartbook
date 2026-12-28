@@ -276,6 +276,7 @@ guide/keeping-costly-outputs
 :caption: Reference
 
 reference/cli
+reference/json
 reference/configuration
 reference/claims-and-tables
 reference/sites
