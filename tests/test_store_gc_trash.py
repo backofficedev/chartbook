@@ -181,7 +181,7 @@ class TestTheMove:
         assert not oldest.path.exists() and not old.path.exists() and len(_runs(store)) == 2
         first_undo = _gc("--undo")
         assert first_undo.exit_code == 0 and old.path.is_file() and not oldest.path.exists(), first_undo.output
-        assert "An earlier gc is in the trash too: `chartbook store gc --undo` again puts that one back." in first_undo.output
+        assert "There is an earlier gc in the trash too. To put that one back:\n  chartbook store gc --undo\n" in first_undo.output
         assert _tree(store.root) == middle
         second_undo = _gc("--undo")
         assert second_undo.exit_code == 0 and oldest.path.is_file(), second_undo.output
@@ -202,8 +202,9 @@ class TestTheMove:
         taken.write_text("made since\n", encoding="utf-8", newline="\n")
         refused = _gc("--undo")
         assert refused.exit_code == 1, refused.output
-        assert f"{taken} is taken again, by something made since. Nothing was put back." in refused.output
-        assert "and run `chartbook store gc --undo` again" in refused.output
+        said = " ".join(refused.output.split())
+        assert f"{taken} is taken again, by something made since. Nothing was put back." in said
+        assert "and run `chartbook store gc --undo` again" in said
         assert _in_run(run) == held and not first.path.exists()
         dry = _gc("--undo", "--dry-run")
         assert dry.exit_code == 1 and "is taken again" in dry.output
@@ -432,7 +433,7 @@ class TestThirtyDays:
         _two(rates, store)
         assert _gc("--yes").exit_code == 0
         said = CliRunner().invoke(main, ["store", "info"]).output
-        assert "Trash: 1 run(s) of `chartbook store gc`, " in said and "`chartbook store gc --undo` puts the last one back." in said
+        assert re.search(r"In the trash: .* for 30 days\. `chartbook store gc --undo` puts the last gc back\.", said), said
 
 
 class TestNothingReadsTheTrash:

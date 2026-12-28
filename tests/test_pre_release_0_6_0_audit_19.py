@@ -338,7 +338,7 @@ class TestAudit19StoreAddReadsARelativeFolderFromWhereItIsTyped:
         here, catalog = typed_in
         result = _run("store", "add", "team", "./nonesuch")
         assert result.exit_code != 0
-        assert "Store folder does not exist" in result.output and str(Path("nonesuch").resolve()) in result.output
+        assert "There is no folder nonesuch." in result.output
         assert "team" not in tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]
 
     def test_a_folder_under_the_home_folder_is_written_as_typed(self, typed_in, tmp_path, monkeypatch):
@@ -697,7 +697,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     def test_pin_check_says_beside_its_advice_that_a_store_is_away(self, from_a_colleague):
         consumer = from_a_colleague["consumer"]
         lines = _run("lock", "inputs", "--check", "--project-dir", str(consumer)).output.splitlines()
-        offered = lines.index("  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/prod")
+        offered = lines.index("    chartbook lock inputs --update acme/prod")
         beside = " ".join(lines[offered + 1].split())
         assert beside == (
             "(The store second cannot be reached now: while it cannot, the update moves a pin only to a snapshot newer "
@@ -737,7 +737,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     def test_with_no_store_away_the_advice_is_as_it_was(self, from_a_colleague, tmp_path):
         (tmp_path / "second.not-mounted").rename(tmp_path / "second")
         lines = _run("lock", "inputs", "--check", "--project-dir", str(from_a_colleague["consumer"])).output.splitlines()
-        offered = lines.index("  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/prod")
+        offered = lines.index("    chartbook lock inputs --update acme/prod")
         assert "cannot be reached" not in lines[offered + 1]
 
 
@@ -833,7 +833,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         with pytest.raises(StoreError, match="nothing of a store is in its folder.*chartbook store remove first.*chartbook store add first "):
             snapshot.make(other, made_at=LATER)
         removed = _run("store", "remove", "first")
-        assert removed.exit_code == 0 and "New snapshots go to store second now" in removed.output
+        assert removed.exit_code == 0 and "New snapshots go to second now, the first in " in removed.output
         assert _run("store", "add", "first", str(there["first"])).exit_code == 0
         second = _run("store", "remove", "second"), _run("store", "add", "second", str(there["second"]))
         assert [done.exit_code for done in second] == [0, 0]

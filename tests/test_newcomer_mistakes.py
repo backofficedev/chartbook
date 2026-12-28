@@ -247,11 +247,11 @@ def test_a_run_whose_output_is_not_as_locked_says_to_lock_it_before_a_snapshot(t
     with (folder / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as manifest:
         manifest.write(f"\n[scripts]\nbuild = '\"{Path(sys.executable).as_posix()}\" build.py'\n")
     first = CliRunner().invoke(main, ["run", "--no-gc-reminder"])
-    assert first.exit_code == 0 and "lock outputs --update`, commit" not in first.output, first.output
+    assert first.exit_code == 0 and "lock outputs --update" not in first.output, first.output
     (folder / "in.txt").write_text("i,v\n1,3\n", encoding="utf-8", newline="\n")
     second = CliRunner().invoke(main, ["run", "--no-gc-reminder"])
     assert second.exit_code == 0, second.output
-    assert "if the data was meant to change, `chartbook lock outputs --update`, commit, then `chartbook snapshot`." in second.output
+    assert "t to change:\n  chartbook lock outputs --update\nFor other pipelines to read it, commit, then:\n  chartbook snapshot\n" in second.output
 
 
 class TestANameThatIsNotDeclared:
@@ -289,7 +289,7 @@ class TestANameThatIsNotDeclared:
     @pytest.mark.parametrize("name", ["other", "other.csv", "v1.2"])
     def test_the_table_it_says_to_add_loads(self, folder, kind, name):
         said = self._error(folder, f"{kind}/{name}", kind=None)
-        table = "\n".join(line.strip() for line in said.splitlines() if line.startswith("    "))
+        table = "\n".join(line.strip() for line in said.splitlines() if line.startswith("  "))
         with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as file:
             file.write(f"\n{table}\n")
         added = {k: v for k, v in load_manifest(folder).items() if isinstance(v, dict)}
@@ -419,7 +419,7 @@ def test_completion_names_the_modules():
 
 
 def test_a_name_alone_outside_a_pipeline_says_how_to_name_one_in_the_store(tmp_path):
-    with pytest.raises(FileNotFoundError, match="data.load..rates:yields"):
+    with pytest.raises(FileNotFoundError, match="name the pipeline too, as in 'rates:yields'"):
         data.load("yields", project_dir=tmp_path)
 
 

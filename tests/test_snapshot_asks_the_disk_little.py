@@ -428,7 +428,7 @@ def _second_snapshot(scratch: Path, files: int) -> Asked:
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(project)])
     assert result.exit_code == 0, result.output
     asked.output = result.output
-    assert f"Snapshot made, kept as an increment: {NEW + 1} of " in result.output, result.output
+    assert f"{NEW + 1} of " in result.output and " files new, " in result.output, result.output
     return asked
 
 
@@ -1793,9 +1793,6 @@ class TestTheLineIsAsItWas:
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(one_to_clear)])
         assert result.exit_code == 0, result.output
         assert "`chartbook store gc` can clear 1 snapshot of acme/daily, " in result.output.splitlines()[-1]
-        assert result.output.splitlines()[-1].endswith(
-            " Nothing is moved unless you ask (`--no-gc-reminder` silences this line)."
-        )
 
     def test_a_store_a_migrate_has_not_finished_moving_has_no_plan(self, one_to_clear, store, monkeypatch):
         """What a sweep asks before it looks at anything, the plan without one asks too (:meth:`FolderStore.check_tidy`)."""

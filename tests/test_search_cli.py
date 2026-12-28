@@ -110,7 +110,7 @@ tags = ["macro"]
     # No match message
     res3 = runner.invoke(main, ["search", "nonexistent_xyz", "--project-dir", str(proj)])
     assert res3.exit_code == 0
-    assert "No matching assets found." in res3.output
+    assert "Nothing matches 'nonexistent_xyz'." in res3.output
 
     # Subsequence does not false-match across pipeline prefix on short queries like "CPI"
     res4 = runner.invoke(main, ["search", "CPI", "--project-dir", str(proj), "--json"])

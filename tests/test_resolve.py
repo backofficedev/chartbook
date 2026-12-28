@@ -319,7 +319,7 @@ class TestResolveLocal:
 
     def test_empty_manifest_declares_nothing(self, tmp_path):
         (tmp_path / "chartbook.toml").write_text("", encoding="utf-8", newline="\n")
-        with pytest.raises(AssetNotDeclaredError, match=r"Declared assets: \(none\)"):
+        with pytest.raises(AssetNotDeclaredError, match=r"Nothing is declared yet\."):
             resolve("anything", start_dirs=[tmp_path])
 
     def test_close_match_is_looked_for_among_assets_of_the_same_kind(self, project):
@@ -734,7 +734,7 @@ class TestPathCommand:
         result = self._invoke("other_pipeline:dataframe/dataframe_0")
         assert result.exit_code == 1
         assert result.stdout == ""
-        assert "which is not declared in [dependencies]" in result.stderr
+        assert "is not declared in [dependencies]" in result.stderr
         assert "$ chartbook lock inputs" in result.stderr
 
     def test_outside_any_project(self, tmp_path, monkeypatch):

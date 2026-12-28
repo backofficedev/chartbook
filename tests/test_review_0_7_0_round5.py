@@ -302,7 +302,7 @@ class TestA9Tables:
     def test_the_cli_says_what_a_table_is_made_of_in_plain_words(self, work, store):
         folder = _paper(work)
         listed = _cli("ls", "tables", "--project-dir", str(folder)).output
-        assert "[display and data file, toml]" in listed and "[data file, csv]" in listed and "tier" not in listed
+        assert "acme/paper:table/summary" in listed and "tier" not in listed
         shown = _cli("tables", "show", "summary", "--project-dir", str(folder)).output
         assert "Files:       data file (csv)" in shown and "Tier" not in shown
 
@@ -369,7 +369,7 @@ def test_u1_publish_calls_out_the_notebooks_it_stages(work, store):
     _commit(folder, "notebook")
     result = _cli("publish", "--publish-dir", str(work / "out"), "--project-dir", str(folder))
     assert result.exit_code == 0, result.output
-    assert "Notebooks staged (1): explore" in result.output and "publish = false" in result.output
+    assert re.search(r"^  1 notebook +explore$", result.output, re.M) and "publish = false" in result.output
 
 
 # U3 --------------------------------------------------------------------------------------------

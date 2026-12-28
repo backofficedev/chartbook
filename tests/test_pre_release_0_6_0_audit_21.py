@@ -728,7 +728,7 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
         second = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
         assert second.exit_code == 0, second.output
         said = " ".join(second.output.split())
-        assert "Warning: 2 projects have the ID acme/upstream now: this one, and a repository with no remote: 1 snapshot of" in said
+        assert "Warning: 2 projects have the ID acme/upstream now: this one, and 1 snapshot, " in said
         assert "Until the catalog says which is meant, no listing shows it, and it cannot be pinned for the first time." in said
         assert f'[pipelines."acme/upstream"] first_commit = "{amended}"' in said
         # Written as printed, the catalog says which: the listing works, and the next snapshot says nothing of it
@@ -755,7 +755,7 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
             monkeypatch.chdir(folder)
             made = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
             assert made.exit_code == 0, made.output
-        lines = made.output.partition("If it is another pipeline")[2]
+        lines = made.output.partition("If they are two")[2]
         printed = re.search(r"^ +(\[pipelines\..*\])\n +(first_commit = .*)$", lines, re.M)
         catalog = config.get_default_catalog_path() or config.get_global_catalog_path()
         catalog.write_text(catalog.read_text(encoding="utf-8") + f"\n{printed[1]}\n{printed[2]}\n", encoding="utf-8", newline="\n")
@@ -1248,7 +1248,7 @@ class TestAudit21ASnapshotOfARepositoryTheCatalogDoesNotName:
         loud = runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
         assert loud.exit_code == 0, loud.output
         said = " ".join(loud.output.split())
-        assert "the catalog says that acme/upstream is another project." in said and f'{catalog} has first_commit = "{first}".' in said
+        assert "the catalog says that acme/upstream is another project." in said and f'catalog.toml has first_commit = "{first}".' in said
         assert "nothing shows this snapshot or takes it" in said
         assert f'first_commit = "{second}" If it is another pipeline' in said
         assert "[dependencies] entry of each pipeline that reads it:" in said

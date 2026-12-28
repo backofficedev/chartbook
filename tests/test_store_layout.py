@@ -762,7 +762,7 @@ class TestStoreLs:
         folder = _folder_of(second.snapshot)
         on_disk = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file() and p.name not in ("snapshot.json", "INCREMENT.txt"))
         there = second.kept.files - second.kept.own_files  # as its closing line counted them: "N of M files"
-        (line,) = [line for line in CliRunner().invoke(main, ["store", "ls"]).output.splitlines() if line.split()[:1] == [second.snapshot.commit[:7]]]
+        line = CliRunner().invoke(main, ["store", "ls"]).output.splitlines()[2]  # of the two of one commit, the later
         assert line == f"  {second.snapshot.commit[:7]}   2026-11-19 14:02 UTC   increment   {_format_bytes(on_disk):>10}"
         assert there >= 3 and on_disk == second.kept.own_bytes
 
@@ -1303,7 +1303,7 @@ class TestARunWhoseStoreIsOf05:
         """As it does for work that is not committed: found out now, and not after an hour of building."""
         result = CliRunner().invoke(main, ["run", "--snapshot"])
         assert result.exit_code == 1
-        assert result.output.splitlines() == [_refused(store)[0] + " Nothing was built.", *_refused(store)[1:]]
+        assert result.output.splitlines() == [_refused(store)[0], "Nothing was built.", *_refused(store)[1:]]
         assert not (demo / "out.csv").exists() and not (demo / "chartbook.lock").exists()
         assert _tree(store.root) == ["store.json"]
 

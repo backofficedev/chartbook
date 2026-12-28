@@ -147,7 +147,7 @@ class TestAudit28AStagedFolderHoldsWhatItsManifestNames:
         staged = project / "_output" / "to_be_published"
         result = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(staged)])
         assert result.exit_code == 0, result.output
-        assert "problem" not in result.output
+        assert "Error" not in result.output
 
     def test_the_reference_says_so(self):
         from pathlib import Path

@@ -526,7 +526,7 @@ class TestTheCommand:
         result = _trust("--forget")
         assert result.exit_code == 0, result.output
         assert result.output.strip() == (
-            f"{pipeline_project.resolve()} was not trusted, by an entry of its own."
+            f"{pipeline_project.resolve()} has no entry of its own: nothing to take out."
         )
 
     def test_forget_a_folder_that_is_gone(self, work, monkeypatch):

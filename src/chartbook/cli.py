@@ -6469,7 +6469,7 @@ def store_ls(pipeline, store_name):
         records = getattr(the_store, "records", None)
         if records is None:
             continue  # a store of a kind that keeps no folders to list
-        label = f"Store {name}: {_near(the_store)}" if name else f"Store {_near(the_store)}"
+        label = f"{_printable(name)}   {_near(the_store)}" if name else _near(the_store)
         about = {"store": name or "default", "url": str(the_store), "reachable": bool(reachable), "message": None}
         if _answer:
             _answer.add(stores=about)
@@ -6725,9 +6725,9 @@ def store_info(store_name):
             entries = [configured.named(store_name)] if store_name else configured.entries
             refused = False
             if _answer:
-                from chartbook.config import get_cache_path
+                from chartbook.config import get_cache_path, shown_store_url
 
-                _answer.give(catalog=configured.catalog, cache=get_cache_path(), set_by="catalog", stores=[])
+                _answer.give(catalog=configured.catalog, cache=shown_store_url(str(get_cache_path())), set_by="catalog", stores=[])
             with code_remembered():
                 for entry in entries:
                     about = _answer.stores_info(entry) if _answer else {}
@@ -6819,7 +6819,7 @@ def store_info(store_name):
         said_by += "; nothing is there yet"
     what = {"folder": "a folder", "s3": "an S3 bucket"}.get(kind, f"a {kind}:// store")
     if _answer:
-        _answer.give(catalog=None, cache=cache, set_by=origin, stores=[])
+        _answer.give(catalog=None, cache=shown_store_url(str(cache)), set_by=origin, stores=[])
     click.echo(f"Your store: {_near(shown)}")
     click.echo(f"  {what}, {said_by}")
     if not_usable is not None:
@@ -7414,8 +7414,10 @@ def _folder_store_or_exit():
 
 
 def _say_copied(done, verb: str) -> None:
+    one_of = click.get_current_context().meta.get("chartbook.store")  # the store's name, where the catalog has several
+    where = f" {'from' if verb == 'Exported' else 'into'} {_printable(one_of)}" if one_of else ""
     if done.copied or not done.there:
-        click.echo(f"{_say.good(verb)} {_counted(len(done.copied), 'snapshot')}, {_format_bytes(done.size_bytes)}.")
+        click.echo(f"{_say.good(verb)} {_counted(len(done.copied), 'snapshot')}{where}, {_format_bytes(done.size_bytes)}.")
     if done.there:
         click.echo(f"{'Nothing new: ' if not done.copied else ''}{_counted(len(done.there), 'snapshot')} {'was' if len(done.there) == 1 else 'were'} there already.")
     for what, why in done.refused:
@@ -9040,7 +9042,7 @@ def trust(path, render_only, repository, list_, forget):
         if removed:
             click.echo(f"No longer trusted: {named if repository else _near(named)}")
         else:
-            click.echo(f"{named if repository else _near(named)} was not trusted, by an entry of its own.")
+            click.echo(f"{named if repository else _near(named)} has no entry of its own: nothing to take out.")
         if _answer:
             _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder))
         _say_what_still_trusts(folder, None)
@@ -10753,6 +10755,7 @@ def _store_selection(command, all_stores=False):
             if len(configured.entries) > 1 and command.name in ("ls", "migrate"):  # the others say which store in what they print
                 click.echo(f"{_say.bold(entry.name)}   {_near(entry.store)}")
             token = selected_store.set(entry.store)
+            click.get_current_context().meta["chartbook.store"] = entry.name if len(configured.entries) > 1 else ""
             try:
                 original(*args, **kwargs)
             except click.ClickException as error:

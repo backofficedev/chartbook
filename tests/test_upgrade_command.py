@@ -251,7 +251,7 @@ class TestDiffAndWrite:
         assert result.output.startswith(f"--- {os.path.join('p', 'chartbook.toml')}\n+++ {os.path.join('p', 'chartbook.toml')}\n")
         assert '-dataframe = "yields"  # the fitted curve\n+depends_on = ["dataframe/yields"]  # the fitted curve\n' in result.output
         assert "-publishable = true\n" in result.output
-        assert "Nothing was written. To make these changes: chartbook upgrade --write --project-dir p" in result.output
+        assert "Nothing was written. To make these changes:\n  chartbook upgrade --write --project-dir p\n" in result.output
         assert path.read_bytes() == bytes_before and path.stat().st_mtime_ns == mtime
 
     def test_write_twice_and_the_second_has_nothing_to_change(self, here):
@@ -274,7 +274,7 @@ class TestDiffAndWrite:
 
     def test_a_folder_with_no_manifest_is_said(self, here):
         result = _run("--project-dir", str(here))
-        assert result.exit_code == 1 and "No chartbook.toml found" in result.output
+        assert result.exit_code == 1 and "No chartbook.toml in this folder." in result.output
 
     def test_both_notebook_flags_is_a_usage_error(self, here):
         _folder(here, SIXTH)
@@ -313,7 +313,7 @@ class TestNotebookChoice:
         assert f"2 notebooks have neither publish nor publishable: solutions, tour (in {os.path.join('p', 'chartbook.toml')})" in result.output
         assert "In ChartBook 0.6 a notebook with neither key was left out of `chartbook publish` but shown on sites and catalogs." in result.output
         assert "Choose: --private-notebooks (publish = false) or --publish-notebooks (publish = true)." in result.output
-        assert "To make these changes: chartbook upgrade --write --private-notebooks --project-dir p (or --publish-notebooks)" in result.output
+        assert "o make these changes (or with --publish-notebooks):\n  chartbook upgrade --write --private-notebooks --project-dir p\n" in result.output
 
     def test_write_refuses_until_a_choice_is_made_and_writes_nothing(self, here):
         folder = _folder(here, NOTEBOOKS + OLD_KEY)
@@ -360,7 +360,7 @@ class TestNotebookChoice:
         result = _run("--project-dir", "p")
         assert result.exit_code == 1
         assert "2 notebooks have neither publish nor publishable: solutions, tour" in result.output
-        assert "Nothing was written. To make the choice: chartbook upgrade --write --private-notebooks --project-dir p (or --publish-notebooks)" in result.output
+        assert "To make the choice (or with --publish-notebooks):\n  chartbook upgrade --write --private-notebooks --project-dir p\n" in result.output
         refused = _run("--write", "--project-dir", "p")
         assert refused.exit_code == 1 and "Nothing was written." in refused.output
         assert _text(folder / "chartbook.toml") == NOTEBOOKS
@@ -437,7 +437,7 @@ class TestV1:
         with pytest.raises(V1FormatError) as refused:
             load_manifest(folder)
         said = str(refused.value)
-        assert "chartbook upgrade --project-dir" in said and "chartbook upgrade --write --project-dir" in said
+        assert "To see the changes for the whole file: `chartbook upgrade --project-dir p`" in said
         assert "migrate_toml_v2" not in said
 
     def test_v1_to_0_7_0_in_one_go_keeping_comments(self, here):
@@ -498,8 +498,7 @@ class TestRefusals:
             load_manifest(folder)
         said = str(refused.value)
         # From another folder: --project-dir, as the folder is from here
-        assert "`chartbook upgrade --project-dir p` shows the changes" in said
-        assert "`chartbook upgrade --write --project-dir p` makes them" in said
+        assert said.endswith("To see the changes for the whole file: `chartbook upgrade --project-dir p`")
 
     def test_in_the_projects_own_folder_the_refusal_names_no_folder(self, here, monkeypatch):
         folder = _folder(here, '[project]\nid = "acme/rates"\n\n[notebooks.n]\npath = "n.ipynb"\npublishable = true\n')
@@ -507,7 +506,7 @@ class TestRefusals:
         with pytest.raises(ValueError) as refused:
             load_manifest(folder)
         assert str(refused.value).endswith(
-            "`chartbook upgrade` shows the changes for the whole file, and `chartbook upgrade --write` makes them."
+            "To see the changes for the whole file: `chartbook upgrade`"
         )
 
     def test_outside_the_current_folder_the_folder_is_named_whole(self, tmp_path, monkeypatch):
@@ -519,7 +518,7 @@ class TestRefusals:
         monkeypatch.chdir(elsewhere)
         with pytest.raises(ValueError) as refused:
             load_manifest(folder)
-        assert f"`chartbook upgrade --write --project-dir {_quoted(str(folder))}` makes them" in str(refused.value)
+        assert f"`chartbook upgrade --project-dir {_quoted(str(folder))}`" in str(refused.value)
 
     def test_the_refusal_still_shows_the_line_to_write(self, here):
         folder = _folder(here, '[project]\nid = "acme/rates"\n\n[dataframes.d]\npath = "d.parquet"\n\n[charts.c]\npath = "c.html"\ndataframe = "d"\n')
