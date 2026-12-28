@@ -147,7 +147,7 @@ def _nothing_of_a_store_in(root: Path) -> bool:
     return not held & {MARKER_FILE, V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}
 
 
-def stores_away_said(store, pipeline: str = "") -> str:
+def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot holds it") -> str:
     """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.
 
     With its drive not mounted, a store reads as one that holds nothing:
@@ -159,13 +159,15 @@ def stores_away_said(store, pipeline: str = "") -> str:
     catalog's first line names, says so also where this machine has never
     seen it (:func:`named_and_not_there`). And so does a store that stands in
     for the catalog that the settings name, where that is not there.
+
+    :param what: What cannot be told, as the sentence begins.
     """
     from chartbook.config import without_credentials
 
     missing = getattr(store, "missing_catalog", None)
     if missing is not None:
         return (
-            f"whether a snapshot holds it cannot be told, as {missing}, the catalog your settings name, is not there (a drive that "
+            f"{what} cannot be told, as {missing}, the catalog your settings name, is not there (a drive that "
             f"is not mounted, a sync not started), so the stores it lists are not known"
         )
     entries = getattr(store, "entries", None)
@@ -182,15 +184,15 @@ def stores_away_said(store, pipeline: str = "") -> str:
             return ""
         place = without_credentials(os.path.abspath(first.root))
         if os.path.isfile(first.root):
-            return f"whether a snapshot holds it cannot be told, as {place} is a file, and not the folder of a store"
+            return f"{what} cannot be told, as {place} is a file, and not the folder of a store"
         said_in = "CHARTBOOK_STORE" if os.environ.get("CHARTBOOK_STORE", "").strip() else "your catalog" if getattr(store, "catalog", None) else "your settings"
         return (
-            f"whether a snapshot holds it cannot be told, as there is no store at {place} (a drive that is "
+            f"{what} cannot be told, as there is no store at {place} (a drive that is "
             f"not mounted, a sync not started, or a slip in {said_in}). If a new store is to be there, make that folder first"
         )
 
     named = f"store{'s' if len(away) > 1 else ''} {' and '.join(without_credentials(one) for one in away)}"
-    return f"whether a snapshot holds it cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+    return f"{what} cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
 
 
 def named_and_not_there(store) -> bool:
@@ -716,6 +718,9 @@ class Stores:
 
     def snapshot_files(self, commit, name):
         return self._collect_dedup("snapshot_files", commit, name)
+
+    def snapshot_files_in_any_case(self, commit, name):
+        return self._collect_dedup("snapshot_files_in_any_case", commit, name)
 
     def snapshot_commits(self):
         return set(self._collect("snapshot_commits"))

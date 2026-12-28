@@ -2089,6 +2089,10 @@ class Store(abc.ABC):
     def snapshot_files(self, commit: str, name: str) -> list[Path]:
         """The records of one pipeline (by its record name) at one commit, as files to read."""
 
+    def snapshot_files_in_any_case(self, commit: str, name: str) -> list[Path]:
+        """As :meth:`snapshot_files`, and those of a record name that differs in letter case only, where a store can tell; which of them are the pipeline's is for the caller to say."""
+        return self.snapshot_files(commit, name)
+
     @abc.abstractmethod
     def all_snapshot_files(self) -> list[Path]:
         """Every snapshot record in the store that an owner made, as files to read."""
@@ -3887,12 +3891,20 @@ class FolderStore(Store):
     def snapshot_files(self, commit: str, name: str) -> list[Path]:
         if not _FULL_COMMIT.match(commit):
             raise ValueError(f"{commit!r} is not a full commit hash.")
+        return self._snapshot_files(commit, lambda own: own == name)
+
+    def snapshot_files_in_any_case(self, commit: str, name: str) -> list[Path]:
+        # The hash that some names end in is of the name as it is written
+        wanted = name.partition("~")[0].casefold()
+        return self._snapshot_files(commit, lambda own: own == name or own.partition("~")[0].casefold() == wanted)
+
+    def _snapshot_files(self, commit: str, named: Callable[[str], bool]) -> list[Path]:
         from chartbook.snapshot import record_name
 
         return sorted(
             record.path for record in self._records_at(commit)
             if record.folder.name.endswith("_" + commit[:12])
-            and (not record.readable or (record.made_by == "snapshot" and record.commit == commit and record_name(record.subdirectory) == name))
+            and (not record.readable or (record.made_by == "snapshot" and record.commit == commit and named(record_name(record.subdirectory))))
         )
 
     def _records_at(self, commit: str) -> list[KeptRecord]:

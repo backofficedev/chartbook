@@ -15,7 +15,7 @@ keep = true
 
 When `keep = true` is set:
 
-1. **Every version stays in your store** across snapshots, also after you rename the asset or take it out of `chartbook.toml`. To let old versions go, take `keep` out of the entry and make a snapshot; `chartbook store gc` then clears them.
+1. **Every version stays in your store** across snapshots, also after you rename the asset or take it out of `chartbook.toml`. To let old versions go, take `keep` out of the entry and make a snapshot; `chartbook store gc` then clears them. If you mark it on a branch only, its versions stay while that branch is there: merge the mark before you delete the branch.
 2. **If the output is missing on disk** (for example, after someone cleaned `_data/` or cloned fresh) while a snapshot exists in the store, **`chartbook run` stops before running the build script** and prompts you to restore it instead of remaking it:
 
 ```console
@@ -40,7 +40,7 @@ In a shallow clone, as most CI services make, git lacks the older commits, and t
 chartbook restore
 ```
 
-`chartbook restore` puts your pipeline's missing `keep = true` outputs back on disk from your store. It takes the newest version that passes `chartbook.lock`: the locked rows, or the locked rows with newer dates after them, in the format the manifest gives now. A file whose `path` you have changed since is put back at the new one. Where the file of a newer one is missing or damaged in the store, it takes an older one that passes, and says so. Where none passes, it takes the newest and says so. An output that `chartbook.lock` does not lock, such as a model, comes back in the version made on your branch, with its scores file. A table's picture is put back only from a snapshot of the data that is on disk; where there is none, a build draws it. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
+`chartbook restore` puts your pipeline's missing `keep = true` outputs back on disk from your store. It takes the newest version that passes `chartbook.lock`: the locked rows, or the locked rows with newer dates after them, in the format the manifest gives now. A file whose `path` you have changed since is put back at the new one. Where the file of a newer one is missing or damaged in the store, it takes an older one that passes, and says so. Where none passes, it takes the newest and says so. An output that `chartbook.lock` does not lock, such as a model, comes back in the version made on your branch, with its scores file. With several stores, no such output comes back while one of them is away, since it may have a newer version. A scores file that is there already is not written over: the command says so if it is of another version. A table's picture is put back only from a snapshot of the data that is on disk; where there is none, a build draws it. Pass `--remake` to `chartbook run` only when you genuinely intend to recompute them.
 
 ```{image} ../_static/screenshots/tutorial-versions-light.png
 :alt: Snapshots tab showing the snapshots in the store ready to restore by commit
@@ -66,7 +66,7 @@ To have the version of 618a624 back, delete ./_data/forecaster.pt, then:
   chartbook restore
 ```
 
-Until then `chartbook snapshot` makes no snapshot, since it would say that this branch made the other one's model. Where the model is meant to be this branch's too, `chartbook snapshot --as-is` takes it. A model that came with its branch's work is taken with nothing said: after you merge or squash the branch, or cherry-pick the commit. It goes the other way too: go from `main` to a branch that is ahead, and `main`'s older model is said to be there. ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.
+If the model's scores file is the other branch's too, it is named beside the model: delete both. Until then `chartbook snapshot` makes no snapshot, since it would say that this branch made the other one's model. Where the model is meant to be this branch's too, `chartbook snapshot --as-is` takes it. A model that came with its branch's work is taken with nothing said: after you merge or squash the branch, or cherry-pick the commit. It goes the other way too: go from `main` to a branch that is ahead, and `main`'s older model is said to be there. ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.
 
 ## 4. Tell your build tool
 
