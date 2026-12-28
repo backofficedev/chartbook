@@ -5200,6 +5200,9 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     if decided.increment and getattr(pending, "undecided", False):
         pending.keep_as_increment(decided.builds_on, decided.increments_bytes)
     unchanged()
+    # What a reader would refuse is not written: the one snapshot that cannot be read stops `store gc` for the whole store
+    if wrong := next(filter(None, (misshapen(record) for record in snapshot.assets.values())), None):
+        raise SnapshotError(f"No snapshot was made, since none could be read again: {wrong}. Correct its entry in chartbook.toml")
     path = pending.write(snapshot.to_document())
     store.note_origin(code.commit, record_name(code.subdirectory), str(code.top))
     snapshot = dataclasses.replace(snapshot, path=path)
@@ -6731,6 +6734,8 @@ def materialize(
         )
         if record is not taken.documents and record is not index_record and not is_materialized_table and safe_relative(declared) is None:
             continue  # not laid out at all, and said so below
+        if record is taken.documents and kept_docs_preview is not None:
+            continue  # asked above
         if record.get("content_hash") in named:
             refuse_half_synced(record)
     folder.mkdir(parents=True, exist_ok=True)

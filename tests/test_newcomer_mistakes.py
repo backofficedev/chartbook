@@ -318,6 +318,18 @@ def test_get_docs_of_a_name_the_snapshot_has_not(tmp_path, monkeypatch):
     assert "it has yields" in CliRunner().invoke(main, ["get-docs", "rates:prices"]).output
 
 
+def test_no_snapshot_is_made_that_could_not_be_read_again(tmp_path):
+    """`format = 3` went into the record, which every command then refused: `store gc` of the whole store, too."""
+    store = FolderStore(tmp_path / "store")
+    folder = _repository(tmp_path / "rates")
+    file = folder / "chartbook.toml"
+    file.write_text(file.read_text(encoding="utf-8") + '[dataframes.yields]\npath = "chartbook.toml"\nformat = 3\n', encoding="utf-8", newline="\n")
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qam", "z"], cwd=folder, check=True)
+    with pytest.raises(snapshot.SnapshotError, match="yields' has a location.format that is not text. Correct its entry in chartbook.toml"):
+        snapshot.make(folder, store, ask=False)
+    assert snapshot.readable_snapshots(store) == ([], []) and store.records() == []
+
+
 def test_a_dataframe_that_no_step_of_the_build_makes(tmp_path, monkeypatch):
     """The script's own `chartbook docs build` said to type `chartbook run`, which had just been typed."""
     monkeypatch.setenv("CHARTBOOK_TRUST", "all")
