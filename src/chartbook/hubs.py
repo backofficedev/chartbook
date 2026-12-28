@@ -357,7 +357,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             aliases = {d.get("key", d["id"]): d["id"] for d in pipeline.get("dependencies", [])}
             def canonical(value):
                 owner, separator, local = value.rpartition(":")
-                return aliases.get(owner, owner) + separator + local if separator else value
+                return aliases.get(owner, owner) + separator + local if separator else value  # noqa: B023 - called in this turn of the loop
             hub["inputs"] = [canonical(v) for v in (hub.get("inputs") or [])]
             hub["pinned_inputs"] = {canonical(k): v for k, v in (hub.get("pinned_inputs") or {}).items()}
             hub.pop("trained_from", None)  # computed from verified snapshot identities below
@@ -372,7 +372,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
 
         def in_the_catalog(value: str) -> str:
             owner, separator, local = value.rpartition(":")
-            return named_as.get(owner, owner) + separator + local if separator else named_as.get(value, value)
+            return named_as.get(owner, owner) + separator + local if separator else named_as.get(value, value)  # noqa: B023 - called in this turn of the loop
 
         for raw_rec in newest_indexed:
             if not isinstance(raw_rec, dict) or raw_rec.get("kind") != "Review":

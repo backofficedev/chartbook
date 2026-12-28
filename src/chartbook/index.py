@@ -2111,6 +2111,11 @@ def write_index(
     return path
 
 
+def is_published(index: dict, path: Path) -> bool:
+    """Whether the published index at *path* is this one in all but the time it was made."""
+    return _same_but_for_time(published(index), path)
+
+
 def _same_but_for_time(index: dict, path: Path) -> bool:
     """Whether a file already holds an index, ignoring when it was generated."""
     try:

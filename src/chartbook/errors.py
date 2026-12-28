@@ -610,8 +610,8 @@ class NoSinglePathError(ValueError):
         what = "a dataset" if kind == "dataframe" else f"a {kind}"
         if places == 1:
             where = (
-                f"kept in one place in the store today; a folder or a glob read from the store has no one path, so "
-                f"that it reads the same when its files come to sit in several snapshots' folders"
+                "kept in one place in the store today; a folder or a glob read from the store has no one path, so "
+                "that it reads the same when its files come to sit in several snapshots' folders"
             )
         else:
             where = f"kept in {places} places in the store, so there is no one folder"

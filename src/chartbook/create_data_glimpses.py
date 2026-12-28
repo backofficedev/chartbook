@@ -370,6 +370,15 @@ def _section_headings(dataframes):
     }
 
 
+def _same_but_for_time(path: Path, text: str) -> bool:
+    """Whether the report at *path* says what *text* says, but for the line that says when it was made."""
+    try:
+        kept = path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    return re.sub(r"(?m)^Generated: .*$", "", kept, count=1) == re.sub(r"(?m)^Generated: .*$", "", text, count=1)
+
+
 def create_txt_report(
     dataframes,
     include_samples=True,
@@ -579,9 +588,12 @@ def main(
         size_threshold_mb=size_threshold,
     )
 
-    with open(output_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(txt_content)
-    print(f"Report saved to: {output_path}")
+    if _same_but_for_time(Path(output_path), txt_content):
+        print(f"Nothing in it has changed: {output_path} is left as it was.")
+    else:
+        with open(output_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(txt_content)
+        print(f"Report saved to: {output_path}")
 
     print(f"\nProcessed {len(dataframes)} dataframes")
     print("Report generated successfully!")

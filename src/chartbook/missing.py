@@ -773,12 +773,14 @@ def _within(within: str, path: str) -> Optional[str]:
 @contextlib.contextmanager
 def _not_for_ever():
     """While a walk fetches: a fetch that receives nothing is given up (:data:`SLOWEST_FETCH`), where the person has not said how long to wait."""
+    from chartbook.identity import _git_environment
+
     set_here = {name: value for name, value in SLOWEST_FETCH.items() if name not in os.environ}
     try:
         # http.lowSpeedLimit and http.lowSpeedTime, in any of git's own files: the environment would go over them
         said = subprocess.run(
             ["git", "config", "--get-regexp", r"^http\.lowspeed(limit|time)$"], capture_output=True, text=True, timeout=10,
-            encoding="utf-8", errors="replace",
+            encoding="utf-8", errors="replace", env=_git_environment(),
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         said = ""

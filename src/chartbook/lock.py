@@ -81,7 +81,12 @@ import uuid
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, Optional, Union
+from typing import TYPE_CHECKING, Callable, Iterable, Optional, Union
+
+if TYPE_CHECKING:
+    import threading
+
+    from chartbook import rowhash
 
 from chartbook import formats, hashing, snapshot, standins, tomlfile
 from chartbook.gitcache import GIT as _GIT
@@ -91,7 +96,6 @@ from chartbook.identity import (
     derive_pipeline_id,
     get_git_remote_url,
     id_from_address,
-    _without_git_suffix,
     CAPITALS_COUNT,
     close_to,
     repository_key,
@@ -2329,7 +2333,6 @@ def _sync_now(
             read.append(snapshot.readable_snapshots(store)[0])
         return read[0]
 
-    host: Optional[str] = None  # the default host, read when a dependency is named by its ID
     lock_path = project_dir / LOCK_FILE
     before = read_lock(lock_path) or Lock(root=root)
     if before_writing is None:
@@ -3076,7 +3079,7 @@ def _has_a_build(folder: Optional[Union[str, Path]]) -> bool:
         return True
     try:
         return BUILD_SCRIPT in read_scripts(_read_manifest_file(Path(folder)))
-    except Exception:  # no manifest there, or one that cannot be read
+    except Exception:  # noqa: BLE001 - no manifest there, or one that cannot be read
         return True
 
 
@@ -4745,7 +4748,6 @@ def _declared_elsewhere(was: dict, now: dict) -> bool:
 
 def _one_spelling(path: str) -> str:
     """A folder or a local address as one spelling: ``../a/`` and ``./../a`` are ``../a``."""
-    import posixpath
 
     head, rest = ("file://", path[len("file://"):]) if path.startswith("file://") else ("", path)
     if not rest:
@@ -6298,16 +6300,16 @@ def _pin_claims_from_tree(
 
         def _stage_and_put() -> StoredObject:
             safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
-            bundle_dir = claim_staging / safe_key / name
+            bundle_dir = claim_staging / safe_key / name  # noqa: B023 - called in this turn of the loop
             hashing.stage_claim_bundle(
-                c_entry,
+                c_entry,  # noqa: B023 - called in this turn of the loop
                 None,
                 bundle_dir,
-                body_text=body_text,
-                docs_text=docs_text,
-                payload_bytes=payload_bytes,
+                body_text=body_text,  # noqa: B023 - called in this turn of the loop
+                docs_text=docs_text,  # noqa: B023 - called in this turn of the loop
+                payload_bytes=payload_bytes,  # noqa: B023 - called in this turn of the loop
             )
-            return store.put(bundle_dir, links=PIN_LINKS, base=None, key=key, place=f"{snapshot.CLAIMS_DIR}/{name}")
+            return store.put(bundle_dir, links=PIN_LINKS, base=None, key=key, place=f"{snapshot.CLAIMS_DIR}/{name}")  # noqa: B023 - called in this turn of the loop
 
         if old is None or may_move:
             stored = _stage_and_put()
@@ -7133,10 +7135,10 @@ def _sync_dependency(
 
             def _stage_dir_claim() -> StoredObject:
                 safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
-                bundle_dir = claim_staging / safe_key / name
-                hashing.stage_claim_bundle(c_entry, Path(directory), bundle_dir)
+                bundle_dir = claim_staging / safe_key / name  # noqa: B023 - called in this turn of the loop
+                hashing.stage_claim_bundle(c_entry, Path(directory), bundle_dir)  # noqa: B023 - called in this turn of the loop
                 return store.put(
-                    bundle_dir, links=PIN_LINKS, base=within, key=key, place=f"{snapshot.CLAIMS_DIR}/{name}"
+                    bundle_dir, links=PIN_LINKS, base=within, key=key, place=f"{snapshot.CLAIMS_DIR}/{name}"  # noqa: B023 - called in this turn of the loop
                 )
 
             if old is None or may_move:

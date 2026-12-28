@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import difflib
 import os
-import re
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -41,7 +40,7 @@ from typing import Optional, Union
 
 import tomlkit
 from tomlkit.container import OutOfOrderTableProxy
-from tomlkit.items import AoT, Array, Comment, InlineTable, SingleKey, Table, Whitespace
+from tomlkit.items import AoT, Array, Comment, SingleKey, Table, Whitespace
 
 #: The old lineage keys: (key, the kind it named, the only table it was read in)
 LEGACY_LINEAGE = (
@@ -681,7 +680,7 @@ def _to_070(doc, *, declared: dict, root: bool, by_hand: list, keyless: list, pa
             where = f"[{section}.{key}]"
 
             def entry():
-                return doc[section][key]  # anew after each edit: one written with dotted keys is a view of its lines
+                return doc[section][key]  # noqa: B023 - anew after each edit: one written with dotted keys is a view of its lines
 
             # 1. The old lineage keys -> depends_on, each reference with its kind
             present = [(old, kind) for old, kind, only in LEGACY_LINEAGE if old in entry() and only in (None, section)]

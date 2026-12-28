@@ -58,7 +58,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Iterable, Mapping, Optional, Union
 
-from chartbook import tomlfile
 from chartbook.config import get_default_catalog_path, make_default_catalog, said_catalog_made
 from chartbook.errors import (
     AssetNotDeclaredError,
@@ -508,7 +507,19 @@ def locate_in_catalog(catalog_manifest: dict, pipeline: str) -> str:
     """
     if catalog_manifest.get("stores") is not None:
         from chartbook.identity import resolve_pipeline_ref
-        return resolve_pipeline_ref(catalog_manifest.get("store_pipelines", []), pipeline)
+        try:
+            return resolve_pipeline_ref(catalog_manifest.get("store_pipelines", []), pipeline)
+        except KeyError as error:
+            from chartbook.snapshot import newest_unreadable
+
+            wanted = "+".join(pipeline.strip().split("/")[-2:]).casefold()  # as its folder in a store is named
+            of_it = [
+                why for path, why in newest_unreadable(*(catalog_manifest.get("_snapshots") or ((), ())))
+                if path.parts[-4:-3] and wanted in (path.parts[-4].casefold(), path.parts[-4].casefold().rsplit("+", 1)[-1])
+            ]
+            if not of_it:
+                raise
+            raise KeyError(f"{error.args[0]}. Its newest snapshot cannot be read: {of_it[0]}") from None
     pipelines = catalog_manifest.get("pipelines", {})
     catalog = {key: entry["pipeline_base_dir"] for key, entry in pipelines.items()}
     try:
@@ -973,10 +984,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
     Nothing is hashed and nothing outside the manifest, the lockfile and
     the store is looked at, so this is as cheap as a local reference.
     """
-    from chartbook import hashing
     from chartbook.manifest import validate_dependencies
-    from chartbook.store import default_store
-    from chartbook.utils import is_glob_pattern
 
     manifest_path = manifest_dir / MANIFEST_NAME
     raw = _read_raw_manifest(manifest_path)
@@ -3084,7 +3092,6 @@ def _dependency_ids(manifest_dir: Path, dependencies: dict) -> dict[str, Optiona
         return cached[2]
 
     from chartbook.gitcache import default_git_cache, local_url
-    from chartbook.store import default_store
 
     listed: Optional[dict] = None
     found: Optional[list] = None
@@ -3267,7 +3274,6 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
 
     from chartbook import lock
     from chartbook.manifest import validate_dependencies
-    from chartbook.store import default_store
 
     dependencies = validate_dependencies(
         _read_raw_manifest(manifest_dir / MANIFEST_NAME).get("dependencies") or {}, manifest_dir

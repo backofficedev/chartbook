@@ -2,6 +2,8 @@
 Shared pytest fixtures for integration testing.
 """
 
+from pathlib import Path
+
 import pytest
 
 from tests.fixtures import (
@@ -78,6 +80,46 @@ def _keep_the_run_out_of_the_real_store(tmp_path_factory):
         remove_tree(scratch)
     except OSError:
         pass
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _a_page_names_only_files_its_site_has():
+    """Every React site that any test builds in this process is asked whether each file its pages name is there.
+
+    A chart, a picture or a download that the site did not have was a page with a hole in it, found by a person
+    (23 bugs, in one kind of page after another). A test that is about something else finds the next.
+    """
+    import json
+    import re
+    from unittest import mock
+    from urllib.parse import unquote
+
+    from chartbook.writers.react import DATA_FILE, ReactWriter
+
+    a_file = re.compile(r"(_files|_static|versions|data/charts|data/notebooks)/[^\s<>\"]+\.\w+(#.*)?")
+    write = ReactWriter.write
+
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, (dict, list)):
+            for one in value.values() if isinstance(value, dict) else value:
+                yield from strings(one)
+
+    def checked(self, html_dir, *args, **kwargs):
+        result = write(self, html_dir, *args, **kwargs)
+        # Of the site as it was written, and not of what the writer thinks it named
+        said = (Path(html_dir) / DATA_FILE).read_text(encoding="utf-8")
+        site = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+        named = {unquote(one.split("#")[0].split("?")[0]) for one in strings(site) if a_file.fullmatch(one)}
+        named |= {f"data/charts/{view['key']}.js" for view in site["records"] if view.get("figure")}
+        named |= {f"data/notebooks/{view['key']}.js" for view in site["records"] if view.get("cells")}
+        missing = sorted(file for file in named if not (Path(html_dir) / file).is_file())
+        assert not missing, f"The site's pages name {len(missing)} file(s) that it does not have: {missing[:5]}"
+        return result
+
+    with mock.patch.object(ReactWriter, "write", checked):
+        yield
 
 
 @pytest.fixture(autouse=True)

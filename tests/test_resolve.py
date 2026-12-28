@@ -12,7 +12,7 @@ import tomli
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import assets, data, resolve as resolve_module
+from chartbook import assets, data, resolve as resolve_module, tomlfile
 from chartbook.cli import main
 from chartbook.errors import (
     AssetNotDeclaredError,
@@ -393,14 +393,14 @@ class TestResolveLocal:
     def test_manifest_is_parsed_once_while_unchanged(self, project, monkeypatch):
         resolve_module._raw_manifest_cache.clear()
         calls = []
-        real_read = resolve_module.tomlfile.read
+        real_read = tomlfile.read
 
         def counting_read(path):
             calls.append(path)
             return real_read(path)
 
         # Read through chartbook.tomlfile, which reads past a byte-order mark (audit 24)
-        monkeypatch.setattr(resolve_module.tomlfile, "read", counting_read)
+        monkeypatch.setattr(tomlfile, "read", counting_read)
         for ref in ("dataframe_0", "chart/chart_0_0", "note/note1", "dataframe_0"):
             resolve(ref, start_dirs=[project])
         assert len(calls) == 1

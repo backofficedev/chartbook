@@ -76,6 +76,12 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook search` and `chartbook catalog build` ask the store once for each snapshot's write-ups. In a store of ten pipelines with a hundred assets each, a search took 20 s and takes 0.3 s, and a catalog's build 23 s and takes 7 s.
 - The ID that a message suggests is one you mistyped by a letter: `acme/rates` for `acme/ratse`. Another word (`imports_us`, `exports_us`), number or code is another dataset, and is not offered.
 - `chartbook search` in a project reads a write-up only inside the project's folder, and says which pipelines' write-ups the store does not have whole. A match in a write-up of a megabyte is shown at once, where it could take minutes.
+- **`chartbook ls`, `search` and `get-docs` name a snapshot whose record cannot be read, where it is its pipeline's newest.** The pipeline was missing from the list with no word why.
+- A store that cannot be opened, such as one made by a newer ChartBook, is said in one line by every command. `chartbook search` printed a traceback, as `store gc` and `run --check` did for a damaged file in a store.
+- A claim's or table's data file that is not valid TOML is named in the error, with the line. The message gave the line alone.
+- A site built again with nothing new keeps the time it was made, so a `docs/` folder in git shows no change. `create-data-glimpses` and `chartbook trust` leave their files as they were too, and a run the note it keeps in a store, which a synced folder sent to everyone each time.
+- The bounds of a column whose name polars reads as a pattern, such as `^a$` or `*`, are checked against that column, and its page is drawn.
+- In a git hook, `chartbook run` and `chartbook init` ask git about the folder they work in, and not about the hook's repository.
 - The `chartbook` command passes over a tool whose Python is gone, as after an upgrade of conda or Homebrew, and `chartbook` says how to mend an installation whose command was lost.
 - `chartbook snapshot` no longer says "document not kept" of a table's own file, which the snapshot has.
 - On a site's Search page, the eight pipelines with the most results are offered, and the others behind "Show more": forty of them filled the screen above what was found. The tag you chose comes first, and a click takes it off.

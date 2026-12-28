@@ -306,7 +306,7 @@ def recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_ca
         return {}
     try:
         found, _ = snapshots.readable_snapshots(store)
-    except Exception:  # what the store cannot say, the front page goes without
+    except Exception:  # noqa: BLE001 - what the store cannot say, the front page goes without
         found = []
     by_pipeline: dict = {}
     for taken in found:

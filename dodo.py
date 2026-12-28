@@ -18,7 +18,6 @@ declares what that build reads and makes, and what is not a file and still
 goes in (`unchanged`): the commit, which the package records.
 """
 
-import os
 import re
 import shutil
 import subprocess

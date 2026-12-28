@@ -1052,7 +1052,7 @@ def recorded_trust(folder) -> Optional[str]:
 
     What :func:`trust_of` gives once the environment has had its say: the
     highest level among the record's entries that cover the folder. For
-    the commands that write the record (``chartbook catalog add``), which
+    the commands that write the record (``catalog add``), which
     must not take ``CHARTBOOK_TRUST=all`` or ``CI`` for a record that
     outlives them.
 
@@ -1170,6 +1170,9 @@ def record_trust(path, level: str, id: Optional[str] = None, repository: Optiona
         entry["id"] = id
     if repository:
         entry["repository"] = repository
+    before = [one for one in _raw_entries(raw, "pipeline") if _records_folder(one, resolved)]
+    if len(before) == 1 and before[0].get("since") and {key: value for key, value in before[0].items() if key != "since"} == entry:
+        return get_trust_path()  # recorded already, since then
     entry["since"] = _now_text()
     raw["pipeline"] = [*kept, entry]
     return _write_trust(raw)

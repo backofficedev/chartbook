@@ -457,7 +457,7 @@ class TestTheChartPage:
         page = writer.chart_page(chart["id"])
         assert page.startswith("---\ndate: ")
         assert "Chart updated" in page and "Data updated" in page
-        assert f"## Chart Specs" in page and "## Dataframe Manifest" in page
+        assert "## Chart Specs" in page and "## Dataframe Manifest" in page
 
     def test_a_chart_drawn_from_a_table(self, tmp_path, monkeypatch):
         """"Data updated" on a chart of a table is the engine file's time, on both sides.

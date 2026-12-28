@@ -22,7 +22,7 @@ from tests.test_several_stores import configure, pipeline
 
 
 def _windows_reads_short_paths(monkeypatch, limit):
-    """As Windows with long paths off reads: a path of *limit* characters or more is not there, unless asked in the ``\\?\`` form.
+    """As Windows with long paths off reads: a path of *limit* characters or more is not there, unless asked in the ``\\?\\`` form.
 
     Windows says only "No such file or directory" of such a path, and
     ``os.path.isfile`` says False. Its limit is 260 (a folder's, 248); a

@@ -455,7 +455,6 @@ def _inline(token, in_table: bool = False, *, resolve_cb=None, embed=None) -> st
 
     said: list = []
     links: list = []  # whether each open link was written as one
-    skip = 0  # inside a picture's alternative text, which is given once
     for child in token.children or []:
         kind = child.type
         if kind == "text":

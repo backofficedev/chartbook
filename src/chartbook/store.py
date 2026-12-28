@@ -119,7 +119,7 @@ import time
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional, Union
 
 from chartbook import hashing
@@ -1431,6 +1431,8 @@ def read_root(stored: dict, note: str = "") -> Root:
     :raises ValueError: If it is not a note a store writes, or a hash in it
         is not a content hash. So may ``KeyError`` and ``TypeError``.
     """
+    if not isinstance(stored, dict):
+        raise ValueError("it is not a table")
     person, project, last_used, lockfile, machine, host = (
         stored.get(key, "") for key in ("person", "project", "last_used", "lockfile", "machine", "host")
     )
@@ -1963,7 +1965,7 @@ class Store(abc.ABC):
         ) and all(self.has(content_hash, pipeline) for content_hash in wanted)
 
     def verify_snapshot(
-        self, record: Path, content_hashes: Iterable[str], only: bool = False, read: Optional[dict] = None
+        self, record: Path, content_hashes: Iterable[str] = (), only: bool = False, read: Optional[dict] = None
     ) -> list["StoreProblem"]:
         """What is wrong with the snapshot with this record, reading every byte of its own files: empty when it is whole.
 
@@ -3912,7 +3914,6 @@ class FolderStore(Store):
         folder = path.parent.parent
         self._forget()
         places = self._places()
-        pipelines = Path(os.path.realpath(self.root / places.pipelines))
         if folder.is_symlink() or folder.parent.is_symlink() or not self._in_a_tree(path):
             raise StoreError(
                 f"The snapshot record {self._shown(path)} is in a folder that is a link to another place: it is not "
@@ -4168,7 +4169,7 @@ class FolderStore(Store):
         _check_length(note)
         note.parent.mkdir(parents=True, exist_ok=True)
         try:
-            known = note.read_text(encoding="utf-8").splitlines()
+            known = note.read_text(encoding="utf-8", errors="replace").splitlines()
         except FileNotFoundError:
             known = []
         if top not in known:
@@ -4177,7 +4178,7 @@ class FolderStore(Store):
 
     def origins(self, commit: str, name: str) -> list[str]:
         try:
-            return [line for line in self.origins_file(commit, name).read_text(encoding="utf-8").splitlines() if line]
+            return [line for line in self.origins_file(commit, name).read_text(encoding="utf-8", errors="replace").splitlines() if line]
         except FileNotFoundError:
             return []
 
@@ -4258,7 +4259,6 @@ class FolderStore(Store):
             ]
         missing = None
         places = self._places()
-        pipelines = Path(os.path.realpath(self.root / places.pipelines))
         checked: dict = {}
         for asset in held:
             # A link first, there or not: what it leads to is never read, nor taken for a sync to wait for
@@ -4639,7 +4639,11 @@ class FolderStore(Store):
         self._check_layout(create=True)
         note = self.roots_path() / root.note
         note.parent.mkdir(parents=True, exist_ok=True)
-        _write_whole(note, json.dumps(root_document(root), indent=1) + "\n")
+        text = json.dumps(root_document(root), indent=1) + "\n"
+        with contextlib.suppress(OSError, ValueError):
+            if note.read_text(encoding="utf-8") == text:
+                return  # a note says the day, and each run writes it: in a synced folder every write is sent to everyone
+        _write_whole(note, text)
 
     def note_named(self, name: str) -> Optional[Root]:
         return _read_note(self.roots_path() / name)
@@ -4901,7 +4905,6 @@ class FolderStore(Store):
         """
         self.check_writable()
         removed = False
-        pipelines = Path(os.path.realpath(self.root / self._places().pipelines))
         for asset in self._held(content_hash):
             for file in asset.files:
                 try:
@@ -6174,7 +6177,6 @@ class _FolderPending(PendingSnapshot):
 
     def _inside(self, target: Path) -> None:
         """Refuse to write where a link leads: a record or a folder of the store may be anyone's."""
-        pipelines = Path(os.path.realpath(self.store.root / self.store._places().pipelines))
         if os.path.islink(_any_length(target)) or not self.store._in_a_tree(target.parent):
             raise StoreError(
                 f"{target} is a link, or under one that leads out of the store: nothing is written there. "
@@ -6697,7 +6699,6 @@ def default_store() -> Store:
     settings file; otherwise ``~/.chartbook/store``. A folder, or a kind a
     plugin provides; see :func:`chartbook.config.get_store_url`.
     """
-    from chartbook.config import get_store_url
 
     from chartbook.multi_store import Stores, selected_store
 

@@ -187,7 +187,7 @@ def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, reh
             locked = lock.read_lock(directory / lock.LOCK_FILE)
         except StoreNotAvailableError:
             raise  # a store this version does not open stops every command with its one line, this one too
-        except Exception as error:  # a lockfile written by hand: said, not raised
+        except Exception as error:  # noqa: BLE001 - a lockfile written by hand: said, not raised
             root.gaps = [f"its lockfile cannot be checked: {error}"]
         found, unreadable = snapshot.readable_snapshots(store)
         walker = _Walker(store, found, unreadable)
@@ -203,7 +203,7 @@ def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, reh
         for entry in locked.dependencies if locked is not None else []:
             root.children.append(
                 walker.guarded(
-                    lambda: walker.from_lockfile(entry, locked.assets_of(entry.get("id")), folders.get(entry.get("id"))), entry
+                    lambda: walker.from_lockfile(entry, locked.assets_of(entry.get("id")), folders.get(entry.get("id"))), entry  # noqa: B023 - called in this turn of the loop
                 )
             )
         lineage = Lineage(root, snapshots=len(walker.visited))
@@ -444,7 +444,7 @@ class _Walker:
                     f"not list it"
                 )
         for key, entry in sorted(inputs.items()):
-            node.children.append(self.guarded(lambda: self._from_input(key, entry, depth + 1), entry))
+            node.children.append(self.guarded(lambda: self._from_input(key, entry, depth + 1), entry))  # noqa: B023 - called in this turn of the loop
         return node
 
     def _declared(self, taken) -> tuple[Optional[set], str]:

@@ -573,7 +573,9 @@ class ClaimTable:
         if not rows:
             return pl.DataFrame({c: [] for c in self.columns})
         # Every row is read for a column's type: from the first 100, 0.75 after 100 integers is 0
-        return pl.DataFrame(rows, infer_schema_length=None).select(self.columns)
+        from chartbook.formats import _this_column
+
+        return pl.DataFrame(rows, infer_schema_length=None).select([_this_column(name) for name in self.columns])
 
     def check_bounds(self) -> list[str]:
         errors: list[str] = []
@@ -1360,6 +1362,19 @@ def parse_provenance(
 # ---------------------------------------------------------------------------
 
 
+def read_data_file(path: Union[str, Path]) -> dict:
+    """What a claim's or table's TOML or JSON data file holds. :raises ValueError: That names the file, where it is neither."""
+    try:
+        if str(path).endswith(".json"):
+            return json.loads(tomlfile.read_text(path))
+        return tomlfile.read(path)
+    except tomlfile.NotUtf8Error:
+        raise  # names the file already
+    except ValueError as error:
+        kind = "JSON" if str(path).endswith(".json") else "TOML"
+        raise ValueError(f"{path} is not valid {kind}: {error}") from None
+
+
 def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
     """Materialize a :class:`ClaimData` from a resolved :class:`ClaimLocation`."""
     entry = dict(location.entry or {})
@@ -1391,7 +1406,7 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             raise FileNotFoundError(
                 f"Claim {ref_text!r} declares data_path, but no file exists at {location.path}."
             )
-        raw_data = tomlfile.read(location.path)
+        raw_data = read_data_file(location.path)
         items = parse_toml_payload(raw_data, where=str(location.path))
     elif data_format == "csv":
         if location.path is None or not location.path.is_file():
@@ -1410,7 +1425,7 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
         )
     elif data_format == "inline":
         if location.path is not None and location.path.name in ("data.json", "values.json") and location.path.is_file():
-            raw_vals = json.loads(location.path.read_text(encoding="utf-8"))
+            raw_vals = read_data_file(location.path)
         elif "data" in entry and entry["data"] is not None:
             raw_vals = entry["data"]
         else:
@@ -1426,6 +1441,8 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             content_hash = content_hash or computed_content.content_hash
         except OSError:
             pass
+        except ValueError as error:
+            raise ValueError(f"{base_dir / 'chartbook.toml' if base_dir is not None else ref_text}: {error}") from None
 
     name = str(entry.get("name") or ref_text.rsplit("/", 1)[-1].split("#", 1)[0])
     deps = list(entry.get("depends_on") or entry.get("derived_from") or [])
@@ -1705,7 +1722,6 @@ def _read_brace_group(text: str, pos: int) -> tuple[Optional[str], int]:
     if pos >= n or text[pos] != "{":
         return None, pos
     depth = 0
-    start = pos + 1
     i = pos
     buf: list[str] = []
     while i < n:

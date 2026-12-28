@@ -639,7 +639,7 @@ class TestOnAMovedStoreASecondRecordComesWithTheFileItsSnapshotLacks:
         # The one its snapshot lacks is said as any late file is; the one it has is not
         assert (
             "1 file(s) arrived for a snapshot that is moved already, and went aside with the old folder: under _data/ (1). "
-            f"`chartbook store verify` names the snapshot that lacks each."
+            "`chartbook store verify` names the snapshot that lacks each."
         ) in said
         assert "a.parquet" not in said
 
@@ -731,7 +731,7 @@ class TestOnceTheOldFolderIsAsideTheStoreIsMoved:
         result, said = typed("store", "migrate", "--yes")
         assert result.exit_code == 0 and "If a move on this machine was cut short at its end, this finishes it." in said and "it is finished now" not in said
         assert "What ChartBook 0.5 keeps" not in said and migrate_0_5.marker_of(store) == "chartbook/store/v3"
-        assert f"has this version's layout: 1 pipeline(s), 2 snapshot(s)." in said and fresh(store).verify() == []
+        assert "has this version's layout: 1 pipeline(s), 2 snapshot(s)." in said and fresh(store).verify() == []
         again, said = typed("store", "migrate", "--yes")
         assert again.exit_code == 0 and "nothing to move" in said
 
@@ -825,7 +825,7 @@ class TestTheCountOfFilesTakenFromAnotherSnapshot:
         found = migrate_0_5.plan(store)
         assert found.elsewhere == 1 and found.elsewhere_under == [("_data/", 1)]
         dry, said = typed("store", "migrate", "--dry-run")
-        assert f"  1 file(s) are not where their record says, and are taken from where another snapshot of their pipeline keeps the same bytes: under _data/ (1)." in said
+        assert "  1 file(s) are not where their record says, and are taken from where another snapshot of their pipeline keeps the same bytes: under _data/ (1)." in said
         done = migrate_0_5.run(store)
         assert worse_after(before, store) == ([], []) and done.missing == [] and done.elsewhere == 1
 

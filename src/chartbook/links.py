@@ -165,7 +165,10 @@ def add(folder, pipeline, target):
         )
     if target == folder or _own_id(folder) == pipeline:
         raise ValueError(f"{pipeline} is this pipeline itself: it reads its own files as they are, and has no pin to link past.")
-    dependencies = validate_dependencies(_read_raw_manifest(manifest).get("dependencies") or {}, folder)
+    try:
+        dependencies = validate_dependencies(_read_raw_manifest(manifest).get("dependencies") or {}, folder)
+    except ValueError as error:
+        raise error if str(manifest) in str(error) else type(error)(f"{manifest}: {error}") from None
     known = _dependency_ids(folder, dependencies)
     # Where a dependency's own ID is not known here (a repository not pinned yet), it may be this one: not refused
     if pipeline not in dependencies and pipeline not in known.values() and all(known.get(key) for key in dependencies):

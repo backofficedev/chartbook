@@ -244,15 +244,15 @@ def duckdb_path(url: str, manifest_dir: Union[str, Path]) -> str:
     parts = urlsplit(url)
     if parts.netloc:
         raise ValueError(
-            f"the url has a host or a user, and a "
-            f"DuckDB file has neither. Write duckdb:///./file.duckdb, with "
-            f"three slashes, for a file beside the manifest."
+            "the url has a host or a user, and a "
+            "DuckDB file has neither. Write duckdb:///./file.duckdb, with "
+            "three slashes, for a file beside the manifest."
         )
     if parts.query or parts.fragment:
         raise ValueError(
-            f"the url has connection options after the file. ChartBook "
-            f"passes none to the engine: a DuckDB file is opened read-only, "
-            f"and that is all. Name the file alone."
+            "the url has connection options after the file. ChartBook "
+            "passes none to the engine: a DuckDB file is opened read-only, "
+            "and that is all. Name the file alone."
         )
     rest = parts.path
     if rest.startswith("/"):

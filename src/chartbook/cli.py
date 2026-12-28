@@ -112,12 +112,12 @@ class _Main(_Group):
         return super().make_context(info_name, args, parent=parent, **extra)
 
     def invoke(self, ctx):
-        """Run the command; a store that this version does not open (one in a bucket) is said in one line, by whichever command meets it."""
-        from chartbook.store import StoreNotAvailableError
+        """Run the command; a store that cannot be read, or that this version does not open, is said in one line, by whichever command meets it."""
+        from chartbook.store import StoreError
 
         try:
             return super().invoke(ctx)
-        except StoreNotAvailableError as error:
+        except StoreError as error:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
             raise SystemExit(1)
         except BrokenPipeError:
@@ -1627,9 +1627,8 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import display_path, not_built_hint, nothing_is_built, read_policy, run_checks
+    from chartbook.check import display_path, not_built_hint, nothing_is_built, run_checks
     from chartbook.manifest import (
-        _read_manifest_file,
         _working_pipeline_ids,
         get_pipeline_manifest,
         load_manifest,
@@ -1798,7 +1797,6 @@ def _kindless_ref_said(text, start_dir, command):
 
     :param command: The command line, given the reference as it is to be typed (quoted already).
     """
-    from chartbook.missing import _quoted
     from chartbook.refs import KIND_TABLES, parse_asset_ref
 
     try:
@@ -2061,6 +2059,14 @@ def _load_catalog_for_cli(catalog_path=None):
     except (ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
+    from chartbook.snapshot import newest_unreadable
+
+    unreadable = newest_unreadable(*(manifest.get("_snapshots") or ((), ())))
+    if unreadable:
+        # Else its pipeline is missing from the list, or shown as it was, with no word why
+        why = unreadable[0][1].rstrip(".")  # names the record
+        others = f" So are {len(unreadable) - 1} more: `chartbook store verify` names each." if len(unreadable) > 1 else ""
+        click.echo(f"warning: a snapshot is left out: {why}.{others}", err=True)
     return manifest, resolved
 
 
@@ -3136,9 +3142,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
     :param disabled: Whether to disable (True) or enable (False) the pipeline.
     :type disabled: bool
     """
-    import tomli_w
 
-    from chartbook.manifest import RESERVED_PIPELINES_KEYS
 
     catalog_toml = _resolve_catalog_toml_path(catalog_path)
     if not catalog_toml.is_file():
@@ -5059,7 +5063,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
             if lock_before is None:
                 lock_file.unlink(missing_ok=True)
             else:
-                lock_file.write_bytes(lock_before)
+                _lock._write_in_its_place(lock_file, lock_before.decode("utf-8"))
         _lock._write_in_its_place(manifest_file, text)
         if relocked and lock_before is not None:
             # The pin wrote the store's note of the lockfile it put back, for `store gc`: the note goes back to
@@ -6327,7 +6331,7 @@ def store_ls(pipeline, store_name):
         chartbook store ls acme/news_headlines
         chartbook store ls --store team
     """
-    from chartbook.store import FolderStore, StoreError, StoreUnreachableError
+    from chartbook.store import StoreError, StoreUnreachableError
 
     try:
         stores = _stores_to_list(store_name)
@@ -8736,7 +8740,7 @@ def trust(path, render_only, repository, list_, forget):
 
     from chartbook import config
     from chartbook.identity import derive_pipeline_id, get_git_remote_url, repository_key
-    from chartbook.manifest import _read_manifest_file, catalog_member_dirs, resolve_project_type
+    from chartbook.manifest import _read_manifest_file, resolve_project_type
 
     if list_ and (path or render_only or repository or forget):
         raise click.UsageError("--list shows what is trusted; it takes no PATH and no other option.")

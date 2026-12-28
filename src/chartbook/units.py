@@ -18,7 +18,6 @@ Design rules:
 
 from __future__ import annotations
 
-import calendar
 import math
 import re
 from dataclasses import dataclass

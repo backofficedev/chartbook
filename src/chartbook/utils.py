@@ -8,7 +8,7 @@ import shutil
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     import polars as pl
@@ -502,7 +502,7 @@ def most_recent_valid_datapoints(
     frame = formats.scan(path, format, read_options).collect()
     date_expr = formats._this_column(date_col)
     if frame[date_col].dtype == pl.String:  # text dates, as a CSV has them
-        dates_of = text_dates(frame[date_col])
+        dates_of = text_dates(frame[date_col].alias("dates"))
         if dates_of is None:
             return "N/A", "N/A"
         frame = frame.with_columns(dates_of.alias(date_col))
