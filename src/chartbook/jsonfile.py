@@ -91,15 +91,18 @@ def load(stream) -> Any:
     return loads(stream.read())
 
 
-def record(text: str) -> Any:
+def record(text: str, keys: Optional[frozenset] = None) -> Any:
     """What the JSON of a record holds: one that ChartBook wrote, whose names go into paths, hashes and messages.
 
+    :param keys: The keys at its top that ChartBook reads, where another may
+        be there: half of a character under that one troubles nothing.
     :raises ValueError: As :func:`loads`, and if a text in it is half of a character.
     """
     found = loads(text)
     if _HALF.search(text):
         try:
-            json.dumps(found, ensure_ascii=False).encode("utf-8")
+            read = {key: value for key, value in found.items() if key in keys} if keys is not None and isinstance(found, dict) else found
+            json.dumps(read, ensure_ascii=False).encode("utf-8")
         except (UnicodeEncodeError, RecursionError):
             raise json.JSONDecodeError("A text in it holds half of a character", "", 0) from None
     return found

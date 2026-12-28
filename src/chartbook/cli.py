@@ -742,6 +742,18 @@ def _render_site(
     _say_site_look()
 
     # Convert output_dir and build dirs to Path (relative paths resolve against project_dir, matching `docs open`)
+    if untrusted:
+        from chartbook.missing import _quoted
+        from chartbook.snapshot import leads_out, safe_relative
+
+        # A stranger's repository may hold a link of that name, and a build replaces the folder it leads to
+        for given in (output_dir, docs_build_dir, temp_docs_src_dir):
+            inside = safe_relative(str(given))
+            if inside is not None and leads_out(Path(project_dir), inside, below=False):
+                raise click.ClickException(
+                    f"{given} is a link, or under one, that leads out of {project_dir}, and nobody said that this folder is trusted, so no site "
+                    f"was built. If the link is yours, `chartbook trust {_quoted(str(project_dir))}`, then build again."
+                )
     output_dir = (project_dir / Path(output_dir)).resolve()
     docs_build_dir = (project_dir / Path(docs_build_dir)).resolve()
     temp_docs_src_dir = (project_dir / Path(temp_docs_src_dir)).resolve()

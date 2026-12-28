@@ -453,3 +453,24 @@ class TestAFolderThatNobodyTrusted:
                 ran.append(f"chartbook {line}: {marker.read_text(encoding='utf-8').splitlines()[0]}")
                 marker.unlink()
         assert not ran, "\n".join(["These ran code of the folder:", *ran])
+
+    def test_a_site_is_not_built_through_a_link_out_of_it(self, world, monkeypatch, tmp_path):
+        """`docs -> ../somewhere` in a stranger's repository: a build replaces the folder it writes."""
+        monkeypatch.setattr(react, "shell_path", lambda: world.root / "shell" / react.SHELL_DIR)
+        for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_")) or one == "CI"]:
+            monkeypatch.delenv(variable)
+        for variable, value in world.env.items():
+            monkeypatch.setenv(variable, value)
+        for name in ("docs", "_docs", "_docs_src"):
+            folder, elsewhere = tmp_path / name / "unpacked", tmp_path / name / "elsewhere"
+            shutil.copytree(world.project, folder, symlinks=True)
+            elsewhere.mkdir()
+            shutil.rmtree(folder / name, ignore_errors=True)
+            try:
+                (folder / name).symlink_to(elsewhere, target_is_directory=True)
+            except OSError:
+                pytest.skip("no links for this user on Windows")
+            monkeypatch.chdir(folder)
+            result = CliRunner().invoke(main, ["docs", "build", "-f"])
+            assert result.exit_code == 1 and "leads out of" in result.output, result.output
+            assert not list(elsewhere.iterdir()), name

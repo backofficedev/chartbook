@@ -2650,6 +2650,12 @@ def _increments_bytes_of(document: dict) -> int:
     return count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 0
 
 
+#: What a snapshot's record says at its top (:func:`chartbook.jsonfile.record`)
+RECORD_KEYS = frozenset({
+    "schema", "root", "repository", "first_commit", "commit", "code", "made_at", "made_by", "built_with", "inputs", "records", "index",
+    "documents", "stored", "tags", "labels",
+})
+
 #: The snapshot versions whose records the store follows. v3 (ChartBook 0.7) adds companions to a record
 #: (:data:`COMPANIONS`): a 0.6 store reads a v3 record as one of another version, and so never sweeps a companion's files.
 SNAPSHOT_SCHEMAS = ("chartbook/snapshot/v1", "chartbook/snapshot/v2", "chartbook/snapshot/v3")
@@ -2740,7 +2746,7 @@ def _record_detail(
             # read as it is now, and is not whole, which keeps `store gc` from its pipeline's folder
             whole = _record_stamp(path) == record.stamp
             with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
-                document = jsonfile.record(f.read())
+                document = jsonfile.record(f.read(), RECORD_KEYS)
             if document.get("schema") not in SNAPSHOT_SCHEMAS:
                 raise ValueError("a record of another version")
             parts = snapshot_parts(document)
@@ -2792,7 +2798,7 @@ def read_kept_record(path: Path) -> KeptRecord:
             return found
     try:
         with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
-            document = jsonfile.record(f.read())
+            document = jsonfile.record(f.read(), RECORD_KEYS)
     except (OSError, ValueError):
         document = None
     small = stamp is not None and stamp[1] <= _PARSED_RECORD_MAX_BYTES

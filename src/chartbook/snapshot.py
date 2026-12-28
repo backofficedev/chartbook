@@ -1964,14 +1964,14 @@ def forget(path: Union[str, Path]) -> None:
 
 def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
     """Open one snapshot record and read it (:func:`read`)."""
-    from chartbook.store import _PARSED_RECORD_MAX_BYTES, _any_length, _take_parsed_record, summarize_record, unreadable_detail
+    from chartbook.store import _PARSED_RECORD_MAX_BYTES, RECORD_KEYS, _any_length, _take_parsed_record, summarize_record, unreadable_detail
 
     document = _take_parsed_record(path, stamp)
     if document is None:
         try:
             # In the form Windows takes whatever its length: a record another machine wrote may be past this one's limit
             with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
-                document = jsonfile.record(f.read())
+                document = jsonfile.record(f.read(), RECORD_KEYS)
         except (OSError, ValueError) as error:
             # Not JSON, or not readable: in a store a sync service keeps, a file
             # there before its bytes, most likely
@@ -7333,6 +7333,7 @@ def restore(
                     f"assets back; another pipeline's are read where they are pinned."
                 )
             wanted.append(str(ref))
+    _refuse_to_restore_outside(directory, raw, wanted)
     from chartbook import built
 
     snapshots = locked = None  # read once, when an asset needs one
@@ -7569,6 +7570,47 @@ def _place_preview(
             return None, why
         failed = failed or why  # an older snapshot may hold it whole
     return None, failed
+
+
+def _refuse_to_restore_outside(directory: Path, raw: dict, wanted: Iterable[str]) -> None:
+    """In a folder that nobody trusted, refuse to put a file back through a link that leads out of it, or into its ``.git``.
+
+    Git keeps links, so a stranger's repository could have one from the
+    folder of a kept output to one of this person's, and the store that
+    they share the bytes: a new file wherever its maker chose. In a
+    folder of one's own such a link is how outputs are kept on a larger
+    disk, and it is followed once the folder is trusted.
+
+    :raises SnapshotError: If it would, naming the path.
+    """
+    from chartbook.config import trust_of
+    from chartbook.missing import _quoted
+
+    if trust_of(directory) is not None:
+        return
+    for name in wanted:
+        kind, _, own = name.rpartition("/")
+        entry = (raw.get(KIND_TABLES.get(kind or "dataframe")) or {}).get(own)
+        for key, path in entry.items() if isinstance(entry, dict) else ():
+            plain = safe_relative(path) if key.endswith("path") else None
+            if plain is not None and leads_out(directory, hashing.glob_root(plain) if is_glob_pattern(plain) else plain):
+                raise SnapshotError(
+                    f"{path} is under a link that leads out of {directory}, and nobody said that this folder is trusted, so nothing was "
+                    f"put back. If the link is yours, `chartbook trust {_quoted(str(directory))}`, then `chartbook restore` again"
+                )
+
+
+def leads_out(directory: Path, relative: str, below: bool = True) -> bool:
+    """Whether what is written at a path, or *below* it, lands outside *directory* or in its ``.git``, by a link."""
+    root, goes = os.path.realpath(directory), directory / relative
+    asked = [goes]
+    for folder, folders, files in os.walk(goes) if below else ():
+        asked += [Path(folder) / name for name in folders + files if os.path.islink(os.path.join(folder, name))]
+    for path in asked:
+        inside = hashing.parts_below(Path(os.path.realpath(path)), Path(root))
+        if inside is None or any(_is_dot_git(part) for part in inside):
+            return True
+    return False
 
 
 def _restore_preview(

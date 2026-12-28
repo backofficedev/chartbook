@@ -229,6 +229,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A pipe in place of a file in a shared store no longer makes a command wait for ever, nor does a link to a device (`/dev/zero`) in place of a snapshot's record, a note or `store.json` fill the memory: such a file is said to be no regular file, as one that cannot be read is. `chartbook store import` refuses a snapshot with such a record and names it, where it passed over it.
 - `chartbook snapshot` names both paths where two of them differ only in the case of their letters (`data/a.csv` and `Data/a.csv`) and the store is on a disk that takes them for one file, as those of macOS and Windows do. It said that the store had the file "with other bytes" than a temporary one.
 - `chartbook store own` of a store that you may read and not write to names the `store.json` it could not write, not a temporary file beside it.
+- `chartbook restore` in a folder that nobody trusted puts nothing back through a link that leads out of the folder, or into its `.git`: a cloned repository could hold such a link, and so choose where on your disk a file from a shared store was made. `chartbook docs build` there writes no site through one. In a folder you trust, a link to a larger disk is followed as before.
 
 ## [0.8.0] - 2026-12-24
 
