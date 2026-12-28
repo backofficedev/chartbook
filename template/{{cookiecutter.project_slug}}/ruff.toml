@@ -1,0 +1,9 @@
+# What `ruff check` and `ruff format` do here (https://docs.astral.sh/ruff/)
+line-length = 88
+# The files that teach an assistant: ruff formats the Python inside Markdown too
+extend-exclude = [".claude"]
+
+[lint]
+select = ["E", "F", "I"]
+# Long lines (`ruff format` breaks what it can), imports after a setting, and a lambda with a name
+ignore = ["E402", "E501", "E731"]
