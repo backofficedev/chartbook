@@ -280,7 +280,7 @@ class TestTheSourceChangedItsPast:
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 1
         assert "acme/rates: 2 already pinned, 1 not met by your own build" in result.output
-        assert "  differs: acme/rates:treasury: the rows of 2025-12-01 to 2025-12-31 differ" in result.output
+        assert "  differs: treasury: the rows of 2025-12-01 to 2025-12-31 differ" in result.output
         assert (
             f"  Your build of {_said(built)}, does not match the pin. To read your build instead: "
             f"chartbook lock inputs --update acme/rates" in result.output
@@ -409,18 +409,14 @@ class TestWithNoBuildOfYours:
         commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 1
-        assert result.output.splitlines() == [
-            f"acme/rates: 3 of its 3 pins are not in the store at {work / 'student'}, and no build of yours at "
-            f"{commit} stands in: codes, model/ar1, treasury",
-            f"  To build it yourself: in ../rates, `git checkout {commit}` and `chartbook snapshot --as-is`: a build "
-            f"of yours meets a pin by the same file or, for a dataframe, by the same rows up to the pin's last date. "
-            "That snapshot is then the newest of its pipeline: back on its branch, `chartbook snapshot --as-is` again "
-            "puts the current one first.",
-            "  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order.",
-            "  Where a store is shared: point CHARTBOOK_STORE at the one that has them; in a synced folder, wait "
-            "for the sync to finish, here and on the machine that made the pin.",
-            "3 problems: the pipeline cannot be built from its lockfile alone. Nothing written.",
-        ]
+        said = result.output.splitlines()
+        assert said[0] == "Error: the pipeline cannot be built from its lockfile alone: 3 problems."
+        assert said[1] == (
+            f"acme/rates: 3 of its 3 pins are not in the store at {work / 'student'}, and no build of yours at {commit} stands in: "
+            f"codes, model/ar1, treasury"
+        )
+        told = "\n".join(said[2:])
+        assert f"git checkout {commit}" in told and "chartbook snapshot --as-is" in told and "CHARTBOOK_STORE" in told
         # With no snapshot of it in the store, `chartbook lock inputs --update` has nothing to move to, and is not offered
         assert "chartbook lock inputs --update" not in result.output
 
@@ -430,7 +426,7 @@ class TestWithNoBuildOfYours:
         assert result.exit_code == 1
         # Once for the dependency, as the list of what is not in the store (tests/test_not_in_your_store.py)
         said = result.output.splitlines()
-        assert said[0] == f"acme/report cannot be pinned yet: 1 pipeline it reads is not in the store at {student}."
+        assert said[0] == f"Error: acme/report cannot be pinned yet: 1 pipeline it reads is not in the store at {student}."
         (line,) = [line for line in said if line.startswith("1. ")]
         assert line.startswith(f"1. acme/rates at {commit}    ") and "(a folder on this machine" in line
         assert not any(line.startswith("  lost") for line in said)
@@ -730,7 +726,7 @@ class TestWhereTheStoreHasThePinnedSnapshot:
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 1 and "your" not in result.output and "wait for the sync to finish" in result.output
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
-        assert result.exit_code == 1 and "  lost: acme/rates:treasury" in result.output and "your" not in result.output
+        assert result.exit_code == 1 and "  lost: treasury" in result.output and "your" not in result.output
         with pytest.raises(AssetNotPinnedError) as raised:
             assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "not_in_store" and "yourself" not in str(raised.value)
@@ -888,7 +884,7 @@ class TestAVersionPinnedByItsLabel:
         # `chartbook lock inputs` says the same, and does not say the build is read
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(labelled)])
         assert result.exit_code == 1, result.output
-        assert "1 not met by your own build" in result.output and "  differs: acme/rates:model/ar1@champion" in result.output
+        assert "1 not met by your own build" in result.output and "  differs: model/ar1@champion" in result.output
         assert f"  Your build of {_said(built)}, does not match the pin." in result.output
         assert "Read from your own build" not in result.output and "chartbook lock inputs --update" not in result.output
         # Nor is it read

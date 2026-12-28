@@ -357,7 +357,7 @@ class TestASnapshotsFolderIsNotChangedOnceItsRecordIsWritten:
         # The older one is whole, so the new one is an increment on it: its chart and its index are its own
         assert lines[1].startswith("  2 assets; 2 of 5 files new, ") and lines[1].endswith(" (the rest is in the one made 2026-01-01 09:15 UTC)")
         assert any("_data/treasury.parquet" in line and _folder_of(second).name in line for line in lines), lines
-        assert lines[-2:] == ["In a pipeline that depends on it, move to it with:", "  chartbook lock inputs --update"]
+        assert "In a pipeline that depends on it, move to it with:\n  chartbook lock inputs --update\n" in result.output
         assert not lost.exists()
 
     def test_the_run_after_it_stands_on_the_new_one(self, holed, rates, store):

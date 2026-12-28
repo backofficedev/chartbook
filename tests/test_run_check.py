@@ -128,14 +128,14 @@ class TestItRunsNothing:
         (project / "README.md").unlink()
         result = _check("--policy", policy)
         assert result.exit_code == 1
-        assert result.output.splitlines()[-1].startswith("This pipeline is not trusted: ")
+        assert result.output.splitlines()[-2].startswith("This pipeline is not trusted: ")
 
     def test_in_a_folder_that_is_not_trusted_it_asks_nothing_and_says_so(self, project, policy, monkeypatch):
         """It reads and runs nothing, so it is not gated: its last line says what a build here would be refused."""
         monkeypatch.delenv("CHARTBOOK_TRUST", raising=False)
         result = _check("--policy", policy)
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("This pipeline is not trusted: `chartbook run` refuses to run the build script")
+        assert result.output.endswith("This pipeline is not trusted: `chartbook run` refuses its build script. If it is yours:\n  chartbook trust\n")
         # Beside the warnings: stdout ends with the line that says there is no problem
         assert "not trusted" not in result.stdout and result.stdout.splitlines()[-1].startswith("chartbook.toml: OK (")
 

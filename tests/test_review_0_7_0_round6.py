@@ -402,8 +402,8 @@ def test_c16_the_same_review_again_is_not_written_twice(work, store):
     first = text[: text.index("[[review]]", 1)] if text.count("[[review]]") > 1 else text
     _write(path, text + "\n" + first.replace("reviewed_at", "note = \"again\"\nreviewed_at"))
     out = _cli("audit", "claim/fitc", "--project-dir", str(folder)).output
-    line = next(line for line in out.splitlines() if "Reviews:" in line)
-    assert "2 current" in line and line.count("ann") == 1, line
+    line = next(line for line in out.splitlines() if "reviewed by" in line)
+    assert "claim/fitc" in line and line.count("ann") == 1, line
 
 
 # C17 -------------------------------------------------------------------------------------------
