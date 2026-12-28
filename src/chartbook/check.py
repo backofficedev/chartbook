@@ -2294,11 +2294,11 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                 if not isinstance(written, str) or not written.lower().endswith((".html", ".htm")):
                     continue
                 file = Path(pipeline_dir) / written
-                missing = scripts_beside(file)[1]
+                missing = scripts_beside(file, Path(pipeline_dir))[1]
                 if missing:
                     warnings.warn(
-                        f"[{table}.{name}]: {display_path(file, base_dir)} loads {', '.join(missing[:3])}, which is not there, so it may show an "
-                        f"empty box. Have the build write the script beside it, or in it: for Plotly, `write_html(..., include_plotlyjs=True)`.",
+                        f"[{table}.{name}]: {display_path(file, base_dir)} loads {', '.join(missing[:3])}, which is not there, or is outside "
+                        f"the pipeline's folder, so it may show an empty box. Have the build write the script beside it, or in it: for Plotly, `write_html(..., include_plotlyjs=True)`.",
                         UserWarning,
                         stacklevel=2,
                     )

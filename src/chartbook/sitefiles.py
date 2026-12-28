@@ -245,20 +245,25 @@ def download_link(record: dict) -> dict:
     }
 
 
-def copy_files(plan: Iterable[tuple[Path, Path]]) -> None:
+def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) -> None:
     """Copy each file to where the plan says, making the folders on the way.
 
     An ``.html`` chart or table in a site laid out from a store is copied with
     the frame policy first in it (:mod:`chartbook.framepolicy`); in the
     pipeline's own site, with the scripts it loads from files beside it.
+
+    :param folders: The folders of the pipelines, which a script is taken from (:func:`scripts_beside`).
     """
     from chartbook import framepolicy
 
+    folders = list(folders)
     for source, destination in plan:
         destination.parent.mkdir(parents=True, exist_ok=True)
         if framepolicy.needs_policy(destination):
             framepolicy.copy_with_policy(source, destination)
-        elif destination.suffix.lower() in (".html", ".htm") and (scripts := scripts_beside(source)[0]):
+        elif destination.suffix.lower() in (".html", ".htm") and (
+            scripts := scripts_beside(source, next((folder for folder in folders if Path(source).is_relative_to(folder)), None))[0]
+        ):
             # In the file: a page frames it, and Sphinx gives it alone as a download
             copy_with_scripts(source, destination, scripts, inside=True)
         else:
@@ -268,6 +273,8 @@ def copy_files(plan: Iterable[tuple[Path, Path]]) -> None:
 #: How much of an HTML file is read for the scripts it loads: they are named before the figure they draw
 _SCRIPTS_WITHIN = 512 * 1024
 _SCRIPT_SRC = re.compile(r"""(?<![\w-])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
+#: What a ``<script src>`` tag says where its script runs once the page is read, or is a module
+_WAITS = re.compile(rb"""\s(?:defer(?=[\s=>/])|type\s*=\s*["']?module\b)""", re.IGNORECASE)
 #: Where the scripts of a site's charts are kept, beside the charts, each in a folder named by its hash
 SCRIPTS_DIR = "scripts"
 
@@ -294,17 +301,25 @@ def scripts_named(html_file: Path) -> list:
     return named
 
 
-def scripts_beside(html_file: Path, named: Optional[list] = None) -> tuple[dict, list]:
-    """The files of the scripts an HTML file loads (:func:`scripts_named`), by each as written, and those that are not there."""
+def scripts_beside(html_file: Path, root: Optional[Path] = None, named: Optional[list] = None) -> tuple[dict, list]:
+    """The files of the scripts an HTML file loads (:func:`scripts_named`), by each as written, and those that are not there.
+
+    One is taken from the pipeline's folder, *root*, or from the file's own
+    (which may be on another disk, by a link), and by where it really is: a
+    ``../../elsewhere/x.js``, or a link to one, would put a file in the site
+    that the pipeline does not have. It is as one that is not there.
+    """
     import html
     from urllib.parse import unquote
 
+    inside = [os.path.realpath(folder) for folder in (Path(html_file).parent, root) if folder is not None]
     found, missing = {}, []
     for written in scripts_named(html_file) if named is None else named:
         plain = unquote(re.split(r"[?#]", html.unescape(written).strip())[0])
         path = Path(html_file).parent / plain
         try:
             there = Path(plain).suffix.lower() in (".js", ".mjs", ".cjs") and not plain.startswith(("/", "\\")) and path.is_file()
+            there = there and any(Path(os.path.realpath(path)).is_relative_to(folder) for folder in inside)
         except (OSError, ValueError):
             there = False
         if there:
@@ -325,16 +340,27 @@ def copy_with_scripts(source: Path, destination: Path, scripts: dict, copies: Op
     """Copy an HTML file with the *scripts* it loads from files beside it (:func:`scripts_beside`), which the copy names where they went.
 
     :param copies: Where each goes (:func:`script_copy`), when the caller knows.
-    :param inside: Put each in the copy itself: where a site is opened from the disk, a sandboxed frame loads no file.
+    :param inside: Put each in the copy itself: where a site is opened from the disk, a sandboxed frame loads no file. As
+        the text of its element; one that waits for the page (``defer``), or is a module, as an address that holds it, since a
+        browser runs the text of an element at once, and as no module.
     """
     data = Path(source).read_bytes()
     head, rest = data[:_SCRIPTS_WITHIN], data[_SCRIPTS_WITHIN:]
     for written, script in scripts.items():
         if inside:
             tag = re.compile(rb"<script\b[^>]*?(?<![\w-])src\s*=\s*([\"']?)" + re.escape(written.encode("utf-8")) + rb"(?=[\"'\s>])\1[^>]*>", re.IGNORECASE)
-            # no text of a script ends its element: `<\/script` is the same string in JavaScript
-            text = b"<script>" + re.sub(rb"</(script)", rb"<\\/\1", Path(script).read_bytes(), flags=re.IGNORECASE)
-            head = tag.sub(lambda _, text=text: text, head)
+            content = Path(script).read_bytes()
+
+            def put(found, content=content, address=written.encode("utf-8")):
+                if _WAITS.search(found[0].replace(address, b"")):
+                    return re.sub(
+                        rb"""(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)""",
+                        lambda src: src[1] + b'"data:text/javascript;base64,' + base64.b64encode(content) + b'"', found[0], count=1, flags=re.IGNORECASE,
+                    )
+                # no text of a script ends its element: `<\/script` is the same string in JavaScript
+                return b"<script>" + re.sub(rb"</(script)", rb"<\\/\1", content, flags=re.IGNORECASE)
+
+            head = tag.sub(put, head)
             continue
         copy = copies[written] if copies is not None else script_copy(script)
         target = Path(destination).parent / copy
@@ -1432,7 +1458,8 @@ def write_site(
             skip=set(skip_pipelines or ()),
             reused=set(reuse_pipelines or ()),
             with_notes=pipeline_theme == "pipeline",
-        )
+        ),
+        folders.values(),
     )
     if pipeline_theme == "pipeline":
         # Notes are copied again on every build, so their pictures are too

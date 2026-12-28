@@ -144,9 +144,40 @@ def test_a_script_put_in_a_file_does_not_end_its_element(tmp_path):
     from chartbook.sitefiles import copy_with_scripts, scripts_beside
 
     (tmp_path / "a.js").write_text('let s = "</script>\\1";', encoding="utf-8")
-    (tmp_path / "x.html").write_text('<script charset="utf-8" src="a.js" defer></script><p>after</p>', encoding="utf-8")
+    (tmp_path / "x.html").write_text('<script charset="utf-8" src="a.js"></script><p>after</p>', encoding="utf-8")
     copy_with_scripts(tmp_path / "x.html", tmp_path / "y.html", scripts_beside(tmp_path / "x.html")[0], inside=True)
     assert (tmp_path / "y.html").read_text(encoding="utf-8") == '<script>let s = "<\\/script>\\1";</script><p>after</p>'
+
+
+@pytest.mark.parametrize("tag", ['<script defer src="a.js">', "<script SRC='a.js' defer>", '<script type="module" src=a.js>', '<script type=module src="a.js" crossorigin>'])
+def test_a_script_that_waits_for_the_page_still_does_in_the_file(tmp_path, tag):
+    """As the text of its element it ran before there was anything to draw in, and a module's ``import`` was an error: an empty box."""
+    from chartbook.sitefiles import copy_with_scripts, scripts_beside
+
+    (tmp_path / "a.js").write_text("draw()", encoding="utf-8")
+    (tmp_path / "x.html").write_text(tag + "</script><p>after</p>", encoding="utf-8")
+    copy_with_scripts(tmp_path / "x.html", tmp_path / "y.html", scripts_beside(tmp_path / "x.html")[0], inside=True)
+    held = '"data:text/javascript;base64,' + base64.b64encode(b"draw()").decode("ascii") + '"'
+    assert (tmp_path / "y.html").read_text(encoding="utf-8") == re.sub("""["']?a\\.js["']?""", held, tag) + "</script><p>after</p>"
+
+
+@pytest.mark.parametrize("writer", ["react", "sphinx"])
+def test_a_script_outside_the_pipelines_folder_is_not_published(tmp_path, writer):
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "x.js").write_text("window.PRIVATE = 1", encoding="utf-8")
+    folder = tmp_path / "work" / "p"
+    (folder / "_output").mkdir(parents=True)
+    tags = '<script src="../../../elsewhere/x.js"></script><script src="../lib/own.js"></script>'
+    try:
+        (folder / "_output" / "linked.js").symlink_to(tmp_path / "elsewhere" / "x.js")
+        tags += '<script src="linked.js"></script>'
+    except OSError:
+        pass  # no links here
+    _project(folder, '[charts.c]\npath = "_output/c.html"\n[tables.t]\npath = "_output/c.html"\n', {"_output/c.html": tags, "lib/own.js": "window.OWN = 1"})
+    assert "loads ../../../elsewhere/x.js" in " ".join(_chartbook(folder, "run --check", writer).split())
+    _chartbook(folder, "docs build", writer)
+    texts = [path.read_text(encoding="utf-8", errors="replace") for path in (folder / "docs").rglob("*") if path.is_file()]
+    assert any("window.OWN = 1" in text for text in texts) and not any("window.PRIVATE" in text for text in texts)
 
 
 def test_the_scripts_an_html_file_loads(tmp_path):
