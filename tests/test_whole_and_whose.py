@@ -544,6 +544,7 @@ class TestTheWayOutGcNames:
             "it is the newest a branch or tag can pin from": "--aggressive",
             "a label points at a version in it": "--aggressive",
             "it holds a version of 7, which is kept (`keep = true` in its chartbook.toml)": "the mark `keep = true` is taken out of",
+            "it holds a version of 7, which is kept (`keep = true` in its chartbook.toml on the branch 7)": "once that branch is deleted",
             "it was made in the last 7 days": "once it is older than that",
             "it was made in the last hour": "once it is older than that",
             "a snapshot that is kept was made from it": "without `--keep-lineage`",

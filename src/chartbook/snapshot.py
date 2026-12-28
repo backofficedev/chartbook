@@ -3363,8 +3363,10 @@ def plan_removals(
                 if content_hash:
                     holders[(name, content_hash)] = taken
         for (name, content_hash), taken in sorted(holders.items(), key=lambda item: (item[0][0], item[1].made_at, item[0][1])):
-            where = f" on the branch {marks[name]}" if marks[name] else ""
-            by_keep.setdefault(id(taken), f"it holds a version of {name}, which is kept (`keep = true` in its chartbook.toml{where})")
+            why = f"it holds a version of {name}, which is kept (`keep = true` in its chartbook.toml)"
+            if marks[name]:
+                why = f"it holds a version of {name}, which is kept (`keep = true` in its chartbook.toml on the branch {marks[name]})"
+            by_keep.setdefault(id(taken), why)
             record = taken.assets.get(name) or {}
             size = record.get("size_bytes")
             plan.kept_versions.append(KeptVersion(taken.pipeline, name, content_hash, size if isinstance(size, int) else 0, taken, gone=name not in there))

@@ -7722,6 +7722,8 @@ def _when_it_goes(why: str) -> str:
         return "once a newer snapshot of its pipeline is made (`chartbook snapshot` in its folder) and nothing else keeps it"
     if "branch or tag" in why or "label points" in why:
         return "once a newer snapshot takes its place for that name, or with `chartbook store gc --aggressive`, which lets names keep nothing"
+    if "keep = true" in why and "on the branch " in why:
+        return "once that branch is deleted, or a snapshot is made on it without the mark `keep = true`"
     if "keep = true" in why:
         return (
             "once the mark `keep = true` is taken out of its pipeline's chartbook.toml, that is committed, and a "
