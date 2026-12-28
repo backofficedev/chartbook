@@ -59,7 +59,7 @@ def test_a_column_named_by_a_variable_is_read_by_that_name():
             continue
         if ast.unparse(node.func) in _OF_POLARS:
             named = [one for one in node.args if not isinstance(one, ast.Constant)]
-        elif node.func.attr in _BY_NAME and (path.name, ast.unparse(node)) not in _NO_NAME:
+        elif node.func.attr in _BY_NAME and not _is_no_name(path, node):
             given = [*node.args, *(word.value for word in node.keywords if word.arg in ("by", "subset", "on", "left_on", "right_on"))]
             named = [one for each in given for one in _each_of(each) if isinstance(one, (ast.Name, ast.Attribute, ast.Subscript))]
         else:
@@ -71,6 +71,15 @@ def test_a_column_named_by_a_variable_is_read_by_that_name():
             if isinstance(node, ast.ImportFrom) and node.module == "polars" and any(one.name == "col" for one in node.names):
                 wrong.append(_at(path, node) + ": as pl.col, which is looked for above")
     assert not wrong, "Use formats._this_column(name) for a column whose name is the data's (or list what is no name in _NO_NAME):\n" + "\n".join(wrong)
+
+
+def _is_no_name(path: Path, node) -> bool:
+    """Whether a call is one of ``_NO_NAME``, brackets aside: Python 3.10 writes some that later ones do not."""
+    return (path.name, _bare(ast.unparse(node))) in {(name, _bare(call)) for name, call in _NO_NAME}
+
+
+def _bare(text: str) -> str:
+    return re.sub(r"[()]", "", text)
 
 
 def _each_of(given):

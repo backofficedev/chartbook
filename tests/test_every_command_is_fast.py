@@ -62,6 +62,8 @@ def hook(event, args):
     elif event == "subprocess.Popen":
         words = args[1] if isinstance(args[1], (list, tuple)) else re.findall(r'"[^"]*"|\\S+', str(args[1]))  # Windows gives one line
         first = os.path.basename(str(words[0]).strip('"')).lower()
+        if first == "cmd.exe" and str(words[-1]).strip('"') == "ver":
+            return  # Python 3.10's own, for platform.system(): the later ones ask Windows itself
         counts["git" if first in ("git", "git.exe") else "programs"] += 1
         started.append(" ".join(map(str, words))[:120])
 def looked(ask):
