@@ -213,6 +213,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A model's score that is `NaN` or an infinity is on its page, as that word.** It was left out, as if nobody had measured it.
 - **`index.json` and a snapshot's record are JSON also with such a score in them,** which is the text `"NaN"`, `"Infinity"` or `"-Infinity"` there. The word stood bare, and `jq`, DuckDB and a browser refused the whole file. `models.versions` and a metrics file put back have the number as it was.
 - A catalog shows a whole number of 2^63 or more in a claim or a table. It was a dash.
+- **`chartbook docs build` warns where numbers cited in the site's text are not the stored ones,** once, with how many, in which files, and that `chartbook run --check` lists them. It published them without a word.
+- **A right number with emphasis or code marks in its link is right:** `[**5.02%**](cb:claim/peak#peak)`. It was refused for mixing digits and words, as `[R²](…)` and `<cb:claim/fit#k10>` were. `[½](…)`, which passed for any value, is refused.
 - **A name with a digit in it can be cited as it is:** `[AR(1)](#model)` where the stored value is `"AR(1)"`. It was refused for mixing digits and words.
 - **An interactive chart that a site draws says what its author's figure says.**
   - A size or colour given for each point or bar stays. With current plotly.py, every bubble was one size and a colour scale one colour.

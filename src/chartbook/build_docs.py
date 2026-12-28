@@ -500,6 +500,27 @@ def _refuse_unreadable(built: dict) -> None:
     raise SystemExit(1)
 
 
+def warn_of_wrong_numbers(manifest: dict, project_dir: Path) -> None:
+    """Say, in one warning, that numbers cited in the text of this site are not the stored ones, and what lists them.
+
+    The site is built all the same: it is how its author looks at a draft.
+    """
+    from chartbook.check import display_path, wrong_numbers
+    from chartbook.run import in_its_folder
+
+    try:
+        wrong = wrong_numbers(manifest, project_dir)
+    except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; it stops no site
+        return
+    if wrong:
+        pages = list(dict.fromkeys(str(display_path(problem.file, Path(project_dir).resolve())) for problem in wrong))
+        _say.warning(_say.then(
+            f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if len(wrong) == 1 else 'are'} not the stored "
+            f"{'one' if len(wrong) == 1 else 'ones'}. To see {'it' if len(wrong) == 1 else 'each'}:",
+            f"chartbook run --check{in_its_folder(project_dir)}",
+        ))
+
+
 def generate_docs(
     output_dir: Path,
     project_dir: Path,
@@ -598,7 +619,7 @@ def generate_docs(
         handle_validation_error(e, config_path=_manifest_file(project_dir))
 
     # Validate that all source files exist
-    from chartbook.config import untrusted_source
+    from chartbook.config import stored_version_build, untrusted_source
 
     missing_files = validate_source_files(manifest, project_dir, allow_empty_dirs=True)
     if untrusted_source():
@@ -641,6 +662,9 @@ def generate_docs(
                     + "\n".join(error.hint)
                 )
                 raise SystemExit(1)
+
+    if pipeline_theme == "pipeline" and not stored_version_build():
+        warn_of_wrong_numbers(manifest, project_dir)
 
     writer = site_look_of(manifest)["writer"]
     if writer == "mkdocs" and incremental:
