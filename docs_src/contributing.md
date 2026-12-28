@@ -225,12 +225,14 @@ That runs the notebooks, then builds the site into `./docs` (for GitHub Pages).
 
 ## Building a release
 
-The project template goes into the wheel and the sdist by `hatch_build.py`: the files git tracks in `template/`, and the commit they are at, which `chartbook init` writes into a new project's `.cruft.json`. Build a release from a clean checkout, with git at hand:
+The project template goes into the wheel and the sdist by `hatch_build.py`: the files git tracks in `template/`, and the commit they are at, which `chartbook init` writes into a new project's `.cruft.json`. Build a release from a clean checkout, with git and [Node](https://nodejs.org/) 24 or later at hand:
 
 ```bash
 uv build
 uv build --package chartbook-cli
 ```
+
+Without Node the first one warns, still ends in "Successfully built", and leaves out the app that draws a site. So look before you publish: `python -m zipfile -l dist/chartbook-0.9.0-py3-none-any.whl` lists `chartbook/web/index.html`.
 
 The first builds `chartbook`, and the second the tool, from `packages/chartbook-cli`. `uv run doit build_package` builds both, after the docs.
 
