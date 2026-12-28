@@ -523,9 +523,35 @@ def _names_files(html_file: Path) -> bool:
 
 @lru_cache(maxsize=4096)
 def _names_files_of(html_file: str, *_stamp) -> bool:
+    data = Path(html_file).read_bytes()
+    if not _may_name_a_file(data):
+        return False
     page = _FilesOfAPage(Path(html_file), None)
-    page.with_files(Path(html_file).read_bytes().decode("utf-8", "surrogateescape"))
+    page.with_files(data.decode("utf-8", "surrogateescape"))
     return bool(page.found or page.missing)
+
+
+def _may_name_a_file(data: bytes) -> bool:
+    """Whether an HTML file, its scripts and comments left out, has any word that a name of a file comes after.
+
+    Asked before the page is read tag by tag: a chart is megabytes of script,
+    and a table as many of cells, and sixty of them took ten seconds of each build.
+    """
+    text = data.lower()
+    outside, at, places = [], 0, {b"<script": -1, b"<!--": -1}
+    while True:
+        for sign, place in places.items():
+            if place is not None and place < at:  # looked for again only once it is passed: many comments and no script
+                places[sign] = found if (found := text.find(sign, at)) >= 0 else None
+        begins = min((place for place in places.values() if place is not None), default=None)
+        ends = -1 if begins is None else text.find(b"</script" if begins == places[b"<script"] else b"-->", begins)
+        if ends < 0:
+            outside.append(text[at:])
+            break
+        outside.append(text[at:begins])
+        at = ends + 3
+    rest = b" ".join(outside)
+    return any(word in rest for word in (b"src", b"poster", b"<link", b"<image", b"url(", b"@import")) or re.search(rb"background\s*=", rest) is not None
 
 
 def script_copy(script: Path) -> str:
