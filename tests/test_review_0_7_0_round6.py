@@ -335,7 +335,7 @@ def test_c13_files_written_are_named_from_here_and_quoted(work, store, monkeypat
 # C12 -------------------------------------------------------------------------------------------
 
 
-def test_c12_a_build_whose_manifest_does_not_load_fails_and_its_snapshot_records_no_index(work, store, monkeypatch):
+def test_c12_a_run_whose_manifest_does_not_load_fails_and_its_snapshot_records_no_index(work, store, monkeypatch):
     folder = _paper(work)
     text = (folder / "chartbook.toml").read_text(encoding="utf-8") + '\n[tables.t9]\ndata_path = "./tables/t9.toml"\n\n[scripts]\nbuild = "true"\n'
     _write(folder / "chartbook.toml", text)
@@ -343,7 +343,7 @@ def test_c12_a_build_whose_manifest_does_not_load_fails_and_its_snapshot_records
     _commit(folder, "broken table")
     monkeypatch.chdir(folder)
     run = _cli("run")
-    assert run.exit_code == 1 and "does not load" in run.output and "[tables.t9]" in run.output
+    assert run.exit_code == 1 and "Nothing was built." in run.output and "[tables.t9]" in run.output
     # The snapshot is made all the same (round 7, F1): the index is not recorded, and it says why in one line
     snap = _cli("snapshot", "--as-is")
     assert snap.exit_code == 0, snap.output

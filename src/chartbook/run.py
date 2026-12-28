@@ -53,6 +53,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
@@ -749,10 +750,44 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
 def unwritten(directory: Union[str, Path]) -> list[tuple[str, str]]:
     """What a pipeline's manifest declares with a path that a build is to write, and that is not there: each as ``chartbook path`` names it, with its path as declared.
 
+    One that is there as a Git LFS pointer is not (:func:`lfs_pointers`).
+
     :raises OSError: If there is no ``chartbook.toml`` there to read.
     :raises ValueError: If it is not valid TOML.
     """
-    return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if not files]
+    from chartbook import hashing
+
+    return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if not files or hashing.lfs_pointer(files) is not None]
+
+
+def lfs_pointers(directory: Union[str, Path]) -> list[tuple[str, str]]:
+    """Of what a build is to write, what is on disk as the pointer git leaves in place of a file kept in Git LFS and not fetched: no snapshot can be made of it. As :func:`unwritten` gives them."""
+    from chartbook import hashing
+
+    return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if hashing.lfs_pointer(files) is not None]
+
+
+def _does_not_load(directory: Path) -> Optional[str]:
+    """What is wrong with a pipeline's manifest that no build would put right; None where it loads.
+
+    With an included file that git ignores, the build may be what writes
+    it, and what is wrong is said after it.
+    """
+    from chartbook.manifest import load_manifest, read_merged_manifest_with_files
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # said after the build, as they were
+            load_manifest(directory)
+    except ValueError as error:
+        try:
+            included = read_merged_manifest_with_files(directory)[2]
+        except (ValueError, OSError):
+            included = []
+        return None if any(snapshots.ignored_by_git(one) is True for one in included) else str(error)
+    except Exception:  # noqa: BLE001 - said after the build, or by what reads it next
+        return None
+    return None
 
 
 def _read_manifest(directory: Path) -> dict:
@@ -1954,6 +1989,13 @@ def run(
         # The pins' own walks below come after builds that may make snapshots
         shared["may_be_old"] = True
 
+    if building:
+        # Said now, and not after an hour of building
+        for step in steps:
+            wrong = _does_not_load(step.directory) if step.source == "asked" and step.directory is not None and script in step.scripts else None
+            if wrong:
+                raise RunError(f"{step.id}: {wrong}\nNothing was built.")
+
     if building and not remake:
         # A costly output that is not on disk while the store has a version
         # of it: found out now, before any pipeline's build remakes it
@@ -2385,6 +2427,17 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
                     report.reason = why
+                    break
+                if forgotten and (away := lfs_pointers(step.directory)) and len(away) == len(forgotten):
+                    many = len(away) > 1
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    report.reason = (
+                        (f"{len(away)} outputs are Git LFS pointers, and not the files themselves" if many else "1 output is a Git LFS pointer, and not the file itself")
+                        + "\n" + "\n".join(f"  {name} ({path})" for name, path in away[:10])
+                        + (f"\n  and {len(away) - 10} more" if len(away) > 10 else "") + "\n"
+                        + _say.then(f"To fetch {'them' if many else 'it'}, and build again:", "git lfs pull", f"chartbook run{in_its_folder(step.directory)}")
+                    )
                     break
                 if forgotten:
                     things = "1 thing" if len(forgotten) == 1 else f"{len(forgotten)} things"

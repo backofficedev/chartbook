@@ -1828,6 +1828,14 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         else f"{len(not_built)} outputs are not built yet"
     )
     shown = display_path(manifest_path, relative_to=Path.cwd())
+    from chartbook.run import lfs_pointers
+
+    try:
+        away = lfs_pointers(project_dir)
+    except (ValueError, OSError):
+        away = []  # said by the checks
+    for name, path in away:
+        _say.warning(f"{shown}: {name}: {_near(path)} is a Git LFS pointer, and not the file itself. `git lfs pull` fetches it.")
     if not problems:
         # What it has, each kind by its name, and none that it has none of
         pipelines = [get_pipeline_manifest(manifest, pid) for pid in _working_pipeline_ids(manifest)]
@@ -1838,7 +1846,8 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         numbers = {what: sum(len(p.get(section) or {}) for p in pipelines) for section, what in sections.items()}
         has = [_counted(number, what) for what, number in numbers.items() if number]
         has = ", ".join(has or ["nothing declared yet"]) + _papers_checked(manifest, project_dir)
-        _say.line(f"{shown}: {_say.good('OK')} ({has}{'; ' + outputs if outputs else ''})")
+        not_there = [outputs, f"{len(away)} outputs are Git LFS pointers" if len(away) > 1 else "1 output is a Git LFS pointer" if away else ""]
+        _say.line(f"{shown}: {_say.good('OK')} ({'; '.join(filter(None, [has, *not_there]))})")
     # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
     # mistake. On stderr, as a warning is: what is on stdout is a problem to mend, or the line that says there is none
     if not_built and not problems and nothing_is_built(manifest, project_dir):
@@ -1852,7 +1861,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     if problems:
         files = len({p.file for p in problems})
         click.echo(
-            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {shown if files == 1 else _counted(files, 'file')}."
+            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {display_path(problems[0].file, relative_to=Path.cwd()) if files == 1 else _counted(files, 'file')}."
             + (f" {outputs}, which is no problem." if outputs else ""),
             err=True,
         )
