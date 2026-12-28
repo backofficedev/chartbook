@@ -47,6 +47,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 - [Claims, Tables, and Reviews Reference](docs_src/reference/claims-and-tables.md): units, `cb:` modifiers, `.tex` limits, `\cbcheck` decorations, `[policy]`, `verified_by`, and auditor plugins
 - [How the Build Works](docs_src/reference/sites.md): resolve (the index) → write (React, Sphinx, or MkDocs) → build
 - Reading from a Databricks warehouse (experimental, and not on the site yet: `docs_src/reference/databricks.md` in the repository): `[sources.x] backend = "databricks"`
+- [Machine-readable Output](docs_src/reference/json.md): `--json` on every command: the form of the answer, the keys of each command's `result`, and how to read it from a shell, Python, R and Julia
 - [Python API](docs_src/reference/api.md): `from chartbook import data; lf = data.load(pipeline="my_pipeline", dataframe="df_id")` — pipeline accepts a bare name or a scoped name (`myorg/my_pipeline`)
 
 ## Key Commands

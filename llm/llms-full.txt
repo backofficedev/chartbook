@@ -62,7 +62,7 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 Every command takes `--json`, after the command. Standard output is then one JSON document, and what the command says on the way goes to standard error:
 
 ```json
-{"schema": "chartbook/cli/v1", "command": "ls dataframes", "chartbook": "0.9.0", "ok": true, "result": {"dataframes": []}, "warnings": []}
+{"schema": "chartbook/cli/v1", "command": "ls dataframes", "chartbook": "0.9.0", "ok": true, "result": {"catalog": "/home/ana/.chartbook/catalog.toml", "dataframes": [{"id": "acme/rates:dataframe/returns", "kind": "dataframe", "pipeline": "acme/rates", "name": "Returns", "description": "Daily returns"}]}, "warnings": []}
 ```
 
 A command that failed has `"error": {"message": "...", "hint": null}` in place of `result`. A check that finds something wrong has `ok: false` and a `result`. `ok` is true exactly where the exit code is 0, and the exit code is the same without `--json`. Paths are absolute, times are ISO 8601 with a zone, sizes are bytes, and what is not there is null. Nothing is asked: the error names the option that answers. The keys of every answer are at https://backofficedev.github.io/chartbook/reference/json.html

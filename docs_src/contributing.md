@@ -111,6 +111,7 @@ Use consistent verb prefixes to indicate function behavior:
 - The groups in `cli.py` put the option on, so a new command has it. What it found, it says beside what it prints: `if _answer: _answer.give(path=path)`.
 - Write its keys down in `src/chartbook/_answer_shapes.py`, and run `uv run python -m chartbook._answer_shapes`, which writes them into the reference page. Where the same thing has a key already, use that one.
 - What was asked for goes to standard output, and what there is to say about it, as a note, a warning or progress, to standard error.
+- The form of the answer is told in full in {doc}`reference/json` only. Another page has a line, and a link to it.
 - An error is one sentence on what is wrong, then what to do.
 - A question has an option that answers it, since nothing is asked with `--json`.
 
@@ -145,7 +146,7 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `uv run ruff check` | undefined names, a file opened with no encoding, a loop variable read too late: the short list in `[tool.ruff.lint]` |
 | `tests/test_source_rules.py` | rules no linter has: a column is read by its own name, git is never asked with a hook's `GIT_DIR`, and every `chartbook …` in a message or a page is a command that exists, with options it has |
 | `tests/test_every_command_is_fast.py` | a budget for every command: the files it opens or looks at, how often it asks git or starts another program, how each of these grows with the store, the heavy packages it imports, and a time limit well above what it takes |
-| `tests/test_every_command_in_json.py` | every command answers with `--json` in one document of one form: where it works, refuses, is given a wrong option or finds something wrong, while everything around it prints; with the exit code it has without it. `tests/conftest.py` holds every answer that any other test prints to the same keys |
+| `tests/test_every_command_in_json.py` | every command answers with `--json` in one document of one form: where it works, refuses, is given a wrong option or finds something wrong, while everything around it prints; with the exit code it has without it. `tests/conftest.py` holds every answer that any other test prints to the same keys. An answer that a page shows is compared with what the command prints |
 | `tests/test_every_command_behaves.py` | a damaged file ends in a message that names it (every command but `catalog build`), folders may have odd names, a command that reads changes no file, and one run again with nothing changed writes nothing |
 | `tests/test_sites_in_a_browser.py` | each kind of page of a React site, opened in Chrome from the disk, is drawn, with nothing on the console, nothing fetched from elsewhere and nothing pushed off a phone's screen. It needs the shell and Playwright, and skips itself without them: `cd web && npm ci && npm run build`, then `uv run --with playwright pytest tests/test_sites_in_a_browser.py`. CI requires it |
 | `tests/test_sphinx_and_mkdocs_in_a_browser.py` | the same of every page of a Sphinx and of an MkDocs site, each also at a phone's width and as it prints, with a chart, frame or picture that shows nothing counted as a fault. It takes about a minute, needs Playwright and both site tools (`uv run --with playwright pytest …`), and CI requires it too |

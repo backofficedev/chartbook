@@ -102,7 +102,7 @@ warning: chartbook.toml: [charts.gdp_chart] frequency: recommended, but missing 
 chartbook.toml: OK (1 pipeline(s), 1 dataframes, 1 charts, 0 notebooks)
 ```
 
-A warning is advice, and the check still passes. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either.
+A warning is advice, and the check still passes. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either. A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
 
 ## Link and embed assets in Markdown
 

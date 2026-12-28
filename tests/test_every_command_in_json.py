@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -27,6 +28,9 @@ from click.testing import CliRunner
 from chartbook import _answers, cli
 from chartbook._answer_shapes import FINDS, KEYS, OBJECTS, RESULTS, TYPES, as_page, fields, variants, wrong_with
 from chartbook.cli import JSON_HELP, main
+from chartbook.snapshot import SCHEMA as SNAPSHOT
+from chartbook.store import FolderStore
+from tests.test_cli_speed import _cli_env
 from tests.test_every_command_is_fast import World, _command_of, _commands, _world
 
 #: Runs a command as ``chartbook`` does, in a process where everything else prints too
@@ -488,3 +492,90 @@ class TestTheShapes:
             changed = json.loads(json.dumps(good))
             change(changed)
             assert any(said in one for one in wrong_with(changed)), (said, wrong_with(changed))
+
+
+ROOT = Path(__file__).parent.parent
+
+#: Every page that teaches: the site's, the README files, the files for agents, and the skill with its copies
+PAGES = [
+    page for page in (
+        *ROOT.glob("*.md"), ROOT / "llms.txt", *(ROOT / "llm").glob("*.txt"), *(ROOT / "docs_src").rglob("*.md"),
+        *(ROOT / "packages").glob("*/README.md"), *(ROOT / "src" / "chartbook").rglob("*.md"), *(ROOT / "template").rglob("*.md"),
+    )
+    if not {"design", ".venv"} & set(page.parts) and page.name != "changelog.md"  # these tell of other forms too
+]
+
+
+def _samples() -> list:
+    """Every whole answer that a page shows, with the page."""
+    found = []
+    for page in PAGES:
+        text = page.read_text(encoding="utf-8")
+        for start in re.finditer(r'\{\s*"schema": "chartbook/cli/', text):
+            found.append((str(page.relative_to(ROOT)), json.JSONDecoder().raw_decode(text, start.start())[0]))
+    return found
+
+
+class TestThePages:
+    """What a page shows is what a command prints: nobody keeps a sample right by hand."""
+
+    @pytest.fixture(scope="class")
+    def ana(self, tmp_path_factory) -> World:
+        """The computer the samples are of: a store of ``acme/rates``, with five snapshots from January."""
+        root = tmp_path_factory.mktemp("ana").resolve()
+        env = {name: value for name, value in _cli_env(root).items() if not name.startswith(("CHARTBOOK_", "GIT_"))}
+        home, store = Path(env["HOME"]), FolderStore(root / "store")
+        _write(root / "organization.toml", "")
+        _write(home / ".gitconfig", "[user]\n\tname = Ana\n\temail = ana@example.invalid\n")
+        env.update(
+            CHARTBOOK_STORE=str(root / "store"), CHARTBOOK_CACHE=str(root / "cache"), CHARTBOOK_SYSTEM_SETTINGS=str(root / "organization.toml"),
+            GIT_CONFIG_GLOBAL=str(home / ".gitconfig"), GIT_CONFIG_NOSYSTEM="1", PYTHONIOENCODING="utf-8",
+        )
+        records = [
+            {"kind": "Pipeline", "id": "acme/rates", "name": "Rates", "description": "Interest rates"},
+            {"kind": "Dataframe", "id": "acme/rates:returns", "name": "Returns", "description": "Daily returns"},
+        ]
+        _write(root / "index.json", json.dumps({"schema": "chartbook/index/v1", "records": records}))
+        for day in range(1, 6):
+            commit, made_at = f"{day:040x}", f"2026-01-{day:02d}T12:00:00Z"
+            pending = store.begin("acme/rates", commit, made_at)
+            index = pending.put(root / "index.json", "_chartbook/index.json")
+            pending.write({
+                "schema": SNAPSHOT, "root": "acme/rates", "made_at": made_at, "repository": "https://example.com/acme/rates", "code": {"commit": commit},
+                "records": [], "index": {"content_hash": index.content_hash, "size_bytes": index.size_bytes, "stored": index.stored},
+            })
+        world = World(root, root, root, home / ".chartbook" / "catalog.toml", env)
+        assert self._ran(world, "store own default").returncode == 0
+        return world
+
+    @staticmethod
+    def _ran(world: World, line: str) -> subprocess.CompletedProcess:
+        code = "from chartbook.cli import main; main(prog_name='chartbook')"
+        return subprocess.run(
+            [sys.executable, "-c", code, *line.split(), "--json"], cwd=world.root, env=world.env, capture_output=True, stdin=subprocess.DEVNULL,
+        )
+
+    def test_a_sample_is_what_the_command_prints(self, ana):
+        samples = _samples()
+        assert "docs_src/reference/json.md" in {page.replace(os.sep, "/") for page, _ in samples}
+        printed = {}
+        for page, sample in samples:
+            command = sample["command"]
+            if command not in printed:
+                printed[command] = self._ran(ana, command).stdout.decode("utf-8")
+            home = json.dumps(str(ana.root / "home"))[1:-1]
+            answer = json.loads(printed[command].replace(home, "/home/ana").replace("\\\\", "/"))
+            answer["chartbook"] = sample["chartbook"]  # the version of the page
+            assert json.dumps(sample, indent=2) == json.dumps(answer, indent=2), (
+                f"{page} shows an answer of `chartbook {command} --json` that is not what it prints on the computer of this test. "
+                "Copy the second of the two into the page"
+            )
+
+    def test_a_key_that_an_example_reads_is_there(self):
+        """``.result.dataframes[].id`` for jq, ``answer$result$path`` for R, and so on."""
+        read = [
+            (str(page.relative_to(ROOT)), key) for page in PAGES
+            for key in re.findall(r"""(?<![\w-])result(?:\.|\$|"\]\[")([a-z_]+)""", page.read_text(encoding="utf-8"))
+        ]
+        assert len(read) > 5
+        assert not [one for one in read if one[1] not in KEYS]
