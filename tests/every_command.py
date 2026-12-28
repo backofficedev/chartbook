@@ -602,6 +602,11 @@ class Computer:
             found.append(name.as_posix())
         return found
 
+    def opened_to_others(self) -> list[str]:
+        """The files that were their owner's alone at :meth:`keep`, and that others may read or write now."""
+        now = self.look()
+        return [path for path, was in self._kept.items() if was[0] == "file" and not was[-1] & 0o077 and path in now and now[path][-1] & 0o077]
+
     def changed_files(self) -> dict:
         """Each file of :meth:`changed` by a name that is the same in two runs, which has no time, hash or number drawn at random: names on disk.
 
@@ -824,6 +829,9 @@ def new_computer(root: Path) -> Computer:
         _write(computer.study / "report.md", "# Report\n\nAnd more.\n")
         computer.commit(computer.study)
         typed("study", "run")
+        # Kept to oneself: who writes one of these again is to leave it so
+        for file in [*(computer.user / ".chartbook").glob("*.toml"), *computer.study.rglob("*.toml"), *computer.study.glob("chartbook.l*")]:
+            os.chmod(file, 0o600)
         computer.keep()
     return computer
 

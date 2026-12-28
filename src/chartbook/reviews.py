@@ -33,7 +33,7 @@ import tomlkit
 from chartbook import tomlfile
 from chartbook.hashing import escapes
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import rewrite_when_let
 from chartbook.snapshot import safe_relative
 
 #: Default directory scanned for ``*.toml`` review files when ``[project] reviews`` is omitted.
@@ -1091,7 +1091,7 @@ def add_review(
         try:
             with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(rendered)
-            replace_when_let(tmp, target_file)
+            rewrite_when_let(tmp, target_file)
         except BaseException:
             try:
                 tmp.unlink()

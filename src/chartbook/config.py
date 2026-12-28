@@ -49,7 +49,7 @@ import tomli_w
 
 from chartbook import jsonfile, tomlfile
 
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import replace_when_let, rewrite_when_let
 
 #: The environment variable that says where the store is, when it is set.
 STORE_ENV_VAR = "CHARTBOOK_STORE"
@@ -1324,7 +1324,7 @@ def _write_trust(raw: dict) -> Path:
         with open(temporary, "wb") as f:
             f.write(_TRUST_HEADER.encode("utf-8"))
             tomli_w.dump({key: value for key, value in raw.items() if value not in ([], None)}, f)
-        replace_when_let(temporary, path)
+        rewrite_when_let(temporary, path)
     finally:
         if temporary.exists():
             temporary.unlink()

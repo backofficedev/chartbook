@@ -50,7 +50,7 @@ from typing import Any, Optional, Union
 from chartbook import hashing, jsonfile, tomlfile, units
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.refs import AssetRef, parse_asset_ref
-from chartbook.replacing import replace_when_let
+from chartbook.replacing import rewrite_when_let
 from chartbook.resolve import ClaimLocation, caller_start_dirs, resolve
 
 __all__ = [
@@ -1228,7 +1228,7 @@ def _atomic_write_text(target: Path, text: str) -> bool:
     tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8", newline=newline)
-        replace_when_let(tmp, target)
+        rewrite_when_let(tmp, target)
     except BaseException:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)

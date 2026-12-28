@@ -68,6 +68,19 @@ def _again(computer: Computer, line: Line, whole: set, code: int, killed: bool) 
     return wrong
 
 
+def _of_each_kind(wrote: list[str], few: int) -> list[int]:
+    """The numbers of *few* writes, of as many kinds as there are: by what is done, in which folder, to a file named how. A hundred copies are of one."""
+    kinds: dict = {}
+    for number, one in enumerate(wrote, 1):
+        what, _, path = OF_THE_MOMENT.sub("*", one).partition(" ")
+        folder, _, name = path.rpartition("/")
+        kinds.setdefault((what, folder, name[name.find("*"):] if "*" in name else ""), number)
+    if len(kinds) <= few or os.environ.get("CHARTBOOK_EVERY_WRITE"):
+        return sampled(len(wrote), few)
+    firsts = sorted(kinds.values())
+    return [firsts[number - 1] for number in sampled(len(firsts), few)]
+
+
 @pytest.mark.parametrize("line", WRITES, ids=lambda line: f"{line.args.split(' --to')[0]}, in {line.where}")
 def test_what_is_left_is_whole_and_the_same_command_finishes(computer, monkeypatch, line):
     first = computer.run(line)
@@ -75,7 +88,7 @@ def test_what_is_left_is_whole_and_the_same_command_finishes(computer, monkeypat
     whole = set(computer.changed_files())
     computer.put_back()
     few = 2 if line.args.startswith("catalog build") else 3 if line.args.startswith(SLOW) else 6
-    writes = sampled(len(first.wrote), few)
+    writes = _of_each_kind(first.wrote, few)
     wrong, moments = [], {}
 
     def look(number, event, path):

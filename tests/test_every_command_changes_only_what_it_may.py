@@ -10,6 +10,8 @@ The commands, and what each may change, are :data:`tests.every_command.COMMANDS`
 from __future__ import annotations
 
 import click
+import sys
+
 import pytest
 
 from chartbook.cli import main
@@ -49,6 +51,9 @@ def test_each_changes_only_what_it_may(computer):
             wrong.append(f"{said}: changed {more[:5]}, and may change {line.changes or 'nothing'}")
         if not line.changes and ended.wrote_outside_the_cache:
             wrong.append(f"{said}: only reads, and wrote: {ended.wrote_outside_the_cache[:5]}")
+        shown = [name for name in computer.opened_to_others() if sys.platform != "win32"]
+        if shown:
+            wrong.append(f"{said}: wrote these again, and others may read them now: {shown}")
         computer.put_back()
     assert not wrong, "\n".join(wrong)
 
