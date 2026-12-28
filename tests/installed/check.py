@@ -279,12 +279,16 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
     later = pretend_a_later_one(dist, root / "later", version)
     environment["UV_FIND_LINKS"] = f"{dist},{root / 'later'}"
 
+    def typed(line):
+        """The words of a line that was said, as this system's shell takes them: a backslash is part of a path on Windows."""
+        return [word.strip("\"'") for word in shlex.split(line, posix=False)] if os.name == "nt" else shlex.split(line)
+
     def as_it_says(said, begins, folder):
         """Type the line in backquotes that begins so, as it is."""
         line = next((one for one in re.findall(r"`([^`]+)`", said) if one.startswith(begins)), None)
         if line is None:
             raise Failed(f"No line that begins with {begins!r} is in what was said:\n{said}")
-        run(*shlex.split(line), folder=folder)
+        run(*typed(line), folder=folder)
 
     print(f"\n--- One project is brought to a later release, {later}, before the tool")
     run("uv", "add", f"chartbook=={later}", folder=report)
@@ -317,13 +321,13 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
     print("\n--- Both in one environment, and one of them upgraded alone")
     run("uv", "venv", "-q", str(root / "one"))
     one = {**environment, "VIRTUAL_ENV": str(root / "one")}
-    both = root / "one" / ("Scripts" if os.name == "nt" else "bin") / "chartbook"
+    both = root / "one" / ("Scripts/chartbook.exe" if os.name == "nt" else "bin/chartbook")
     run("uv", "pip", "install", "-q", f"chartbook=={version}", f"chartbook-cli=={version}", given=one)
     run("uv", "pip", "install", "-q", "-U", "chartbook", given=one)
     line = re.search(r"`(uv pip install [^`]+)`", run(both, "ls", given=one, fails=True))
     if line is None:
         raise Failed("Two versions in one environment, and no line that mends it")
-    run(*shlex.split(line[1]), given=one)
+    run(*typed(line[1]), given=one)
     has(run(both, "--version", given=one), f"version {later}")
 
 

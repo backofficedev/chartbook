@@ -413,3 +413,44 @@ def test_a_claims_test_runs_in_the_projects_python(two_environments, monkeypatch
     (package / "__main__.py").write_text("import sys\nprint('ran in', sys.prefix)\n", encoding="utf-8", newline="\n")
     ran = audit.run_verifier(spec, project)
     assert ran.status == "passed" and ".venv" in ran.stdout
+
+
+class TestAnEnvironmentLeftUnused:
+    """ChartBook in conda's base, say: a build ran in that Python, with its packages, and no word that the project's own were not used."""
+
+    @pytest.fixture
+    def shared(self, project, tmp_path, monkeypatch):
+        """The project has a ``.venv``, and ChartBook runs from a shared environment, which is active."""
+        base = tmp_path / "conda"
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(base)], check=True)
+        own = _environment(project / ".venv")
+        monkeypatch.setattr(sys, "prefix", str(base))
+        monkeypatch.setenv("CONDA_PREFIX", str(base))
+        monkeypatch.setenv("PATH", os.pathsep.join([str(base / BIN), os.environ["PATH"]]))
+        return project, own, base
+
+    def _notes(self, project, script):
+        _write_toml(project / "chartbook.toml", {"project": {"id": "acme/shared"}, "scripts": {"build": script}})
+        said = []
+        assert run.run(project, "build", echo=said.append).exit_code == 0
+        return [line for line in said if line.startswith("note:")]
+
+    def test_a_build_says_which_python_it_runs_with(self, shared):
+        project, own, base = shared
+        (note,) = self._notes(project, 'python -c "1"')
+        assert str(own) in note and str(base / BIN / PYTHON) in note and "activate it first" in note
+
+    @pytest.mark.parametrize("script", ["echo hello", 'echo "uv run python x.py"'])
+    def test_a_script_with_no_python_of_its_own_is_run_without_a_word(self, shared, script):
+        assert self._notes(shared[0], script) == []
+
+    def test_nor_is_there_one_where_the_projects_is_active(self, shared):
+        project, own, _ = shared
+        given = {"VIRTUAL_ENV": str(own), "PATH": str(own / BIN)}
+        assert surroundings.left_unused(project, given) is None
+
+    def test_nor_where_it_brings_its_own_or_has_none(self, shared, tool, tmp_path):
+        assert surroundings.left_unused(shared[0], os.environ) is None  # installed by itself: it uses the project's
+        other = tmp_path / "other"
+        other.mkdir()
+        assert surroundings.left_unused(other, os.environ) is None

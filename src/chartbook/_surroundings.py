@@ -211,6 +211,23 @@ def for_the_project(directory: Union[str, Path], environment: Mapping[str, str])
     return own, None if first is None or base or _is_another_projects(first, directory) else first
 
 
+def left_unused(directory: Union[str, Path], environment: Mapping[str, str]) -> Optional[tuple]:
+    """The project's own ``.venv`` and the Python its scripts run with, where that is another's because ChartBook was not installed by itself.
+
+    ``pip install chartbook-cli`` in conda's base: the Python beside
+    ``chartbook`` may be the one the build means (:func:`is_apart`), so it
+    is used, and nothing said that the project's packages were not.
+    """
+    folder = Path(directory).resolve()
+    own = folder / ".venv"
+    if is_apart(directory, environment) or _python_in(own) is None or _same(own, sys.prefix):
+        return None
+    python = shutil.which("python", path=environment.get("PATH"))
+    if python is None or _same(os.path.dirname(python), _bin(own)):
+        return None
+    return own, Path(python)
+
+
 def for_a_script(environment: Mapping[str, str], directory: Union[str, Path]) -> dict:
     """The environment variables for a script of the project in *directory*, from those of this process.
 
