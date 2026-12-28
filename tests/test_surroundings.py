@@ -438,7 +438,33 @@ class TestAnEnvironmentLeftUnused:
     def test_a_build_says_which_python_it_runs_with(self, shared):
         project, own, base = shared
         (note,) = self._notes(project, 'python -c "1"')
-        assert str(own) in note and str(base / BIN / PYTHON) in note and "activate it first" in note
+        assert own.name in note and str(base / BIN / PYTHON) in note and "Activate the project's first" in note
+
+    @pytest.mark.parametrize("script", [
+        ".venv/bin/python src/build.py", ". .venv/bin/activate && doit", "source .venv/bin/activate\npython src/build.py",
+        r".venv\Scripts\python.exe src\build.py", r"call .venv\Scripts\activate.bat && python src\build.py",
+        "conda activate rates && python src/build.py", "/opt/envs/rates/bin/python3.12 src/build.py",
+    ])
+    def test_a_script_that_says_which_python_it_runs_in_is_taken_at_its_word(self, script):
+        """The note said of `.venv/bin/python src/build.py` that it runs with conda's."""
+        assert surroundings.needs_a_python(script) and surroundings.names_its_python(script)
+
+    @pytest.mark.parametrize("script", ["python src/build.py", "doit", "python3 src/python.py", "bash build.sh"])
+    def test_another_runs_with_the_first_it_finds(self, script):
+        assert not surroundings.names_its_python(script)
+
+    @pytest.mark.skipif(os.name == "nt", reason="a script of bash's")
+    def test_a_script_that_makes_the_projects_active_has_no_note(self, shared):
+        assert self._notes(shared[0], "PATH=.venv/bin:$PATH python -c '1' || true") == []
+
+    def test_nor_has_one_where_uv_lays_an_environment_over_the_projects(self, shared, tmp_path):
+        """`uv run --with chartbook-cli chartbook run` has the project's packages too, and activating its `.venv` changes nothing."""
+        project, own, _ = shared
+        over = _environment(tmp_path / "cache" / "builds-v0" / ".tmpAbC")
+        given = {"VIRTUAL_ENV": str(over), "PATH": str(over / BIN)}
+        for under, said in ((tmp_path / "another", True), (own, False)):
+            (over / "pyvenv.cfg").write_text(f"home = /usr/bin\nuv = 0.13.6\nextends-environment = {under}\n", encoding="utf-8", newline="\n")
+            assert (surroundings.left_unused(project, given) is not None) == said
 
     @pytest.mark.parametrize("script", ["echo hello", 'echo "uv run python x.py"'])
     def test_a_script_with_no_python_of_its_own_is_run_without_a_word(self, shared, script):

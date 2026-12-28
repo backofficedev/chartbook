@@ -2,7 +2,7 @@ import { fmtScore } from "../claimValues";
 import { counted } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
 import { useMemo } from "react";
-import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
+import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
 import { Chip, Filters, FromPipeline, inView, SortHead, useListView } from "../components/listing";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
@@ -52,7 +52,7 @@ export function DataListPage() {
   const [view, change] = useListView();
   const shown = sorted(dataframes.filter((d) => inView(d, view)), view.sort, DATA_COLUMNS);
   const head = { sort: view.sort, onSort: (sort?: string) => change({ sort }) };
-  const month = (iso: string) => fmtDate(iso, { year: "numeric", month: "short" });
+  const month = (iso: string) => fmtDataDate(iso, { year: "numeric", month: "short" });
   return (
     <>
       <PageHeader title="Data" description={dataframes.length ? (inCatalog ? "Every dataset the pipelines publish: what it is, how far it reaches, and who uses it." : "Every dataset this pipeline makes: what it is and how far it reaches.") : undefined} />
