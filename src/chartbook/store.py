@@ -122,7 +122,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional, Union
 
-from chartbook import hashing
+from chartbook import hashing, jsonfile
 from chartbook.replacing import rename_when_let, replace_when_free, replace_when_let
 
 #: The ways the store can hold a file, cheapest first. The order is the
@@ -1082,7 +1082,7 @@ def _reflink(source: str, destination: str) -> None:
         import fcntl
 
         ficlone = 0x40049409  # FICLONE, from <linux/fs.h>
-        with open(source, "rb") as original, open(destination, "xb") as clone:
+        with open(source, "rb", opener=jsonfile.regular) as original, open(destination, "xb") as clone:
             fcntl.ioctl(clone.fileno(), ficlone, original.fileno())
         return
     raise OSError(errno.ENOTSUP, "no copy-on-write clone here", destination)
@@ -1162,8 +1162,8 @@ def _read_marker_document(marker: Path) -> dict:
     """
     for attempt in range(20):
         try:
-            with open(marker, encoding="utf-8-sig") as f:  # one written by hand may begin with a byte-order mark
-                return json.load(f)
+            with open(marker, encoding="utf-8-sig", opener=jsonfile.small) as f:  # one written by hand may begin with a byte-order mark
+                return jsonfile.load(f)
         except PermissionError:
             if os.name != "nt" or attempt == 19:
                 raise
@@ -1483,8 +1483,8 @@ def read_root(stored: dict, note: str = "") -> Root:
 def _read_note(note: Path) -> Optional[Root]:
     """One note, read from its file; None if there is none, or it cannot be read."""
     try:
-        with open(note, encoding="utf-8") as f:
-            return read_root(json.load(f), note.name)
+        with open(note, encoding="utf-8", opener=jsonfile.small) as f:
+            return read_root(jsonfile.record(f.read()), note.name)
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -1542,8 +1542,8 @@ def why_not_read(path: Path) -> str:
     store's does not, no more is known than that.
     """
     try:
-        with open(_any_length(path), encoding="utf-8") as f:
-            json.load(f)
+        with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
+            jsonfile.load(f)
     except OSError as error:
         return f"it cannot be opened ({error.strerror or error})"
     except ValueError as error:
@@ -2650,6 +2650,12 @@ def _increments_bytes_of(document: dict) -> int:
     return count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 0
 
 
+#: What a snapshot's record says at its top (:func:`chartbook.jsonfile.record`)
+RECORD_KEYS = frozenset({
+    "schema", "root", "repository", "first_commit", "commit", "code", "made_at", "made_by", "built_with", "inputs", "records", "index",
+    "documents", "stored", "tags", "labels",
+})
+
 #: The snapshot versions whose records the store follows. v3 (ChartBook 0.7) adds companions to a record
 #: (:data:`COMPANIONS`): a 0.6 store reads a v3 record as one of another version, and so never sweeps a companion's files.
 SNAPSHOT_SCHEMAS = ("chartbook/snapshot/v1", "chartbook/snapshot/v2", "chartbook/snapshot/v3")
@@ -2739,8 +2745,8 @@ def _record_detail(
             # A store never rewrites a record: one whose file changed since (a sync service's copy made again) is
             # read as it is now, and is not whole, which keeps `store gc` from its pipeline's folder
             whole = _record_stamp(path) == record.stamp
-            with open(_any_length(path), encoding="utf-8") as f:
-                document = json.load(f)
+            with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
+                document = jsonfile.record(f.read(), RECORD_KEYS)
             if document.get("schema") not in SNAPSHOT_SCHEMAS:
                 raise ValueError("a record of another version")
             parts = snapshot_parts(document)
@@ -2791,8 +2797,8 @@ def read_kept_record(path: Path) -> KeptRecord:
             _read_records[str(path)] = found
             return found
     try:
-        with open(_any_length(path), encoding="utf-8") as f:
-            document = json.load(f)
+        with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
+            document = jsonfile.record(f.read(), RECORD_KEYS)
     except (OSError, ValueError):
         document = None
     small = stamp is not None and stamp[1] <= _PARSED_RECORD_MAX_BYTES
@@ -2985,10 +2991,10 @@ def record_summary(path: Path, stamp: Optional[tuple], snapshot: bool = False) -
     if file is None:
         return None
     try:
-        with open(file, "rb") as f:
-            summary = json.loads(f.readline())
+        with open(file, "rb", opener=jsonfile.small) as f:
+            summary = jsonfile.loads(f.readline())
             if snapshot and isinstance(summary, dict):
-                summary["snapshot"] = json.loads(f.readline()).get("snapshot")
+                summary["snapshot"] = jsonfile.loads(f.readline()).get("snapshot")
     except (OSError, ValueError, AttributeError):
         return None
     if not _summary_is_this_versions(summary) or summary.get("path") != str(path) or summary.get("stamp") != list(stamp):
@@ -3110,9 +3116,9 @@ def prune_summaries(store_root: Optional[Path] = None) -> int:
                 continue
             if not name.endswith(".json"):
                 continue
-            with open(entry.path, "rb") as f:
+            with open(entry.path, "rb", opener=jsonfile.small) as f:
                 try:
-                    head = json.loads(f.readline())
+                    head = jsonfile.loads(f.readline())
                 except ValueError:
                     head = None
             if _summary_is_this_versions(head) and isinstance(head.get("path"), str):
@@ -3219,8 +3225,8 @@ class FolderStore(Store):
             if ran_at is None or not os.path.isdir(_any_length(path)) or os.path.islink(_any_length(path)):
                 continue
             try:
-                with open(_any_length(path / TRASH_RECORD), encoding="utf-8") as f:
-                    record = json.load(f)
+                with open(_any_length(path / TRASH_RECORD), encoding="utf-8", opener=jsonfile.small) as f:
+                    record = jsonfile.load(f)
                 record = record if isinstance(record, dict) else {}
             except (OSError, ValueError):
                 record = {}  # cut short before its record was written, or half synced: the folder says what moved
@@ -3406,6 +3412,11 @@ class FolderStore(Store):
             if parent != self.root and not os.path.isdir(_any_length(parent)):
                 taken.append(parent)
                 continue
+            if parent != self.root and not self._in_a_tree(parent) and not Path(os.path.realpath(parent)).is_relative_to(os.path.realpath(self.root)):
+                raise StoreError(
+                    f"The gc run of {_trash_when(run.ran_at)} in the trash of the store at {self} is not put back: {self._shown(parent)} "
+                    f"is a link, or under one, that leads out of the store. Nothing was put back. Take the link out of the store first."
+                )
             to_move.append((source, target))
         if taken:
             more = f" (and {len(taken) - 1} more)" if len(taken) > 1 else ""
@@ -3479,13 +3490,13 @@ class FolderStore(Store):
                     if os.path.isfile(_any_length(cleared)):
                         _remove_file(Path(_any_length(cleared)))
         for source, target in merged:
-            with open(_any_length(source), encoding="utf-8") as f:
+            with open(_any_length(source), encoding="utf-8", opener=jsonfile.small) as f:
                 theirs = [line for line in f.read().splitlines() if line]
-            with open(_any_length(target), encoding="utf-8") as f:
+            with open(_any_length(target), encoding="utf-8", opener=jsonfile.small) as f:
                 known = set(f.read().splitlines())
             more = [line for line in dict.fromkeys(theirs) if line not in known]
             if more:
-                with open(_any_length(target), "rb") as f:
+                with open(_any_length(target), "rb", opener=jsonfile.small) as f:
                     ends = f.read().endswith(b"\n") or os.path.getsize(_any_length(target)) == 0
                 with open(_any_length(target), "a", encoding="utf-8", newline="\n") as f:
                     f.write(("" if ends else "\n") + "".join(line + "\n" for line in more))
@@ -3558,7 +3569,7 @@ class FolderStore(Store):
             if target.name != RECORD_FILE or target.parent.name != OWN_DIR:
                 continue
             try:
-                document = json.loads(Path(_any_length(source)).read_text(encoding="utf-8"))
+                document = jsonfile.loads(jsonfile.read_text(_any_length(source)))
             except (OSError, ValueError):
                 continue
             found = _increment_of(target.parent.parent, document) if isinstance(document, dict) else None
@@ -3855,10 +3866,36 @@ class FolderStore(Store):
         from chartbook.snapshot import record_name
 
         return sorted(
-            record.path for record in self.records()
+            record.path for record in self._records_at(commit)
             if record.folder.name.endswith("_" + commit[:12])
             and (not record.readable or (record.made_by == "snapshot" and record.commit == commit and record_name(record.subdirectory) == name))
         )
+
+    def _records_at(self, commit: str) -> list[KeptRecord]:
+        """The records of each pipeline that has a snapshot of a commit: by the names of the snapshots' folders, which end in it.
+
+        ``store gc`` asks after each snapshot it clears. Read whole each
+        time, a store of a thousand snapshots was looked at a million times.
+        """
+        if self._memo is not None and self._reading:
+            return self.records()
+        self._check_layout()
+        holding: set = set()
+        for tree in self._trees():
+            try:
+                names = os.listdir(tree)
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            for name in names:
+                try:
+                    folders = os.listdir(tree / name)
+                except (FileNotFoundError, NotADirectoryError):
+                    continue
+                if name != UNOWNED_DIR and any(
+                    folder.endswith("_" + commit[:12]) and _is_there(tree / name / folder / OWN_DIR / RECORD_FILE) for folder in folders
+                ):
+                    holding.add(name)
+        return [record for name in sorted(holding) for record in self.records_in(self.pipelines_path() / name)]
 
     def all_snapshot_files(self) -> list[Path]:
         return sorted(record.path for record in self.records() if not record.readable or record.made_by == "snapshot")
@@ -3971,7 +4008,7 @@ class FolderStore(Store):
                 if now - note.stat().st_mtime > PENDING_FOLDER_SECONDS:
                     continue
                 # A last line cut in the middle of a letter is of no use, and the ones before it are
-                for line in note.read_text(encoding="utf-8", errors="replace").splitlines():
+                for line in jsonfile.read_text(note, errors="replace").splitlines():
                     if line.startswith(FOLDER_MARK):
                         folders.add(str(self.root / line[len(FOLDER_MARK):]))
                     elif line:
@@ -4032,8 +4069,9 @@ class FolderStore(Store):
         # With the pipeline's increments, where this is its folder of complete snapshots: each keeps files in one of them
         # An increment by the folder it is in: one whose record cannot be read says nothing of what it is
         increments = self.increments_path()
+        # This pipeline's alone: `store gc` sweeps each pipeline, and would read every other's again for each
         here = [
-            record for record in self.records()
+            record for record in self.records_in(self.pipelines_path() / pipeline_path.name)
             if record.path.parent.parent.parent == pipeline_path
             or (record.path.parent.parent.parent.parent == increments and pipeline_path == self.pipelines_path() / record.path.parent.parent.parent.name)
         ]
@@ -4174,7 +4212,7 @@ class FolderStore(Store):
         _check_length(note)
         note.parent.mkdir(parents=True, exist_ok=True)
         try:
-            known = note.read_text(encoding="utf-8", errors="replace").splitlines()
+            known = jsonfile.read_text(note, errors="replace").splitlines()
         except FileNotFoundError:
             known = []
         if top not in known:
@@ -4183,7 +4221,7 @@ class FolderStore(Store):
 
     def origins(self, commit: str, name: str) -> list[str]:
         try:
-            return [line for line in self.origins_file(commit, name).read_text(encoding="utf-8", errors="replace").splitlines() if line]
+            return [line for line in jsonfile.read_text(self.origins_file(commit, name), errors="replace").splitlines() if line]
         except FileNotFoundError:
             return []
 
@@ -4646,7 +4684,7 @@ class FolderStore(Store):
         note.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps(root_document(root), indent=1) + "\n"
         with contextlib.suppress(OSError, ValueError):
-            if note.read_text(encoding="utf-8") == text:
+            if jsonfile.read_text(note) == text:
                 return  # a note says the day, and each run writes it: in a synced folder every write is sent to everyone
         _write_whole(note, text)
 
@@ -4656,8 +4694,8 @@ class FolderStore(Store):
     def root_unread(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> str:
         note = self.roots_path() / root_name(lockfile, this_machine(create=False) if machine is None else machine)
         try:
-            with open(note, encoding="utf-8") as f:
-                read_root(json.load(f), note.name)
+            with open(note, encoding="utf-8", opener=jsonfile.small) as f:
+                read_root(jsonfile.record(f.read()), note.name)
         except FileNotFoundError:
             return ""
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -4701,7 +4739,10 @@ class FolderStore(Store):
         except FileNotFoundError:
             raise StoreError(f"There is no store at {self} yet: the first `chartbook snapshot` into it makes it.") from None
         document.pop("owner", None)
-        _write_whole(marker, json.dumps({**document, **({"owner": person} if person else {})}) + "\n")
+        try:
+            _write_whole(marker, json.dumps({**document, **({"owner": person} if person else {})}) + "\n")
+        except OSError as error:
+            raise StoreError(f"Cannot write {self._shown(marker)}: {error.strerror or error}. Its owner is as it was.") from None
 
     def is_users_own(self) -> bool:
         """Whether this is this user's own store: a folder under ``~/.chartbook``, as the default store is.
@@ -4756,8 +4797,8 @@ class FolderStore(Store):
         found = []
         for note in (directory / name for name in names):
             try:
-                with open(note, encoding="utf-8") as f:
-                    found.append(read_root(json.load(f), note.name))
+                with open(note, encoding="utf-8", opener=jsonfile.small) as f:
+                    found.append(read_root(jsonfile.record(f.read()), note.name))
             except (OSError, ValueError, KeyError, TypeError) as error:
                 raise StoreError(self._unread_said(note, error)) from None
         return sorted(found, key=lambda root: (root.person.casefold(), root.project, root.lockfile, root.note))
@@ -6171,6 +6212,13 @@ class _FolderPending(PendingSnapshot):
             if os.path.lexists(target):
                 if expect is not None and _hash_once(target) == content_hash:
                     return  # there already: a write tried a second time
+                spelled = self._spelled_apart(target)
+                if spelled:
+                    raise StoreError(
+                        f"Two paths of this snapshot differ only in the case of their letters, and the disk the store is on takes them "
+                        f"for one file: {spelled[0]} and {spelled[1]}. If they are one file, spell its path one way in chartbook.toml; "
+                        f"if they are two, rename one. No snapshot was made."
+                    )
                 raise StoreError(f"{target} is in the store already, with other bytes than {source}.")
             try:
                 rename_when_let(temporary, target)
@@ -6179,6 +6227,15 @@ class _FolderPending(PendingSnapshot):
                 if attempt == 2 or not os.path.exists(temporary):
                     raise  # the folder went again and again (a `store gc` elsewhere): said as it is
         self.store._forget()
+
+    def _spelled_apart(self, target: Path) -> list[str]:
+        """The paths of this snapshot that are *target* but for the case of their letters, if there are two."""
+        folded, by_path = target.as_posix().casefold(), {}
+        for path in self._here:
+            if folded.endswith("/" + path.casefold()):
+                by_path.setdefault(path.casefold(), []).append(path)
+        spelled = sorted(by_path[max(by_path, key=len)]) if by_path else []
+        return spelled if len(spelled) > 1 else []
 
     def _inside(self, target: Path) -> None:
         """Refuse to write where a link leads: a record or a folder of the store may be anyone's."""
@@ -6490,7 +6547,7 @@ class _FolderPending(PendingSnapshot):
             # snapshot is as quick as the next (:func:`record_summary`). The record is written: nothing of the
             # cache's undoes that, or fails the snapshot
             with contextlib.suppress(Exception):
-                summarize_record(record, _record_stamp(record), json.loads(text))
+                summarize_record(record, _record_stamp(record), jsonfile.loads(text))
         self._after_record()
         self._drop_note()
         write_readme(self.pipeline_path, INCREMENTS_README if self.builds_on is not None else self.store._places().readme)

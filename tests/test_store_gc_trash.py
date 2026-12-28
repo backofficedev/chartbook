@@ -24,7 +24,7 @@ from chartbook import config, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import main
 from chartbook.store import FolderStore, TRASH_DIR, TRASH_RECORD
-from tests.fixtures import _git
+from tests.fixtures import _git, needs_symlinks
 
 OLDER, OLD, NOW = "2025-12-01T09:15:00.000000Z", "2026-01-01T09:15:00.000000Z", "2026-11-19T14:02:00.000000Z"
 
@@ -209,6 +209,22 @@ class TestTheMove:
         taken.unlink()
         assert _gc("--undo").exit_code == 0
         assert _tree(store.root) == before
+
+    @needs_symlinks
+    def test_undo_writes_nothing_through_a_link_out_of_the_store(self, work, rates, store):
+        """Whoever can write to a shared store can leave a run in its trash, and a link where the run says its files were."""
+        _two(rates, store)
+        outside = work / "outside"
+        outside.mkdir()
+        (store.root / "snapshots" / "acme+other").symlink_to(outside, target_is_directory=True)
+        run = store.root / TRASH_DIR / "2020-01-01T000000.000000Z-abcdef"
+        (run / "snapshots" / "acme+other").mkdir(parents=True)
+        (run / "snapshots" / "acme+other" / "evil.txt").write_text("x", encoding="utf-8")
+        for path in (*run.rglob("*"), run):
+            os.utime(path, (1_600_000_000, 1_600_000_000))  # long ago: not one still being made
+        result = _gc("--undo", "--yes")
+        assert result.exit_code == 1 and "leads out of the store" in result.output, result.output
+        assert list(outside.iterdir()) == []
 
     def test_the_same_bytes_put_back_where_they_are_already_are_not_taken(self, work, store):
         """A pipeline's README.txt, which a later snapshot writes again with the same words, is no refusal."""

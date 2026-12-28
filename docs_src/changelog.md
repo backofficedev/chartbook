@@ -255,6 +255,16 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - In a Sphinx or an MkDocs catalog, the page of a chart made from another pipeline's dataframe listed that dataframe's charts as this pipeline's own, with links to pages that are not there.
 - `chartbook docs build --watch` builds again when a picture of the README changes, or a column's `docs_path` file or a picture in it. It did not look at them.
 - The index page of a Sphinx site lost its list of tags at an incremental build in which no page had changed.
+- **A folder that nobody trusted runs no program that its `.git/config` names.** `chartbook docs build` in an unpacked archive ran a git filter or a `gpg.program` of it, and several commands ran its `core.sshCommand` where the repository lacked an object.
+- **One bad record in a shared store no longer stops everybody.** A snapshot's record nested thousands deep, or with a value of the wrong kind, ended `ls`, `search`, `store gc`, `lock inputs --update` and most other commands in a traceback for all who read the store. It is named, and the rest of the store is read.
+- `chartbook get-docs`, `store verify`, `store export` and every error print a control character of somebody else's README or file name as `?`: a terminal acts on some of them.
+- `chartbook store gc --undo` puts nothing back through a link that leads out of the store.
+- `chartbook search` says so where two repositories have snapshots under one ID. It printed a traceback.
+- **`chartbook store gc` no longer gets slow with the square of the store.** For each pipeline, and for each snapshot it cleared, it read every record of the store again. With 300 pipelines `--dry-run` took 10 s and takes 1 s, and clearing 1,000 snapshots took 32 s and takes 10 s; in a synced or network folder each of those reads is slow.
+- A pipe in place of a file in a shared store no longer makes a command wait for ever, nor does a link to a device (`/dev/zero`) in place of a snapshot's record, a note or `store.json` fill the memory: such a file is said to be no regular file, as one that cannot be read is. `chartbook store import` refuses a snapshot with such a record and names it, where it passed over it.
+- `chartbook snapshot` names both paths where two of them differ only in the case of their letters (`data/a.csv` and `Data/a.csv`) and the store is on a disk that takes them for one file, as those of macOS and Windows do. It said that the store had the file "with other bytes" than a temporary one.
+- `chartbook store own` of a store that you may read and not write to names the `store.json` it could not write, not a temporary file beside it.
+- `chartbook restore` in a folder that nobody trusted puts nothing back through a link that leads out of the folder, or into its `.git`: a cloned repository could hold such a link, and so choose where on your disk a file from a shared store was made. `chartbook docs build` there writes no site through one. In a folder you trust, a link to a larger disk is followed as before.
 
 ## [0.8.0] - 2026-12-24
 

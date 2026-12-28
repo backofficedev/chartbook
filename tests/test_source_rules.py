@@ -100,7 +100,36 @@ _STARTS = {
     ("_launcher.py", "_start_and_wait"): False, ("audit.py", "run_verifier"): False, ("build_docs.py", "run_sphinx_build"): False,
     ("run.py", "_to_its_end"): False, ("recent.py", "git_log"): True, ("scaffold.py", "_run"): True,
 }
-_GITS_OWN = ("_git_environment()", "_bare_git_env()", "environment")
+_GITS_OWN = ("_git_environment()", "_bare_git_env()", "environment", "git_environment_for(")
+#: What git answers without reading a file of the folder or an object of its history, and so runs no program that the
+#: folder's own .git/config names (``ls-files`` would run core.fsmonitor, which ``_git_environment`` shuts for all)
+_READS_NO_FILE = {"config", "rev-parse", "ls-files", "check-ignore", "worktree", "var"}
+#: Only ever asked of folders in the trust record and ChartBook's own clones, or of the template's clone
+_ASKS_TRUSTED_FOLDERS = ("recent.py", "scaffold.py")
+
+
+def test_git_is_told_whose_folder_it_reads():
+    """`git status` runs a filter that .git/config names, and git fetches what a partial clone lacks by its core.sshCommand:
+    a command in an unpacked folder ran code that way before anyone trusted it."""
+    wrong = []
+    for path, node in _calls():
+        command = node.args[0] if node.args else None
+        if not ast.unparse(node.func).startswith("subprocess.") or not isinstance(command, ast.List) or ast.unparse(command.elts[0]) != "'git'":
+            continue
+        words = [one.value if isinstance(one, ast.Constant) else one for one in command.elts[1:]]
+        while words and isinstance(words[0], str) and words[0] in ("-C", "-c"):
+            words = words[2:]
+        asked = words[0] if words else None
+        if isinstance(asked, str) and asked in _READS_NO_FILE:
+            continue
+        given = next((word.value for word in node.keywords if word.arg == "env"), None)
+        said = ast.unparse(given) if given is not None else ""
+        if said == "environment":  # made above the call, in the same function
+            function = next(one for one in ast.walk(_tree(path)) if isinstance(one, ast.FunctionDef) and node in ast.walk(one))
+            said = " ".join(ast.unparse(one.value) for one in ast.walk(function) if isinstance(one, ast.Assign) and ast.unparse(one.targets[0]) == "environment")
+        if "git_environment_for(" not in said and path.name not in _ASKS_TRUSTED_FOLDERS:
+            wrong.append(_at(path, node) + ": give it `env=git_environment_for(folder)` (chartbook.identity)")
+    assert not wrong, "\n".join(wrong)
 
 
 def test_git_is_never_asked_with_the_callers_own_repository():
@@ -128,6 +157,38 @@ def test_git_is_never_asked_with_the_callers_own_repository():
         given = next((ast.unparse(word.value) for word in node.keywords if word.arg == "env"), "")
         if asks_git and not any(own in given.replace("os.environ", "") for own in _GITS_OWN):
             wrong.append(_at(path, node) + ": give it `env=_git_environment()` (chartbook.identity)")
+    assert not wrong, "\n".join(wrong)
+
+
+def test_json_is_read_by_its_own_reader():
+    """json.load raises RecursionError, and not ValueError, for a file nested too deep: one such record in a shared store
+    ended every command that lists the store in a traceback."""
+    wrong = [
+        _at(path, node) + ": read it with chartbook.jsonfile, which raises a ValueError for any JSON that cannot be read"
+        for path, node in _calls() if ast.unparse(node.func) in ("json.load", "json.loads", "_json.load", "_json.loads") and path.name != "jsonfile.py"
+    ]
+    assert not wrong, "\n".join(wrong)
+
+
+#: What reads the files of a store, which whoever shares it can write
+_READS_A_STORE = ("store.py", "snapshot.py", "multi_store.py", "sharing.py", "transfer.py", "tomlfile.py", "jsonfile.py")
+
+
+def test_a_stores_file_is_opened_as_a_regular_file_or_not_at_all():
+    """In place of a record in a shared store, a pipe was waited on for ever, and a link to a device filled the memory: 16 GB in seconds."""
+    wrong = []
+    for path, node in _calls():
+        name = ast.unparse(node.func)
+        if path.name not in _READS_A_STORE or path.parent.name != "chartbook" or not (name == "open" or name.endswith((".read_text", ".read_bytes"))):
+            continue
+        if name == "open":
+            mode = next((one for one in [*node.args[1:2], *(word.value for word in node.keywords if word.arg == "mode")]), None)
+            reads = mode is None or (isinstance(mode, ast.Constant) and mode.value in ("r", "rb", "rt"))
+            opener = next((ast.unparse(word.value) for word in node.keywords if word.arg == "opener"), "")
+            if reads and opener not in ("small", "jsonfile.small", "jsonfile.regular"):
+                wrong.append(_at(path, node) + ": give it `opener=jsonfile.small`, or `jsonfile.regular` where it is read in parts")
+        elif name != "open" and name not in ("jsonfile.read_text", "tomlfile.read_text"):
+            wrong.append(_at(path, node) + ": read it with `jsonfile.read_text`, or `open(..., opener=jsonfile.small)`")
     assert not wrong, "\n".join(wrong)
 
 

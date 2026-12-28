@@ -32,10 +32,10 @@ from chartbook import tomlfile
 from chartbook.identity import (
     ID_COMPONENT_PATTERN,
     RESERVED_ON_WINDOWS,
-    _git_environment,
     UnsupportedRevisionError,
     derive_pipeline_id,
     get_git_remote_url,
+    git_environment_for,
     remote_to_web_url,
     split_rev,
     validate_pipeline_id,
@@ -4449,7 +4449,7 @@ def _git(base_dir: Path, *args: str) -> Union[str, None]:
             capture_output=True,
             text=True,
             timeout=15,
-            env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"}, encoding="utf-8", errors="replace"
+            env=git_environment_for(base_dir), encoding="utf-8", errors="replace"
         )
     except (OSError, subprocess.SubprocessError):
         return None

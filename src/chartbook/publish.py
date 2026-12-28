@@ -13,6 +13,7 @@ from typing import Optional
 
 import tomli_w
 
+from chartbook import jsonfile
 from chartbook.manifest import (
     find_latest_source_modification,
     _working_pipeline_ids,
@@ -729,7 +730,7 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
                 if after != text:
                     staged.write_text(after, encoding="utf-8", newline="")
             elif suffix == ".ipynb":
-                notebook = current_notebook(json.loads(staged.read_text(encoding="utf-8")))
+                notebook = current_notebook(jsonfile.loads(staged.read_text(encoding="utf-8")))
                 changed = False
                 for cell in notebook.get("cells") or []:
                     if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":

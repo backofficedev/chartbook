@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote
 
+from chartbook import jsonfile
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
@@ -2109,7 +2110,7 @@ class ReactWriter(SphinxWriter):
         if self.memory_file is None:
             return {}
         try:
-            kept = json.loads(Path(self.memory_file).read_text(encoding="utf-8"))
+            kept = jsonfile.loads(Path(self.memory_file).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
         if not isinstance(kept, dict) or kept.get("chartbook") != fingerprint() or not isinstance(kept.get("entries"), dict):
@@ -2140,7 +2141,7 @@ class ReactWriter(SphinxWriter):
         if kept is not None:
             self._remembered[key] = kept
             return kept
-        value = json.loads(json.dumps(compute(), default=_jsonable))
+        value = jsonfile.loads(json.dumps(compute(), default=_jsonable))
         self._remembered[key] = value
         return value
 
@@ -2484,7 +2485,7 @@ class ReactWriter(SphinxWriter):
                     sources = [_stamp(path), key, 5]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
-                        shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
+                        shown = jsonfile.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
                         self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
                     view.update({k: v for k, v in shown.items() if k not in ("size", "scripts")})
                     if location.get("kind") == "file":
@@ -2681,7 +2682,7 @@ class ReactWriter(SphinxWriter):
             sources = [_stamp(nb_path), key, 2]
             shown = self._memo("notebook", sources, lambda: self._read_notebook(nb_path, data_file, key))
             if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
-                shown = json.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable))
+                shown = jsonfile.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable))
                 self._remembered[json.dumps(["notebook", sources], default=_jsonable)] = shown
             view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
             if shown.get("cells"):
@@ -2699,7 +2700,7 @@ class ReactWriter(SphinxWriter):
             if links:
                 view["docs_links"] = {**(view.get("docs_links") or {}), **links}
             try:
-                nb_obj = json.loads(raw_text)
+                nb_obj = jsonfile.loads(raw_text)
                 cells_raw = notebook_page(nb_obj)["cells"]
                 markdown = "\n\n".join(c["src"] for c in cells_raw if c["t"] == "md")
             except (ValueError, TypeError, AttributeError, RecursionError):
@@ -2732,7 +2733,7 @@ class ReactWriter(SphinxWriter):
         """A notebook's cells, read from its JSON text and written to its data file, and what its page and the search read of it."""
         view: dict = {}
         try:
-            page = notebook_page(json.loads(raw_text))
+            page = notebook_page(jsonfile.loads(raw_text))
             cells = page["cells"]
         except (OSError, ValueError, TypeError, AttributeError, RecursionError):
             view["unreadable"] = True

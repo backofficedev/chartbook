@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Optional
 
-from chartbook import rowhash
+from chartbook import jsonfile, rowhash
 from chartbook.replacing import replace_when_let
 
 #: The form of what is remembered of a comparison. It is part of what a
@@ -598,7 +598,7 @@ def _read(path: Optional[Path], answers: str) -> Optional["rowhash.Compared"]:
         return None
     try:
         with open(path, encoding="utf-8") as f:
-            found = json.load(f)
+            found = jsonfile.load(f)
     except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(found, dict) or found.get("answers") != answers:

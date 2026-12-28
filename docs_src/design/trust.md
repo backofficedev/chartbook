@@ -133,6 +133,9 @@ repository only for clones you made, and trust such a folder by its path.
 - `chartbook create-data-glimpses` and `chartbook publish` read and copy the files the manifest
   names, so they take the render's gate and run their work in the same untrusted mode: in a folder
   with no trust, a path outside the folder is refused as the manifest loads, and no query is run.
+- `chartbook restore` runs nothing and is not gated, and in a folder with no trust it puts nothing back through
+  a link that leads out of the folder or into its `.git`: git keeps links, so a stranger's repository could
+  otherwise choose where a new file of its own goes. `chartbook docs build` writes no site through one there either.
 - `chartbook run --check` reads and executes nothing, and is not gated; it says the folder's level
   in its last line when the level is not `run`.
 - `chartbook init` records the new project at `run` and says so in one line. When the record cannot

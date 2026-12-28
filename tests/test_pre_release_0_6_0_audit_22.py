@@ -492,6 +492,22 @@ class TestTwoNamesThatOnlyLetterCaseTellsApart:
         assert "is in the store already" not in said and ".part" not in said
         assert not [file for file in store.rglob("*") if file.is_file() and file.suffix in (".parquet", ".part")]
 
+    def test_two_paths_that_only_letter_case_tells_apart_are_both_named_where_the_disk_takes_them_for_one(self, work, store):
+        """They are two files on Linux, so no manifest is refused for them: the store's disk says whether they can be."""
+        directory = _pipeline(work / "prod", {
+            "project": {"id": "acme/prod"},
+            "dataframes": {"one": {"path": "./_data/F/a.parquet", "docs": "d"}, "two": {"path": "./_data/f/A.parquet", "docs": "d"}},
+        })
+        for number, name in enumerate(("F/a.parquet", "f/A.parquet")):
+            (directory / "_data" / name).parent.mkdir(parents=True, exist_ok=True)
+            pl.DataFrame({"id": [number]}).write_parquet(directory / "_data" / name)
+        result = _snapshot(directory)
+        if len(list((directory / "_data").rglob("*.parquet"))) == 2:  # a disk that tells them apart
+            assert result.exit_code == 0, result.output
+            return
+        assert result.exit_code == 1 and "_data/F/a.parquet and _data/f/A.parquet" in " ".join(result.output.split()), result.output
+        assert ".part" not in result.output
+
     def test_two_tables_whose_names_differ_otherwise_are_two_files(self, work, store):
         directory = self._two_tables(work / "prod", "rates", "rates_2")
         result = _snapshot(directory)

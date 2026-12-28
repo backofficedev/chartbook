@@ -96,7 +96,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Optional, Union
 from urllib.parse import parse_qsl, urlsplit
 
-from chartbook import hashing
+from chartbook import hashing, jsonfile
 from chartbook.replacing import rename_when_let, replace_when_let
 from chartbook.store import (
     _of_shape,
@@ -822,7 +822,7 @@ class S3Store(Store):
             self._layout_checked = True
             return
         try:
-            schema = json.loads(marker.decode("utf-8")).get("schema")
+            schema = jsonfile.loads(marker.decode("utf-8")).get("schema")
         except (ValueError, AttributeError) as error:
             raise StoreError(f"Cannot read {self}/{MARKER_FILE}: {error}") from None
         if schema == V1_SCHEMA:
@@ -1942,7 +1942,7 @@ class S3Store(Store):
         self._check_layout()
         body = self._read(self._key(ROOTS_DIR, name))
         try:
-            return read_root(json.loads(body.decode("utf-8")), name) if body is not None else None
+            return read_root(jsonfile.loads(body.decode("utf-8")), name) if body is not None else None
         except (ValueError, KeyError, TypeError):
             return None
 
@@ -1957,7 +1957,7 @@ class S3Store(Store):
     def owner(self) -> str:
         self._check_layout()
         marker = self._read(self._key(MARKER_FILE))
-        said = json.loads(marker.decode("utf-8")).get("owner") if marker is not None else ""
+        said = jsonfile.loads(marker.decode("utf-8")).get("owner") if marker is not None else ""
         return said if isinstance(said, str) else ""
 
     def set_owner(self, person: str) -> None:
@@ -1965,7 +1965,7 @@ class S3Store(Store):
         marker = self._read(self._key(MARKER_FILE))
         if marker is None:
             raise StoreError(f"There is no store at {self} yet: the first `chartbook snapshot` into it makes it.")
-        document = {**json.loads(marker.decode("utf-8")), "owner": person}
+        document = {**jsonfile.loads(marker.decode("utf-8")), "owner": person}
         self._write(self._key(MARKER_FILE), (json.dumps(document) + "\n").encode())
 
     def roots(self) -> list[Root]:
@@ -1980,7 +1980,7 @@ class S3Store(Store):
                 continue
             try:
                 # A copy of a note, as a folder store a sync service kept brings, is read too
-                found.append(read_root(json.loads(body.decode("utf-8")), name))
+                found.append(read_root(jsonfile.loads(body.decode("utf-8")), name))
             except (ValueError, KeyError, TypeError) as error:
                 detail = "the file is empty" if body == b"" else str(error)
                 raise StoreError(

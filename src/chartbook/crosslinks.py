@@ -11,7 +11,6 @@ inversion (``docs_src/design/cross-links.md``).
 from __future__ import annotations
 
 import html
-import json
 import re
 from bisect import bisect_right
 from dataclasses import dataclass, replace
@@ -21,6 +20,7 @@ from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 
+from chartbook import jsonfile
 from chartbook.identity import match_pipeline_ref
 from chartbook.refs import AssetRef, parse_asset_ref
 
@@ -1105,7 +1105,7 @@ def extract_notebook_markdown(notebook_path: Path) -> list[tuple[int, str]]:
     from chartbook.utils import current_notebook
 
     try:
-        data = current_notebook(json.loads(notebook_path.read_text(encoding="utf-8")))
+        data = current_notebook(jsonfile.loads(notebook_path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return []
     cells = data.get("cells") if isinstance(data, dict) else None

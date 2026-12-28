@@ -42,7 +42,7 @@ from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Union
 
-from chartbook import hashing
+from chartbook import hashing, jsonfile
 from chartbook.__about__ import __version__
 from chartbook.identity import ID_COMPONENT_PATTERN, strip_url_credentials
 from chartbook.manifest import (
@@ -931,7 +931,7 @@ def stored_index_records(base_dir: Path) -> dict:
         return {}
     saved = Path(base_dir) / "_chartbook" / INDEX_FILE
     try:
-        stored = json.loads(saved.read_text(encoding="utf-8"))
+        stored = jsonfile.loads(saved.read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
         return {}
     records = stored.get("records") if isinstance(stored, dict) else None
@@ -2120,7 +2120,7 @@ def _same_but_for_time(index: dict, path: Path) -> bool:
     """Whether a file already holds an index, ignoring when it was generated."""
     try:
         with open(path, encoding="utf-8") as f:
-            existing = json.load(f)
+            existing = jsonfile.load(f)
     except (OSError, ValueError):
         return False
     if not isinstance(existing, dict):
@@ -2130,4 +2130,4 @@ def _same_but_for_time(index: dict, path: Path) -> bool:
         return {key: item for key, item in value.items() if key != "generated_at"}
 
     # Through JSON, so that the comparison is of what would be written
-    return timeless(existing) == timeless(json.loads(json.dumps(index, default=str)))
+    return timeless(existing) == timeless(jsonfile.loads(json.dumps(index, default=str)))

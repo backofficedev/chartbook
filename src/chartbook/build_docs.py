@@ -11,7 +11,7 @@ from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from chartbook import hashing, index, sitefiles
+from chartbook import hashing, index, jsonfile, sitefiles
 from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
@@ -1123,7 +1123,7 @@ def _generate_docs_react(
     if incremental:
         kept_tree.check_build_tree(_docs_dir)
         try:
-            before = json.loads((_docs_dir / REACT_STATE_FILE).read_text(encoding="utf-8"))
+            before = jsonfile.loads((_docs_dir / REACT_STATE_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             before = None
         fresh = before != built_by

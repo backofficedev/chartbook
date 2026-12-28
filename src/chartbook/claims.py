@@ -47,7 +47,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import hashing, tomlfile, units
+from chartbook import hashing, jsonfile, tomlfile, units
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.replacing import replace_when_let
@@ -1367,7 +1367,7 @@ def read_data_file(path: Union[str, Path]) -> dict:
     """What a claim's or table's TOML or JSON data file holds. :raises ValueError: That names the file, where it is neither."""
     try:
         if str(path).endswith(".json"):
-            return json.loads(tomlfile.read_text(path))
+            return jsonfile.loads(tomlfile.read_text(path))
         return tomlfile.read(path)
     except tomlfile.NotUtf8Error:
         raise  # names the file already
@@ -1382,7 +1382,7 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
     base_dir = location.base_dir
     definition: dict[str, Any] = {}
     if location.definition_path is not None and location.definition_path.is_file():
-        definition = json.loads(location.definition_path.read_text(encoding="utf-8"))
+        definition = jsonfile.loads(location.definition_path.read_text(encoding="utf-8"))
         # Populate missing structural fields from canonical definition.json (pinned store bundles)
         for k in ("body", "data_format", "depends_on", "derived_from", "key_col", "units", "bounds", "verified_by", "docs"):
             if k in definition and k not in entry:

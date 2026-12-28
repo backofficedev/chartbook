@@ -10,6 +10,7 @@ from typing import NoReturn
 
 import click
 
+from chartbook import jsonfile
 from chartbook.__about__ import __version__
 
 
@@ -758,6 +759,18 @@ def _render_site(
     _say_site_look()
 
     # Convert output_dir and build dirs to Path (relative paths resolve against project_dir, matching `docs open`)
+    if untrusted:
+        from chartbook.missing import _quoted
+        from chartbook.snapshot import leads_out, safe_relative
+
+        # A stranger's repository may hold a link of that name, and a build replaces the folder it leads to
+        for given in (output_dir, docs_build_dir, temp_docs_src_dir):
+            inside = safe_relative(str(given))
+            if inside is not None and leads_out(Path(project_dir), inside, below=False):
+                raise click.ClickException(
+                    f"{given} is a link, or under one, that leads out of {project_dir}, and nobody said that this folder is trusted, so no site "
+                    f"was built. If the link is yours, `chartbook trust {_quoted(str(project_dir))}`, then build again."
+                )
     output_dir = (project_dir / Path(output_dir)).resolve()
     docs_build_dir = (project_dir / Path(docs_build_dir)).resolve()
     temp_docs_src_dir = (project_dir / Path(temp_docs_src_dir)).resolve()
@@ -2579,12 +2592,11 @@ def _write_up_in(folder, named: str) -> str:
 
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
     """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table. None where that file is not there or cannot be read."""
-    import json
 
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
     with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
-        site = json.loads(text[text.index("{"):].rstrip().removesuffix(";"))
+        site = jsonfile.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
         words = ("docs_text", "body", "search_text", "pages")
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
@@ -2604,7 +2616,6 @@ def _of_plain_types(record: dict) -> dict:
 
 def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
-    import json
     from pathlib import Path
     from chartbook.refs import KIND_TABLES
 
@@ -2648,7 +2659,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
         index_file = Path(base_dir) / "docs" / "index.json"
         site_records = []
         with contextlib.suppress(OSError, ValueError, AttributeError):
-            index = json.loads(index_file.read_text(encoding="utf-8"))
+            index = jsonfile.loads(index_file.read_text(encoding="utf-8"))
             found = _with_the_sites_words(index, index_file.with_name("site.js"))
             if found is not None:
                 site_records = found
@@ -2759,7 +2770,11 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
             f"There is no type {unknown[0]!r}. The types are: chart, data (or dataframe), note, note_collection, table, claim, model, "
             f"notebook, file, pipeline."
         )
-    records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    try:
+        records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    except (ValueError, OSError) as e:  # two repositories with one ID, as `chartbook ls` says it
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
     from chartbook.identity import plain_line
 
     res = search_records(
@@ -3256,7 +3271,6 @@ def catalog_enable(pipeline_id, catalog_path):
 
 def _refuse_an_empty_site(catalog_path, site):
     """Stop where the stores with snapshots are away and the site there shows pipelines: an empty one would take its place."""
-    import json
 
     from chartbook.multi_store import Stores, away_said
     from chartbook.store import StoreError
@@ -3279,7 +3293,7 @@ def _refuse_an_empty_site(catalog_path, site):
     if not away or any(not entry.away and holds_any(entry) for entry in entries):
         return
     try:
-        records = json.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
+        records = jsonfile.loads((site / "index.json").read_text(encoding="utf-8")).get("records") or []
         if not any(isinstance(record, dict) and record.get("kind") == "Pipeline" for record in records):
             return  # nothing in it to lose
     except (OSError, ValueError, AttributeError):
@@ -3620,7 +3634,7 @@ def data_get_docs(pipeline, dataframe, catalog):
         _catalog_or_make_one()
     try:
         docs = get_docs_page(pipeline, parse_asset_ref(dataframe, kind="dataframe"), catalog_path=catalog)
-        click.echo(docs.rstrip("\n"))
+        click.echo(_plain(docs).rstrip("\n"))
     except (KeyError, ValueError, StoreError) as e:
         click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
@@ -3777,7 +3791,7 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
                 page = _claim_page(pipeline, asset, catalog) if "has no write-up" in str(e) else None
                 if page is None:
                     raise
-            click.echo(page.rstrip("\n"))
+            click.echo(_plain(page).rstrip("\n"))
     except StoreError as e:
         # The store's own words, as a synced folder still downloading the snapshot
         click.echo(f"Error: {_said(e)}", err=True)
@@ -4717,8 +4731,20 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         raise SystemExit(1)
 
 
+def _plain(text) -> str:
+    """Text of several lines that a person wrote (a README, a message with a name in it), as a terminal may be given it:
+    a control character but a tab or a line's end is a ``?``. An escape could write the clipboard, or over what was said."""
+    lines = str(text).replace("\r\n", "\n").split("\n")
+    return "\n".join("\t".join(_printable(part) for part in line.split("\t")) for line in lines)
+
+
+def _echo_plain(text="", err: bool = False) -> None:
+    """``click.echo`` for a module that says what it does, of files and names that are anyone's."""
+    click.echo(_plain(text), err=err)
+
+
 def _said(error) -> str:
-    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``).
+    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``), and nothing a terminal acts on.
 
     A ``KeyError`` is said in its own words: as a string it is the repr of
     what it was raised with, the whole message in quotes.
@@ -4726,8 +4752,8 @@ def _said(error) -> str:
     from chartbook.config import without_credentials
 
     if isinstance(error, KeyError) and len(error.args) == 1 and isinstance(error.args[0], str):
-        return without_credentials(error.args[0])
-    return without_credentials(str(error))
+        return _plain(without_credentials(error.args[0]))
+    return _plain(without_credentials(str(error)))
 
 
 def _explain_os_error(error, snapshot: bool = False):
@@ -6442,7 +6468,7 @@ def store_ls(pipeline, store_name):
             if lacking:
                 note += f", lacks {lacking[0]:,} of its {lacking[1]:,} file(s)"
                 said_lacking = True
-            made = f"{record.made_at[:10]} {record.made_at[11:16]} UTC"
+            made = _printable(f"{record.made_at[:10]} {record.made_at[11:16]} UTC")
             click.echo(f"  {record.folder.name}  {made}  {record.commit[:7]}  {kind:<10} {_format_bytes(here)} here{note}")
             shown += 1
     if not shown:
@@ -7267,7 +7293,7 @@ def _say_copied(done, verb: str) -> None:
     if done.there:
         click.echo(f"{len(done.there)} snapshot(s) were there already, and were left as they are.")
     for what, why in done.refused:
-        click.echo(click.style("Refused: ", fg="red", bold=True) + f"{what}: {why}", err=True)
+        click.echo(click.style("Refused: ", fg="red", bold=True) + _plain(f"{what}: {why}"), err=True)
     if done.refused:
         raise SystemExit(1)
 
@@ -7311,7 +7337,7 @@ def store_export(pipeline, to, latest, snapshots):
         click.echo(click.style("Error: ", fg="red", bold=True) + "Give --latest or --snapshot, not both.", err=True)
         raise SystemExit(1)
     try:
-        done = sharing.export(the_store, pipeline, to, "latest" if latest else list(snapshots) or None, echo=click.echo)
+        done = sharing.export(the_store, pipeline, to, "latest" if latest else list(snapshots) or None, echo=_echo_plain)
     except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -7349,7 +7375,7 @@ def store_import(folder):
 
     the_store = _folder_store_or_exit()
     try:
-        done = sharing.import_snapshots(the_store, folder, echo=click.echo)
+        done = sharing.import_snapshots(the_store, folder, echo=_echo_plain)
     except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -7403,7 +7429,7 @@ def store_verify():
     for line in _wrong_by_snapshot(the_store, problems):
         click.echo(line)
     for problem in problems:
-        click.echo(problem.format())
+        click.echo(_plain(problem.format()))
     if problems:
         # A record that cannot be read is no object, and its snapshot's objects are not among those counted: said by itself
         unread = sum(1 for problem in problems if getattr(problem, "of_record", False))
@@ -9493,11 +9519,10 @@ def claims_get(ref, as_unit, as_json, project_dir):
 
 def _parse_cli_set_value(raw: str):
     """Parse a CLI ``--set k=v`` value as JSON/number/bool or fallback to plain string."""
-    import json as _json
 
     text = raw.strip()
     try:
-        return _json.loads(text)
+        return jsonfile.loads(text)
     except ValueError:
         return text
 
@@ -9566,7 +9591,6 @@ def _set_into(payload: dict, sets) -> dict:
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_write(name, sets, from_json, project_dir):
     """Atomically write canonical TOML data to a claim's declared data_path."""
-    import json as _json
 
     from chartbook import claims as claims_mod
     from chartbook.lock import _one_at_a_time
@@ -9579,7 +9603,7 @@ def claims_write(name, sets, from_json, project_dir):
     base = resolve_project_dir(project_dir)
     try:
         if from_json is not None:
-            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+            payload = jsonfile.loads(Path(from_json).read_text(encoding="utf-8"))
         else:
             # --set changes the keys it names and keeps the rest of the file: a plain value set on
             # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
@@ -9802,7 +9826,6 @@ def tables_get(ref, as_unit, as_json, project_dir):
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_write(name, sets, from_json, project_dir):
     """Atomically write a table's structured data to its declared .toml or .csv."""
-    import json as _json
 
     from chartbook import tables as tables_mod
     from chartbook.lock import _one_at_a_time
@@ -9814,7 +9837,7 @@ def tables_write(name, sets, from_json, project_dir):
     base = resolve_project_dir(project_dir)
     try:
         if from_json is not None:
-            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+            payload = jsonfile.loads(Path(from_json).read_text(encoding="utf-8"))
         else:
             # As claims write: the rest of the file is kept, and a value's unit and statistics with it
             payload = None

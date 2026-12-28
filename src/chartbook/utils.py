@@ -10,6 +10,8 @@ from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
+from chartbook import jsonfile
+
 if TYPE_CHECKING:
     import polars as pl
 
@@ -672,7 +674,7 @@ def strip_mathjax2_from_notebook(notebook_path):
     """
     notebook_path = Path(notebook_path)
     with open(notebook_path, "r", encoding="utf-8") as f:
-        nb = json.load(f)
+        nb = jsonfile.load(f)
 
     modified = False
     for cell in nb.get("cells", []):
@@ -715,7 +717,7 @@ def extract_notebook_title(notebook_path):
     """
     notebook_path = Path(notebook_path)
     with open(notebook_path, "r", encoding="utf-8") as f:
-        nb = json.load(f)
+        nb = jsonfile.load(f)
 
     nb = current_notebook(nb)
     if not isinstance(nb, dict):
