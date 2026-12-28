@@ -856,7 +856,7 @@ class TestInit:
         assert result.exit_code == 0, result.output
         assert f"Note: {rendered} could not be recorded as trusted (" in result.output
         assert "until `chartbook trust` in that folder records it." in result.output
-        assert "Trusted: this folder" not in result.output
+        assert "The folder is trusted" not in result.output
         assert rendered.is_dir()
 
 

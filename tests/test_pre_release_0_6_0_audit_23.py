@@ -387,7 +387,7 @@ class TestAudit23TheMigrateCommandNamesItsStore:
         roots = catalog_of("mine", "old", "older", read_only=("older",))
         said = CliRunner().invoke(main, ["store", "migrate"])
         assert said.exit_code == 1, said.output
-        assert "Select a store with --store NAME" not in said.output
+        assert "Say which" not in said.output
         assert "The catalog names 3 stores (mine, old, older), and a store is moved one at a time, by its name." in said.output
         assert f"  old  {roots['old']}\n      chartbook store migrate --store old\n" in said.output
         assert f"  older  {roots['older']}\n      read-only in this catalog" in said.output

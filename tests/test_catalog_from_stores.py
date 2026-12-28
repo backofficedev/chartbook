@@ -50,7 +50,7 @@ def test_catalog_site_builds_from_stores(tmp_path, monkeypatch):
     assert (page.parent / src).resolve().is_file()
     again = CliRunner().invoke(main, ["catalog", "build", "-f"])
     assert again.exit_code == 0, again.output
-    assert "Building the site" not in again.output
+    assert "Building the pages" not in again.output
 
 
 from tests.test_tables_across_pipelines import work as table_pipeline

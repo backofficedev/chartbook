@@ -227,7 +227,7 @@ class TestLockLineageIdentityCliAudit13:
 
             result = runner.invoke(cmd)
         assert result.exit_code == 0
-        assert "warning:" in result.output
+        assert "Warning:" in result.output
 
 
 class TestWritersAndSitefilesAudit13:

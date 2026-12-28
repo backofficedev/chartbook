@@ -283,7 +283,7 @@ class TestANameThatIsNotDeclared:
 
     def test_a_files_name(self, folder):
         said = self._error(folder, "fc.csv")
-        assert "Did you mean 'fc'?" in said and "To register it" not in said
+        assert "Did you mean 'fc'?" in said and "To declare it" not in said
 
     @pytest.mark.parametrize("kind", ["dataframe", "chart", "table", "claim", "model", "file", "note", "notebook"])
     @pytest.mark.parametrize("name", ["other", "other.csv", "v1.2"])

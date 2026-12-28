@@ -735,6 +735,6 @@ class TestSmallThings:
         assert "Run `chartbook lock inputs` first" in _said(early.output)
         lock.pin(down)
         said = _said(CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/X", "--project-dir", str(down)]).output)
-        assert "is not an asset chartbook.lock pins from" in said and "did you mean" in said and "No downstream" not in said
+        assert "is not an asset chartbook.lock pins from" in said and "did you mean" in said and "Nothing depends on" not in said
         fine = CliRunner().invoke(main, ["audit", "--impact", "up:dataframe/x", "--project-dir", str(down)])
         assert fine.exit_code == 0, fine.output

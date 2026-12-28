@@ -1575,7 +1575,7 @@ class TestFoundBeforeTheRelease:
         monkeypatch.chdir(repo)
         assert "1 problem in chartbook.toml" in self._say("run", "--check", code=1)
         # And is what `lock outputs` says is wrong, before it asks whether the build is current
-        assert "Run `chartbook run` first" not in self._say("lock", "outputs", code=1)
+        assert "Build it first" not in self._say("lock", "outputs", code=1)
 
     def test_a_name_that_is_not_locked_fails_its_check(self, tmp_path, monkeypatch):
         repo = self._pipeline(

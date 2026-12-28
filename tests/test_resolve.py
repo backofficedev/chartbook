@@ -345,7 +345,7 @@ class TestResolveLocal:
         message = str(excinfo.value)
         assert "No dataframe named 'chart_0_0' is declared" in message
         assert "It is declared as a chart: refer to it as 'chart/chart_0_0'" in message
-        assert "To register it" not in message
+        assert "To declare it" not in message
 
     def test_only_dataframes_resolve_through_a_catalog(self, catalog_project):
         with pytest.raises(UnsupportedReferenceError, match="Only dataframes"):
