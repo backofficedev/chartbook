@@ -67,16 +67,15 @@ def _qualify_ref(raw_ref: str, pipeline_id: Optional[str], deps: dict[str, Any],
 def _format_reviews(summary: Optional[dict[str, Any]]) -> str:
     if not summary:
         return ""
+    from chartbook.audit import _format_review_tags
+
     parts: list[str] = []
-    for scope, key in (("def", "current_definition"), ("val", "current_value")):
-        entries = summary.get(key) or []
-        names = [
-            ((e.get("fields") or {}).get("reviewer") or e.get("reviewer") or "anon")
-            for e in entries
-            if isinstance(e, dict)
-        ]
-        if names:
-            parts.append(f"{scope}: {', '.join(names)}")
+    for scope, now, before in (("def", "current_definition", "stale_definition"), ("val", "current_value", "stale_value")):
+        # With what each concluded: a name alone reads as an approval, where it is a rejection
+        if summary.get(now):
+            parts.append(f"{scope}: {_format_review_tags(summary[now])}")
+        elif summary.get(before):
+            parts.append(f"{scope}: out of date, {_format_review_tags(summary[before])}")
     return "; ".join(parts) if parts else "0 current"
 
 

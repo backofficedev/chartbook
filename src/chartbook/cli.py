@@ -3816,7 +3816,7 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
     and snapshot; then comes its write-up (its docs or docs_path), and a
     note's is its text. A dataframe's has its sources and license, its rows
     and dates and a table of its columns too, and a claim's what it states
-    and its values. Name the asset by its ID, as `chartbook ls` prints it, or with keywords.
+    and its values. Its reviews are at the end. Name the asset by its ID, as `chartbook ls` prints it, or with keywords.
     A bare name is a pipeline, so `chartbook get-docs yield_curve` is its
     README. A notebook has no write-up: its page says where its file is.
     Read from the pipeline's newest snapshot in the catalog's stores.
@@ -10524,6 +10524,9 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
+    if not getattr(entry, "already", False):
+        for said in reviews_mod.misspelled(extra):
+            _say.warning(f"{said[:1].upper()}{said[1:]}" if said.startswith("'") else said)
     # The file as this folder sees it: relative to it when inside it, and quoted where it has a space
     where = _file_said(base / entry.source_path) if not Path(entry.source_path).is_absolute() else _file_said(entry.source_path)
     if getattr(entry, "already", False):
@@ -10535,12 +10538,13 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
             f"Added a review of all of {entry.asset}, at {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
+        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else "numbers"
         click.echo(
-            f"Added a review of the {'numbers' if entry.scope == 'value' else 'definition'} of {entry.asset}, at {_short_hash(entry.target_hash)}: {where}"
+            f"Added a review of the {of} of {entry.asset}, at {_short_hash(entry.target_hash)}: {where}"
         )
     if _answer:
         _answer.give(
-            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash,
+            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash, scores_hash=entry.scores_hash,
             path=base / entry.source_path, changed=not getattr(entry, "already", False),
         )
 

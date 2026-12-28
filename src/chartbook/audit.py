@@ -956,12 +956,7 @@ def _check_cone_licenses(
 # ---------------------------------------------------------------------------
 
 
-def _reviewer_of(review: Mapping[str, Any]) -> str:
-    """Who wrote a review, by its ``reviewer`` field (case and spaces at the ends aside); its own ID where it has none."""
-    who = (review.get("fields") or {}).get("reviewer")
-    if isinstance(who, str) and who.strip():
-        return "reviewer:" + who.strip().casefold()
-    return "review:" + str(review.get("id") or id(review))
+_reviewer_of = reviews_mod.reviewer_of
 
 
 def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
@@ -1063,6 +1058,17 @@ def evaluate_review_policies(
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
+                # Or of a model, were its scores the ones it was given for
+                rescored = [
+                    r for r in reviews_mod.newest_first(reviews_by_asset.get(aid, ()))
+                    if r.get("scores_hash") and r.get("why") and reviews_mod.match_review_rule({**r, "current": True}, rule)
+                ]
+                # And one that lacks a verdict the rule asks for, where that is all it lacks
+                rest = {**rule, "match": {k: v for k, v in (rule.get("match") or {}).items() if k != "verdict"}}
+                without_verdict = [
+                    r for r in reviews_by_asset.get(aid, ())
+                    if "verdict" in (rule.get("match") or {}) and "verdict" not in (r.get("fields") or {}) and reviews_mod.match_review_rule(r, rest)
+                ]
                 violations.append(
                     PolicyViolation(
                         rule=label,
@@ -1076,6 +1082,8 @@ def evaluate_review_policies(
                                f"distinct reviewers)" if len(matched) > len(reviewers) else "")
                             + "."
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
+                            + "".join(f" The review by {_format_review_tags([r])} is out of date: {r['why']}." for r in rescored[:1])
+                            + (f" The review by {_format_review_tags(without_verdict[:1])} has no `verdict`." if without_verdict else "")
                         ),
                     )
                 )
@@ -2167,6 +2175,8 @@ def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
         who = f.get("reviewer") or "reviewer"
         # What they concluded, or "Bob" would read as an approval where Bob rejected it
         more = [str(f[key]) for key in ("role", "verdict") if f.get(key)]
+        if r.get("note") == reviews_mod.NO_SCORES_RECORDED:
+            more.append("no record of its scores")
         parts.append(f"{who} ({', '.join(more)})" if more else str(who))
     return ", ".join(parts)
 
@@ -2180,6 +2190,20 @@ def _stale_pipeline_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
     return said
 
 
+def _of_other_scores(of) -> Optional[Mapping[str, Any]]:
+    """The last review of a model that was of other scores than it has now, where none that is current is of these; None where there is none."""
+    if any(r.get("scores_hash") for r in of.current_value):
+        return None
+    return next((r for r in reviews_mod.newest_first(of.stale_value) if r.get("scores_hash") and r.get("why")), None)
+
+
+def _to_look_at(of) -> bool:
+    """Whether the reviews of an asset leave something open: the last word of a reviewer is no approval, or what was reviewed has changed since."""
+    if any(reviews_mod.objects((r.get("fields") or {}).get("verdict")) for revs in (of.current_value, of.current_definition) for r in _by_reviewer(revs)):
+        return True
+    return bool(_of_other_scores(of) or (of.stale_value and not of.current_value) or (of.stale_definition and not of.current_definition))
+
+
 def _reviews_said(of) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
     said = []
@@ -2187,7 +2211,10 @@ def _reviews_said(of) -> str:
         said.append(f"numbers reviewed by {_format_review_tags(of.current_value)}")
     if of.current_definition:
         said.append(f"definition reviewed by {_format_review_tags(of.current_definition)}")
-    if of.stale_value and not of.current_value:
+    scored = _of_other_scores(of)  # of a model: which of its scores changed since
+    if scored is not None:
+        said.append(f"the review by {_format_review_tags([scored])} is out of date: {scored['why']}")
+    elif of.stale_value and not of.current_value:
         # A value review holds its definition too (its unit, its text), and that alone may have changed
         same = any(r.get("target_hash") == of.content_hash for r in of.stale_value)
         said.append(f"the review of its numbers is out of date: {'its definition' if same else 'they'} changed since")
@@ -2205,7 +2232,7 @@ def _of_one_audited(c) -> list[str]:
     own = c.own_reviews
     if own is not None:
         # A review recorded before 0.7.0 is out of date for that alone: said, with the line that records it again
-        old = [r for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why")]
+        old = [r for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why") and not r.get("scores_hash")]
         lines += [f"! the review by {_format_review_tags([r])} is out of date: {r['why']}" for r in old]
         if own.open_hole:
             lines += [f"! {said}" for said in _stale_pipeline_said(own.stale_pipeline)]
@@ -2219,7 +2246,7 @@ def _of_one_audited(c) -> list[str]:
             continue  # said above
         stale = _stale_pipeline_said(a.stale_pipeline) if not a.current_value and not a.current_definition else []
         lines += [f"! {shown}: {said}" for said in stale]
-        if (a.stale_value and not a.current_value) or (a.stale_definition and not a.current_definition):
+        if _to_look_at(a):
             lines.append(f"! {shown}: {_reviews_said(a)}")
         elif a.open_hole and not stale:
             not_reviewed.append(shown)
@@ -2253,7 +2280,8 @@ def format_audit_report(report: AuditReport, there: str = "") -> str:
         widest = max(len(name) for name, _ in shown)
         for name, c in shown:
             reviews = "" if c.own_reviews is None else _reviews_said(c.own_reviews)
-            lines.append(f"  {'✓' if c.ok else '✗'} {name.ljust(widest) if reviews else name}{'   ' + reviews if reviews else ''}")
+            mark = "✗" if not c.ok else "!" if c.own_reviews is not None and _to_look_at(c.own_reviews) else "✓"
+            lines.append(f"  {mark} {name.ljust(widest) if reviews else name}{'   ' + reviews if reviews else ''}")
             lines += [f"      {said}" for said in _of_one_audited(c)]
         pins = list(dict.fromkeys(said for c in report.claims for said in c.lock_errors))
         if pins:

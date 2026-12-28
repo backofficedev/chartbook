@@ -88,10 +88,12 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 
 | `--scope` | Vouches for | Goes stale when |
 |---|---|---|
-| `value` (default) | these exact numbers | the data changes, or the definition changes (write-up included) |
+| `value` (default) | these exact numbers; of a model, its file and its scores | the data changes, or the definition changes (write-up included), or a model's scores do |
 | `definition` | the method: text, lineage, units, and checks | the definition changes; a data refresh leaves it current |
 
 - **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
+- **A review of a model is of its scores too.** `chartbook review add model/net` writes their hash (`scores_hash`), and the scores themselves (`scores`) where they are at most 50 and short. Score the model again, on newer test data say, and the review is out of date, though the model's file is the same: the audit, the model's page and `chartbook get-docs` say which score changed, `rmse was 0.214 and is 0.198`. A score added or taken away counts, and so does a metrics file that is not there. One written another way does not (`0.50` for `0.5`, another order). A review made before 0.9.0 has no record of the scores: it stays current while the model's file is the same, and the audit says `no record of its scores`.
+- **Which fields a review has:** any you like, and each is shown. ChartBook reads `verdict` (what a policy matches and what gives the line its mark), `reviewer`, `role` and `reviewed_at`. A name that is nearly one of these, `verdit`, is said by `chartbook run --check`, and so is `status = "approved"` in a review with no `verdict`.
 - **Which review is a person's last word:** the one with the latest `reviewed_at`, whatever its time zone. One written by hand may leave its moment open, with no `reviewed_at`, a day alone, or a time with no zone. It is then after the reviews above it in its file and before those below, as far as their times allow. So a rejection added below an approval takes it back. Where that does not settle it, as between two files, the approval counts as the earlier: give both a time with a zone, `2026-12-01T10:00:00Z`.
 - **Policies (`[[policy.reviews]]` and `[policy.units]`):**
 
@@ -109,7 +111,7 @@ require_units = true  # or ["claims", "tables"]
 
 - **Dependencies (`[policy.dependencies]`):**
   - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name ...`.
-  - `reviews = "adopt"`: adopt current reviews from the dependency's pinned commit or snapshot.
+  - `reviews = "adopt"`: adopt current reviews from the dependency's pinned commit or snapshot. A model's scores are compared with the ones that the pinned snapshot holds.
   - Whole-dependency review: `chartbook review add acme/rates --set reviewer=desk ...` vouches for all of `acme/rates` at the pinned commit/snapshot.
 
 - **Automated verifiers (`verified_by`):**
