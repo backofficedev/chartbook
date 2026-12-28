@@ -95,6 +95,8 @@ def _meant(said: str, rest: str, *, after_line: bool) -> Optional[str]:
     if said.startswith(("Unescaped '\\'", "Invalid hex value")):
         return "in a path, write / and not \\, on Windows too"
     if said.startswith("Expected '=' after a key"):
+        if rest.startswith("/"):
+            return "a name with a / in it goes in quotes, as in \"acme/rates\" = {}"
         return "write `key = value`, with = and not :" if rest.startswith(":") else "write `key = value`, and no space inside the key"
     if said.startswith("Expected newline or end of document"):
         return "one line holds one `key = value`, and a quote inside a text is written \\\""

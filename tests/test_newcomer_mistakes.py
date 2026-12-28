@@ -274,6 +274,7 @@ class TestANameThatIsNotDeclared:
     ('[p]\nname: "Rates"', "with = and not :"),
     ('[p]\ndescription = "The "best" one"', "a quote inside a text"),
     ('[p]\n// a comment', "begins with #"),
+    ('[p]\nacme/rates = {}', 'in quotes, as in "acme/rates"'),
     ('[p]\na = 1\na = 2', "written twice"),
 ])
 def test_a_slip_in_toml_is_said_in_words(tmp_path, text, meant):
@@ -294,6 +295,12 @@ def test_a_table_of_another_program_is_said(tmp_path, name, what):
     assert checked.exit_code == 0 and f"[dataframes.rates] path: {name} is {what}" in " ".join(checked.output.split()), checked.output
     with pytest.raises(UnreadableTableError, match=f"{name} is {what}.*declare the file under"):
         data.load("rates", project_dir=tmp_path)
+
+
+def test_dependencies_written_as_pyproject_has_them(tmp_path):
+    (tmp_path / "chartbook.toml").write_text('[project]\nname = "Rates"\ndependencies = ["acme/rates"]\n', encoding="utf-8", newline="\n")
+    with pytest.warns(UserWarning, match=r"'dependencies' in \[project\] is ignored\. .*write \[dependencies\] on a line by itself"):
+        load_manifest(tmp_path)
 
 
 def test_completion_names_the_modules():
