@@ -12,7 +12,6 @@ so that the two can be compared.
 from __future__ import annotations
 
 import importlib.resources
-import json
 import os
 import posixpath
 import re
