@@ -163,7 +163,7 @@ class TestRepoUrlDefault:
         _git(pipeline_project, "remote", "add", "origin", "git@github.com:octo/rates.git")
         clear_git_remote_cache()
         after = runner.invoke(main, ["run", "--check", "--project-dir", str(pipeline_project)])
-        assert "maintainer" in asked(after) and "repo_url" not in asked(after)
+        assert "contributors" in asked(after) and "repo_url" not in asked(after)
 
 
 @needs_git
