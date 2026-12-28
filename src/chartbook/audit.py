@@ -1503,7 +1503,11 @@ def _audit(
                 lreport = lock.verify(base, store, read_results=True)  # a results pin is read from git, nothing written
                 for prob in lreport.stops:  # a display file the store cannot give is no part of what is audited
                     where = prob.asset or prob.dependency  # each line names what it is about, as `chartbook lock` says it
-                    lock_errors_global.append(f"{where}: {prob.message}" if where else prob.message)
+                    said = f"{where}: {prob.message}" if where else prob.message
+                    if prob.kind == "not_in_store" and prob.dependency in lreport.not_in_store:  # once for all of its pins
+                        said = f"{prob.dependency}: {lreport.not_in_store[prob.dependency][0]}."
+                    if said not in lock_errors_global:
+                        lock_errors_global.append(said)
             except Exception as err:  # noqa: BLE001
                 lock_errors_global.append(str(err))
 
@@ -2194,7 +2198,9 @@ def _reviews_said(of) -> str:
 
 def _of_one_audited(c) -> list[str]:
     """What the report says of one claim or table below its line: what is wrong, and what is upstream that a reader should know."""
-    lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors, *c.lock_errors, *c.unresolved_upstream)]
+    lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors, *c.unresolved_upstream)]
+    if c.lock_errors:
+        lines.append("✗ it rests on pins that do not hold: see below")
     lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
     own = c.own_reviews
     if own is not None:
@@ -2227,8 +2233,11 @@ def _of_one_audited(c) -> list[str]:
     return lines
 
 
-def format_audit_report(report: AuditReport) -> str:
-    """An :class:`AuditReport` as a person reads it: whether all is well, a line for each claim and table, and below each what is not."""
+def format_audit_report(report: AuditReport, there: str = "") -> str:
+    """An :class:`AuditReport` as a person reads it: whether all is well, a line for each claim and table, and below each what is not.
+
+    :param there: `` --project-dir FOLDER``, for a command to type from another folder (:func:`chartbook.run.in_its_folder`).
+    """
 
     lines: list[str] = []
     if report.claims:
@@ -2246,6 +2255,10 @@ def format_audit_report(report: AuditReport) -> str:
             reviews = "" if c.own_reviews is None else _reviews_said(c.own_reviews)
             lines.append(f"  {'✓' if c.ok else '✗'} {name.ljust(widest) if reviews else name}{'   ' + reviews if reviews else ''}")
             lines += [f"      {said}" for said in _of_one_audited(c)]
+        pins = list(dict.fromkeys(said for c in report.claims for said in c.lock_errors))
+        if pins:
+            lines += ["The pins that do not hold:", *_say.first(f"  ✗ {said}" for said in pins)]
+            lines += ["To see what to do about them:", f"  chartbook lock inputs --check{there}"]
     else:
         lines.append(f"Nothing to audit: {report.root} declares no claim and no table.")
 

@@ -4145,11 +4145,14 @@ def _discover_member_pipelines(
             try:
                 member_type = resolve_project_type(member_raw, source=str(member_toml))
             except RequiresChartbookError as error:
+                from chartbook.hubs import to_leave_out
+
                 member = derive_pipeline_id(
                     member_raw.get("project") if isinstance(member_raw.get("project"), dict) else {}, member_dir
                 )
+                leaves_out = to_leave_out(member, base_dir / "catalog.toml")
                 raise RequiresChartbookError.of(
-                    f"{member}, a member of this catalog,", f"{error.needs}\nTo leave it out until then: chartbook catalog disable {member}"
+                    f"{member}, a member of this catalog,", f"{error.needs}\nTo leave it out until then: {leaves_out}"
                 ) from None
             if member_type != "pipeline":
                 if is_glob:

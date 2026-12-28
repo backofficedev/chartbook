@@ -376,7 +376,7 @@ class TestMissingSourceFilesError:
         missing = [MissingFile(Path("/a.parquet"), "dataframe", "df1", "pipeline_a")]
         message = MissingSourceFilesError(missing, hint=["First line.", "Second line."]).format_cli_message()
         assert "First line." in message
-        assert "      Second line." in message
+        assert message.endswith("\nFirst line.\nSecond line.")
         assert "--no-strict" not in message
 
 
@@ -723,8 +723,8 @@ class TestNotBuiltYet:
             assert "content_hash" not in records[asset]
         err = capsys.readouterr().err
         assert "Warning: test_pipeline has built nothing it declares yet" in err
-        assert "  - notebook: _output/walkthrough.ipynb" in err
-        assert "`chartbook run` runs its build script" in err
+        assert "\n  notebook: _output/walkthrough.ipynb\n" in err
+        assert "\n  chartbook run\n  chartbook docs build\n" in err
         assert "With --strict, this is an error." in err
 
     def test_with_strict_it_is_an_error(self, unbuilt, capsys):
@@ -733,8 +733,8 @@ class TestNotBuiltYet:
             generate_docs(output_dir=unbuilt / "docs", project_dir=unbuilt, strict=True)
         assert excinfo.value.code == 1
         err = capsys.readouterr().err
-        assert "Missing source files" in err
-        assert "Ensure these files exist or update the paths in chartbook.toml." in err
+        assert "files that the chartbook.toml of test_pipeline names are not there.\n" in err
+        assert "\nPut them there, or correct the paths in chartbook.toml.\n" in err
         assert "--no-strict" not in err
         assert not (unbuilt / "docs").exists()
 
@@ -786,7 +786,7 @@ class TestNotBuiltYet:
         del config["scripts"]
         toml_path.write_bytes(tomli_w.dumps(config).encode())
         generate_docs(output_dir=unbuilt / "docs", project_dir=unbuilt)
-        assert "Build them, then run `chartbook docs build` again." in capsys.readouterr().err
+        assert "\nBuild them, and then the site again:\n  chartbook docs build\n" in capsys.readouterr().err
 
     def test_after_its_build_script_has_run_it_is_an_error(self, unbuilt, capsys):
         """`chartbook run` says this: the build has just run, and made none of it."""
@@ -794,7 +794,7 @@ class TestNotBuiltYet:
             generate_docs(output_dir=unbuilt / "docs", project_dir=unbuilt, after_build=True)
         assert excinfo.value.code == 1
         err = capsys.readouterr().err
-        assert "Missing source files" in err
+        assert "files that the chartbook.toml of test_pipeline names are not there.\n" in err
         assert "The build script has just run and did not make" in err
         # doit's tasks after the `default_tasks` block of the template's dodo.py are not run
         assert "A task the build tool does not run by default is not built" in err
@@ -811,7 +811,7 @@ class TestNotBuiltYet:
         assert excinfo.value.code == 1
         err = capsys.readouterr().err
         assert "dataframe_0.parquet" in err and "chart_0_0.html" in err
-        assert "`chartbook run` runs the build script" in err
+        assert err.endswith("and then the site:\n  chartbook run\n  chartbook docs build\n")
         # A lone pipeline has nothing left to build once it is skipped
         assert "--no-strict" not in err
 

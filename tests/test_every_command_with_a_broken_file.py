@@ -161,7 +161,8 @@ def _names(name: str) -> list[str]:
     if file.name == "chartbook.toml":
         names.append(file.parent.name)  # an empty one is a manifest too, of a pipeline named as its folder
     if file.name == "catalog.toml":
-        names += ["chartbook store add", "[stores."]  # an empty one is a catalog too, that lists no stores
+        # An empty one is a catalog too, that lists no stores; and the check says of a pin no store has to add another
+        names += ["chartbook store add", "[stores.", "chartbook lock inputs --check"]
     if _kind(name).startswith("team/"):
         names += ["team", "default"]
     if "+" in name:

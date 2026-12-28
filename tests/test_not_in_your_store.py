@@ -2409,7 +2409,7 @@ class TestTheOtherCommands:
         monkeypatch.setattr(GitCache, "fetch", lambda *a, **k: pytest.fail("fetched"))
         result = _run(work, monkeypatch, *words)
         assert result.exit_code == 1
-        assert "  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order." in _said(result)
+        assert "  To see all there is to build, in order, with what it reads in turn:" in _said(result)
         assert "cannot be built yet" not in result.output
 
     def test_in_python_the_run_reports_it(self, work, theirs, mine, monkeypatch):

@@ -121,7 +121,7 @@ from chartbook.store import LINKS as STORE_LINKS
 from chartbook.store import (
     COMPANIONS, record_companions, without_companions,
     ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, TidyError, default_store, increment_note,
-    other_store_said,
+    where_said,
 )
 from chartbook.utils import and_also
 
@@ -3112,9 +3112,22 @@ def your_build(entry: dict, assets: dict, store: Store, snapshots: Callable[[], 
 
 
 def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = None) -> str:
+    """:func:`to_build_it`, as a part of a sentence; empty where there is none."""
+    where, commit, make = to_build_it(entry, folder)
+    if not where:
+        return ""
+    return (
+        f"{where}, `git checkout {commit}` and `{make}`: a build of yours meets a pin by "
+        f"the same file or, for a dataframe, by the same rows up to the pin's last date. That snapshot is then the "
+        f"newest of its pipeline: back on its branch, `{make}` again puts the current one first"
+    )
+
+
+def to_build_it(entry: Optional[dict], folder: Optional[Union[str, Path]] = None) -> tuple:
     """How to build a dependency yourself, at the commit its pin names, where the store does not have what was pinned.
 
-    Empty for one pinned from its repository, whose bytes are its
+    Where to be, the commit to check out, and what to type there. Each
+    empty for one pinned from its repository, whose bytes are its
     commit's and are put back by ``chartbook lock inputs``, and for a pin that
     names no commit.
 
@@ -3132,7 +3145,7 @@ def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = No
     location = location if isinstance(location, dict) else {}
     commit = location.get("commit")
     if location.get("kind") not in ("store", "path") or not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{7,40}", commit):
-        return ""
+        return "", "", ""
     # A lockfile is anyone's, and this is shown: a pipeline's name only if it is an ID, an address
     # only if it is a plain web address, and a path as one line of text
     pipeline, repository = location.get("pipeline"), web_link(location.get("repository"))
@@ -3155,12 +3168,7 @@ def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = No
         where = f"in a clone of {repository}{of}"
     else:
         where = f"in a clone of its repository{of}"
-    make = make_said(location, folder)
-    return (
-        f"{where}, `git checkout {commit[:7]}` and `{make}`: a build of yours meets a pin by "
-        f"the same file or, for a dataframe, by the same rows up to the pin's last date. That snapshot is then the "
-        f"newest of its pipeline: back on its branch, `{make}` again puts the current one first"
-    )
+    return where, commit[:7], make_said(location, folder)
 
 
 def folder_said(path: str, folder: Optional[Union[str, Path]]) -> str:
@@ -3269,39 +3277,45 @@ def not_in_store_said(
     """
     one = len(absent) == 1
     commit = (entry.get("location") or {}).get("commit") or ""
-    names = ", ".join(asset.split(":", 1)[-1] for asset in absent)
+    it, names = "it" if one else "them", _say.a_few((asset.split(":", 1)[-1] for asset in absent), 10)
+    where = where_said(store)
     counted = (
-        f"its one pin is not in the store at {store}" if pinned == 1
-        else f"{len(absent)} of its {pinned} pins {'is' if one else 'are'} not in the store at {store}"
+        f"its one pin is not {where}" if pinned == 1
+        else f"{len(absent)} of its {pinned} pins {'is' if one else 'are'} not {where}"
     )
+    said = f"{counted}: {names}"
     if named_here:
         lines = [
-            f"{counted}, which has the snapshot {'it is' if one else 'they are'} of: {names}",
-            "  In a synced folder, wait for the sync to finish, here and on the machine that made the snapshot.",
-            f"  Otherwise {'it is' if one else 'they are'} lost from the store: `chartbook snapshot` in its folder at "
-            f"{commit[:7]} puts back a file that builds to the same bytes.",
+            said,
+            f"  The snapshot {'it is' if one else 'they are'} of is there. If the store is shared, its sync may not be done, here or where it was made.",
+            f"  If {'it is' if one else 'they are'} lost, a build of the same bytes puts {it} back. In its folder, at {commit[:7]}:",
+            "    chartbook snapshot",
         ]
         if movable:
             lines += ["  To move the pin to another snapshot the store has:", f"    chartbook lock inputs --update {key}{there}"]
         return lines
-    waiting = ", ".join(asset.split(":", 1)[-1] for asset in in_part)
+    waiting = _say.a_few(asset.split(":", 1)[-1] for asset in in_part)
     if waiting:
         # Said for what it is: a build of yours may well hold these, and is not read while the store is arriving
-        lines = [f"{counted}, and no build is read in {'its' if one else 'their'} place while {waiting} is in the store in part: {names}"]
+        lines = [said, f"  No build is read in {'its' if one else 'their'} place while {waiting} is in the store in part."]
     else:
-        lines = [f"{counted}, and no build of yours at {commit[:7]} stands in: {names}"]
+        lines = [said, f"  No build of yours at {commit[:7]} stands in."]
     binned = in_trash_said(store, (entry.get("location") or {}).get("pipeline") or key, commit)
     if binned:
         lines.append(f"  {binned}")
-    build = build_it_said(entry, folder)
-    if build:
-        lines.append(f"  To build it yourself: {build}.")
-        # This check fetches nothing, so it names what this pipeline lacks and no more
-        lines.append("  What it reads in turn may not be in the store either: `chartbook run" + there + "` lists all there is to build, in order.")
-    lines.append(
-        f"  Where a store is shared: {other_store_said(one)}; in a "
-        f"synced folder, wait for the sync to finish, here and on the machine that made the pin."
-    )
+    lines.append("  If the store is shared, its sync may not be done, here or on the machine that made the pin.")
+    if os.environ.get("CHARTBOOK_STORE", "").strip():
+        lines.append(f"  If another store has {it}, point CHARTBOOK_STORE at that one.")
+    else:
+        lines += [f"  If another store has {it}, add that one:", "    chartbook store add NAME FOLDER"]
+    place, at, make = to_build_it(entry, folder)
+    if place:
+        lines += [
+            f"  To build it yourself, {place}:", f"    git checkout {at}", f"    {make}",
+            "  Then, back on its branch, make a snapshot again: the newest is the one made last.",
+            # This check fetches nothing, so it names what this pipeline lacks and no more
+            "  To see all there is to build, in order, with what it reads in turn:", f"    chartbook run{there}",
+        ]
     if movable:
         lines += ["  To move the pin to a snapshot the store has:", f"    chartbook lock inputs --update {key}{there}"]
         away = _while_a_store_is_away(store)
@@ -4090,39 +4104,24 @@ def verify(
                     )
                 )
             elif not store.has(content_hash, pinned_pipeline(entry)):
-                plain = False  # a pin from a snapshot, by its bytes: said once for its dependency
+                plain = False  # a pin from a snapshot, by its bytes: how to have it is said once, for its dependency
+                back = f"Where the store can be written, it is put back from the repository. Run `chartbook lock inputs{there}`."
                 if assets[asset_id].get("label"):
-                    remedy = f"its owner makes a snapshot that holds that version again, and then `chartbook lock inputs --update {key}{there}`"
+                    remedy = f"Its owner makes a snapshot that holds that version again. Then run `chartbook lock inputs --update {key}{there}`."
                 elif entry.get("via") == "rev" and not entry.get("location", {}).get("url"):
-                    remedy = (
-                        f"`chartbook lock inputs{there}`, where the store can be written and `[resolve] default_host` "
-                        "is set, puts it back from its repository"
-                    )
-                elif entry.get("via") == "rev":
-                    remedy = f"`chartbook lock inputs{there}`, where the store can be written, puts it back from the repository"
-                elif entry.get("mode") == "results" and not entry.get("snapshot"):
-                    remedy = f"`chartbook lock inputs{there}`, where the store can be written, puts it back from the repository"
+                    remedy = back.replace("written,", "written and `[resolve] default_host` is set,").replace("the repository", "its repository")
+                elif entry.get("via") == "rev" or (entry.get("mode") == "results" and not entry.get("snapshot")):
+                    remedy = back
                 elif entry.get("location", {}).get("commit"):
-                    # A build of yours stands in only where the store does not have the snapshot pinned
-                    named_here = has_named(entry, snapshots_in_store(), dependencies[key].get("_resolved_path"))
-                    build = "" if named_here else build_it_said(entry, dependencies[key].get("_resolved_path"))
-                    away = "" if named_here else _while_a_store_is_away(store)
-                    remedy = f"`chartbook lock inputs --update {key}{there}` moves to a snapshot the store has" + (f" ({away})" if away else "") + (
-                        ", or `chartbook snapshot` in its folder at that commit makes it again" if named_here
-                        else f"; or build it yourself, {build}" if build else ""
-                    )
-                    plain = True
+                    plain, remedy = True, ""
                 else:
                     # The pin names no commit (a lockfile changed by hand,
                     # or from before every pin came from a snapshot)
-                    remedy = f"its owner's `chartbook snapshot` puts it back, then `chartbook lock inputs --update {key}{there}` pins it"
+                    remedy = f"Its owner makes a snapshot again. Then run `chartbook lock inputs --update {key}{there}`."
+                shared = "" if plain else f" In a shared store, it may not have arrived yet: wait for its sync. {remedy}"
                 report.problems.append(
                     FrozenProblem(
-                        key,
-                        asset_id,
-                        f"is pinned at {content_hash[:19]}… and the store at {store} "
-                        f"does not have it. {NOT_SYNCED_YET}. Otherwise {other_store_said()}; or "
-                        f"{remedy}.",
+                        key, asset_id, f"is pinned at {content_hash[:19]}…, and is not {where_said(store)}.{shared}",
                         "not_in_store" if plain else "",
                     )
                 )
@@ -5358,7 +5357,7 @@ def _when_said(made_at: str) -> str:
 def _left_for_a_store_away(
     key: str, away: list, store: Store, newest: "snapshot.Snapshot", commit: str, made_at: str, lockfile: Optional[Path] = None
 ) -> str:
-    """What an update says of a pin it left because a store is away: why, and each way on.
+    """What an update says of a pin it left because a store is away: why, in the first line, and each way on below it.
 
     Three ways, since the store that is away need not be where the pinned
     snapshot is (a lockfile from a colleague names one no store here ever
@@ -5385,40 +5384,43 @@ def _left_for_a_store_away(
         except OSError:
             where = f" --project-dir {_quoted(Path(lockfile).parent)}"
     one = len(away) == 1
-    said = (
-        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and the snapshot this is pinned to, made "
-        f"{_when_said(made_at)} at {commit[:7]}, is in none of the stores that could: it may be in "
-        f"{'that one' if one else 'one of those'}. The newest they have, made {_when_said(newest.made_at)} at "
-        f"{newest.commit[:7]}, is older, so the pin was left where it is. Once {'that store' if one else 'those stores'} "
-        f"can be reached (a drive to mount, a sync to start), `chartbook lock inputs --update {key}{where}` moves it. `chartbook store "
-        f"remove {away[0]}` takes a store that is gone for good out of the catalog, and the update then goes by the "
-        f"stores that are left"
-    )
+    update = f"chartbook lock inputs --update {key}{where}"
+    lines = [
+        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and no other has the snapshot it is pinned to, "
+        f"made {_when_said(made_at)} at {commit[:7]}",
+        f"The newest there is, made {_when_said(newest.made_at)} at {newest.commit[:7]}, is older, so the pin was left as it was.",
+        *_once_it_is_there(away, update),
+    ]
     # The store that has the older snapshot, by its folder: read alone, it is all an update sees
     entries = {entry.name: entry for entry in getattr(store, "entries", ())}
     name = getattr(store, "name_of", lambda path: None)(newest.path) if newest.path is not None else None
     root = getattr(getattr(entries.get(name), "store", None), "root", None)
     if isinstance(root, Path):
+        older = f"To take that older snapshot while {'the store is' if one else 'they are'} away"
         if os.name == "nt":
-            said += (
-                f". To take that older snapshot while {'the store is' if one else 'they are'} away, run `chartbook lock inputs "
-                f"--update {key}{where}` with CHARTBOOK_STORE set to the folder of the store that has it, {root} ({name}): "
-                f"that store alone is then read"
-            )
+            lines += [f"{older}, set CHARTBOOK_STORE to the folder of the store that has it ({name}), {root}, and type:", f"  {update}"]
         else:
-            said += (
-                f". To take that older snapshot while {'the store is' if one else 'they are'} away, `CHARTBOOK_STORE="
-                f"{_quoted(root)} chartbook lock inputs --update {key}{where}` reads the store that has it ({name}) alone"
-            )
-        said += (
-            "; pins in the catalog's other stores are not looked at by it, and are left as they are, though it says "
-            "them lost"
-        )
-    for entry in entries.values():
-        if entry.name in away and entry.reachable:
-            # The catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one
-            said += f". If {entry.name} is a new store that has never been made, make its folder ({entry.store}) and update again"
-    return said
+            lines += [f"{older}, read the store that has it ({name}) alone:", f"  CHARTBOOK_STORE={_quoted(root)} {update}"]
+        lines.append("That one says that pins in your other stores are lost, and leaves them as they are.")
+    return "\n".join([*lines, *_or_make_its_folder(away, store)])
+
+
+def _once_it_is_there(away: list, command: str) -> list:
+    """The two ways on where a store is away: wait for it, or take it out of the catalog."""
+    from chartbook.missing import _quoted
+
+    return [
+        f"Once {'it' if len(away) == 1 else 'they'} can be reached (a drive to mount, a sync to start):", f"  {command}",
+        f"If {away[0]} is gone for good, take it out of your catalog, and then type that:", f"  chartbook store remove {_quoted(away[0])}",
+    ]
+
+
+def _or_make_its_folder(away: list, store: Store) -> list:
+    """The third way, for the catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one."""
+    return [
+        f"If {entry.name} is a new store that has never been made, make its folder: {entry.store}"
+        for entry in getattr(store, "entries", ()) if entry.name in away and entry.reachable
+    ]
 
 
 def _none_where_a_store_is_away(
@@ -5440,18 +5442,11 @@ def _none_where_a_store_is_away(
             where = f" --project-dir {_quoted(Path(lockfile).parent)}"
     one = len(away) == 1
     command = f"chartbook lock inputs --update {key}{where}" if pinned else f"chartbook lock inputs{where}"
-    said = (
-        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and none of the stores that could has a "
-        f"snapshot of {pipeline}: its snapshots may all be in {'that one' if one else 'one of those'}. "
-        f"{'The pins were left as they are' if pinned else 'Nothing of it was pinned'}. Once "
-        f"{'that store' if one else 'those stores'} can be reached (a drive to mount, a sync to start), `{command}` "
-        f"goes on. `chartbook store remove {away[0]}` takes a store that is gone for good out of the catalog"
-    )
-    for entry in getattr(store, "entries", ()):
-        if entry.name in away and entry.reachable:
-            # The catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one
-            said += f". If {entry.name} is a new store that has never been made, make its folder ({entry.store}) and try again"
-    return said
+    return "\n".join([
+        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and no other has a snapshot of {pipeline}",
+        "The pins were left as they are." if pinned else "Nothing of it was pinned.",
+        *_once_it_is_there(away, command), *_or_make_its_folder(away, store),
+    ])
 
 
 def _while_a_store_is_away(store: Store) -> str:
@@ -5460,10 +5455,7 @@ def _while_a_store_is_away(store: Store) -> str:
     if not away:
         return ""
     one = len(away) == 1
-    return (
-        f"the store{'' if one else 's'} {', '.join(away)} cannot be reached now: while {'it' if one else 'they'} cannot, "
-        f"the update moves a pin only to a snapshot newer than it, and otherwise leaves it and says the ways on"
-    )
+    return f"while the store{'' if one else 's'} {', '.join(away)} cannot be reached, that moves a pin only to a newer snapshot"
 
 
 def _behind(
@@ -7572,7 +7564,7 @@ def _report_kept(record: dict, key: str, store: Store, report: PinReport) -> Non
                 key,
                 record["id"],
                 old=pinned,
-                detail="it is not in the store, and there is nothing to put it back from",
+                detail="not in the store, and nothing to put it back from",
             )
         )
 
@@ -9672,15 +9664,14 @@ def locked_said(events: Sequence, where: str, word: str = "Locked") -> list[str]
     head = f"{word} {_say.count(len(events), 'output')} in {where}:"
     if len(events) == 1:
         return [f"{head} {events[0].name} ({events[0].detail})"]
-    more = [f"  and {len(events) - 10:,} more"] if len(events) > 10 else []
-    return [head, *(f"  {one.name}: {one.detail}" for one in events[:10]), *more]
+    return [head, *_say.first(f"  {one.name}: {one.detail}" for one in events)]
 
 
 def tips_said(tips: Sequence[str]) -> list[str]:
-    """The tips to print: each, but for the one about `date_col`, which every dataframe with a date may have, the first ten of it and how many more."""
+    """The tips to print: each, but for the one about `date_col`, which every dataframe with a date may have, the first three of it and how many more."""
     of_dates = [tip for tip in tips if "adding date_col = " in tip]
-    left_out = set(of_dates[10:])
-    more = [f"{len(of_dates) - 10:,} more dataframes have a date column and no date_col."] if left_out else []
+    left_out = set(of_dates[3:])
+    more = [f"{_say.count(len(of_dates) - 3, 'more dataframe')} {'has' if len(of_dates) == 4 else 'have'} a date column and no date_col."] if left_out else []
     return [f"Tip: {tip}" for tip in (*(tip for tip in tips if tip not in left_out), *more)]
 
 
@@ -9714,9 +9705,9 @@ def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Seque
     if wrong:
         total = len(fine) + len(wrong)
         head = f"{len(wrong)} of {_say.count(total, 'output')} {'does' if len(wrong) == 1 else 'do'} not match {where}:" if total > 1 else f"The output does not match {where}:"
-        lines = [head, *wrong, *news]
+        lines = [head, *_say.first(wrong), *_say.first(news)]
     elif fine:
-        lines = [f"{_say.count(len(fine), 'output')} {'matches' if len(fine) == 1 else 'match'} {where}{':' if news else '.'}", *news]
+        lines = [f"{_say.count(len(fine), 'output')} {'matches' if len(fine) == 1 else 'match'} {where}{':' if news else '.'}", *_say.first(news)]
     else:
         lines = [f"{_say.count(len(waiting), 'locked output')} not built yet."] if waiting else []
     if any(one.drift_source for one in checks):

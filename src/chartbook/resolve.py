@@ -1226,18 +1226,16 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
                 f"{asset_id!r} is pinned at {content_hash}, and the store at {store} does not have it. "
                 f"{_your_build_differs(asset_id, dependency.id, stood, manifest_dir)}",
             )
-        # A build of yours stands in only where the store does not have the snapshot pinned
-        build = "" if locks.has_named(listed, _snapshots_in(store), _folder_of(dependency)) else locks.build_it_said(listed, _folder_of(dependency))
+        from chartbook.store import where_said
+
         binned = locks.in_trash_said(store, pipeline, str((listed.get("location") or {}).get("commit") or ""))
         raise AssetNotPinnedError(
             asset_id,
             "not_in_store",
-            f"{asset_id!r} is pinned at {content_hash}, and the store at "
-            f"{store} does not have it. {f'{binned} ' if binned else ''}In a store shared through a synced folder, "
-            f"the likeliest cause is a sync that has not finished: wait for it, and "
-            f"read again. Otherwise run `chartbook lock inputs` in {manifest_dir}: it puts it "
-            f"back if it can, and says what to do if it cannot."
-            + (f" Or build {dependency.id!r} yourself, {build}." if build else ""),
+            f"{asset_id!r} is pinned at {content_hash[:19]}…, and is not {where_said(store)}.\n" + (f"{binned}\n" if binned else "") +
+            "In a shared store, it may not have arrived yet: wait for its sync, and read it again.\n"
+            "To put it back if that can be done, and to see what to build if not:\n"
+            f"  chartbook lock inputs{_in_its_folder(manifest_dir)}",
         )
 
     _note_the_read(manifest_dir / "chartbook.lock", locked, store)
@@ -3303,7 +3301,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
             UnrecordedReadWarning(
                 f"{asset.pipeline_id} is not known to be a dependency of this pipeline: reading its newest "
                 f"snapshot, {newest.commit[:7]}, and recording nothing. `chartbook add "
-                f"{newest.pipeline}` declares it; until then a build under `chartbook run` refuses this read.{perhaps}"
+                f"{newest.pipeline}{_in_its_folder(manifest_dir)}` declares it; until then a build under `chartbook run` refuses this read.{perhaps}"
             )
         )
         return location

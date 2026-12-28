@@ -401,7 +401,7 @@ class TestWithNoBuildOfYours:
 
     def test_it_says_the_bytes_are_not_there_as_before(self, report, student):
         checked = lock.verify(report, student)
-        assert len(checked.problems) == 3 and all("does not have it" in problem.message for problem in checked.problems)
+        assert len(checked.problems) == 3 and all(", and is not in the store at " in problem.message for problem in checked.problems)
         assert checked.stood_in == {}
 
     def test_the_check_says_it_once_and_how_to_build_it(self, report, student, work):
@@ -413,12 +413,11 @@ class TestWithNoBuildOfYours:
         assert result.exit_code == 1
         said = result.output.splitlines()
         assert said[0] == "Error: the pipeline cannot be built from its lockfile alone: 3 problems."
-        assert said[1] == (
-            f"acme/rates: 3 of its 3 pins are not in the store at {work / 'student'}, and no build of yours at {commit} stands in: "
-            f"codes, model/ar1, treasury"
-        )
-        told = "\n".join(said[2:])
-        assert f"git checkout {commit}" in told and "chartbook snapshot --as-is" in told and "CHARTBOOK_STORE" in told
+        assert said[1:3] == [
+            f"acme/rates: 3 of its 3 pins are not in the store at {work / 'student'}: codes, model/ar1, treasury", f"  No build of yours at {commit} stands in.",
+        ]
+        told = "\n".join(said[3:])
+        assert f"\n    git checkout {commit}\n    chartbook " in told and "CHARTBOOK_STORE" in told
         assert str(report.resolve().parent / "rates") in told and in_its_folder(report) in told
         # With no snapshot of it in the store, `chartbook lock inputs --update` has nothing to move to, and is not offered
         assert "chartbook lock inputs --update" not in result.output
@@ -430,10 +429,7 @@ class TestWithNoBuildOfYours:
         monkeypatch.chdir(report if typed_in == "report" else work if typed_in == "." else report / "notes")
         said = "../rates" if typed_in == "report" else str(rates.resolve())
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
-        assert f"  To build it yourself: in {said}, `git checkout" in result.output
-        with pytest.raises(AssetNotPinnedError) as raised:
-            assets.path("acme/rates:dataframe/treasury", project_dir=report)
-        assert f"yourself, in {said}, `git checkout" in str(raised.value)
+        assert f"  To build it yourself, in {said}:\n    git checkout " in result.output
 
     def test_pin_says_them_together_and_how_to_build_it(self, report, student):
         commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
@@ -448,12 +444,13 @@ class TestWithNoBuildOfYours:
         # The store has no snapshot of it: `chartbook lock inputs --update` would find none, and is not offered
         assert "chartbook lock inputs --update" not in result.output
 
-    def test_a_read_says_how_to_build_it(self, report, student):
-        commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
+    def test_a_read_names_the_command_that_says_how_to_build_it(self, report, student):
+        from chartbook.run import in_its_folder
+
         with pytest.raises(AssetNotPinnedError) as raised:
             assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "not_in_store"
-        assert f"Or build 'acme/rates' yourself, in {report.resolve().parent / 'rates'}, `git checkout {commit}` and `chartbook snapshot --as-is`" in str(raised.value)
+        assert str(raised.value).endswith(f"and to see what to build if not:\n  chartbook lock inputs{in_its_folder(report)}")
 
     def test_the_pinned_snapshot_with_its_file_lost_is_no_build_of_yours(self, report, work):
         """The author's own store, a file gone from it: what is said is that it is not there, not that a build differs."""
@@ -475,7 +472,7 @@ class TestWithNoBuildOfYours:
         checked = lock.verify(report, student)
         # The table of codes and the model are there by their bytes; the yields are not, and nothing stands in
         (problem,) = checked.problems
-        assert problem.asset == "acme/rates:treasury" and "does not have it" in problem.message
+        assert problem.asset == "acme/rates:treasury" and ", and is not in the store at " in problem.message
         # The store has a snapshot of it, of that other commit: `chartbook lock inputs --update` has one to move to
         assert checked.not_in_store["acme/rates"][-2:] == ["  To move the pin to a snapshot the store has:", f"    chartbook lock inputs --update acme/rates{in_its_folder(report)}"]
 
@@ -739,9 +736,9 @@ class TestWhereTheStoreHasThePinnedSnapshot:
         checked = lock.verify(report, author)
         (problem,) = checked.problems
         assert problem.kind == "not_in_store" and checked.stood_in == {}
-        assert checked.not_in_store["acme/rates"][0].endswith(", which has the snapshot it is of: treasury")
+        assert checked.not_in_store["acme/rates"][1].startswith("  The snapshot it is of is there.")
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
-        assert result.exit_code == 1 and "your" not in result.output and "wait for the sync to finish" in result.output
+        assert result.exit_code == 1 and "your" not in result.output and "its sync may not be done" in result.output
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 1 and "  lost: treasury" in result.output and "your" not in result.output
         with pytest.raises(AssetNotPinnedError) as raised:
@@ -866,7 +863,7 @@ class TestLineageOfWhatReadAStandIn:
         gaps = snapshot.lineage_gaps(report, student)
         assert len(gaps) == 2, gaps
         assert gaps[0].startswith("acme/zeta: its one pin is not in the store at ")
-        assert gaps[1].startswith("acme/rates: the lockfile pins its snapshot at ") and "has no such snapshot" in gaps[1]
+        assert gaps[1].startswith("acme/rates: the lockfile pins its snapshot at ") and ", which is not in the store at " in gaps[1]
 
 
 class TestAVersionPinnedByItsLabel:
@@ -1041,6 +1038,5 @@ class TestWhatTheSecondReviewFound:
         pinned = lock.read_lock(report).assets["acme/rates:codes"]
         _rebuild(rates, student, _yields(48))
         _cut_short(student, pinned["content_hash"])
-        header = lock.verify(report, student).not_in_store["acme/rates"][0]
-        assert header.endswith(", and no build is read in its place while codes is in the store in part: treasury")
-        assert "no build of yours" not in header
+        header, why, *_ = lock.verify(report, student).not_in_store["acme/rates"]
+        assert header.endswith(": treasury") and why == "  No build is read in its place while codes is in the store in part."

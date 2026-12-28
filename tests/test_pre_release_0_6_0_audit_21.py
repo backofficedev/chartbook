@@ -553,45 +553,45 @@ class TestAudit21TheSitesNameMaintainerAndCopyright:
 
 
 class TestAudit21WhyAVersionsSiteCouldNotBeBuilt:
-    OUTPUT = (
-        "Warning: something earlier\n"
-        "Error: Field contains invalid characters\n"
-        "  File: {file}\n"
-        "  Field: project.name\n"
-        "  Value: 'Evil <b>name</b>'\n"
-        "\n"
-        "Hint: Letters of any script are allowed. Remove quotes, semicolons, parentheses, or other special characters.\n"
-    )
+    """The build writes it to a file that the catalog's build names; what it prints is for a person."""
 
-    def test_it_is_the_error_with_its_field_and_file_and_not_the_hint(self, tmp_path):
-        from chartbook import versions
+    @pytest.fixture
+    def why(self, tmp_path, monkeypatch, capsys):
+        from chartbook import errors, versions
 
-        said = versions._what_the_build_said(self.OUTPUT.format(file=tmp_path / "chartbook.toml"), tmp_path)
-        assert said == "Field contains invalid characters: field project.name, value 'Evil <b>name</b>', in its chartbook.toml"
-        assert "Hint" not in said and str(tmp_path) not in said
+        told = tmp_path / "why.txt"
+        monkeypatch.setenv(errors.WHY_ENV_VAR, str(told))
 
-    def test_a_missing_file_is_named(self, tmp_path):
-        from chartbook import versions
+        def of(error=None, printed=""):
+            if error is not None:
+                with pytest.raises(SystemExit):
+                    error.exit_with_message()
+                printed = capsys.readouterr().err
+            return versions._why_the_build_stopped(told, printed, tmp_path)
+        return of
 
-        output = (
-            "Error: Missing source files referenced in chartbook.toml\n\n"
-            "The following files were not found:\n"
-            f"  - Readme: {tmp_path / 'README.md'}\n"
-            "    Referenced by: readmes.. in pipeline news\n"
-            f"  - Chart: {tmp_path / '_output' / 'c.html'}\n"
-            "    Referenced by: charts.c in pipeline news\n"
+    def test_it_is_the_error_with_its_field_and_file_and_not_the_hint(self, why, tmp_path):
+        from chartbook.errors import ValidationError
+
+        error = ValidationError("Field contains invalid characters", "project.name", "Evil <b>name</b>", "Remove quotes, or other special characters.")
+        assert why(error.to_chartbook_error(tmp_path / "chartbook.toml")) == (
+            "Field contains invalid characters: field project.name, value 'Evil <b>name</b>', in its chartbook.toml"
         )
-        said = versions._what_the_build_said(output, tmp_path)
-        assert said == "Missing source files referenced in chartbook.toml: its README.md is not there (and 1 more)"
 
-    def test_an_error_of_one_line_and_no_error_at_all(self, tmp_path):
-        from chartbook import versions
+    @pytest.mark.parametrize("more, said", [(0, ""), (1, " (and 1 more)"), (1200, " (and 1,200 more)")])
+    def test_a_missing_file_is_named(self, why, tmp_path, more, said):
+        from chartbook.errors import MissingFile, MissingSourceFilesError
 
-        assert versions._what_the_build_said("Error: dataframe 'extra' must have either docs_path or docs.\n", tmp_path) == (
+        missing = [MissingFile(tmp_path / "README.md", "readme", "", "news")]
+        missing += [MissingFile(tmp_path / "_output" / f"{number}.html", "chart", f"c{number}", "news") for number in range(more)]
+        assert why(MissingSourceFilesError(missing)) == f"its README.md is not there{said}"
+
+    def test_an_error_of_one_line_and_no_error_at_all(self, why):
+        assert why(printed="Warning: old.\nError: dataframe 'extra' must have either docs_path or docs.\nGive it one.\n") == (
             "dataframe 'extra' must have either docs_path or docs"
         )
-        assert versions._what_the_build_said("Traceback\n  somewhere\nKeyError: 'x'\n", tmp_path) == "KeyError: 'x'"
-        assert versions._what_the_build_said("", tmp_path) == "the build failed"
+        assert why(printed="Traceback\n  somewhere\nKeyError: 'x'\n") == "KeyError: 'x'"
+        assert why() == "the build failed"
 
     def test_the_page_says_it_once(self, tmp_path):
         from types import SimpleNamespace

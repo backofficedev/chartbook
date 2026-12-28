@@ -388,7 +388,7 @@ def _not_shown_from_the_index(missing_files: list, project_dir) -> list:
     return kept
 
 
-def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) -> list[str] | None:
+def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool, project_dir: Path) -> list[str] | None:
     """What to do about missing files, a line each, for the error that lists them.
 
     A catalog takes the error's own hint, which offers --no-strict. A lone
@@ -404,7 +404,7 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) 
         return ["This version's snapshot does not hold them."]
     if manifest["project"]["type"] != "pipeline":
         return None
-    hint = ["Ensure these files exist or update the paths in chartbook.toml."]
+    hint = ["Put them there, or correct the paths in chartbook.toml."]
     if any(missing.file_type in OUTPUT_FILE_TYPES for missing in missing_files):
         if after_build:
             hint.append(
@@ -422,11 +422,16 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) 
                 "models listed. Give it a step that does: in a project made by `chartbook init`, a task in dodo.py."
             )
         elif manifest["project"].get("build"):
-            hint.append(
-                "`chartbook run` runs the build script, which makes data, charts, notebooks "
-                "and models. Then type `chartbook docs build` again, where the script does not."
-            )
+            hint += _to_build(project_dir)
     return hint
+
+
+def _to_build(project_dir: Path) -> list[str]:
+    """The lines that say how a pipeline's outputs are built, and its site after them."""
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(project_dir)
+    return ["To build the data, charts, notebooks and models, and then the site:", f"  chartbook run{there}", f"  chartbook docs build{there}"]
 
 
 def _say_not_built_yet(manifest: dict, missing_files: list, project_dir: Path) -> None:
@@ -447,7 +452,7 @@ def _say_not_built_yet(manifest: dict, missing_files: list, project_dir: Path) -
         except ValueError:
             return str(path)
 
-    listed = [f"  - {missing.file_type}: {shown(missing.file_path)}" for missing in missing_files]
+    listed = _say.first(f"  {missing.file_type}: {shown(missing.file_path)}" for missing in missing_files)
     if untrusted_source():
         click.echo(
             "\n".join(
@@ -463,9 +468,9 @@ def _say_not_built_yet(manifest: dict, missing_files: list, project_dir: Path) -
     ]
     lines += listed
     if manifest["project"].get("build"):
-        lines.append("`chartbook run` runs its build script. `chartbook docs build` renders the site.")
+        lines += _to_build(project_dir)
     else:
-        lines.append("Build them, then run `chartbook docs build` again.")
+        lines += ["Build them, and then the site again:", _to_build(project_dir)[-1]]
     lines.append("With --strict, this is an error.")
     click.echo("\n".join(lines), err=True)
 
@@ -578,7 +583,7 @@ def generate_docs(
 
     # A catalog's site shows the rest of its pipelines where several projects have one's ID
     for error in without_several(manifest):
-        _say.warning(_say.plain(error.said(left_out=True, catalog=_say.near(Path(project_dir) / "catalog.toml"))))
+        _say.warning(_say.plain(error.said(left_out=True, catalog=_say.near(Path(project_dir) / "catalog.toml"), at=Path(project_dir) / "catalog.toml")))
     # The look, read once: a manifest that sets its own stops the build here, before anything else
     site_writer = site_look_of(manifest)["writer"]
     pipeline_theme = manifest["project"]["type"]
@@ -621,7 +626,7 @@ def generate_docs(
         _say_not_built_yet(manifest, missing_files, project_dir)
     elif missing_files:
         error = MissingSourceFilesError(
-            missing_files, hint=_missing_files_hint(manifest, missing_files, after_build)
+            missing_files, hint=_missing_files_hint(manifest, missing_files, after_build, project_dir)
         )
         if strict is not False:
             # Raise error and exit

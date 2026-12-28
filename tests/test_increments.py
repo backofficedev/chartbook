@@ -414,7 +414,7 @@ class TestDamaged:
         for reader in readers:
             with pytest.raises(AssetNotPinnedError) as refused:
                 data.path("acme/rates:treasury", project_dir=reader)
-            assert "does not have it" in str(refused.value) or "not fully synced" in str(refused.value)
+            assert "is not in the store at " in str(refused.value) or "not fully synced" in str(refused.value)
 
     def test_the_one_it_builds_on_gone(self, kept, store):
         import shutil

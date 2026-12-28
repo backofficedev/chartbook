@@ -14,7 +14,6 @@ from click.testing import CliRunner
 from chartbook.cli import main
 from chartbook.errors import DependencyNotDeclaredError
 from chartbook.missing import _quoted
-from chartbook.versions import _what_the_build_said
 from tests.every_command import Line
 
 
@@ -148,16 +147,137 @@ class TestHundredsOfThem:
         said = _typed(many, "lock outputs --as-is", where="up").splitlines()
         assert re.fullmatch(r"Locked 20\d outputs in chartbook.lock:", said[0])
         assert said[11] == f"  and {int(said[0].split()[1]) - 10} more"
-        assert len(said) == 23 and all(line.startswith("Tip: ") for line in said[12:]) and re.fullmatch(r"Tip: 19\d more dataframes have a date column and no date_col\.", said[-1])
+        assert len(said) == 16 and all(line.startswith("Tip: ") for line in said[12:]) and re.fullmatch(r"Tip: 19\d more dataframes have a date column and no date_col\.", said[-1])
 
     def test_the_names_a_dependency_has(self, many):
         listed = next(line for line in _typed(many, "path acme/up:dataframe/none", code=1).splitlines() if line.startswith("Its dataframes"))
         assert listed.count(",") == 9 and re.search(r" and 19\d more\.$", listed)
 
+    def test_the_names_this_project_has(self, many):
+        listed = _typed(many, "path dataframe/none", where="up", code=1).splitlines()[-1]
+        assert listed.count(",") == 9 and re.fullmatch(r"Declared now: dataframes: .* and 19\d more", listed)
+
+    def test_what_is_not_built(self, many):
+        """The one that took days first, wherever its name comes: `chartbook restore` puts it back."""
+        manifest = many.up / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("[dataframes.costly]", "[dataframes.very_costly]"), encoding="utf-8", newline="\n")
+        for file in ("returns.parquet", "costly.csv"):
+            (many.up / "_data" / file).unlink()
+        said = _typed(many, "run --check", where="up").splitlines()
+        listed = [line for line in said if " path: not built yet: " in line]
+        assert len(listed) == 10 and "[dataframes.very_costly]" in listed[0] and listed[0].endswith("puts it back where the store has a version of it")
+        assert said[said.index(listed[-1]) + 1] == "  and 192 more" and "; 202 outputs are not built yet)" in said[0]
+        assert re.search(r"(Left out, not built yet: acme/up:\S+ \(\S+\)\n){10}  and 192 more\n", _typed(many, "create-data-glimpses", where="up"))
+
     def test_the_files_a_site_lacks(self, many):
         (many.up / "_data" / "returns.parquet").unlink()
-        said = _typed(many, "docs build -f", where="up", code=1)
-        named = re.search(r"\n  and (\d+) more\n", said)
-        assert said.count("  - ") == 10 and int(named[1]) >= 190
-        # What a catalog says of a version whose site could not be built counts them all
-        assert _what_the_build_said(said, many.up).endswith(f" (and {int(named[1]) + 9} more)")
+        for where, there, gone in (("up", "", "_data/returns.parquet"), ("out", " --project-dir {here}/up", None)):
+            said = _typed(many, f"docs build -f{there}", where=where, code=1).splitlines()
+            first = said.index(next(line for line in said if line.startswith("Error: ")))
+            assert re.fullmatch(r"Error: 20\d files that the chartbook.toml of acme/up names are not there\.", said[first])
+            assert re.fullmatch(r"  dataframes\.returns\.path +(\S.*)", said[first + 1])[1] == (gone or str(many.up / "_data" / "returns.parquet"))
+            assert re.fullmatch(r"  and 19\d more", said[first + 11])
+            folder = f" --project-dir {_quoted(many.up)}" if there else ""
+            assert said[first + 12:] == [
+                "Put them there, or correct the paths in chartbook.toml.", "To build the data, charts, notebooks and models, and then the site:",
+                f"  chartbook run{folder}", f"  chartbook docs build{folder}",
+            ]
+
+
+class TestAPinNoStoreHas:
+    """Said once for the pipeline the pins are of: what is wrong, then each way on, with its command alone on its line."""
+
+    @pytest.fixture
+    def away(self, computer):
+        for store in (computer.default, computer.team):
+            store.rename(store.with_name(f"{store.name}-away"))
+        return computer
+
+    LACKS = "acme/up: 3 of its 3 pins are not in your stores (default, team, course): costly, parts, returns"
+
+    @pytest.mark.parametrize("args, who", [("lock --check", ""), ("run --frozen", "acme/study: ")])
+    def test_each_command_is_on_its_own_line(self, away, args, who):
+        said = _typed(away, args, code=1)
+        assert f"\n{who}{self.LACKS}\n" in said and said.count("costly") == 1
+        assert "`" not in said[said.index(self.LACKS):], "no command inside a sentence"
+        made = [one for one in _next(said) if one.startswith("git checkout ")]
+        assert len(made) == 1 and _next(said)[:1] == ["chartbook store add NAME FOLDER"] and _next(said)[-1] == "chartbook run"
+
+    def test_in_json_each_pin_has_what_to_do(self, away):
+        ended = away.run(Line("lock inputs --check --json"))
+        problems = json.loads(ended.said[ended.said.index("\n{") :])["result"]["inputs_check"]["problems"]
+        assert len(problems) == 3 and all("\n  chartbook store add NAME FOLDER\n" in one["hint"] for one in problems)
+
+    def test_an_audit_says_it_once_and_not_under_every_claim(self, away):
+        said = _typed(away, "audit")
+        assert said.count(self.LACKS) == 1 and said.count("it rests on pins that do not hold: see below") > 1
+        assert "\n  chartbook lock inputs --check\n" in said
+
+    def test_a_lineage_names_the_command_that_says_what_to_do(self, away):
+        assert _next(_typed(away, "lineage")) == ["chartbook lock inputs --check"]
+        assert _next(_typed(away, "lineage --project-dir {here}/study", where="out")) == [f"chartbook lock inputs --check --project-dir {_quoted(away.study)}"]
+
+    def test_a_store_that_is_away_can_be_taken_out(self, away):
+        said = _typed(away, "store gc --dry-run", code=1)
+        assert "`" not in said and any(one.startswith("chartbook store remove ") for one in _next(said)), said
+
+
+class TestRecordsThatCannotBeRead:
+    @pytest.fixture
+    def damaged(self, computer):
+        for record in [*computer.default.rglob("snapshot.json"), *computer.team.rglob("snapshot.json")]:
+            record.chmod(0o644)
+            record.write_text("{not json", encoding="utf-8")
+        return computer
+
+    @pytest.mark.parametrize("args", ["ls versions", "store ls", "catalog build"])
+    def test_what_to_do_is_said_once(self, damaged, args):
+        said = _typed(damaged, args)
+        assert said.count("_chartbook") == 7 and said.count("sync") == 1, said
+
+    def test_with_one_of_them_it_is_a_sentence(self, computer):
+        record = next(computer.team.rglob("snapshot.json"))
+        record.chmod(0o644)
+        record.write_text("{not json", encoding="utf-8")
+        assert _typed(computer, "ls versions").count("Warning: Cannot read the snapshot") == 1
+
+
+class TestAnotherCatalog:
+    """A command that leaves a pipeline out names the catalog, where it is not the one read unasked."""
+
+    @pytest.fixture
+    def other(self, computer):
+        catalog = computer.here / "more" / "catalog.toml"
+        catalog.parent.mkdir(exist_ok=True)
+        catalog.write_text((computer.default.parent / "catalog.toml").read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+        return catalog
+
+    def test_a_pipeline_named_by_its_last_part(self, computer, other):
+        assert _next(_typed(computer, "catalog disable lone", code=1)) == ["chartbook catalog disable acme/lone"]
+        assert _next(_typed(computer, "catalog disable lone --catalog {here}/more/catalog.toml", code=1)) == [f"chartbook catalog disable acme/lone --catalog {_quoted(other)}"]
+
+    def test_one_id_in_two_projects(self, computer, other):
+        from chartbook.hubs import to_leave_out
+
+        assert to_leave_out("acme/lone", other).endswith(f" acme/lone --catalog {_quoted(other)}")
+
+    def test_one_that_is_no_toml_is_named(self, computer):
+        (computer.here / "more").mkdir(exist_ok=True)
+        (computer.here / "more" / "catalog.toml").write_text("[stores\n", encoding="utf-8")
+        said = _typed(computer, "config --catalog {here}/more/catalog.toml", where="out", code=1)
+        assert "catalog.toml is not valid TOML: " in said
+
+
+class TestWhereThereIsNone:
+    def test_a_store_with_no_snapshot_says_so_under_its_name(self, computer):
+        assert re.search(r"(?m)^course .*\n  No snapshots yet\.$", _typed(computer, "store ls"))
+
+    def test_a_lineage_with_no_snapshot_upstream_counts_none(self, computer):
+        said = _typed(computer, "lineage")
+        assert "0 snapshots" not in said and re.search(r"No gaps: \d+ snapshots? upstream\.", said)
+
+
+def test_a_pipeline_that_is_read_and_not_declared_is_added_to_this_project(computer):
+    """The warning that nothing records the read, with the command that declares it."""
+    assert "`chartbook add acme/lone` declares it" in _typed(computer, "path acme/lone:dataframe/few")
+    assert f"`chartbook add acme/lone --project-dir {_quoted(computer.study)}` declares it" in _typed(computer, "path acme/lone:dataframe/few --project-dir {here}/study", where="out")

@@ -62,7 +62,6 @@ def test_a_missing_file_says_where_chartbook_toml_names_it():
             MissingFile(file_path="/p/README.md", file_type="readme", item_id="./README.md", pipeline_id="acme/p"),
         ]
     )
-    said = error.format_cli_message() if hasattr(error, "format_cli_message") else str(error)
-    assert "charts.c1.docs_path" in said and "Chart write-up" in said
-    assert "project.readme" in said
-    assert "chart_docss" not in said and "readmes." not in said
+    assert error.format_cli_message().splitlines()[:3] == [
+        "2 files that the chartbook.toml of acme/p names are not there.", "  charts.c1.docs_path   /p/c1.md", "  project.readme        /p/README.md",
+    ]

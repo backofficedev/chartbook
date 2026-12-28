@@ -497,16 +497,31 @@ class SeveralProjects(ValueError):
         self.projects = projects
         super().__init__(self.said())
 
-    def said(self, left_out: bool = False, catalog: str = "catalog.toml") -> str:
+    def said(self, left_out: bool = False, catalog: str = "catalog.toml", at=None) -> str:
         """The pipeline's ID and what is wrong, the line that names each project, and what to do.
 
         :param left_out: Whether the rest is listed all the same.
         :param catalog: The file to write the line in, as it is shown.
+        :param at: That file, for the command that leaves the pipeline out.
         """
         pipeline = self.pipeline
         lines = [f"{pipeline}{' is left out' if left_out else ''}: {self.why}.", f"To choose one, write its line in {catalog}, under the first:"]
         lines += [f'  [pipelines."{pipeline}"]', *(f"  {one['line']}  # {snapshot.said_of_claiming(one)}" for one in self.projects)]
-        return "\n".join([*lines, "Or leave the pipeline out of the catalog:", f"  chartbook catalog disable {pipeline}"])
+        return "\n".join([*lines, "Or leave the pipeline out of the catalog:", f"  {to_leave_out(pipeline, at)}"])
+
+
+def to_leave_out(pipeline: str, catalog=None) -> str:
+    """The command that leaves a pipeline out of a catalog, which it names where that is not the one a command reads unasked."""
+    from pathlib import Path
+
+    from chartbook.config import get_default_catalog_path
+    from chartbook.missing import _quoted
+
+    try:
+        named = catalog is not None and Path(catalog).resolve() != Path(get_default_catalog_path() or "").resolve()
+    except (ValueError, OSError):  # settings that cannot be read: naming it is right whatever they say
+        named = True
+    return f"chartbook catalog disable {_quoted(pipeline)}{f' --catalog {_quoted(catalog)}' if named else ''}"
 
 
 def without_several(manifest: dict) -> list:

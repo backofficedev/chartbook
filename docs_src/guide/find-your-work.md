@@ -106,7 +106,7 @@ chartbook.toml: OK (1 dataframe, 1 chart)
 
 The tutorial's repositories keep `chartbook.lock` out of git, so leave the `git add` out there.
 
-An empty field stops nothing. A warning is advice, and the check still passes. A misspelled key is one: the warning names the key that is closest. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either. A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
+An empty field stops nothing. A warning is advice, and the check still passes. A misspelled key is one: the warning names the key that is closest. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. An output that is not there is listed as `not built yet`, which is no error either: ten of them, and how many more. A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
 
 To see what is in the data, type `chartbook create-data-glimpses`. It writes `data_glimpses.md` in the current folder, with the columns, their types, sample values and statistics of each dataframe that you declared. It is for you, or for an assistant, to read: `--no-samples` leaves the values out.
 
