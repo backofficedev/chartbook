@@ -35,6 +35,7 @@ runs at the start of every command.
 
 from __future__ import annotations
 
+import io
 import ntpath
 import os
 import posixpath
@@ -559,8 +560,93 @@ def _run_here() -> int:
         raise
 
 
+class _UntilItsReaderGoes(io.RawIOBase):
+    """Standard output or standard error, where that is a pipe: once what reads it has stopped (``| head``), the rest goes nowhere.
+
+    A command goes on to its end then, and has the exit code that it would
+    have had. Any other error is raised as it was.
+    """
+
+    def __init__(self, file: io.FileIO) -> None:
+        super().__init__()
+        self._file, self.name, self.mode = file, file.name, file.mode
+
+    def write(self, data) -> Optional[int]:
+        try:
+            return self._file.write(data)
+        except OSError as error:
+            if not _says_the_reader_is_gone(error, self.fileno()):
+                raise
+        nowhere = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(nowhere, self.fileno())  # for the programs that the command starts too
+        finally:
+            os.close(nowhere)
+        return self._file.write(data)
+
+    def fileno(self) -> int:
+        return self._file.fileno()
+
+    def isatty(self) -> bool:
+        return False
+
+    def writable(self) -> bool:
+        return True
+
+
+def _says_the_reader_is_gone(error: OSError, descriptor: int) -> bool:
+    """Whether a write failed because nothing reads the pipe any more.
+
+    Windows says ``EINVAL`` of it, as of much else: the pipe is asked again
+    there by a call that says which.
+    """
+    import errno
+
+    if isinstance(error, BrokenPipeError):
+        return True
+    if sys.platform != "win32" or error.errno != errno.EINVAL:
+        return False
+    import _winapi
+    import msvcrt
+
+    try:
+        _winapi.WriteFile(msvcrt.get_osfhandle(descriptor), b"")
+    except BrokenPipeError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def _outlive_the_reader() -> None:
+    """Have this process go on once what reads its output has stopped: standard output and standard error, each by itself, and only one that is a pipe."""
+    from stat import S_ISFIFO, S_ISSOCK
+
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        try:
+            raw = getattr(stream.buffer, "raw", stream.buffer)
+            if type(raw) is not io.FileIO or type(stream) is not io.TextIOWrapper:
+                continue
+            kind = os.fstat(raw.fileno()).st_mode
+            if not S_ISFIFO(kind) and not S_ISSOCK(kind):
+                continue
+            stream.flush()
+        except (AttributeError, OSError, ValueError):
+            continue  # none, or one that a test put there
+        own = _UntilItsReaderGoes(raw)
+        # Python's own has no buffer where it was started with `-u`
+        put = io.TextIOWrapper(
+            own if raw is stream.buffer else io.BufferedWriter(own),
+            encoding=stream.encoding, errors=stream.errors, line_buffering=stream.line_buffering, write_through=stream.write_through,
+        )
+        put.mode = "w"
+        setattr(sys, name, put)
+
+
 def main() -> int:
     """What ``chartbook`` runs."""
+    _outlive_the_reader()
     arguments = sys.argv[1:]
     asks_version = arguments == ["--version"]
     try:
