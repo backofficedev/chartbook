@@ -26,7 +26,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional, Union
+from typing import Any, Mapping, Optional, Sequence, Union
 
 import tomlkit
 
@@ -115,6 +115,49 @@ def _normalize_datetime(value: _dt.datetime) -> str:
     if dt_utc.microsecond:
         return dt_utc.strftime("%Y-%m-%dT%H:%M:%S.%f").rstrip("0") + "Z"
     return dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _time_said(review: Mapping[str, Any]) -> tuple[str, bool]:
+    """A review's ``reviewed_at`` in UTC, as text that sorts, and whether it is a day alone; ``("", False)`` where it says no time."""
+    said = (review.get("fields") or {}).get("reviewed_at")
+    text = said.strip() if isinstance(said, str) else ""
+    try:
+        # Python 3.10 reads neither a Z nor one digit of a second's fraction
+        moment = _dt.datetime.fromisoformat(re.sub(r"\.\d+", "", text).replace("Z", "+00:00"))
+    except ValueError:
+        return "", False
+    moment = moment.replace(tzinfo=_dt.timezone.utc) if moment.tzinfo is None else moment
+    try:
+        shown = moment.astimezone(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    except (OverflowError, ValueError):
+        return "", False
+    return shown.rjust(19, "0"), len(text) == 10
+
+
+def when_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
+    """When each of *revs*, records in the order of their files, was said: text that sorts, two of one time by their place.
+
+    By ``reviewed_at``. A review file is only added to, so a review that
+    gives no time was said after the one above it; and one that gives a day
+    alone, after one above it of that day.
+    """
+    found: list[str] = []
+    above: dict[Any, str] = {}
+    for review in revs:
+        file = (review.get("pipeline"), review.get("source_path"))
+        before = above.get(file, "")
+        at, day_alone = _time_said(review)
+        if not at or (day_alone and before[:10] == at[:10]):
+            at = before
+        above[file] = at
+        found.append(at)
+    return found
+
+
+def newest_first(revs: Sequence[Mapping[str, Any]]) -> list:
+    """*revs*, records in the order of their files, the last said first (:func:`when_said`)."""
+    at = when_said(revs)
+    return [revs[i] for i in sorted(range(len(revs)), key=lambda i: (at[i], i), reverse=True)]
 
 
 def normalize_review_value(value: Any, *, where: str = "review") -> Any:

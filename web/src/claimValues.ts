@@ -24,7 +24,7 @@ export function fmtNum(v: unknown, counted = false): string {
   if (v == null) return "—";
   if (typeof v === "boolean") return v ? "true" : "false";
   if (typeof v === "number") {
-    if (Number.isInteger(v)) return (counted ? v.toLocaleString("en-US") : String(v));
+    if (Number.isInteger(v)) return (counted && Math.abs(v) < 1e21 ? v.toLocaleString("en-US") : String(v));
     if (Math.abs(v) > 0 && Math.abs(v) < 1e-4) return v.toPrecision(4);
     return String(v);
   }
@@ -131,9 +131,21 @@ export function columnHead(col: string, units: Record<string, unknown> | undefin
   return typeof unit === "string" && unit ? `${col} (${unit})` : col;
 }
 
-/** A model's score: a number to four decimals at most, with no zeros it does not need; a word, or true or false, as it is. */
+/**
+ * A number in short, for a score or a cell of a dataset: to four decimals, with no zeros it does not need; to four
+ * figures where four decimals leave fewer (0.000149, not 0.0001); and never as a whole number it is not (an R² of
+ * 0.99996 is not 1).
+ */
+export function shortNumber(v: number, useGrouping = true): string {
+  const size = Math.abs(v);
+  let places = size && size < 0.1 ? Math.min(3 - Math.floor(Math.log10(size)), 20) : 4;
+  if (!Number.isInteger(v)) while (places < 8 && Number.isInteger(Number(v.toFixed(places)))) places++;
+  return v.toLocaleString("en-US", { maximumFractionDigits: places, useGrouping });
+}
+
+/** A model's score: a number in short; a word, or true or false, as it is. */
 export function fmtScore(v: unknown): string {
   if (typeof v !== "number") return cellText(v);
   if (v && Math.abs(v) < 1e-4) return String(Number(v.toPrecision(4)));
-  return v.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  return shortNumber(v);
 }

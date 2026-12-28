@@ -33,7 +33,7 @@ range = { min = 0, max = 25 }
 - Everywhere else (notes, site pages, write-ups, notebook Markdown), use `cb:` with the asset kind: `cb:dataframe/yields`, `cb:claim/peak_10y#peak`, `cb:table/fit#ols/beta`.
 - `?tol=0.05` widens the numeric match tolerance.
 - `?as=bps` checks against a converted value when the stored value has a unit.
-- `?scale=100` checks a unitless value multiplied by that factor (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`). A value with a unit takes `?as=`, never `?scale=`.
+- `?scale=100` checks a unitless value multiplied by that factor (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`). A value with a unit ChartBook converts takes `?as=`, never `?scale=`; one whose unit is a label takes `?scale=`.
 - Only digits are checked; a label with no digit (`[the peak](#peak)`) checks only that the key exists. Mixing digits and words (`[about 5 percent](#peak)`) is refused.
 - A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
 
@@ -89,7 +89,7 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 | `value` (default) | these exact numbers | the data changes, or the definition changes (write-up included) |
 | `definition` | the method: text, lineage, units, and checks | the definition changes; a data refresh leaves it current |
 
-- **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
+- **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash. A review written by hand with no `reviewed_at` counts as later than the one above it, so a rejection added below an approval takes it back.
 - **Policies (`[[policy.reviews]]` and `[policy.units]`):**
 
 ```toml

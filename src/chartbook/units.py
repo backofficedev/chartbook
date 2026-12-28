@@ -926,6 +926,11 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
                     ),
                 )
     elif tail:
+        if tail.startswith("/"):
+            return ParsedLabel(
+                kind="mixed", raw=label,
+                error=f"{label!r} is no one number: write a fraction as its decimal ('0.5'), and a period after its unit ('0.34 pct/mo').",
+            )
         # Must parse as a known built-in unit (not arbitrary prose words!)
         try:
             candidate = parse_unit(tail)
@@ -1186,8 +1191,9 @@ def check_prose_match(
                 expected = convert(stored_value, src_spec, parsed.unit, allow_strip_period=True)
                 disp_unit = parsed.unit.canonical
             else:
-                # Bare number in brackets against a typed stored value: compare at scale 1 in stored unit
-                expected = _to_fraction(stored_value)
+                # Bare number in brackets against a typed stored value: compare at scale 1 in stored unit,
+                # or, where the unit is a label that nothing converts, by the ?scale= asked for
+                expected = _to_fraction(stored_value) * (_to_fraction(q["scale"]) if "scale" in q else 1)
                 disp_unit = src_spec.canonical
         else:
             # Untyped stored value: scale 1, or explicit ?scale=<k>

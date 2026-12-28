@@ -39,17 +39,21 @@ def leaves(values: Any, prefix: str = "") -> list[tuple[str, Any]]:
     return out
 
 
-def fmt_num(v: Any) -> str:
-    """A number as a values view writes it (``fmtNum``): an integer with commas, a tiny one to four figures."""
+def fmt_num(v: Any, counted: bool = False) -> str:
+    """A number as a values view writes it (``fmtNum``): a tiny one to four figures.
+
+    A whole one has its thousands grouped only where it is *counted*, or
+    has a unit: a year or a ZIP code is no amount.
+    """
     if v is None:
         return "—"
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
-        return f"{v:,}"
+        return f"{v:,}" if counted else str(v)
     if isinstance(v, float):
-        if math.isfinite(v) and v.is_integer():
-            return f"{int(v):,}"
+        if v.is_integer() and abs(v) < 1e21:
+            return f"{int(v):,}" if counted else str(int(v))
         if 0 < abs(v) < 1e-4:
             # four figures, as JavaScript's toPrecision(4) writes them
             if abs(v) >= 1e-6:
@@ -83,31 +87,32 @@ def cell_text(v: Any) -> str:
 def value_row(part: str, v: Any) -> dict:
     """A leaf as a row of a values view (``valueRow``): its part, value as text, unit, and details (SE, CI, p, n, bounds)."""
     details: list[str] = []
+    amount = isinstance(v, dict) and bool(v.get("unit"))
     if is_estimate(v):
         if v.get("se") is not None:
-            details.append(f"SE {fmt_num(v['se'])}")
+            details.append(f"SE {fmt_num(v['se'], amount)}")
         ci = v.get("ci")
         if isinstance(ci, list) and len(ci) == 2:
-            details.append(f"CI [{fmt_num(ci[0])}, {fmt_num(ci[1])}]")
+            details.append(f"CI [{fmt_num(ci[0], amount)}, {fmt_num(ci[1], amount)}]")
         if v.get("p_value") is not None:
             details.append(f"p = {fmt_num(v['p_value'])}")
         if v.get("n") is not None:
-            details.append(f"n = {fmt_num(v['n'])}")
+            details.append(f"n = {fmt_num(v['n'], True)}")
         if v.get("bounds"):
             details.append(f"bounds {cell_text(v['bounds'])}")
         unit = v["unit"] if isinstance(v.get("unit"), str) else ""
-        return {"part": part, "value": fmt_num(v["value"]), "unit": unit, "details": details}
+        return {"part": part, "value": fmt_num(v["value"], amount), "unit": unit, "details": details}
     if is_vector(v):
         if v.get("bounds"):
             details.append(f"bounds {cell_text(v['bounds'])}")
         unit = v["unit"] if isinstance(v.get("unit"), str) else ""
         vec = v["values"]
         if isinstance(vec, dict):
-            shown = ", ".join(f"{label}: {fmt_num(x)}" for label, x in vec.items())
+            shown = ", ".join(f"{label}: {fmt_num(x, amount)}" for label, x in vec.items())
         elif isinstance(vec, list):
-            shown = "[" + ", ".join(fmt_num(x) for x in vec) + "]"
+            shown = "[" + ", ".join(fmt_num(x, amount) for x in vec) + "]"
         else:
-            shown = fmt_num(vec)
+            shown = fmt_num(vec, amount)
         return {"part": part, "value": shown, "unit": unit, "details": details}
     if isinstance(v, list):
         return {"part": part, "value": "[" + ", ".join(fmt_num(x) for x in v) + "]", "unit": "", "details": details}
@@ -153,13 +158,15 @@ def part_value(record: dict, part: str) -> Optional[str]:
             rest = part[len(p) + 1:]
             if is_estimate(v) and rest in v and "/" not in rest:
                 # a field of an estimate (ols/beta/se): the SE is in the estimate's unit
-                return _with_unit(f"{rest} {cell_text(v[rest])}", v.get("unit") if rest in ("se", "value", "ci") else None)
+                unit = v.get("unit") if rest in ("se", "value", "ci") else None
+                shown = cell_text(v[rest]) if isinstance(v[rest], (list, dict, str)) else fmt_num(v[rest], bool(unit) or rest == "n")
+                return _with_unit(f"{rest} {shown}", unit)
             if is_vector(v):
                 vec = v["values"]
                 if isinstance(vec, dict) and rest in vec:
-                    return _with_unit(fmt_num(vec[rest]), v.get("unit"))
+                    return _with_unit(fmt_num(vec[rest], bool(v.get("unit"))), v.get("unit"))
                 if isinstance(vec, list) and rest.isdigit() and int(rest) < len(vec):
-                    return _with_unit(fmt_num(vec[int(rest)]), v.get("unit"))
+                    return _with_unit(fmt_num(vec[int(rest)], bool(v.get("unit"))), v.get("unit"))
             if isinstance(v, list) and rest.isdigit() and int(rest) < len(v):
                 return fmt_num(v[int(rest)])
             return None
@@ -180,11 +187,11 @@ def part_value(record: dict, part: str) -> Optional[str]:
             key = row_key(row, key_cols)
             if part == key:
                 cols = [c for c in (table.get("columns") or row) if c not in key_cols and c in row]
-                return " · ".join(_with_unit(f"{c} = {fmt_num(row[c])}", units.get(c)) for c in cols[:6]) or None
+                return " · ".join(_with_unit(f"{c} = {fmt_num(row[c], bool(units.get(c)))}", units.get(c)) for c in cols[:6]) or None
             if part.startswith(key + "/"):
                 col = part[len(key) + 1:]
                 if col in row and col not in key_cols:
-                    return _with_unit(fmt_num(row[col]), units.get(col))
+                    return _with_unit(fmt_num(row[col], bool(units.get(col))), units.get(col))
     return None
 
 

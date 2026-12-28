@@ -1005,6 +1005,7 @@ class SphinxWriter:
         from chartbook.config import untrusted_source
         from chartbook.indexdiff import _leaves
         from chartbook.sitefiles import _pipeline_folders, table_display_file
+        from chartbook.writers.values import short_text
 
         kind = record.get("kind")
         location = record.get("location") or {}
@@ -1050,7 +1051,7 @@ class SphinxWriter:
         if kind in ("Table", "Claim") and values:
             rows = list(_leaves(values).items())[: self.EMBED_ROWS]
             cells = "".join(
-                f"<tr><th>{_html_line(part)}</th><td>{_html_line(_shown_value(leaf))}</td></tr>"
+                f"<tr><th>{_html_line(part)}</th><td>{_html_line(short_text(leaf))}</td></tr>"
                 for part, leaf in rows
             )
             more = _first_of(self.EMBED_ROWS, len(_leaves(values)), "values", tag=True)
@@ -1122,15 +1123,10 @@ class SphinxWriter:
         ]
         if not matched:
             return ""
-        matched.sort(
-            key=lambda r: (
-                str((r.get("fields") or {}).get("reviewed_at") or ""),
-                str(r.get("id") or ""),
-            ),
-            reverse=True,
-        )
+        from chartbook.reviews import newest_first
+
         lines = ["", "## Reviews", ""]
-        for rev in matched:
+        for rev in newest_first(matched):
             scope = _as_text(rev.get("scope") or "value")
             status = rev.get("status") or ("fresh" if rev.get("current") else "stale")
             # the words `chartbook audit` uses: a review of another hash is stale, one of an asset not here unmatched
@@ -3735,25 +3731,6 @@ def _column_head(column: str, units: dict) -> str:
     """A column's head with its unit, as a table's page and its embed both show it: ``mean (pct)``."""
     unit = units.get(column) if isinstance(units, dict) else None
     return f"{column} ({unit})" if isinstance(unit, str) and unit else str(column)
-
-
-def _shown_value(v) -> str:
-    """A claim's or table's value as an embed shows it, as the React site's ``shown`` does: ``12.5 pct``, ``[1, 2, 3] bp``."""
-    if isinstance(v, dict):
-        if "value" in v:
-            return _shown_value(v["value"]) + (f" {v['unit']}" if isinstance(v.get("unit"), str) else "")
-        if "values" in v:
-            return _shown_value(v["values"]) + (f" {v['unit']}" if isinstance(v.get("unit"), str) else "")
-        return json.dumps(v)
-    if isinstance(v, list):
-        return "[" + ", ".join(_shown_value(x) for x in v) + "]"
-    if v is None:
-        return "—"
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if isinstance(v, float) and v.is_integer():
-        return str(int(v))
-    return str(v)
 
 
 #: The templates a project may replace with a file of the same name in its own

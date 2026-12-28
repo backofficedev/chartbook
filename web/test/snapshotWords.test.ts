@@ -60,8 +60,8 @@ test("a verdict is coloured by what it says, and only an approval as one", () =>
 });
 
 test("the newest review with a verdict is the one a page's top says", () => {
-  const review = (verdict: any, reviewed_at: string, over = {}) => ({ current: true, fields: { verdict, reviewed_at, reviewer: "wei" }, ...over });
-  const last = latestVerdict([review("approved", "2026-01-01"), review("rejected", "2026-03-01"), review("approved", "2026-05-01", { scope: "pipeline" }), review(3, "2026-06-01")]);
+  const review = (verdict: any, reviewed_at?: string, over = {}) => ({ current: true, fields: { verdict, reviewed_at, reviewer: "wei" }, ...over });
+  const last = latestVerdict([review(3, "2026-06-01"), review("approved", "2026-05-01", { scope: "pipeline" }), review("rejected"), review("approved", "2026-01-01")]);
   assert.deepEqual([last?.verdict, last?.tone, last?.reviewer], ["rejected", "bad", "wei"]);
   assert.equal(latestVerdict(undefined), undefined);
 });

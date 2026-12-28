@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cellText, columnHead, fmtNum, fmtScore, keyColumns, leaves, partHit, rowKey, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
+import { cellText, columnHead, fmtNum, fmtScore, keyColumns, leaves, partHit, rowKey, shortNumber, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
 
 test("a TOML table's group is flattened: [ols] beta = {value, se, p_value} is one row with its details", () => {
   const rows = valueRows({ ols: { beta: { value: 0.42, se: 0.08, p_value: 0.001, unit: "pp" } }, n: 120 });
@@ -89,6 +89,12 @@ test("an embedded rows table heads a column with its unit, as the table's page d
 test("a year or a ZIP code is no amount: only a value with a unit has its thousands grouped", () => {
   assert.deepEqual([fmtNum(2012), fmtNum(60601), fmtNum(1234567, true)], ["2012", "60601", "1,234,567"]);
   assert.equal(valueRows({ sales: { value: 1234567, unit: "USD", n: 5400, se: 45000 }, year: 2012 }).map((r) => [r.value, ...r.details].join(" ")).join("; "), "1,234,567 SE 45,000 n = 5,400; 2012");
+});
+
+test("a score or a cell in short is never another number: small ones keep their figures, and 0.99996 is not 1", () => {
+  assert.deepEqual([0.000149, 0.00015, 0.01234567, -0.00012, 0.1].map(fmtScore), ["0.000149", "0.00015", "0.01235", "-0.00012", "0.1"]);
+  assert.deepEqual([0.99996, -0.99996, 2.00001, 0.9999999999999999, 0.30000000000000004].map(fmtScore), ["0.99996", "-0.99996", "2.00001", "1", "0.3"]);
+  assert.deepEqual([shortNumber(20240131.5, false), shortNumber(0.99996, false), shortNumber(1234.56789)], ["20240131.5", "0.99996", "1,234.5679"]);
 });
 
 test("a model's scores are all written one way, and a word or a yes is shown", () => {

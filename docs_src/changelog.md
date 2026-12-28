@@ -211,7 +211,11 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - A pie has its legend, so its slices have names. `showlegend` is followed.
   - A colour that the author chose stays, with the edges of a band undrawn and a heatmap in its own colours. Plotly's default colours still become the site's, and a black line is light in dark mode.
   - A chart that cannot be drawn from its file says so. Its box was empty.
-- **A year or a ZIP code on a site is not written `2,012` or `60,601`.** Only a value with a unit, and counts such as `n`, have their thousands grouped.
+- **A rejection added by hand below an approval takes it back.** With no `reviewed_at`, or the day alone, it was read as the older of the two: `chartbook audit` said "approved", and a policy that asks for an approval passed.
+- `chartbook audit` says that a review of a definition is out of date, where it said "not reviewed", and whether the numbers or their definition changed. It counts the paper's citations of a dependency too.
+- **`?scale=100` counts for a value whose unit is a label**, such as `share of firms`. It was taken and not used, so `0.42` passed for `42` there.
+- **A site shows a number as it is.** A whole number past 9,007,199,254,740,991 keeps its last digits. A score or a cell of 0.99996 is not written 1, nor one of 0.000149 as 0.0001. A claim drawn in a note on a Sphinx or MkDocs site has its standard errors, and its numbers as its own page has them.
+- **A year or a ZIP code on a site is not written `2,012` or `60,601`.** Only a value with a unit, and counts such as `n`, have their thousands grouped. That is so on a Sphinx and a MkDocs site too, and in what a link to a value shows when the mouse is over it.
 - **The Shape of a column with several rows a date** is the mean of each date. The line jumped from one firm or town to another.
 - **A model's page has the table of its versions that the documentation promises:** each version, its labels, its date, commit and scores, newest first. A catalog's history says "new version" at the snapshot that made one. It said it at the snapshot after, as "1 new version(s)".
 - **A review's verdict has the colour of what it says,** and the top of the page says so when the newest one is not an approval. "Rejected" had a green "current" beside it.
