@@ -3860,10 +3860,36 @@ class FolderStore(Store):
         from chartbook.snapshot import record_name
 
         return sorted(
-            record.path for record in self.records()
+            record.path for record in self._records_at(commit)
             if record.folder.name.endswith("_" + commit[:12])
             and (not record.readable or (record.made_by == "snapshot" and record.commit == commit and record_name(record.subdirectory) == name))
         )
+
+    def _records_at(self, commit: str) -> list[KeptRecord]:
+        """The records of each pipeline that has a snapshot of a commit: by the names of the snapshots' folders, which end in it.
+
+        ``store gc`` asks after each snapshot it clears. Read whole each
+        time, a store of a thousand snapshots was looked at a million times.
+        """
+        if self._memo is not None and self._reading:
+            return self.records()
+        self._check_layout()
+        holding: set = set()
+        for tree in self._trees():
+            try:
+                names = os.listdir(tree)
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            for name in names:
+                try:
+                    folders = os.listdir(tree / name)
+                except (FileNotFoundError, NotADirectoryError):
+                    continue
+                if name != UNOWNED_DIR and any(
+                    folder.endswith("_" + commit[:12]) and _is_there(tree / name / folder / OWN_DIR / RECORD_FILE) for folder in folders
+                ):
+                    holding.add(name)
+        return [record for name in sorted(holding) for record in self.records_in(self.pipelines_path() / name)]
 
     def all_snapshot_files(self) -> list[Path]:
         return sorted(record.path for record in self.records() if not record.readable or record.made_by == "snapshot")
@@ -4037,8 +4063,9 @@ class FolderStore(Store):
         # With the pipeline's increments, where this is its folder of complete snapshots: each keeps files in one of them
         # An increment by the folder it is in: one whose record cannot be read says nothing of what it is
         increments = self.increments_path()
+        # This pipeline's alone: `store gc` sweeps each pipeline, and would read every other's again for each
         here = [
-            record for record in self.records()
+            record for record in self.records_in(self.pipelines_path() / pipeline_path.name)
             if record.path.parent.parent.parent == pipeline_path
             or (record.path.parent.parent.parent.parent == increments and pipeline_path == self.pipelines_path() / record.path.parent.parent.parent.name)
         ]
