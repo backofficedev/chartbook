@@ -623,13 +623,13 @@ def test_a_build_that_stands_in_for_a_pin_gives_the_pinned_rows(work, monkeypatc
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "author"))
     snapshot.make(ours, store=FolderStore(tmp_path / "author"))
     assert not lock.pin(theirs, FolderStore(tmp_path / "author")).problems
-    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "student"))
-    monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "student-cache"))
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "reader"))
+    monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "reader-cache"))
     resolve._said_stand_ins.clear()
     for t, (frame, _, _) in tables.items():
         later = frame.head(1).with_columns(ds=pl.lit(date(2024, 2, 1)))
         pl.concat([frame.reverse(), later]).write_parquet(ours / "_data" / f"{t}.parquet")
-    snapshot.make(ours, store=FolderStore(tmp_path / "student"))
+    snapshot.make(ours, store=FolderStore(tmp_path / "reader"))
     wrong = []
     for t, (frame, kind, name) in tables.items():
         assert resolve.resolve(f"acme/up:{t}", start_dirs=[theirs]).stands_in, t
