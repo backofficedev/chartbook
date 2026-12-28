@@ -21,6 +21,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -28,7 +31,10 @@ from PIL import Image, ImageDraw, ImageFont
 EXAMPLE = Path("docs_src/_examples/quickstart")
 OUT = Path("docs_src/_static/screenshots")
 
-#: Each screenshot: its name, the page (React hash route or relative file), the window's size, and how many pixels
+#: How long a page has to draw its charts, in seconds.
+WAIT = 8
+
+#: Each screenshot: its name, the page (React hash route), the window's size, and how many pixels
 #: of the top to cut.
 SHOTS = [
     ("quickstart-site", "#/", (1440, 900), 0),
@@ -55,14 +61,14 @@ CATALOG_SHOTS = [
 #: Optional callout annotations: name -> list of (target_xy, box_xy, label).
 ANNOTATIONS: dict[str, list[tuple[tuple[int, int], tuple[int, int], str]]] = {
     "guide-dataframe": [
-        ((635, 558), (795, 540), "Copy-paste data.load() & versions"),
+        ((615, 512), (795, 540), "Copy-paste data.load() & versions"),
     ],
     "guide-note": [
-        ((665, 868), (725, 848), "Live table embedded via cb:"),
+        ((868, 806), (905, 790), "Live table embedded via cb:"),
     ],
     "guide-claim": [
-        ((430, 385), (710, 368), "Verified against TOML values"),
-        ((645, 665), (845, 648), "Exact stored precision"),
+        ((450, 360), (710, 368), "Verified against TOML values"),
+        ((625, 682), (845, 664), "Exact stored precision"),
     ],
 }
 
@@ -164,19 +170,51 @@ def build(root: Path) -> Path:
     return home / ".chartbook" / "docs"
 
 
-def photograph(chrome: str, site: Path, scratch: Path, shots=SHOTS) -> None:
+def served(site: Path) -> ThreadingHTTPServer:
+    """*site* on a port of this machine, its page finished loading only after WAIT seconds.
+
+    Chrome takes its picture when the page has loaded, and a chart in a frame of its own is drawn after
+    that. (``--virtual-time-budget`` does not wait for a frame, nor always for a thumbnail.)
+    """
+
+    class Handler(SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(site), **kwargs)
+
+        def do_GET(self):
+            if self.path == "/__wait":
+                time.sleep(WAIT)
+                self.send_response(204)
+                self.end_headers()
+            elif self.path == "/":
+                page = (site / "index.html").read_bytes().replace(b"</body>", b'<img hidden src="/__wait"></body>')
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+            else:
+                super().do_GET()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def photograph(chrome: str, site: Path, scratch: Path, shots) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
+    server = served(site)
     for name, page, (width, height), cut in shots:
         for mode in ("light", "dark"):
             raw = scratch / f"{name}-{mode}.png"
-            url = (site / "index.html").as_uri() + page if page.startswith("#") else (site / page).as_uri()
             command = [
-                chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=20000",
-                # Wait for every picture to be drawn: without it a thumbnail is sometimes left blank
-                "--run-all-compositor-stages-before-draw",
+                chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
                 f"--window-size={width},{height + cut}", f"--screenshot={raw}",
                 *(["--force-dark-mode"] if mode == "dark" else []),
-                url,
+                f"http://127.0.0.1:{server.server_port}/{page}",
             ]
             subprocess.run(command, check=True, capture_output=True)
             with Image.open(raw) as image:
@@ -184,6 +222,7 @@ def photograph(chrome: str, site: Path, scratch: Path, shots=SHOTS) -> None:
                 annotate(cropped, name, mode)
                 cropped.save(OUT / f"{name}-{mode}.png", optimize=True)
             print(OUT / f"{name}-{mode}.png")
+    server.shutdown()
 
 
 def main() -> None:
