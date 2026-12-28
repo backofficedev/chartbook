@@ -4,7 +4,9 @@ This module provides structured error types and formatting utilities
 that produce readable, actionable error messages for CLI users.
 """
 
+import contextlib
 import difflib
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +17,18 @@ import click
 from chartbook import _say
 from chartbook.identity import in_another_case
 from chartbook.refs import DEFAULT_KIND, KIND_TABLES
+
+
+#: Names a file to write in one line why a build of a site stopped: the catalog's build of a version's site sets it, and reads it
+WHY_ENV_VAR = "CHARTBOOK_BUILD_WHY"
+
+
+def _tell_why(why: str) -> None:
+    """Write why the build stopped where :data:`WHY_ENV_VAR` says to, for the program that started it: the message is for a person."""
+    file = os.environ.get(WHY_ENV_VAR, "").strip()
+    if file:
+        with contextlib.suppress(OSError):
+            Path(file).write_text(why, encoding="utf-8", newline="\n")
 
 
 @dataclass
@@ -50,12 +64,7 @@ class ChartBookError:
             lines.append(f"  Field: {click.style(self.field_name, fg='yellow')}")
 
         if self.invalid_value:
-            # Truncate long values for readability
-            if len(self.invalid_value) > 50:
-                display_val = self.invalid_value[:50] + "..."
-            else:
-                display_val = self.invalid_value
-            lines.append(f"  Value: {click.style(repr(display_val), fg='yellow')}")
+            lines.append(f"  Value: {click.style(self._value_shown(), fg='yellow')}")
 
         if self.hint:
             lines.append("")
@@ -69,7 +78,21 @@ class ChartBookError:
         :raises SystemExit: Always exits with code 1.
         """
         click.echo(self.format_message(), err=True)
+        _tell_why(self.in_one_line())
         raise SystemExit(1)
+
+    def in_one_line(self) -> str:
+        """The message, with the field, its value and the file, and without the hint."""
+        said = [f"field {self.field_name}"] if self.field_name else []
+        if self.invalid_value:
+            said.append(f"value {self._value_shown()}")
+        if self.file_path:
+            said.append(f"in {self.file_path}")
+        return self.message.rstrip(".") + (": " + ", ".join(said) if said else "")
+
+    def _value_shown(self) -> str:
+        """The value it refuses, cut short where it is long."""
+        return repr(self.invalid_value[:50] + "..." if len(self.invalid_value) > 50 else self.invalid_value)
 
 
 class ValidationError(Exception):
@@ -485,8 +508,8 @@ class MissingSourceFilesError(Exception):
     #: The hint when the caller gives none. It suits a catalog, where
     #: --no-strict builds the pipelines that are not named.
     DEFAULT_HINT = (
-        "Ensure these files exist or update the paths in chartbook.toml.",
-        "Use --no-strict to skip affected pipelines instead of failing.",
+        "Put them there, or correct the paths in chartbook.toml.",
+        "With --no-strict, the site has the other pipelines, and not these.",
     )
 
     def __init__(self, missing_files: list[MissingFile], hint: Optional[list[str]] = None):
@@ -508,37 +531,28 @@ class MissingSourceFilesError(Exception):
         :returns: A formatted string describing the error.
         :rtype: str
         """
-        return f"{len(self.missing_files)} of the files that chartbook.toml names {'is' if len(self.missing_files) == 1 else 'are'} not there"
+        one = len(self.missing_files) == 1
+        pipelines = self.get_pipelines_to_skip()
+        whose = f"the chartbook.toml of {next(iter(pipelines))} names" if len(pipelines) == 1 else f"{len(pipelines)} pipelines name"
+        return f"{_say.count(len(self.missing_files), 'file')} that {whose} {'is' if one else 'are'} not there"
 
     def format_cli_message(self) -> str:
-        """Format a detailed, user-friendly message for CLI output.
+        """What a person reads: how many are missing, each with where it is declared, the first ten of many, and what to do.
 
-        :returns: A formatted string ready for CLI display with colors.
+        :returns: The message, whose first sentence is its first line.
         :rtype: str
         """
-        lines = [
-            click.style("Error: ", fg="red", bold=True)
-            + "Missing source files referenced in chartbook.toml",
-            "",
-            "The following files were not found:",
+        several = len(self.get_pipelines_to_skip()) > 1
+        rows = [
+            (*([mf.pipeline_id] if several else []), _where_declared(mf), _say.near(mf.file_path))
+            for mf in self.missing_files
         ]
+        return "\n".join([f"{self}.", *_say.first(_say.rows(rows)), *self.hint])
 
-        for mf in self.missing_files[:10]:
-            label, key = _where_declared(mf)
-            lines.append(f"  - {label}: {click.style(str(mf.file_path), fg='cyan')}")
-            lines.append(
-                f"    Referenced by: {click.style(key, fg='yellow')} "
-                f"in pipeline {click.style(mf.pipeline_id, fg='yellow')}"
-            )
-        if len(self.missing_files) > 10:
-            lines.append(f"  and {len(self.missing_files) - 10:,} more")
-
-        lines.append("")
-        first, *rest = self.hint
-        lines.append(click.style("Hint: ", fg="green") + first)
-        lines.extend(f"      {line}" for line in rest)
-
-        return "\n".join(lines)
+    def in_one_line(self) -> str:
+        """The first file that is missing, and how many more."""
+        others = len(self.missing_files) - 1
+        return f"{self.missing_files[0].file_path} is not there" + (f" (and {others:,} more)" if others else "")
 
     def format_warnings(self) -> list[str]:
         """Format individual warning messages for each missing file.
@@ -590,7 +604,8 @@ class MissingSourceFilesError(Exception):
 
         :raises SystemExit: Always exits with code 1.
         """
-        click.echo(self.format_cli_message(), err=True)
+        _say.error(self.format_cli_message())
+        _tell_why(self.in_one_line())
         raise SystemExit(1)
 
 
@@ -690,28 +705,22 @@ def no_manifest_said(directory) -> str:
     return f"{said} Go to your project's folder, or name it with --project-dir. To begin a project: `chartbook init`"
 
 
-#: For each kind of missing file: what it is, in words, and the manifest table and key that name it.
+#: For each kind of missing file, the manifest table and key that name it.
 _DECLARED = {
-    "dataframe": ("Dataframe", "dataframes", "path"),
-    "dataframe_docs": ("Dataframe write-up", "dataframes", "docs_path"),
-    "chart": ("Chart", "charts", "path"),
-    "chart_docs": ("Chart write-up", "charts", "docs_path"),
-    "notebook": ("Notebook", "notebooks", "path"),
-    "note": ("Note", "notes", "path"),
-    "model": ("Model", "models", "path"),
-    "model_metrics": ("Model metrics", "models", "metrics_path"),
-    "model_docs": ("Model write-up", "models", "docs_path"),
-    "file": ("Files", "files", "path"),
-    "file_docs": ("Files write-up", "files", "docs_path"),
+    "dataframe": ("dataframes", "path"), "dataframe_docs": ("dataframes", "docs_path"),
+    "chart": ("charts", "path"), "chart_docs": ("charts", "docs_path"),
+    "notebook": ("notebooks", "path"), "note": ("notes", "path"),
+    "model": ("models", "path"), "model_metrics": ("models", "metrics_path"), "model_docs": ("models", "docs_path"),
+    "file": ("files", "path"), "file_docs": ("files", "docs_path"),
 }
 
 
-def _where_declared(mf) -> tuple:
-    """A missing file's kind in words, and where chartbook.toml names it: ``charts.c1.docs_path``, ``project.readme``."""
-    if mf.file_type in _DECLARED:
-        label, table, key = _DECLARED[mf.file_type]
-        item = mf.item_id if all(c.isalnum() or c in "_-" for c in str(mf.item_id)) else f'"{mf.item_id}"'
-        return label, f"{table}.{item}.{key}"
+def _where_declared(mf) -> str:
+    """Where chartbook.toml names a missing file: ``charts.c1.docs_path``, ``project.readme``."""
     if mf.file_type in ("readme", "logo", "favicon"):
-        return mf.file_type.capitalize(), f"project.{mf.file_type}"
-    return mf.file_type.replace("_", " ").capitalize(), f"{mf.file_type}.{mf.item_id}"
+        return f"project.{mf.file_type}"
+    if mf.file_type not in _DECLARED:
+        return f"{mf.file_type}.{mf.item_id}"
+    table, key = _DECLARED[mf.file_type]
+    item = mf.item_id if all(c.isalnum() or c in "_-" for c in str(mf.item_id)) else f'"{mf.item_id}"'
+    return f"{table}.{item}.{key}"

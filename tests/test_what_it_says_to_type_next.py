@@ -14,7 +14,6 @@ from click.testing import CliRunner
 from chartbook.cli import main
 from chartbook.errors import DependencyNotDeclaredError
 from chartbook.missing import _quoted
-from chartbook.versions import _what_the_build_said
 from tests.every_command import Line
 
 
@@ -172,8 +171,14 @@ class TestHundredsOfThem:
 
     def test_the_files_a_site_lacks(self, many):
         (many.up / "_data" / "returns.parquet").unlink()
-        said = _typed(many, "docs build -f", where="up", code=1)
-        named = re.search(r"\n  and (\d+) more\n", said)
-        assert said.count("  - ") == 10 and int(named[1]) >= 190
-        # What a catalog says of a version whose site could not be built counts them all
-        assert _what_the_build_said(said, many.up).endswith(f" (and {int(named[1]) + 9} more)")
+        for where, there, gone in (("up", "", "_data/returns.parquet"), ("out", " --project-dir {here}/up", None)):
+            said = _typed(many, f"docs build -f{there}", where=where, code=1).splitlines()
+            first = said.index(next(line for line in said if line.startswith("Error: ")))
+            assert re.fullmatch(r"Error: 20\d files that the chartbook.toml of acme/up names are not there\.", said[first])
+            assert re.fullmatch(r"  dataframes\.returns\.path +(\S.*)", said[first + 1])[1] == (gone or str(many.up / "_data" / "returns.parquet"))
+            assert re.fullmatch(r"  and 19\d more", said[first + 11])
+            folder = f" --project-dir {_quoted(many.up)}" if there else ""
+            assert said[first + 12:] == [
+                "Put them there, or correct the paths in chartbook.toml.", "To build the data, charts, notebooks and models, and then the site:",
+                f"  chartbook run{folder}", f"  chartbook docs build{folder}",
+            ]

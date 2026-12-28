@@ -75,7 +75,7 @@ def project(tmp_path, monkeypatch):
 
 
 def test_a_private_note_does_not_stop_a_versions_site(project, tmp_path, monkeypatch):
-    """`Missing source files referenced in chartbook.toml: its docs_src/priv.md is not there`, and the whole
+    """`its docs_src/priv.md is not there`, and the whole
     pipeline had no site in any catalog: what is private is left out of a version's folder, and was asked for."""
     snapshot.make(project)
     laid = tmp_path / "laid"
