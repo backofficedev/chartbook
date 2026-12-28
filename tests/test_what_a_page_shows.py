@@ -280,8 +280,19 @@ def test_text_between_two_rules_is_not_front_matter():
 
     assert without_front_matter(FRONT + "# P\n") == "# P\n"
     assert without_front_matter(FRONT.replace("\n", "\r\n") + "# P\r\n") == "# P\r\n"
-    for kept in ("---\nSome words.\n---\n\nMore\n", "---\n\n---\nx\n", "---\na: [\n---\nx\n", "---\na: 1\n", "# P\n\n---\na: 1\n---\n", "---\na: 2020-13-45\n---\n", ""):
+    for kept in ("---\nSome words.\n---\n\nMore\n", "---\n\n---\nx\n", "---\na: [\n---\nx\n", "---\na: 1\n", "# P\n\n---\na: 1\n---\n", ""):
         assert without_front_matter(kept) == kept
+
+
+@pytest.mark.parametrize("value", [
+    "2020-13-45", "!!timestamp x", "!!int ''", "!!bool x",
+    "1\n" + "\n".join(f"k{i}: &k{i} " + (f"{{<<: [*k{i - 1}, *k{i - 1}]}}" if i else "{b: 1}") for i in range(60)),
+], ids=["no date", "no time", "no number", "no truth", "a merge of merges"])
+def test_front_matter_of_another_person_stops_no_catalog(value):
+    """Each is well-formed, and cannot be made into a value: an error of the YAML reader's own, or 2 to the 60 steps."""
+    from chartbook.writers.stored import inert_markdown
+
+    assert inert_markdown(f"---\na: {value}\n---\nwords\n").strip() == "words"
 
 
 @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])

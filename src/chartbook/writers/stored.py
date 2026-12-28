@@ -87,7 +87,9 @@ _FRONT_MATTER = re.compile(r"\ufeff?---[ \t]*\r?\n(.{0,65536}?\n)(?:---|\.\.\.)[
 def without_front_matter(text: str) -> str:
     """A Markdown file's text without its front matter (``---``, ``title: ...``, ``---``), as Sphinx, MkDocs and GitHub read it.
 
-    Only a block that YAML reads as names and values: text between two rules stays.
+    Only a block that YAML reads as names and values: text between two rules stays. It is parsed, and no value of it is
+    made: another person's README could hold one that no reader of YAML can make (``!!timestamp x``), or that takes for
+    ever (a merge of merges), and would stop the catalog of everybody who reads the store.
     """
     found = _FRONT_MATTER.match(text)
     if found is None:
@@ -95,10 +97,10 @@ def without_front_matter(text: str) -> str:
     import yaml
 
     try:
-        said = yaml.safe_load(found[1])
-    except (yaml.YAMLError, ValueError, RecursionError):  # ValueError: a date that is none, such as 2020-13-45
+        said = yaml.compose(found[1], Loader=yaml.SafeLoader)
+    except (yaml.YAMLError, ValueError, RecursionError):
         return text
-    return text[found.end():].lstrip("\r\n") if isinstance(said, dict) else text
+    return text[found.end():].lstrip("\r\n") if isinstance(said, yaml.MappingNode) else text
 
 
 def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_written: bool = False) -> str:
