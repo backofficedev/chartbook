@@ -479,9 +479,10 @@ class SeveralProjects(ValueError):
         :param left_out: Whether the rest is listed all the same.
         :param catalog: The file to write the line in, as it is shown.
         """
-        lines = [f"{self.pipeline}{' is left out' if left_out else ''}: {self.why}.", f"To choose one, write its line in {catalog}, under the first:"]
-        lines += [f'  [pipelines."{self.pipeline}"]', *(f"  {one['line']}  # {snapshot.said_of_claiming(one)}" for one in self.projects)]
-        return "\n".join([*lines, "Or leave the pipeline out of the catalog:", f"  chartbook catalog disable {self.pipeline}"])
+        pipeline = self.pipeline
+        lines = [f"{pipeline}{' is left out' if left_out else ''}: {self.why}.", f"To choose one, write its line in {catalog}, under the first:"]
+        lines += [f'  [pipelines."{pipeline}"]', *(f"  {one['line']}  # {snapshot.said_of_claiming(one)}" for one in self.projects)]
+        return "\n".join([*lines, "Or leave the pipeline out of the catalog:", f"  chartbook catalog disable {pipeline}"])
 
 
 def without_several(manifest: dict) -> list:

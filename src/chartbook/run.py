@@ -1262,13 +1262,12 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
 
     if len(refused) == 1 and refused[0][0].directory == here:
         step, level = refused[0]
+        where = _as_an_argument(step.directory)
         raise RunError(_say.then(
             f"{step.id} is {standing(level)}, so its {script!r} script was not run.\nA script is code. If it is yours to run:",
-            f"chartbook trust{_as_an_argument(step.directory)}",
+            f"chartbook trust{where}",
         ))
-    listed = "\n".join(
-        f"  chartbook trust{_as_an_argument(step.directory)}" for step, level in refused
-    )
+    listed = "\n".join(f"  chartbook trust{where}" for where in (_as_an_argument(step.directory) for step, _ in refused))
     raise RunError(
         f"Nothing was run: {_say.count(len(refused), 'pipeline is', 'pipelines are')} not trusted to run ({', '.join(step.id for step, _ in refused)}).\n"
         f"A script is code. Of those that are yours to run:\n{listed}"

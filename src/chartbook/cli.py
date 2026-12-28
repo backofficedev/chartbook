@@ -1908,8 +1908,8 @@ def _say_trust_level(manifest, project_dir):
         return
     standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
     # Beside the warnings: what the check puts on stdout is a problem to mend, or the line that says there is none
-    folder = f" {missing._quoted(project_dir)}" if _in_its_folder(project_dir) else ""
-    _say.to_type(f"{standing}: `chartbook run` refuses its build script. If it is yours:", f"chartbook trust{folder}", err=True)
+    where = f" {missing._quoted(project_dir)}" if _in_its_folder(project_dir) else ""
+    _say.to_type(f"{standing}: `chartbook run` refuses its build script. If it is yours:", f"chartbook trust{where}", err=True)
 
 
 def _kindless_ref_said(text, start_dir, command):
@@ -4418,10 +4418,9 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
     for kind, name in not_locked:
         click.echo(f"  ✗ {name} ({kind}): not locked")
     if lacking or not_locked:
-        names = " ".join(name for _, name in not_locked)
         _say.to_type(
             f"Not locked yet: {', '.join(lacking)}. To lock {'it' if len(lacking) == 1 else 'them'}, once built:" if lacking else "To lock what was built:",
-            f"chartbook lock outputs{' ' + names if names else ''}{_in_its_folder(report.lockfile.parent)}",
+            f"chartbook lock outputs{''.join(' ' + _quoted(name) for _, name in not_locked)}{_in_its_folder(report.lockfile.parent)}",
         )
     elif not report.checks and not report.orphans and not report.date_col_drift and not req_unlocked:
         click.echo(f"No outputs are locked in {report.lockfile.name}.")
