@@ -967,7 +967,7 @@ def get_docs_page(
     """
     from chartbook.manifest import load_manifest
     from chartbook.resolve import locate_in_catalog, resolve_catalog_path
-    from chartbook.snapshot import _stored_records
+    from chartbook.snapshot import INDEX_NOT_READ, stored_index
 
     ref = parse(asset, require_kind=True) if asset is not None else None
     if ref is None or ref.kind != "dataframe" or ref.pipeline is not None or ref.part or ref.rev:
@@ -980,8 +980,15 @@ def get_docs_page(
     stores, taken = newest
     asset_id = f"{taken.pipeline}:{ref.name}"
     with stores.reading():
-        records = [r for r in _stored_records(taken, stores) if isinstance(r, dict)]
+        records, unread = stored_index(taken, stores)
+        records = [r for r in records if isinstance(r, dict)]
         record = next((r for r in records if r.get("kind") == "Dataframe" and r.get("id") == asset_id), None)
+        if unread == INDEX_NOT_READ:
+            warnings.warn(
+                f"The index of the snapshot of {taken.pipeline} at {taken.commit[:7]} cannot be read in {stores.name_of(taken.path) or 'its store'}, so this is "
+                f"the write-up alone, without the rows, dates and columns. In a synced folder it may still be on its way.",
+                stacklevel=2,
+            )
         series = {r["column"]: r for r in records if r.get("kind") == "Series" and r.get("dataframe") == asset_id and isinstance(r.get("column"), str)}
         try:
             write_up = _read_docs(*_docs_info(resolved, pipeline, ref, manifest, newest))

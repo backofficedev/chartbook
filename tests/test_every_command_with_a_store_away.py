@@ -14,12 +14,11 @@ drive, a synced folder or a slip of the hand leaves it in, and every command is 
 from __future__ import annotations
 
 import os
-import re
 import sys
 
 import pytest
 
-from tests.every_command import LINES, Computer, Line
+from tests.every_command import LINES, Computer, Line, without_times
 from tests.fixtures import remove_tree
 
 
@@ -113,17 +112,10 @@ MODES = ("read-only", "not to be read")
 NOT_KNOWN = "files whose record is not there yet"
 #: What names each store and then what is in it, or was given the store by name
 BY_STORE = ("store ls", "store info", "snapshot --store team", "store export")
-#: What goes by the pins it has, and does not say that a record which cannot be read may be of a newer snapshot; and a write-up, which its
-#: chartbook.toml holds, without the table of facts from the index that is not there yet
+#: What goes by the pins it has, and does not say that a record which cannot be read may be of a newer snapshot
 LESS_IS_SAID = {
     "records cut short": ("add acme/lone", "lock inputs", "run"),
-    "records whose files are not there yet": ("get-docs acme/up:dataframe/returns", "data get-docs --pipeline acme/up --dataframe returns"),
 }
-
-
-def _words(said: str) -> str:
-    """What was said, without the times in it, which are of the moment."""
-    return re.sub(r"\d+ (second|minute|hour)s? ago|\d\d:\d\d(:\d\d)?|just now|\b[0-9a-f]{16,64}\b", "", said)
 
 
 @pytest.fixture(scope="module")
@@ -156,8 +148,8 @@ def test_it_is_named_and_loses_nothing(computer, with_it_there, state):
             pass
         elif line.args.startswith(BY_STORE) and "team" in ended.said:
             pass
-        elif _words(ended.said) != _words(with_it_there[line].said) and not any(
-            "team" in one for one in set(_words(ended.said).splitlines()) - set(_words(with_it_there[line].said).splitlines())
+        elif without_times(ended.said) != without_times(with_it_there[line].said) and not any(
+            "team" in one for one in set(without_times(ended.said).splitlines()) - set(without_times(with_it_there[line].said).splitlines())
         ):
             wrong.append(f"{said}: exit {ended.code}, says something else than with the store there, and not which store: {ended.said[-500:]!r}")
         now = computer.look()

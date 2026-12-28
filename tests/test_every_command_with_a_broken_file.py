@@ -29,7 +29,7 @@ import tomli_w
 
 import chartbook
 from chartbook import tomlfile
-from tests.every_command import LINES, Computer, Line
+from tests.every_command import LINES, Computer, Line, without_times
 from tests.fixtures import symlinks_work
 
 BOM = b"\xef\xbb\xbf"
@@ -62,11 +62,16 @@ def opened_by():
     return {}
 
 
+#: What each command says with every file whole: filled as they are looked for
+WHOLE: dict = {}
+
+
 def _opened(computer: Computer, opened_by: dict) -> dict:
     if not opened_by:
         said = {}
         for line in LINES:
             ended = computer.run(line)
+            WHOLE[line] = without_times(ended.said)
             for path in ended.opened:
                 if path.startswith(str(computer.here) + os.sep):
                     said.setdefault(Path(path).relative_to(computer.here).as_posix(), []).append(line)
@@ -166,8 +171,8 @@ def _names(name: str) -> list[str]:
     return names
 
 
-def _wrong(computer: Computer, name: str, line: Line, fault: str) -> list[str]:
-    """What is wrong with how *line* takes the file *name*, which is broken: put back after."""
+def _wrong(computer: Computer, name: str, line: Line, fault: str, silent: bool = False) -> list[str]:
+    """What is wrong with how *line* takes the file *name*, which is broken: put back after. *silent*: it is not to pass over it with no word."""
     ended = computer.run(line)
     if (computer.here / name).is_file():
         os.chmod(computer.here / name, 0o644)  # to be compared with what it was
@@ -181,6 +186,8 @@ def _wrong(computer: Computer, name: str, line: Line, fault: str) -> list[str]:
             return [f"{said}: exit {ended.code}, and does not name the file: {ended.said[-300:]!r}"]
         if changed and not line.args.startswith(tuple(DOES_THE_REST)):
             return [f"{said}: exit {ended.code}, and changed {changed[:4]}: {ended.said[-200:]!r}"]
+    elif silent and without_times(ended.said) != WHOLE[line] and not any(word in ended.said for word in _names(name)):
+        return [f"{said}: exit {ended.code}, says something else than with it whole, and not why: {ended.said[-300:]!r}"]
     return []
 
 
@@ -194,7 +201,7 @@ def test_one_that_is_no_such_file_is_said(computer, opened_by, fault):
     for number, (name, lines) in enumerate(sorted(_opened(computer, opened_by).values())):
         for line in _some(lines, list(MADE).index(fault) + number, 1):
             MADE[fault](computer.here / name)
-            wrong += _wrong(computer, name, line, f"is {fault}")
+            wrong += _wrong(computer, name, line, f"is {fault}", silent=fault != "empty" and not name.startswith("home/cache/"))
     assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])
 
 

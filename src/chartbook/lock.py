@@ -565,9 +565,11 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
     :raises LockError: If the file is not a lockfile this version reads.
     """
     path = Path(path)
-    if path.is_dir():
+    if path.is_dir() and path.name != LOCK_FILE:
         path = path / LOCK_FILE
     if not path.is_file():
+        if os.path.lexists(path):  # taken for no lockfile, its pins were unknown to every command
+            raise LockError(f"Cannot read {path}: it is {'a folder' if path.is_dir() else 'a link to a file that is not there'}, not a lockfile")
         return None
     try:
         # As an editor may have saved it after a merge: a byte-order mark at its start is read past
