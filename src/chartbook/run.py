@@ -2262,7 +2262,7 @@ def run(
             try:
                 # Which one a project's own environment has is the project's choice, and nothing is said of it but where
                 # it is not one that the project asks for: its code would stop at the first read, half-way
-                require_client(_read_manifest(step.directory), used, str(step.directory / MANIFEST_NAME))
+                require_client(_read_manifest(step.directory), used, str(step.directory / MANIFEST_NAME), command)
             except RequiresChartbookError as error:
                 report.failed, report.exit_code = step, 1
                 report.reason = str(RequiresChartbookError.of(step.id, error.needs))
