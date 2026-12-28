@@ -326,3 +326,65 @@ def test_a_picture_pasted_into_a_notebook_shows(tmp_path, writer):
         src = re.search(r'src="([^"]*)"', tag)[1]
         shown.append(base64.b64decode(src.split(",", 1)[1]) if src.startswith("data:") else (page.parent / src).read_bytes())
     assert [one[len(PICTURE):] for one in shown] == [b"one", b"two", b"three"]
+
+
+# --- What a Sphinx or an MkDocs site did not show, found by opening one with every kind of exhibit (2026-12-27) ---
+
+OLD = {"nbformat": 3, "nbformat_minor": 0, "metadata": {"name": "x"}, "worksheets": [
+    {"metadata": {}, "cells": [
+        {"cell_type": "heading", "level": 1, "metadata": {}, "source": ["An old notebook"]},
+        {"cell_type": "markdown", "metadata": {}, "source": "See [the chart](cb:chart/pie).\n"},
+        {"cell_type": "code", "language": "python", "collapsed": False, "metadata": {}, "prompt_number": 1, "input": ["forty_two()"], "outputs": [
+            {"output_type": "stream", "stream": "stdout", "text": ["printed\n"]},
+            {"output_type": "pyout", "prompt_number": 1, "metadata": {}, "text": ["42"], "png": base64.b64encode(PICTURE).decode()},
+        ]},
+    ]},
+    {"metadata": {}, "cells": [
+        {"cell_type": "code", "language": "python", "collapsed": False, "metadata": {}, "input": "1/0", "outputs": [{"output_type": "pyerr", "ename": "ZeroDivisionError", "evalue": "no", "traceback": ["ZeroDivisionError: no"]}]},
+    ]},
+]}
+
+
+def test_a_notebook_of_an_old_jupyter_is_read_as_a_new_one():
+    import nbformat
+
+    from chartbook.utils import current_notebook
+
+    new = current_notebook(json.loads(json.dumps(OLD)))
+    nbformat.validate(nbformat.from_dict({**new, "cells": [{k: v for k, v in cell.items() if k != "id"} for cell in new["cells"]], "nbformat_minor": 4}))
+    assert [cell["cell_type"] for cell in new["cells"]] == ["markdown", "markdown", "code", "code"]
+    assert "".join(new["cells"][0]["source"]) == "# An old notebook"
+    assert [one["output_type"] for one in new["cells"][2]["outputs"]] == ["stream", "execute_result"]
+    assert set(new["cells"][2]["outputs"][1]["data"]) == {"text/plain", "image/png"}
+    assert new["cells"][3]["outputs"][0]["output_type"] == "error"
+    assert current_notebook(new) == new and current_notebook([1]) == [1]
+
+
+@pytest.mark.parametrize("writer", ["react", "sphinx", "mkdocs"])
+def test_a_notebook_of_an_old_jupyter_has_its_page(tmp_path, writer):
+    """It stopped the whole of an MkDocs build ("AttributeError: cells"), and a React site said that it has no cells."""
+    _pie(tmp_path, "directory")
+    (tmp_path / "plotly.min.js").write_text("window.Plotly = 1", encoding="utf-8")
+    folder = _project(tmp_path, '[charts.pie]\npath = "./pie.html"\n[notebooks.old]\npath = "./old.ipynb"\n', {"old.ipynb": json.dumps(OLD)})
+    _chartbook(folder, "docs build", writer)
+    site = folder / "docs"
+    pages = [path for path in site.rglob("*") if path.suffix in (".html", ".js") and "old" in path.as_posix().replace(folder.as_posix(), "")]
+    assert any("forty_two" in text and "printed" in text and "ZeroDivisionError" in text for text in (path.read_text(encoding="utf-8") for path in pages))
+    front = (site / ("site.js" if writer == "react" else "index.html")).read_text(encoding="utf-8")
+    assert "An old notebook" in front
+
+
+def test_a_notebook_that_names_no_language_is_read_as_python():
+    """Sphinx warned once for each of its cells, and coloured none: jupytext writes such a notebook."""
+    from chartbook.sitefiles import name_the_language
+
+    bare = {"cells": [], "metadata": {}}
+    name_the_language(bare)
+    assert bare["metadata"]["language_info"]["name"] == "python"
+    said = {"cells": [], "metadata": {"jupytext": {"main_language": "R"}}}
+    name_the_language(said)
+    assert said["metadata"]["language_info"]["name"] == "R"
+    for kept in ({"kernelspec": {"name": "ir", "language": "R"}}, {"language_info": {"name": "julia"}}):
+        one = {"cells": [], "metadata": dict(kept)}
+        name_the_language(one)
+        assert one["metadata"] == kept

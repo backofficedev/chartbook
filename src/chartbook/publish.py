@@ -18,7 +18,7 @@ from chartbook.manifest import (
     get_pipeline_manifest,
     load_manifest,
 )
-from chartbook.utils import copy_according_to_plan
+from chartbook.utils import copy_according_to_plan, current_notebook
 
 
 def convert_paths_to_strings(obj):
@@ -673,7 +673,7 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
                 if after != text:
                     staged.write_text(after, encoding="utf-8", newline="")
             elif suffix == ".ipynb":
-                notebook = json.loads(staged.read_text(encoding="utf-8"))
+                notebook = current_notebook(json.loads(staged.read_text(encoding="utf-8")))
                 changed = False
                 for cell in notebook.get("cells") or []:
                     if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":

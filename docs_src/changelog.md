@@ -117,6 +117,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - In a catalog, the columns of a Markdown table keep their alignment, and a dataframe in a notebook looks as it does on the pipeline's own site.
 - A list of snapshots no longer says "declared differently: tex" of a table whose data alone changed.
 - Sites are tidier: a pipeline with nothing to draw has no empty lineage box, and a lineage fits its page; a table's note begins at the table's edge; a note whose first heading is its name has one title; an embedded claim has its sentence; the quick search shows words and no Markdown; a column's type has one name on every page.
+- **A notebook of format 3, as Jupyter wrote before 2015, has its page.** One of them stopped a whole MkDocs build with `AttributeError: cells`, and a React site said that it has no cells.
+- A Sphinx build no longer warns once for each cell of a notebook that names no language, as jupytext writes them, and colours its code as Python.
 
 ### Fixed
 

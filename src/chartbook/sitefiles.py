@@ -448,7 +448,8 @@ def _read_notebook(copied: Path, record: dict) -> dict:
     """A copied notebook's JSON, refused in one line that names the notebook where it is no Jupyter notebook.
 
     A file that is not notebook JSON (a jupytext ``.ipynb.py``, a JSON list) ended the build with
-    ``Expecting value: line 1 column 1`` or a traceback, naming no file.
+    ``Expecting value: line 1 column 1`` or a traceback, naming no file. The copy of one from
+    before nbformat 4 is written again as the site tools read it (:func:`chartbook.utils.current_notebook`).
     """
     def refused(why: str) -> ValueError:
         named = (record.get("location") or {}).get("path") or copied.name
@@ -460,7 +461,7 @@ def _read_notebook(copied: Path, record: dict) -> dict:
 
     try:
         with open(copied, "r", encoding="utf-8") as file:
-            notebook = json.load(file)
+            written = json.load(file)
     except UnicodeDecodeError:
         raise refused("not UTF-8 text") from None
     except ValueError as error:
@@ -490,8 +491,6 @@ def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str
         if not copied.exists():
             continue
         notebook = _read_notebook(copied, record)
-        if "cells" not in notebook and isinstance(notebook.get("nbformat"), int) and notebook["nbformat"] < 4:
-            continue  # nbformat 3 keeps its cells under worksheets, where a title cell added here would not be read
         cells = notebook.get("cells", [])
         if cells and cells[0].get("cell_type") == "markdown":
             if "".join(cells[0].get("source", [])).lstrip().startswith("#"):
@@ -506,6 +505,8 @@ def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str
 
 
 #: The MIME type Plotly saves a figure under in a notebook's output, when the renderer writes no HTML
+    from chartbook.utils import current_notebook
+
 PLOTLY_MIME = "application/vnd.plotly.v1+json"
 
 
@@ -521,10 +522,15 @@ def plotly_html(figure: dict, element_id: str) -> str:
     adds them. The figure is written into the script as JSON with every
     ``<`` escaped, so no text in it (a trace's name, a title) can end the
     script.
+    notebook = current_notebook(written)
     """
     def as_script(value) -> str:
         return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
+    if notebook is not written:  # an old one, which the notebook plugin of MkDocs stopped the whole build at
+        with open(copied, "w", encoding="utf-8", newline="\n") as file:
+            json.dump(notebook, file, indent=1, ensure_ascii=False)
+            file.write("\n")
     layout = figure.get("layout") if isinstance(figure.get("layout"), dict) else {}
     height = layout.get("height")
     if not (isinstance(height, (int, float)) and not isinstance(height, bool) and math.isfinite(height) and 0 < height < 100_000):
@@ -676,6 +682,21 @@ def settled_streams(outputs: list) -> list:
     of one name that follow each other are one. A page showed every step of it, one after another.
     """
     shown: list = []
+def name_the_language(notebook: dict) -> int:
+    """Say that a notebook which names no language is in Python; 1 where that was added.
+
+    ``jupytext --to ipynb`` writes none for a script with no header. myst-nb then showed its code
+    with no colours, and said ``No source code lexer found`` once for each cell.
+    """
+    metadata = notebook.setdefault("metadata", {}) if isinstance(notebook, dict) else None
+    if not isinstance(metadata, dict) or metadata.get("language_info") or metadata.get("kernelspec"):
+        return 0
+    jupytext = metadata.get("jupytext")
+    language = jupytext.get("main_language") if isinstance(jupytext, dict) else None
+    metadata["language_info"] = {"name": language if isinstance(language, str) and language else "python"}
+    return 1
+
+
     for output in outputs:
         if isinstance(output, dict) and output.get("output_type") == "stream":
             text = output.get("text", "")
@@ -790,7 +811,7 @@ def read_notebook(path: Path) -> Optional[dict]:
     if _last_read.get("key") == key:
         return _last_read["notebook"]
     try:
-        notebook = json.loads(Path(path).read_text(encoding="utf-8"))
+        notebook = current_notebook(json.loads(Path(path).read_text(encoding="utf-8")))
     except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(notebook, dict):
@@ -835,6 +856,8 @@ def _plain_path(relative: str) -> str:
         parts.append(plain)
     return "/".join(parts)
 
+
+    from chartbook.utils import current_notebook
 
 def _copy_pictures(pictures: dict, copied: Path, root: Path, size_threshold: float, under: str = NOTEBOOK_FILES_DIR) -> dict:
     """Copy each picture to ``_files/<its path in root>`` beside *copied* (*under* names the folder), each part a plain name; the links as written, to what they are now."""
@@ -1063,7 +1086,8 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
 def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
     """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
     each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), each progress bar as it
-    ended (:func:`settle_progress_bars`), the pictures pasted into it as files
+    ended (:func:`settle_progress_bars`), its language where it names none
+    (:func:`name_the_language`), the pictures pasted into it as files
     (:func:`write_pasted_pictures`), and the pictures its
     markdown names from the pipeline's folder copied beside it (:func:`copy_notebook_pictures`).
 
@@ -1087,7 +1111,7 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
             continue
         notebook = _read_notebook(copied, record)
         # Both, every time: `or` would skip the second once the first changed something
-        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook), settle_progress_bars(notebook), write_pasted_pictures(notebook, copied)]
+        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook), settle_progress_bars(notebook), name_the_language(notebook), write_pasted_pictures(notebook, copied)]
         source = location.get("resolved_path")
         if source and record.get("pipeline") in folders:
             changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))

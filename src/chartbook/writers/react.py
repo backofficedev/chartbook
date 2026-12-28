@@ -888,7 +888,9 @@ def notebook_page(notebook: dict) -> dict:
     ``MAX_WIDGET_BYTES`` of state in all.
     """
     from chartbook.sitefiles import settled_streams
+    from chartbook.utils import current_notebook
 
+    notebook = current_notebook(notebook)
     models = saved_widgets(notebook)
     groups = widget_groups(models) if models else {}
     places: dict = {}  # a group -> its place in `widgets`
@@ -2665,7 +2667,7 @@ class ReactWriter(SphinxWriter):
 
         if path and Path(path).is_file():
             nb_path = Path(path)
-            sources = [_stamp(nb_path), key]
+            sources = [_stamp(nb_path), key, 2]
             shown = self._memo("notebook", sources, lambda: self._read_notebook(nb_path, data_file, key))
             if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
                 shown = json.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable))
