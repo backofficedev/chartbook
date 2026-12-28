@@ -891,6 +891,25 @@ class TestLoad:
         with pytest.raises(UnreadableTableError, match="could not be read as Arrow IPC, the format its entry gives"):
             data.load("other", project_dir=directory)
 
+    @pytest.mark.parametrize("name, mark", [("rates.parquet", b"PAR1"), ("rates.arrow", b"ARROW1")])
+    def test_a_file_a_newer_polars_wrote_is_not_said_to_be_of_another_format(self, tmp_path, name, mark):
+        """polars 1.31, a project's, cannot read a UInt128 column of polars 1.36, and was told to say `format = "csv"`."""
+        directory = _pipeline(tmp_path / "rates", {"rates": {"path": f"./_data/{name}"}})
+        file = _write(RATES, directory / "_data" / name)
+        whole = file.read_bytes()
+        length = int.from_bytes(whole[-len(mark) - 4:-len(mark)], "little")
+        start = len(whole) - len(mark) - 4 - length
+        file.write_bytes(whole[:start] + b"\xff" * length + whole[-len(mark) - 4:])  # what says its columns cannot be read
+        with pytest.raises(UnreadableTableError) as error:
+            data.load("rates", project_dir=directory)
+        assert f"a newer polars than this one ({pl.__version__})" in str(error.value) and "-U polars`" in str(error.value)
+        assert "stored another way" not in str(error.value)
+        # One cut short has no such end, and no newer polars reads it
+        file.write_bytes(whole[:-20])
+        with pytest.raises(UnreadableTableError) as error:
+            data.load("rates", project_dir=directory)
+        assert "newer polars" not in str(error.value)
+
     def test_a_folder_with_none_of_its_format_says_what_it_holds(self, tmp_path):
         directory = _pipeline(tmp_path / "rates", {"parts": {"path": "./_data/parts"}})
         _write(RATES, directory / "_data" / "parts" / "a.csv")

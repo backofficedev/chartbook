@@ -197,9 +197,8 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         what = "names no version" if value.strip() in ("", ",") else "is not a version specifier"
         raise ValueError(f"{where}: requires_chartbook = {shown!r} {what}. {hint}") from None
     if not met:
-        from chartbook._installs import _made_by_uv, install_said
+        from chartbook._installs import _made_by_uv, has_tool, install_said
 
-        pip = "uv pip install" if _made_by_uv() else "pip install"
         said = (
             f"{source} requires ChartBook {value} ([project] requires_chartbook), and this is ChartBook {__version__}. "
         )
@@ -207,10 +206,17 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         later = ("0.9.0", "0.9.99999", "0.10.0", "1.0.0", "99.0.0")
         if any(wanted.contains(v) for v in _versions_before("0.9.0")) and not any(wanted.contains(v) for v in later):
             # The tool has no such version: until 0.9 there was one package, with everything in it
+            asked = f'install "chartbook{value}"'
+            if has_tool():
+                # This environment is the tool's, conda's base say, and need not be the project's: pip typed here puts the
+                # earlier ChartBook in the tool's place, for every project
+                how = f"activate that environment and type `pip {asked}` (one that uv made: `uv pip {asked}`)"
+            else:
+                how = f"`{'uv pip' if _made_by_uv() else 'pip'} {asked}`"
             raise RequiresChartbookError(
-                f'{said}Install one that meets it in the project\'s own environment: `{pip} "chartbook{value}"`, or '
-                f'`uv add "chartbook{value}"` in a uv project. Then type `uv run chartbook`, or activate that environment, '
-                f"so that its own command is the one that runs."
+                f'{said}Install one that meets it in the project\'s own environment: {how}, or `uv add "chartbook{value}"` in '
+                f"a uv project. Then type `uv run chartbook`, or `chartbook` with that environment active, so that its own "
+                f"command is the one that runs."
             )
         raise RequiresChartbookError(f"{said}Install one that meets it: {install_said(version=value, upgrade=True)}.")
 
