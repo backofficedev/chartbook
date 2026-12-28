@@ -157,7 +157,7 @@ def test_a_site_built_again_says_when_it_was_made_unless_something_changed(tmp_p
 
     assert built_at(1) == built_at(2) == "2026-01-01T00:00:00Z"
     picture.write_bytes(b"\x89PNG two")
-    assert built_at(3) == "2026-01-03T00:00:00Z"
+    assert built_at(3) == built_at(4) == built_at(5) == "2026-01-03T00:00:00Z"  # and not moved by each build since
 
 
 def _record(store: str, pipeline: str, day: int) -> Path:

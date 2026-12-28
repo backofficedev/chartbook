@@ -1198,9 +1198,8 @@ class ReactWriter(SphinxWriter):
     recent = None
     #: Where what the writer read from files is kept between builds (an incremental build's), or None
     memory_file = None
-    #: The site that this one takes the place of, and the time it says where its index is this one's in all else: kept where nothing is new
+    #: The site that this one takes the place of, where its index is this one's in all but the time: that time is kept where nothing is new
     before: Optional[Path] = None
-    time_before: Optional[str] = None
     #: The files of the site the last :meth:`write` laid out, relative to its folder, as POSIX paths
     produced = None
     #: The manifest the site is built from, whose ``[project]`` sets its logo, favicon and accent colour
@@ -2034,16 +2033,29 @@ class ReactWriter(SphinxWriter):
         produced.update(file for file in self._not_framed if not file.startswith("versions/"))
         produced.update(site["brand"][k] for k in ("logo", "favicon") if (site["brand"] or {}).get(k))
         text = _site_text(site)
-        if self.time_before and self.time_before != site["generated_at"]:
-            as_before = _site_text({**site, "generated_at": self.time_before})
+        time_before = self._time_of_the_site_before()
+        if time_before and time_before != site["generated_at"]:
+            as_before = _site_text({**site, "generated_at": time_before})
             if self._is_the_site_before(as_before, produced, html_dir):
-                text, self.index["generated_at"] = as_before, self.time_before
+                text, self.index["generated_at"] = as_before, time_before
         _put_text(html_dir / DATA_FILE, text)
         sizes[DATA_FILE] = len(text)
         produced.add(DATA_FILE)
         self.produced = produced
         self._keep_memory()
         return sizes
+
+    def _time_of_the_site_before(self) -> Optional[str]:
+        """The time that site says it was made: its own, as its index keeps the time of the last change to the index alone."""
+        if self.before is None:
+            return None
+        try:
+            with open(self.before / DATA_FILE, encoding="utf-8") as f:
+                # In a string of a name or a text, the quotes have a backslash before them
+                said = re.search(r'"generated_at":"([^"\\]+)"', f.read())
+        except (OSError, ValueError):
+            return None
+        return said[1] if said else None
 
     def _is_the_site_before(self, text: str, produced: set, html_dir: Path) -> bool:
         """Whether the site that is there now says *text*, and has the very files of this one: its pictures and data among them."""

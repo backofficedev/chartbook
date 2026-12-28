@@ -1148,7 +1148,7 @@ def _generate_docs_react(
         if pipeline_theme == "catalog":
             writer.recent = _recent_work(manifest, built)
         # A build that finds nothing new leaves the site's files as they are, `docs/` in a repository among them
-        writer.before, writer.time_before = output_dir, index.time_kept(built, output_dir / index.INDEX_FILE)
+        writer.before = output_dir if index.is_published(built, output_dir / index.INDEX_FILE) else None
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
         if incremental:
             _sweep(html_dir, writer.produced)
