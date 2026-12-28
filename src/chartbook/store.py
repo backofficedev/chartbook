@@ -1817,6 +1817,10 @@ class Store(abc.ABC):
     #: that names a command for this store names it with ``--store`` (:func:`migrate_command`).
     catalog_name: Optional[str] = None
 
+    #: The catalog that the settings name and that is not there, where this store stands in for the ones it lists
+    #: (:func:`default_store`): what this one does not hold, one of those may.
+    missing_catalog: Optional[Path] = None
+
     @abc.abstractmethod
     def begin(
         self, pipeline: str, commit: str, made_at: str, base: Optional[Union[str, Path]] = None, made_by: str = "snapshot"
@@ -6783,7 +6787,11 @@ def default_store() -> Store:
     if selected is not None:
         return selected
     stores = Stores.configured()
-    return stores.default() if len(stores.entries) == 1 and stores.catalog is None else stores
+    if len(stores.entries) != 1 or stores.catalog is not None:
+        return stores
+    only = stores.default()
+    only.missing_catalog = stores.missing_catalog
+    return only
 
 
 def __getattr__(name):

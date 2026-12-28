@@ -2040,7 +2040,7 @@ def run(
                 shallow = _of_a_shallow_clone(step, nowhere, store, (f"{remake_command} --upstream" if upstream else remake_command) + in_its_folder(here))
             except snapshots.SnapshotError as error:
                 raise RunError(
-                    f"{step.id}: {error}. `{remake_command}{in_its_folder(here)}` runs the build all the same, which makes it again."
+                    f"{step.id}: {error}. `{f'{remake_command} --upstream' if upstream else remake_command}{in_its_folder(here)}` runs the build all the same, which makes it again."
                     f"\nNothing was built."
                 ) from None
             if shallow:

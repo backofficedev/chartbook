@@ -176,8 +176,9 @@ Nothing was built.
 
 Only ChartBook knows the three facts at once, and the stop fires in exactly the one dangerous
 moment: the asset is marked, it is missing, and a copy is at hand. On a true first run nothing
-stops, since the store has no version, so the flag is only ever typed for an asset that was made
-before. `--remake` is one flag, for every kept asset at once: to remake one and not another, restore
+stops, since the store has no version. One case is stopped without a copy at hand: the folder of the
+store that was named is not there, and that looks the same for a new store and for a drive that is
+not mounted (*2026-12-28; before that, it was taken for a new one*). `--remake` is one flag, for every kept asset at once: to remake one and not another, restore
 the other first. To remake on purpose, delete the file first: with the file on disk nothing
 stops, and a target-only build task does not run either. The stop is strict, with a plain message, and asks no question, as every stop here
 does. *Decided 2026-10-18, over three others: doing nothing (one forgotten restore is one bill);

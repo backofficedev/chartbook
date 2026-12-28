@@ -3723,10 +3723,12 @@ def _put_note(
             raise first_error
         return wrote
     targets = {id(one) for one in _note_targets(store, merged.hashes, merged.snapshots)}
-    from chartbook.multi_store import lets_go_of_note, only_shown_by_read_only, shows_a_pin
+    from chartbook.multi_store import lets_go_of_note, named_and_not_there, only_shown_by_read_only, shows_a_pin
 
     person = get_person_said()
     for one, before in pairs:
+        if before is None and named_and_not_there(one):
+            continue  # it holds nothing that a note could keep, and a note would make a store of a slip in its name
         if id(one) not in targets:
             if not pins.complete or before is None:
                 continue

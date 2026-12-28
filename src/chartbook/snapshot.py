@@ -4754,6 +4754,8 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
     # is known (to_be_kept): its folder there is claimed then, in the one place or the other
     undecided = {"undecided": True} if isinstance(store, FolderStore) else {}
     new_store = str(store) if isinstance(store, FolderStore) and not store.root.is_dir() else ""
+    if new_store:
+        _refuse_with_nothing_built(directory, pipeline, raw)
     pending = store.begin(pipeline, code.commit, made_at, base=directory, **undecided)
     # What is staged for the snapshot (its documents, its index, a table written out of a DuckDB file) is
     # kept until the snapshot is written or let go (_staged)
@@ -4769,7 +4771,39 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
         except BaseException:
             # What was put in a snapshot that is not written goes with it
             pending.discard()
+            if new_store:
+                warnings.warn(f"There was no store at {new_store}, so a new one was made there, with no snapshot in it.", stacklevel=2)
             raise
+
+
+def _refuse_with_nothing_built(directory: Path, pipeline: str, raw: Mapping) -> None:
+    """Refuse a snapshot of a pipeline that has none of its files on disk, before a store is made for it.
+
+    A store made at a slip in ``CHARTBOOK_STORE`` is, for the next build, a
+    new one with nothing in it, and a costly output is made again
+    (:func:`chartbook.multi_store.named_and_not_there`). What is not a file
+    with a ``path`` (a query, a table's bundle, a claim) is known only once
+    it is read, by :func:`_make`, which says the same.
+
+    :raises NothingToSnapshot: If every asset is a file, and none is there.
+    """
+    from chartbook.resolve import declared_files
+
+    frames = raw.get("dataframes") if isinstance(raw.get("dataframes"), dict) else {}
+    if raw.get("claims") or raw.get("tables") or any(isinstance(entry, dict) and entry.get("source") for entry in frames.values()):
+        return
+    not_built = []
+    for local, declared_path, absolute in declared_files(directory):
+        found = hashing.find_files(absolute)
+        if found is not None and found.files:
+            return
+        not_built.append((str(local.in_pipeline(pipeline)), declared_path))
+    if not_built:
+        raise NothingToSnapshot(_nothing_built_said(pipeline), not_built)
+
+
+def _nothing_built_said(pipeline: str) -> str:
+    return f"{pipeline} has built nothing it declares, so there is nothing to take a snapshot of. Build it first: `chartbook run`."
 
 
 def _refuse_an_id_in_other_capitals(pipeline: str, store: Store) -> None:
@@ -5053,8 +5087,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         )
     if len(not_built) == len(assets):
         raise NothingToSnapshot(
-            f"{pipeline} has built nothing it declares, so there is nothing to "
-            f"take a snapshot of. Build it first: `chartbook run`.",
+            _nothing_built_said(pipeline),
             not_built,
         )
 

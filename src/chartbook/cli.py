@@ -5649,7 +5649,7 @@ def lineage_command(project_dir, check, rehash):
 @click.option(
     "--remake",
     is_flag=True,
-    help="Build even though an asset marked keep = true is not on disk while the store has a version of it, so that the build makes it again (`chartbook restore` puts it back instead)",
+    help="Build even though an asset marked keep = true is not on disk while the store has a version of it, or is not there to ask, so that the build makes it again (`chartbook restore` puts it back instead)",
 )
 @click.option(
     "--upstream",
@@ -6275,8 +6275,8 @@ def restore_command(names, project_dir):
     Exits 1 if an asset named could not be put back. With no NAMES, a kept
     asset that is missing and that no snapshot holds yet (a first build) is
     said, and the command exits 0, so that CI may run it before every
-    build. Where the store named by CHARTBOOK_STORE or the settings is not
-    there, it exits 1: for a new store, make its folder first. The snapshots are found through the commits the clone has: a
+    build. Where the store named by CHARTBOOK_STORE, the settings or the
+    catalog is not there, it exits 1: for a new store, make its folder first. The snapshots are found through the commits the clone has: a
     shallow clone (CI's `fetch-depth: 1`) needs `git fetch --unshallow`
     first, which the command says.
 
