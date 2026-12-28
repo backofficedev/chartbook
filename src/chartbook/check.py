@@ -623,6 +623,7 @@ def check_siblings(manifest: dict, base_dir: Path) -> list[Problem]:
     declared: Optional[_Declared] = None  # read once some dataframe has siblings
     listed: dict = {}  # a folder: the names of its files
     matched: dict = {}  # (a folder, a pattern): the names that match, with their runs
+    undeclared: dict = {}  # (a folder, a pattern): those of them that no path of the manifest names
 
     def matches(folder: str, head: str, pattern: str, tail: str) -> list:
         if (folder, pattern) not in matched:
@@ -658,14 +659,17 @@ def check_siblings(manifest: dict, base_dir: Path) -> list[Problem]:
                 pattern += re.escape(name[last : run.start()]) + f"({shape})"
                 last = run.end()
             head, tail = name[: runs[0].start()], name[last:]
-            found = [(other, groups) for other, groups in matches(folder, head, pattern + re.escape(tail), tail) if other != name]
-            if not found:
+            pattern += re.escape(tail)
+            found = matches(folder, head, pattern, tail)
+            if all(other == name for other, _ in found):
                 continue
             declared = declared or _Declared(manifest)
             named = declared.names_in(folder)
             if named is None:
                 continue
-            siblings = [(other, groups) for other, groups in found if other.casefold() not in named]
+            if (folder, pattern) not in undeclared:
+                undeclared[folder, pattern] = [(other, groups) for other, groups in found if other.casefold() not in named]
+            siblings = [(other, groups) for other, groups in undeclared[folder, pattern] if other != name]
             differ = {i for i, run in enumerate(runs) if any(groups[i] != run.group() for _, groups in siblings)}
             if len(siblings) < 2 or not any(_counts(runs[i].group()) for i in differ):
                 continue

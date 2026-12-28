@@ -28,7 +28,7 @@ SIZES = (10, 20, 40)
 #: How many times more the second step may cost than the first: 2 is even growth, and 4 is a loop in a loop
 MOST = 3.0
 #: Calls in the second step below which a count says nothing
-FEW = 500
+FEW = 300
 
 PROBE = """
 import cProfile, json, os, pstats, sys
@@ -154,6 +154,8 @@ def test_no_function_costs_four_times_as_much_in_a_project_twice_as_large(tmp_pa
     wrong = []
     for args, here, there, last in zip(COMMANDS, small, middle, large):
         for pair, count in last.items():
+            if "<frozen importlib." in pair:
+                continue  # whether a module was compiled already is a matter of which of the three came first
             first, second = there.get(pair, 0) - here.get(pair, 0), count - there.get(pair, 0)
             if second > FEW and second > MOST * max(first, 1):
                 wrong.append(f"chartbook {args}: {pair}: {here.get(pair, 0)}, {there.get(pair, 0)}, {count} calls")

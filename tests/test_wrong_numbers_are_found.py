@@ -158,6 +158,22 @@ class TestTextDates:
         assert index._date_range(str(tmp_path / "d.csv"), "date") is None
         assert most_recent_valid_datapoints(tmp_path / "d.csv") == ("N/A", "N/A")
 
+    def test_the_last_dates_beside_text_dates_hold_no_column_whole(self, tmp_path, monkeypatch):
+        """Of the other columns only whether each row has a value is asked; the whole table was read."""
+        pl.DataFrame({"date": ["2021-01-05", None, "2021-01-07", "2021-01-06"], "a": ["x", "y", None, None], "b": [1.5, 2.5, None, 3.5]}).write_parquet(
+            tmp_path / "d.parquet"
+        )
+        held, collect = [], pl.LazyFrame.collect
+
+        def noting(frame, *args, **options):
+            read = collect(frame, *args, **options)
+            held.extend(dtype for name, dtype in read.schema.items() if name in ("a", "b") and read.height > 1)
+            return read
+
+        monkeypatch.setattr(pl.LazyFrame, "collect", noting)
+        assert most_recent_valid_datapoints(tmp_path / "d.parquet") == ("2021-01-05 00:00:00", "2021-01-06 00:00:00")
+        assert set(held) == {pl.Boolean}
+
     def test_a_date_written_as_a_number_is_no_date_in_1970(self, tmp_path):
         pl.DataFrame({"date": [20200131, 20200229], "v": [1, 2]}).write_parquet(tmp_path / "d.parquet")
         assert most_recent_valid_datapoints(tmp_path / "d.parquet") == ("N/A", "N/A")

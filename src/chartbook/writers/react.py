@@ -463,7 +463,7 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
         "preview": {
             "columns": [{"name": c, "dtype": _short_dtype(schema[c])} for c in columns],
             "truncated": len(names) > len(columns),
-            "rows": [[_jsonable(v) for v in row] for row in newest.reverse().iter_rows()],
+            "rows": [[_jsonable(v) for v in row] for row in reversed(newest.rows())],  # polars before 1.36 cannot reverse a struct with no value in it
         }
     }
     if not (dated and schema[date_col].base_type() in (pl.Date, pl.Datetime)):
@@ -524,7 +524,7 @@ def _newest_rows(table, date_col: Optional[str]):
     dates = _this_column(date_col)
     # The date the rows begin at is asked first, of that column alone, so that only rows from it on are sorted
     latest = table.select(_this_column(date_col)).filter(dates.is_not_null()).top_k(PREVIEW_ROWS, by=dates).collect(engine="streaming").to_series(0)
-    if len(latest) < PREVIEW_ROWS:
+    if len(latest) < PREVIEW_ROWS or latest.dtype.is_nested():  # a list or a struct has an order, and no `>=`
         return table.sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
     return table.filter(dates >= latest.alias("dates").min()).sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
 
