@@ -27,6 +27,8 @@ WRITTEN_ANEW = ("study/docs/", "study/_docs", "study/_output/", "home/user/.char
 AT_WORK = "/_chartbook/tmp/"
 #: Those that do not finish when they are typed again, and say what does
 FINISHED_BY = {"add acme/lone": ("`chartbook lock inputs`", Line("lock inputs")), "init": ("is there already", None)}
+#: A word for a person who looks in a store, and the links, whose empty file is one with no links yet
+SAYS_NOTHING = ("/_chartbook/INCREMENT.txt", "chartbook.links.toml")
 LEFT_LYING = re.compile(r"\.tmp$|\.upgrade$|\.partial$|\.pending$|\.[0-9a-f]{12,32}$")
 
 
@@ -36,7 +38,7 @@ def _cut_short(computer: Computer, finished: dict) -> list[str]:
     for plain, names in computer.changed_files().items():
         for name in names:
             file = computer.here / name
-            if plain not in finished or name.startswith(WRITTEN_ANEW) or LEFT_LYING.search(name) or not file.is_file():
+            if plain not in finished or name.startswith(WRITTEN_ANEW) or LEFT_LYING.search(name) or not file.is_file() or name.endswith(SAYS_NOTHING):
                 continue
             now = file.read_bytes()
             if len(now) < len(finished[plain]) and finished[plain].startswith(now):

@@ -9002,7 +9002,6 @@ def install_claude_skill(force, project):
         chartbook install claude-skill
         chartbook install claude-skill --project
     """
-    import shutil
 
     from chartbook import claude_skill
 
@@ -9057,6 +9056,8 @@ def install_claude_skill(force, project):
             raise SystemExit(0)
 
     try:
+        from chartbook.replacing import write_whole
+
         target_dir.mkdir(parents=True, exist_ok=True)
 
         # Drop files from older skill layouts (e.g. REFERENCE.md) so the
@@ -9068,7 +9069,7 @@ def install_claude_skill(force, project):
         old_stamp.unlink(missing_ok=True)
 
         for src_file in skill_files:
-            shutil.copyfile(src_file, target_dir / src_file.name)
+            write_whole(target_dir / src_file.name, src_file.read_bytes())
             click.echo(f"  {src_file.name}")
     except OSError as e:
         click.echo(

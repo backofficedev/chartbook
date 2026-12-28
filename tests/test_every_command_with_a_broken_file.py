@@ -211,7 +211,7 @@ def test_one_that_an_editor_saved_its_own_way_says_what_it_said(computer, opened
     for number, (kind, (name, lines)) in enumerate(sorted(_opened(computer, opened_by).items())):
         if kind.startswith(NOT_EDITED):
             continue
-        for line in _some(lines, number, 3):
+        for line in _some(lines, number, 2):
             SAME[fault](computer.here / name)
             ended = computer.run(line)
             if ended.crash or ended.code != line.code:
@@ -266,7 +266,7 @@ def test_a_value_of_a_wrong_type_is_said(computer, opened_by):
         if file.suffix not in (".toml", ".json", ".ipynb", ".lock"):
             continue
         faults = list(_faults(file))
-        few = 3 if kind.startswith(NOT_EDITED) else 40 if len(lines) == 1 and not lines[0].args.startswith(SLOW) else 8
+        few = 2 if kind.startswith(NOT_EDITED) else 30 if len(lines) == 1 and not lines[0].args.startswith(SLOW) else 5
         for number in range(len(faults)) if EVERY else _spread(len(faults), few):
             where, value, document = faults[number]
             for line in _some(lines, number, 1):

@@ -1236,6 +1236,15 @@ def _atomic_write_text(target: Path, text: str) -> bool:
     return True
 
 
+def _refuse_null(item: Any, where: str) -> None:
+    """:raises ValueError: Naming the place, if a value to be written is null or holds one: TOML has none."""
+    if item is None:
+        raise ValueError(f"{where}: null is no value. Give it one, or leave it out.")
+    inner = item.items() if isinstance(item, Mapping) else enumerate(item) if isinstance(item, (list, tuple)) else ()
+    for key, one in inner:
+        _refuse_null(one, f"{where}.{key}")
+
+
 def _normalize_write_payload(
     payload: Mapping[str, Any], *, where: str
 ) -> dict[str, Union[ClaimValue, ClaimVector]]:
@@ -1243,6 +1252,7 @@ def _normalize_write_payload(
     for key, item in payload.items():
         if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
             raise ValueError(f"{where}: invalid claim data key {key!r}. Keys must match [A-Za-z0-9._-]+.")
+        _refuse_null(item, f"{where}.{key}")
         if isinstance(item, (ClaimValue, ClaimVector, ClaimGroup)):
             normalized[key] = item
         elif isinstance(item, dict):

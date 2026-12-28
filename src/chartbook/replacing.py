@@ -19,6 +19,7 @@ import os
 import shutil
 import sys
 import time
+import uuid
 from os.path import lexists as _lexists  # by its own name: a test stands in for `os` here, with `replace` alone
 from pathlib import Path
 from typing import Union
@@ -44,6 +45,19 @@ def rewrite_when_let(source: Union[str, Path], target: Union[str, Path]) -> None
     with contextlib.suppress(OSError):
         shutil.copymode(target, source)
     replace_when_let(source, target)
+
+
+def write_whole(path: Union[str, Path], content: bytes) -> None:
+    """Write a file so that it is whole or as it was, whatever stops it: to one beside it, moved over it. A link's own file is the one written."""
+    target = Path(os.path.realpath(path))
+    beside = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        beside.write_bytes(content)
+        rewrite_when_let(beside, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            beside.unlink(missing_ok=True)
+        raise
 
 
 def unlink_when_let(target: Union[str, Path], *, missing_ok: bool = True) -> None:
