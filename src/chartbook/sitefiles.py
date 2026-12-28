@@ -22,6 +22,7 @@ import warnings
 from pathlib import Path
 from typing import Iterable, Optional
 
+from chartbook import jsonfile
 from chartbook.config import untrusted_source
 from chartbook.incremental import OWN_FILE
 
@@ -544,7 +545,7 @@ def _read_notebook(copied: Path, record: dict) -> dict:
 
     try:
         with open(copied, "r", encoding="utf-8") as file:
-            written = json.load(file)
+            written = jsonfile.load(file)
     except UnicodeDecodeError:
         raise refused("not UTF-8 text") from None
     except ValueError as error:
@@ -894,7 +895,7 @@ def read_notebook(path: Path) -> Optional[dict]:
     if _last_read.get("key") == key:
         return _last_read["notebook"]
     try:
-        notebook = current_notebook(json.loads(Path(path).read_text(encoding="utf-8")))
+        notebook = current_notebook(jsonfile.loads(Path(path).read_text(encoding="utf-8")))
     except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(notebook, dict):
@@ -1142,7 +1143,7 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
 
     said = Path(html_dir).parent / "pictures_in_html.json"  # what the build before this one copied
     try:
-        before = [str(name) for name in json.loads(said.read_text(encoding="utf-8"))]
+        before = [str(name) for name in jsonfile.loads(said.read_text(encoding="utf-8"))]
     except (OSError, ValueError, TypeError):
         before = []
     for name in before:

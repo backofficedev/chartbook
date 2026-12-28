@@ -160,6 +160,16 @@ def test_git_is_never_asked_with_the_callers_own_repository():
     assert not wrong, "\n".join(wrong)
 
 
+def test_json_is_read_by_its_own_reader():
+    """json.load raises RecursionError, and not ValueError, for a file nested too deep: one such record in a shared store
+    ended every command that lists the store in a traceback."""
+    wrong = [
+        _at(path, node) + ": read it with chartbook.jsonfile, which raises a ValueError for any JSON that cannot be read"
+        for path, node in _calls() if ast.unparse(node.func) in ("json.load", "json.loads", "_json.load", "_json.loads") and path.name != "jsonfile.py"
+    ]
+    assert not wrong, "\n".join(wrong)
+
+
 # --- What ChartBook tells a person to type --------------------------------------
 
 #: Written in backticks, on one line or folded over two: `chartbook store add NAME FOLDER`

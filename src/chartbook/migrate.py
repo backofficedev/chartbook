@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from chartbook import hashing
+from chartbook import hashing, jsonfile
 from chartbook.replacing import rename_when_let, replace_when_let
 from chartbook.store import (
     holds_v1,
@@ -147,7 +147,7 @@ def _records(root: Path) -> list[tuple[Path, dict]]:
         if not is_record_name(path.name):
             continue  # a sync service's copy of one, which 0.2 passed over too
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
+            document = jsonfile.loads(path.read_text(encoding="utf-8"))
             if document.get("schema") == SENTINEL_SCHEMA:
                 continue
             if document.get("schema") != "chartbook/snapshot/v1":
@@ -342,7 +342,7 @@ class _Journal:
             lines = []
         for line in lines:
             try:
-                entry = json.loads(line)
+                entry = jsonfile.loads(line)
             except ValueError:
                 continue  # the last line of a migrate cut short mid-write
             if "from" in entry:

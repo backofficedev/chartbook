@@ -1,9 +1,8 @@
 """Verified copying between Store implementations, without shared physical references."""
 from __future__ import annotations
-import json
 import os
 from pathlib import Path
-from chartbook import snapshot
+from chartbook import jsonfile, snapshot
 from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length, pipeline_folder, snapshot_parts
 
 
@@ -116,7 +115,7 @@ def copy_snapshot(taken, source, target, complete=False, whole=None, decides=Fal
                 raise NotWholeThere(taken, target, held.path, problems)
             whole.add(str(held.path))
             return held.path
-    document = json.loads(Path(_any_length(taken.path)).read_text(encoding="utf-8"))
+    document = jsonfile.loads(Path(_any_length(taken.path)).read_text(encoding="utf-8"))
     # Where the target decides, its kind is said once every file of it is put, as for the store it was made in
     by_rule = (
         decides and not complete and document.get("made_by", "snapshot") == "snapshot"

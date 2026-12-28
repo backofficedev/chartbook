@@ -221,6 +221,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A picture in a block of HTML (`<p align="center"><img src="figures/a.png"></p>`), as many a README begins, shows on a Sphinx site, where it was a broken picture.
 - A picture pasted into a notebook's cell shows on a Sphinx site, and one whose name has a space shows on every site.
 - **A folder that nobody trusted runs no program that its `.git/config` names.** `chartbook docs build` in an unpacked archive ran a git filter or a `gpg.program` of it, and several commands ran its `core.sshCommand` where the repository lacked an object.
+- **One bad record in a shared store no longer stops everybody.** A snapshot's record nested thousands deep, or with a value of the wrong kind, ended `ls`, `search`, `store gc`, `lock inputs --update` and most other commands in a traceback for all who read the store. It is named, and the rest of the store is read.
+- `chartbook get-docs`, `store verify`, `store export` and every error print a control character of somebody else's README or file name as `?`: a terminal acts on some of them.
+- `chartbook store gc --undo` puts nothing back through a link that leads out of the store.
 
 ## [0.8.0] - 2026-12-24
 

@@ -21,13 +21,14 @@ rationale behind this scheme, and "Reserving a future global namespace" in
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
+
+from chartbook import jsonfile
 
 #: Names Windows keeps for devices: no file or folder there has one, with or without an extension.
 RESERVED_ON_WINDOWS = frozenset(
@@ -725,7 +726,7 @@ def read_version_file(base_dir: Path | str) -> dict:
             return {}
         if os.path.lexists(base / ".git"):
             return {}
-        recorded = json.loads(marker.read_text(encoding="utf-8"))
+        recorded = jsonfile.loads(marker.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return {}
     if not isinstance(recorded, dict) or _tracked_by_git(base, VERSION_FILE):

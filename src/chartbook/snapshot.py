@@ -103,7 +103,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
-from chartbook import formats, hashing
+from chartbook import formats, hashing, jsonfile
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -128,7 +128,8 @@ from chartbook.manifest import (
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
-    OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, pipeline_folder, record_companions,
+    COMPANIONS, OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store,
+    pipeline_folder, record_companions,
 )
 from chartbook.utils import is_glob_pattern
 
@@ -983,12 +984,11 @@ def _has_order_by(connection, sql: str) -> Optional[bool]:
     is then run as the author wrote it, so that the engine's error names
     the author's text and not a wrapper around it.
     """
-    import json
 
     try:
         # Fetched whole: from DuckDB 2.0 a result read in part keeps the connection busy
         ((serialized,),) = connection.execute("select json_serialize_sql(?)", [sql]).fetchall()
-        statements = json.loads(serialized).get("statements") or []
+        statements = jsonfile.loads(serialized).get("statements") or []
     except Exception:  # noqa: BLE001 - not SQL the engine can parse; the scan says so
         return None
     if not statements:
@@ -1033,6 +1033,82 @@ def files_read(record: dict) -> Optional[dict]:
         return None
     name = declared_name(declared)
     return {name: size} if name else None
+
+
+def misshapen(record: dict, *, is_output: bool = False, strict_v4: bool = False) -> Optional[str]:
+    """What in an asset's record is not of the kind ChartBook writes there, as a sentence without its subject; None where nothing is.
+
+    One check for a snapshot's record and for a lockfile's, which is
+    written from it: a pin of a snapshot this passes can be read again.
+    """
+    def text(value) -> bool:
+        return isinstance(value, str)
+
+    name = record.get("id")
+    if not text(name) or not name:
+        return f"it has a {record.get('kind') or 'record'} without an id that is a name"
+    for field_name in ("kind", "version", "content_hash", "spec_hash", "as_of", "date_col", "pipeline", "label", "missing"):
+        if field_name in record and record[field_name] is not None and not text(record[field_name]):
+            return f"its record of {name!r} has a {field_name} that is not text"
+    size = record.get("size_bytes")
+    if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
+        return f"its record of {name!r} has a size_bytes that is not a whole number"
+    count = record.get("file_count")
+    if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 1):
+        return f"its record of {name!r} has a file_count that is not a whole number above zero"
+    if "rows" in record:
+        rows_val = record["rows"]
+        if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
+            return f"its record of {name!r} has a rows field that is not a table of text hashes"
+        if "all" in rows_val and len(rows_val) > 1:
+            return f"its record of {name!r} cannot mix 'all' with period keys in rows"
+    for which in COMPANIONS:
+        if which not in record:
+            continue
+        part = record[which]
+        if not isinstance(part, dict) or not all(text(part.get(field_name)) and part[field_name] for field_name in ("path", "content_hash")):
+            return f"its record of {name!r} has a {which} that is not an object with a path and a content_hash"
+        size = part.get("size_bytes")
+        if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
+            return f"its record of {name!r} has a {which} whose size_bytes is not a whole number"
+    if "row_count" in record:
+        rc = record["row_count"]
+        if isinstance(rc, bool) or not isinstance(rc, int) or rc < 0:
+            return f"its record of {name!r} has a row_count that is not a non-negative whole number"
+    if "not_hashed" in record:
+        nh = record["not_hashed"]
+        if not text(nh) or not nh:
+            return f"its record of {name!r} has a not_hashed that is not text"
+    if "rows" in record and "not_hashed" in record:
+        return f"its record of {name!r} cannot have both rows and not_hashed"
+    if strict_v4 and ("rows" in record) != ("row_count" in record):
+        return f"its record of {name!r} must have both rows and row_count together"
+    if strict_v4 and "as_of" in record and ("rows" not in record or "date_col" not in record):
+        return f"its record of {name!r} has as_of without rows and date_col"
+    ref = record.get("ref")
+    if isinstance(ref, dict) and not (text(ref.get("kind")) and text(ref.get("name"))):
+        return f"its record of {name!r} has a ref without a kind and a name"
+    location = record.get("location")
+    if isinstance(location, dict):
+        for field_name in ("commit", "path", "kind", "data_format", "body_path", "provenance_path", "format"):
+            if field_name in location and location[field_name] is not None and not text(location[field_name]):
+                return f"its record of {name!r} has a location.{field_name} that is not text"
+    if is_output:
+        for req_field in ("kind", "version"):
+            if not text(record.get(req_field)) or not record.get(req_field):
+                return f"its output record of {name!r} has no {req_field} that is text"
+        if "files" in record:
+            return f"its output record of {name!r} must not include a files array"
+        if "file_count" in record:
+            return f"its output record of {name!r} must not include a file_count"
+        ref = record.get("ref")
+        if not isinstance(ref, dict) or not text(ref.get("kind")) or not ref.get("kind") or not text(ref.get("name")) or not ref.get("name"):
+            return f"its output record of {name!r} has no ref.kind and ref.name"
+        col_kinds = record.get("column_kinds")
+        if col_kinds is not None:
+            if not isinstance(col_kinds, dict) or not all(text(k) and text(v) for k, v in col_kinds.items()):
+                return f"its output record of {name!r} has a column_kinds that is not a table of text kinds"
+    return None
 
 
 def improper_path(record: dict) -> Optional[str]:
@@ -1895,7 +1971,7 @@ def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
         try:
             # In the form Windows takes whatever its length: a record another machine wrote may be past this one's limit
             with open(_any_length(path), encoding="utf-8") as f:
-                document = json.load(f)
+                document = jsonfile.record(f.read())
         except (OSError, ValueError) as error:
             # Not JSON, or not readable: in a store a sync service keeps, a file
             # there before its bytes, most likely
@@ -1946,6 +2022,15 @@ def _from_document(path: Path, document: object) -> Snapshot:
             why = improper_path(record)
             if why:
                 raise ValueError(f"its record for {record.get('id')!r} {why}")
+            why = misshapen(record) or next(
+                (f"its record of {record['id']!r} has a {name} that is not an object"
+                 for name in ("ref", "location") if not isinstance(record.get(name), (dict, type(None)))), None
+            )
+            if why:
+                raise ValueError(why)
+        for name in ("index", "documents"):
+            if document.get(name) and not isinstance(document[name].get("content_hash"), (str, type(None))):
+                raise ValueError(f"its {name} has a content_hash that is not text")
         # Where the files are is the store's to read; the records are kept as a lockfile has them
         assets, held, by_companion = {}, {}, {}
         for record in document["records"]:
@@ -3417,7 +3502,7 @@ def _count(path: Path, made_at: Optional[str] = None) -> int:
 
         folder = path.parent.parent.name
         try:
-            made = made_at if made_at is not None else json.loads(path.read_text(encoding="utf-8")).get("made_at", "")
+            made = made_at if made_at is not None else jsonfile.loads(path.read_text(encoding="utf-8")).get("made_at", "")
             later = datetime.strptime(folder[:18], "%Y-%m-%dT%H%M%SZ") - datetime.strptime(made[:19], "%Y-%m-%dT%H:%M:%S")
         except (OSError, ValueError, AttributeError, TypeError):
             return 1
@@ -3984,7 +4069,7 @@ def _inputs(directory: Path, stood_in: Optional[dict] = None) -> list:
 
         # Read raw JSON so legacy v1 lockfiles preserve their original pinned_hash verbatim
         with open(lockfile, "rb") as f:
-            document = json.loads(tomlfile.text_of(f.read(), lockfile))
+            document = jsonfile.loads(tomlfile.text_of(f.read(), lockfile))
         if isinstance(document.get("inputs"), dict):
             deps = document["inputs"].get("dependencies") or []
             return [
@@ -7822,7 +7907,7 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
         return [], INDEX_NOT_RECORDED
     try:
         held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
-        recorded = json.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
+        recorded = jsonfile.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
     except (OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
         return [], INDEX_NOT_READ
     records = recorded.get("records") if isinstance(recorded, dict) else None
@@ -7855,7 +7940,7 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
     file = _kept_tags_file(taken)
     if file is not None:
         with contextlib.suppress(OSError, ValueError, TypeError, RecursionError):
-            kept = json.loads(file.read_text(encoding="utf-8"))
+            kept = jsonfile.loads(file.read_text(encoding="utf-8"))
             if isinstance(kept, list) and all(
                 isinstance(kind, str) and isinstance(name, str) and all(isinstance(tag, str) for tag in tags) for kind, name, tags in kept
             ):

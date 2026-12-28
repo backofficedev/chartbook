@@ -11,6 +11,7 @@ The commands are those of ``test_every_command_is_fast.py``, which fails for a n
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -72,6 +73,7 @@ DAMAGE = {
     "not UTF-8": NOT_TEXT,
     "not TOML or JSON": b"[project\nid = = {{",
     "a list": b"[1, 2, 3]",
+    "nested too deep": b"[" * 200_000,
 }
 WRONG_TYPES = {
     "project": b"project = 3\n",
@@ -259,6 +261,65 @@ class TestWhatIsWritten:
             if changed:
                 wrong.append(f"chartbook {line}: {', '.join(changed[:5])}")
         assert not wrong, "\n".join(wrong)
+
+
+# --- A record that somebody else wrote --------------------------------------------
+
+#: What lists or takes from a store: each reads every record in it, a stranger's too
+FROM_A_STORE = (
+    "ls", "search returns", "get-docs acme/up", "store ls", "store verify", "store gc --dry-run --verbose", "run --check",
+    "lock inputs --update", "store export acme/up --to {out}",
+)
+#: What a value may be in a record that ChartBook did not write
+WRONG = [None, -1, "", [None], {"a": {}}, "\ud800", "a\x07\x1b]0;b"]
+
+
+def _places(value, path=()):
+    """Where each value of a JSON document is, the lists and objects in it too."""
+    yield path
+    for name, inside in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+        yield from _places(inside, (*path, name))
+
+
+def test_no_value_in_a_strangers_record_ends_in_a_traceback_or_reaches_the_terminal(world, monkeypatch, tmp_path):
+    """Whoever can write to a shared folder can write a record. Each value of one is made another in turn, of another kind,
+    or a text with characters that a terminal acts on: a wrong one is refused in words, and no such character is printed."""
+    monkeypatch.chdir(world.project)
+    for variable in [one for one in os.environ if one.startswith(("CHARTBOOK_", "GIT_"))]:
+        monkeypatch.delenv(variable)
+    for variable, value in world.env.items():
+        monkeypatch.setenv(variable, value)
+    record, lock = _record(world), world.project / "chartbook.lock"
+    kept, locked = record.read_bytes(), lock.read_bytes()
+    record.chmod(0o644)
+    wrong = []
+    try:
+        for number, path in enumerate(_places(json.loads(kept))):
+            for value in (WRONG[number % len(WRONG)], WRONG[(number + 3) % len(WRONG)]):
+                document = json.loads(kept)
+                inside = document
+                for name in path[:-1]:
+                    inside = inside[name]
+                if path:
+                    inside[path[-1]] = value
+                line = FROM_A_STORE[number % len(FROM_A_STORE)]
+                for line in (line, FROM_A_STORE[(number + 4) % len(FROM_A_STORE)], "lock inputs --update"):
+                    record.write_text(json.dumps(document if path else value), encoding="utf-8", newline="\n")
+                    result = CliRunner().invoke(main, line.format(out=(tmp_path / str(number)).as_posix()).split())
+                    if result.exception is not None and not isinstance(result.exception, SystemExit):
+                        last = traceback.extract_tb(result.exc_info[2])[-1]
+                        wrong.append(f"chartbook {line}, {path} = {value!r}: {result.exception!r:.160} at {Path(last.filename).name}:{last.lineno}")
+                    elif "\x07" in result.output:
+                        wrong.append(f"chartbook {line}, {path} = {value!r}: printed as it is")
+                    if lock.read_bytes() != locked:
+                        if CliRunner().invoke(main, ["lock"]).exit_code:
+                            wrong.append(f"chartbook {line}, {path} = {value!r}: wrote a chartbook.lock that cannot be read")
+                        lock.write_bytes(locked)
+    finally:
+        record.unlink()
+        record.write_bytes(kept)
+        lock.write_bytes(locked)
+    assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])
 
 
 # --- A folder that nobody trusted ------------------------------------------------

@@ -34,12 +34,12 @@ The design, including what is deliberately not done, is
 ``docs_src/design/models.md``.
 """
 
-import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Union
 
+from chartbook import jsonfile
 from chartbook import assets as _assets
 from chartbook.refs import AssetRef, KindMismatchError
 from chartbook.resolve import caller_start_dirs
@@ -126,7 +126,7 @@ def read_metrics(metrics_path: Union[str, Path]) -> dict:
     metrics_path = Path(metrics_path)
     try:
         with open(metrics_path, encoding="utf-8") as f:
-            metrics = json.load(f)
+            metrics = jsonfile.load(f)
     except ValueError as error:
         raise ValueError(f"{metrics_path} is not valid JSON: {error}") from None
     if not isinstance(metrics, dict):

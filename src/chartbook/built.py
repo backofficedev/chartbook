@@ -60,6 +60,8 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Iterable, Optional, Union
 
+from chartbook import jsonfile
+
 SCHEMA = "chartbook/built/v1"
 
 #: The folder of the notes, in the cache.
@@ -263,7 +265,7 @@ def _lock_inputs_digest(path: Path, companions: bool = True, lists: bool = False
 
     try:
         raw = tomlfile.text_of(path.read_bytes(), path)
-        doc = json.loads(raw)
+        doc = jsonfile.loads(raw)
     except Exception:  # noqa: BLE001 - corrupt/unparseable lockfile still invalidates build note
         try:
             return _hash(path)
@@ -551,7 +553,7 @@ def _as_it_is(
 def _read(path: Path) -> Optional[dict]:
     try:
         with open(path, encoding="utf-8") as file:
-            note = json.load(file)
+            note = jsonfile.load(file)
     except (OSError, ValueError):
         return None
     if not isinstance(note, dict) or note.get("schema") != SCHEMA:

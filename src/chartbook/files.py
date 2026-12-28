@@ -12,7 +12,7 @@ the one exception is a short preview on the asset's page, at most
 
     for path in assets.files("file/earnings_releases"):
         with gzip.open(path, "rt") as f:
-            records = [json.loads(line) for line in f]
+            records = [jsonfile.loads(line) for line in f]
 
 :func:`chartbook.assets.files` gives the files, sorted, and
 :func:`chartbook.assets.index` a table of them, with their sizes, hashes
@@ -36,6 +36,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable, Optional, Union
 
+from chartbook import jsonfile
 from chartbook import assets as _assets
 from chartbook.refs import AssetRef, KindMismatchError
 from chartbook.resolve import caller_start_dirs
@@ -230,7 +231,7 @@ def preview_text(file: Union[str, Path]) -> Optional[str]:
         for line in lines:
             if line.strip().startswith(("{", "[")):
                 try:
-                    shown += json.dumps(json.loads(line), indent=2, ensure_ascii=False).splitlines()
+                    shown += json.dumps(jsonfile.loads(line), indent=2, ensure_ascii=False).splitlines()
                     continue
                 except (ValueError, RecursionError):
                     pass  # not JSON, or nested deeper than Python goes: shown as it is

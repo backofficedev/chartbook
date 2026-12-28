@@ -89,7 +89,7 @@ if TYPE_CHECKING:
 
     from chartbook import rowhash
 
-from chartbook import formats, hashing, snapshot, standins, tomlfile
+from chartbook import formats, hashing, jsonfile, snapshot, standins, tomlfile
 from chartbook.gitcache import GIT as _GIT
 from chartbook.gitcache import GIT_LOCATION_VARIABLES as _GIT_LOCATION_VARIABLES
 from chartbook.gitcache import GitCache, GitError, check_git_url, default_git_cache, local_url
@@ -572,7 +572,7 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
     try:
         # As an editor may have saved it after a merge: a byte-order mark at its start is read past
         with open(path, "rb") as f:
-            document = json.loads(tomlfile.text_of(f.read(), path))
+            document = jsonfile.record(tomlfile.text_of(f.read(), path))
     except tomlfile.NotUtf8Error as error:
         raise LockError(str(error)) from None  # it names the file, and says how to save it
     except ValueError as error:
@@ -629,74 +629,6 @@ def _check_dependency_entries(dependencies: list, text, *, strict_v4: bool = Fal
     return None
 
 
-def _check_asset_record(record: dict, text, *, is_output: bool = False, strict_v4: bool = False) -> Optional[str]:
-    name = record.get("id")
-    if not text(name) or not name:
-        return f"it has a {record.get('kind') or 'record'} without an id that is a name"
-    for field_name in ("kind", "version", "content_hash", "spec_hash", "as_of", "date_col", "pipeline", "label", "missing"):
-        if field_name in record and record[field_name] is not None and not text(record[field_name]):
-            return f"its record of {name!r} has a {field_name} that is not text"
-    size = record.get("size_bytes")
-    if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
-        return f"its record of {name!r} has a size_bytes that is not a whole number"
-    count = record.get("file_count")
-    if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 1):
-        return f"its record of {name!r} has a file_count that is not a whole number above zero"
-    if "rows" in record:
-        rows_val = record["rows"]
-        if not isinstance(rows_val, dict) or not all(text(k) and text(v) for k, v in rows_val.items()):
-            return f"its record of {name!r} has a rows field that is not a table of text hashes"
-        if "all" in rows_val and len(rows_val) > 1:
-            return f"its record of {name!r} cannot mix 'all' with period keys in rows"
-    for which in COMPANIONS:
-        if which not in record:
-            continue
-        part = record[which]
-        if not isinstance(part, dict) or not all(text(part.get(field_name)) and part[field_name] for field_name in ("path", "content_hash")):
-            return f"its record of {name!r} has a {which} that is not an object with a path and a content_hash"
-        size = part.get("size_bytes")
-        if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
-            return f"its record of {name!r} has a {which} whose size_bytes is not a whole number"
-    if "row_count" in record:
-        rc = record["row_count"]
-        if isinstance(rc, bool) or not isinstance(rc, int) or rc < 0:
-            return f"its record of {name!r} has a row_count that is not a non-negative whole number"
-    if "not_hashed" in record:
-        nh = record["not_hashed"]
-        if not text(nh) or not nh:
-            return f"its record of {name!r} has a not_hashed that is not text"
-    if "rows" in record and "not_hashed" in record:
-        return f"its record of {name!r} cannot have both rows and not_hashed"
-    if strict_v4 and ("rows" in record) != ("row_count" in record):
-        return f"its record of {name!r} must have both rows and row_count together"
-    if strict_v4 and "as_of" in record and ("rows" not in record or "date_col" not in record):
-        return f"its record of {name!r} has as_of without rows and date_col"
-    ref = record.get("ref")
-    if isinstance(ref, dict) and not (text(ref.get("kind")) and text(ref.get("name"))):
-        return f"its record of {name!r} has a ref without a kind and a name"
-    location = record.get("location")
-    if isinstance(location, dict):
-        for field_name in ("commit", "path", "kind", "data_format", "body_path", "provenance_path", "format"):
-            if field_name in location and location[field_name] is not None and not text(location[field_name]):
-                return f"its record of {name!r} has a location.{field_name} that is not text"
-    if is_output:
-        for req_field in ("kind", "version"):
-            if not text(record.get(req_field)) or not record.get(req_field):
-                return f"its output record of {name!r} has no {req_field} that is text"
-        if "files" in record:
-            return f"its output record of {name!r} must not include a files array"
-        if "file_count" in record:
-            return f"its output record of {name!r} must not include a file_count"
-        ref = record.get("ref")
-        if not isinstance(ref, dict) or not text(ref.get("kind")) or not ref.get("kind") or not text(ref.get("name")) or not ref.get("name"):
-            return f"its output record of {name!r} has no ref.kind and ref.name"
-        col_kinds = record.get("column_kinds")
-        if col_kinds is not None:
-            if not isinstance(col_kinds, dict) or not all(text(k) and text(v) for k, v in col_kinds.items()):
-                return f"its output record of {name!r} has a column_kinds that is not a table of text kinds"
-    return None
-
-
 def _shape_problem(document: dict) -> Optional[str]:
     """What makes a lockfile's JSON one ChartBook did not write, where its values are of the wrong kind; None where none is.
 
@@ -732,7 +664,7 @@ def _shape_problem(document: dict) -> Optional[str]:
                 return "its inputs.records is not a list of objects"
             ids: set = set()
             for record in records:
-                problem = _check_asset_record(record, text, is_output=False, strict_v4=True)
+                problem = snapshot.misshapen(record, is_output=False, strict_v4=True)
                 if problem is not None:
                     return problem
                 if record["id"] in ids:
@@ -750,7 +682,7 @@ def _shape_problem(document: dict) -> Optional[str]:
                 return "its outputs.records is not a list of objects"
             seen_keys: set = set()
             for record in out_records:
-                problem = _check_asset_record(record, text, is_output=True, strict_v4=True)
+                problem = snapshot.misshapen(record, is_output=True, strict_v4=True)
                 if problem is not None:
                     return problem
                 local_key = (record["ref"]["kind"], record["ref"]["name"])
@@ -773,7 +705,7 @@ def _shape_problem(document: dict) -> Optional[str]:
     for record in records:
         if record.get("kind") == "Pipeline":
             continue
-        problem = _check_asset_record(record, text, is_output=False)
+        problem = snapshot.misshapen(record, is_output=False)
         if problem is not None:
             return problem
         name = record["id"]
@@ -3498,7 +3430,7 @@ def _lockfile_at_tip(top: Path, tip: str, relative: str) -> tuple[Optional[Lock]
 def _lock_from_text(text: str) -> Lock:
     """A lockfile as :func:`read_lock` would give it, from the text ``git show`` printed."""
     try:
-        document = json.loads(tomlfile.unmarked(text))  # as read_lock reads the file: past a byte-order mark
+        document = jsonfile.record(tomlfile.unmarked(text))  # as read_lock reads the file: past a byte-order mark
     except (ValueError, TypeError) as error:
         raise LockError(f"Cannot read lockfile text: {error}") from None
     return _lock_from_document(document, "git show")

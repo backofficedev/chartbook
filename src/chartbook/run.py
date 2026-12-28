@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import _surroundings, built, lock
+from chartbook import _surroundings, built, jsonfile, lock
 from chartbook import snapshot as snapshots
 from chartbook.gitcache import (
     GitCache,
@@ -100,7 +100,7 @@ def _stack() -> list[tuple[str, str]]:
     entries: object = []
     if text:
         try:
-            entries = json.loads(text)
+            entries = jsonfile.loads(text)
         except ValueError:
             entries = []
     if not isinstance(entries, list):
@@ -1384,7 +1384,7 @@ def _undeclared_reads(notes: str) -> list[dict]:
         return found
     for line in lines:
         try:
-            note = json.loads(line)
+            note = jsonfile.loads(line)
         except ValueError:
             continue
         if isinstance(note, dict) and all(isinstance(note.get(key), str) and note[key] for key in ("pipeline", "reference", "from")):
