@@ -1,5 +1,6 @@
 [project]
-name = "{{ cookiecutter.project_slug }}"
+# Not the name of a package: uv takes a dependency of the project's own name for the project itself
+name = "{{ cookiecutter.project_slug }}{% if not cookiecutter.project_slug.endswith('project') %}_project{% endif %}"
 version = "0.1.0"
 description = "{{ cookiecutter.project_description | replace('\\', '\\\\') | replace('"', '\\"') }}"
 authors = [

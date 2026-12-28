@@ -551,8 +551,9 @@ def main(
         in_a_source = sorted(name for name, entry in (manifest.get("dataframes") or {}).items() if entry.get("source") and not entry.get("path"))
         if in_a_source:
             print(f"  - Not among them, being tables or queries in a database: {', '.join(in_a_source)}")
+    with_data = {id(dataframe) for dataframe in dataframes}
     for dataframe in declared:
-        if dataframe not in dataframes:
+        if id(dataframe) not in with_data:
             print(
                 f"  - Skipping {dataframe.pipeline_id}:{dataframe.dataframe_id} "
                 f"(no data at {dataframe.path})"

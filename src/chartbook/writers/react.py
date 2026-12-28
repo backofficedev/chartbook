@@ -441,63 +441,92 @@ def _short_dtype(dtype) -> str:
 
 
 def describe_frame(path: Path, date_col: Optional[str]) -> dict:
-    """What a dataframe's page shows of its data: the newest rows, and where each column has values in time."""
+    """What a dataframe's page shows of its data: the newest rows, and where each column has values in time.
+
+    The file is never held whole: a small file can hold very many rows, and
+    one of 18 MB took 1.6 GB to describe. Each question is asked of the
+    file by itself, and reads the columns it is about.
+    """
     import polars as pl
 
     from chartbook.formats import _this_column
 
-    frame = pl.read_parquet(path)
-    if date_col and date_col in frame.columns:
-        frame = frame.sort(_this_column(date_col))
-    columns = frame.columns[:PREVIEW_COLUMNS]
-    if date_col and date_col in frame.columns and date_col not in columns:
+    table = pl.scan_parquet(path, glob=False, hive_partitioning=False)
+    schema = table.collect_schema()
+    names = schema.names()
+    dated = bool(date_col) and date_col in names
+    columns = names[:PREVIEW_COLUMNS]
+    if dated and date_col not in columns:
         columns = [date_col, *columns[:-1]]  # rows with no date beside them say little
+    newest = _newest_rows(table.select([_this_column(c) for c in columns]), date_col if dated else None)
     out: dict = {
         "preview": {
-            "columns": [{"name": c, "dtype": _short_dtype(frame.schema[c])} for c in columns],
-            "truncated": len(frame.columns) > len(columns),
-            "rows": [[_jsonable(v) for v in row] for row in frame.tail(PREVIEW_ROWS).reverse().select([_this_column(c) for c in columns]).iter_rows()],
+            "columns": [{"name": c, "dtype": _short_dtype(schema[c])} for c in columns],
+            "truncated": len(names) > len(columns),
+            "rows": [[_jsonable(v) for v in row] for row in newest.reverse().iter_rows()],
         }
     }
-    if not (date_col and date_col in frame.columns and frame.schema[date_col].base_type() in (pl.Date, pl.Datetime) and len(frame)):
+    if not (dated and schema[date_col].base_type() in (pl.Date, pl.Datetime)):
         return out
-    dates = frame[date_col].alias("dates")  # a method of a series named `^a$` reads the name as a pattern too
-    first, last = dates.min(), dates.max()
+    dates = _this_column(date_col)
+    # Each answer by its place: a column may have any name, one of ours too
+    covered = [c for c in names if c != date_col][:COVERAGE_COLUMNS]
+    asked = [pl.len(), dates.min(), dates.max()]
+    for column in covered:
+        present = _this_column(column).is_not_null()
+        asked += [present.sum(), dates.filter(present).min(), dates.filter(present).max()]
+    said = table.select([ask.alias(str(place)) for place, ask in enumerate(asked)]).collect(engine="streaming").row(0)
+    rows, first, last = said[:3]
     if first is None:
         return out  # a date column with no date in it
     span = (last - first).total_seconds() or 1
     coverage = []
-    for column in [c for c in frame.columns if c != date_col][:COVERAGE_COLUMNS]:
-        present = frame.filter(_this_column(column).is_not_null())[date_col].alias("dates")
-        if not len(present):
-            coverage.append({"name": column, "start": None, "end": None, "fill": 0})
+    for column, values, start, end in zip(covered, said[3::3], said[4::3], said[5::3]):
+        if start is None:  # no value, or only where there is no date
+            coverage.append({"name": column, "start": None, "end": None, "fill": round(values / rows, 4)})
             continue
         coverage.append({
             "name": column,
-            "start": round((present.min() - first).total_seconds() / span, 4),
-            "end": round((present.max() - first).total_seconds() / span, 4),
-            "fill": round(len(present) / len(frame), 4),
-            "last": present.max().isoformat(),
+            "start": round((start - first).total_seconds() / span, 4),
+            "end": round((end - first).total_seconds() / span, 4),
+            "fill": round(values / rows, 4),
+            "last": end.isoformat(),
         })
     out["coverage"] = {"from": first.isoformat(), "to": last.isoformat(), "columns": coverage}
     sparks = {}
-    drawn = [c for c in frame.columns[:SPARK_COLUMNS] if c != date_col and frame.schema[c].is_numeric()]
-    frame = frame.filter(_this_column(date_col).is_not_null())  # a row with no date has no place on the line
-    if drawn and frame[date_col].alias("dates").n_unique() < len(frame):
+    drawn = [c for c in names[:SPARK_COLUMNS] if c != date_col and schema[c].is_numeric()]
+    with_date = table.filter(dates.is_not_null())  # a row with no date has no place on the line
+    counted = with_date.select(dates.n_unique().alias("dates"), pl.len().alias("rows")).collect(engine="streaming").row(0) if drawn else (0, 0)
+    if counted[0] < counted[1]:
         # Several rows a date (firms, towns): a line through every nth row would jump from one to another, so each date's mean
-        frame = frame.group_by(_this_column(date_col)).agg([_this_column(name).cast(pl.Float64).fill_nan(None).mean() for name in drawn]).sort(_this_column(date_col))
+        means = [_this_column(name).cast(pl.Float64).fill_nan(None).mean() for name in drawn]
+        with_date = with_date.group_by(_this_column(date_col)).agg(means).collect(engine="streaming").lazy()
     for column in drawn:
-        values = frame[column].alias("values").drop_nulls()
+        line = with_date.filter(_this_column(column).is_not_null()).select(_this_column(date_col), _this_column(column).cast(pl.Float64))
+        values = line.sort(_this_column(date_col), maintain_order=True).collect(engine="streaming").to_series(1).alias("values")
         if len(values) < 4:
             continue
-        values = values.gather_every(max(1, len(values) // 48)).cast(pl.Float64).to_list()
-        values = [v for v in values if v is not None and math.isfinite(v)]
+        values = [v for v in values.gather_every(max(1, len(values) // 48)).to_list() if v is not None and math.isfinite(v)]
         if len(values) < 4:
             continue
         low, high = min(values), max(values)
         sparks[column] = [round((v - low) / ((high - low) or 1), 3) for v in values]
     out["sparks"] = sparks
     return out
+
+
+def _newest_rows(table, date_col: Optional[str]):
+    """The last :data:`PREVIEW_ROWS` rows by date, oldest first; those with no date come before all, and rows of one date stay in the file's order."""
+    from chartbook.formats import _this_column
+
+    if date_col is None:
+        return table.tail(PREVIEW_ROWS).collect()
+    dates = _this_column(date_col)
+    # The date the rows begin at is asked first, of that column alone, so that only rows from it on are sorted
+    latest = table.select(_this_column(date_col)).filter(dates.is_not_null()).top_k(PREVIEW_ROWS, by=dates).collect(engine="streaming").to_series(0)
+    if len(latest) < PREVIEW_ROWS:
+        return table.sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
+    return table.filter(dates >= latest.alias("dates").min()).sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
 
 
 # --- notebooks ---------------------------------------------------------------------
@@ -1219,6 +1248,8 @@ class ReactWriter(SphinxWriter):
     manifest = None
     #: The folder :meth:`write` lays the site out in, while and after it does: which snapshots' own sites are there
     _html_dir = None
+    #: The page of each declared notebook and note, by its file (:meth:`_pages_by_file`)
+    _files_with_pages: Optional[dict] = None
 
     # --- the link scheme: the shell's routes ---------------------------------------
 
@@ -1321,8 +1352,7 @@ class ReactWriter(SphinxWriter):
 
         pipe_rec = self.records.get(pipeline_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
-        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None:
             return None
         whole = str(qref).split("#", 1)[0]
@@ -1357,8 +1387,7 @@ class ReactWriter(SphinxWriter):
             return None
         pipe_rec = self.records.get(pipe_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
-        return crosslinks.canonical_cb(href, pipe_id, deps, pipeline_ids, owner_claim=owner, require_kind=False)
+        return crosslinks.canonical_cb(href, pipe_id, deps, self.pipeline_ids, owner_claim=owner, require_kind=False)
 
     def _resolve_cb_route(self, link, pipeline_id: str) -> Optional[dict]:
         """Resolve a ``ProseLink`` against the trusted index into a React route payload for ``site.js``."""
@@ -1367,10 +1396,9 @@ class ReactWriter(SphinxWriter):
 
         if link.error or link.ref is None:
             return None
-        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         pipe_rec = self.records.get(pipeline_id) or {}
         deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, self.pipeline_ids)
         if err or qref is None:
             return None
         qid = str(qref)
@@ -1388,7 +1416,7 @@ class ReactWriter(SphinxWriter):
             )
             target_rec = self.records.get(str(parent_ref))
         if target_rec is None:
-            return self._dependency_route(qref, pipeline_id, deps, pipeline_ids)
+            return self._dependency_route(qref, pipeline_id, deps, self.pipeline_ids)
         kind = target_rec.get("kind")
         if kind == "Series":
             parent = self.records.get(target_rec.get("dataframe", ""))
@@ -1564,6 +1592,17 @@ class ReactWriter(SphinxWriter):
         plain = safe_relative(path) if path else None
         return (base / plain).parent if plain is not None else base
 
+    def _pages_by_file(self) -> dict:
+        """By a pipeline's ID, the page of each notebook and note it declares, by the file it is in; made once for all the write-ups of a site."""
+        if self._files_with_pages is None:
+            self._files_with_pages = {}
+            for asset in self.records.values():
+                named = (asset.get("location") or {}).get("path")
+                if asset.get("kind") in ("Notebook", "Note") and isinstance(named, str):
+                    pages = self._files_with_pages.setdefault(asset.get("pipeline"), {})
+                    pages[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
+        return self._files_with_pages
+
     def _linked_files(self, text: str, folder: Path, record: dict, html_dir: Path, targets: Optional[list] = None) -> dict:
         """What a write-up's relative links and pictures become in this site, by the link as written.
 
@@ -1596,11 +1635,7 @@ class ReactWriter(SphinxWriter):
             return {}
         site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {str(page) for page in pipeline.get("site_pages") or []}
-        assets = {}
-        for asset in self.records.values():
-            named = (asset.get("location") or {}).get("path")
-            if asset.get("kind") in ("Notebook", "Note") and asset.get("pipeline") == pipeline.get("id") and isinstance(named, str):
-                assets[posixpath.normpath(named.replace("\\", "/"))] = f"asset:{_SEGMENT[asset['kind']]}/{_local_name(asset)}"
+        assets = self._pages_by_file().get(pipeline.get("id"), {})
         links = {}
         for written in (targets if targets is not None else link_targets(text)):
             # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)
@@ -2375,7 +2410,9 @@ class ReactWriter(SphinxWriter):
             if path.is_file() and path.stat().st_size <= self.size_threshold * 1024 * 1024:
                 date_col = record.get("date_col")
                 view.update(self._memo("frame", [_stamp(path), date_col], lambda: describe_frame(path, date_col)))
-        except Exception as error:  # noqa: BLE001 - an unreadable file: the page shows the glimpse the index has
+        except BaseException as error:  # noqa: BLE001 - an unreadable file: the page shows the glimpse the index has
+            if not isinstance(error, Exception) and type(error).__name__ != "PanicException":
+                raise  # a panic in polars is no Exception
             view["preview_error"] = f"{type(error).__name__}: {error}"[:300]
 
     def _download(self, record: dict, view: dict, html_dir: Path) -> None:

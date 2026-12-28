@@ -1,0 +1,160 @@
+"""A project of twice as many assets costs each command twice as much, and no function of ChartBook four times as much.
+
+``test_every_command_is_fast.py`` holds each command to a budget beside a store of more pipelines. This holds it beside more
+of the project itself: more dataframes, charts, notes, models and claims, and more files in a folder of parts. A loop over
+every asset inside a loop over every asset is nothing at ten and half a minute at a thousand (``chartbook upgrade``, 2026-12).
+
+What is counted is calls, by Python's own profiler, so a slow runner counts the same. Each command is run in projects of
+three sizes, each twice the one before. What a function costs for each asset doubles from step to step, and what it costs
+for each pair of assets quadruples: each function is told by itself, with who calls it, so that a small one is not lost in
+all that a command does.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from chartbook.writers import react
+from tests.test_cli_speed import _cli_env
+from tests.test_every_command_is_fast import STAND_IN, _write
+
+SIZES = (10, 20, 40)
+#: How many times more the second step may cost than the first: 2 is even growth, and 4 is a loop in a loop
+MOST = 3.0
+#: Calls in the second step below which a count says nothing
+FEW = 500
+
+PROBE = """
+import cProfile, json, os, pstats, sys
+from chartbook.cli import main
+profile = cProfile.Profile()
+code = 0
+try:
+    profile.runcall(main.main, args=sys.argv[1:], prog_name="chartbook", standalone_mode=True)
+except SystemExit as stop:
+    code = stop.code or 0
+ours = os.sep + "chartbook" + os.sep
+def name(function):
+    file, line, called = function
+    return called.split(" at 0x")[0] if file == "~" else f"{file.rsplit(ours, 1)[-1] if ours in file else os.path.basename(file)}:{line}({called})"
+calls = {}
+for function, (_, count, _, _, callers) in pstats.Stats(profile).stats.items():
+    for caller, held in callers.items():
+        pair = f"{name(function)} from {name(caller)}"
+        calls[pair] = calls.get(pair, 0) + held[0]
+with open(os.environ["PROBE_OUT"], "w", encoding="utf-8") as f:
+    json.dump({"code": code, "calls": calls}, f)
+"""
+
+BUILD = """
+import datetime as dt
+from pathlib import Path
+import polars as pl
+frames, few = {n}, {few}
+for i in range(frames):
+    for file in (f"_data/group_{{i % 3}}/frame_{{i:03d}}.parquet", f"_data/parts/part_{{i:03d}}.parquet"):
+        Path(file).parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame({{"date": [dt.date(2026, 1, 1) + dt.timedelta(days=i)], "x": [float(i)]}}).write_parquet(file)
+    Path("_output").mkdir(exist_ok=True)
+    Path(f"_output/chart_{{i:03d}}.html").write_text(f"<html><body>{{i}}</body></html>", encoding="utf-8")
+for i in range(few):
+    Path(f"_output/model_{{i:03d}}.bin").write_bytes(b"m%d" % i)
+    Path(f"_output/file_{{i:03d}}.txt").write_text(f"{{i}}", encoding="utf-8")
+"""
+
+#: In the order they are run: a project as it is made, built, and shown
+COMMANDS = [
+    "run", "run", "run --check", "lock --check", "lock outputs --update", "snapshot", "snapshot", "ls", "ls --json", "ls versions",
+    "search frame", "get-docs acme/grown:dataframe/frame_001", "lineage", "audit", "audit --impact dataframe/frame_001",
+    "docs build -f", "catalog build", "catalog build", "store verify", "store info", "store ls", "store gc --dry-run", "publish",
+    "create-data-glimpses", "export tex out.tex", "upgrade",
+    "upgrade --write",  # last, of a manifest written for ChartBook 0.6 (:func:`_as_written_before`)
+]
+
+
+def _project(folder: Path, n: int) -> None:
+    few = n // 2
+    tables = ['[project]\nid = "acme/grown"\nname = "Grown"\n[scripts]\nbuild = "python build.py"\n']
+    tables.append('[dataframes.parts]\nname = "Parts"\npath = "_data/parts"\ndate_col = "date"\ndocs = "A folder of files."\n')
+    for i in range(n):  # a dataframe and its chart side by side, as a person writes them, and not a kind at a time
+        tables.append(
+            f'[dataframes.frame_{i:03d}]\nname = "Frame {i}"\npath = "_data/group_{i % 3}/frame_{i:03d}.parquet"\ndate_col = "date"\n'
+            f'docs = "See [another](cb:dataframe/frame_{i * 7 % n:03d}) and [a chart](cb:chart/chart_{i * 5 % n:03d})."\n'
+            f'[dataframes.frame_{i:03d}.series.x]\nname = "X {i}"\nrange = {{ min = 0 }}\n'
+            f'[charts.chart_{i:03d}]\nname = "Chart {i}"\npath = "_output/chart_{i:03d}.html"\ndocs = "[Beside it](README.md)."\n'
+            f'depends_on = ["dataframe/frame_{i:03d}", "dataframe/frame_{(i + 1) % n:03d}"]\n'
+        )
+    for i in range(few):
+        tables.append(
+            f'[models.model_{i:03d}]\nname = "Model {i}"\npath = "_output/model_{i:03d}.bin"\ndepends_on = ["dataframe/frame_{i:03d}"]\n'
+            f'[notes.note_{i:03d}]\nname = "Note {i}"\npath = "notes/note_{i:03d}.md"\n'
+            f'[files.file_{i:03d}]\nname = "File {i}"\npath = "_output/file_{i:03d}.txt"\n'
+            f'[claims.claim_{i:03d}]\nname = "Claim {i}"\nbody = "It is [{i}.5](#v)."\ndata_path = "claims/claim_{i:03d}.toml"\n'
+        )
+        _write(folder / "notes" / f"note_{i:03d}.md", f"# Note {i}\n\nSee [it](cb:dataframe/frame_{i:03d}) and [that](note_{(i + 1) % few:03d}.md).\n")
+        _write(folder / "claims" / f"claim_{i:03d}.toml", f"v = {i}.5\n")
+    _write(folder / "chartbook.toml", "\n".join(tables))
+    _write(folder / "README.md", "# Grown\n\nMany assets.\n")
+    _write(folder / ".gitignore", "_data/\n_output/\ndocs/\n_docs/\nout.tex\n")
+    _write(folder / "build.py", BUILD.format(n=n, few=few))
+
+
+def _as_written_before(manifest: Path) -> None:
+    """Each chart's dataframes under the key they had before ChartBook 0.7."""
+    text = re.sub(r'^depends_on = \["dataframe/(\w+)", "dataframe/(\w+)"\]$', r'dataframe = ["\1", "\2"]', manifest.read_text(encoding="utf-8"), flags=re.M)
+    assert text.count("\ndataframe = ") == text.count("[charts.")
+    _write(manifest, text)
+
+
+def _costs(root: Path, n: int) -> list[dict]:
+    """What each command calls in a project of *n* dataframes and as many charts, in a scratch home and store of its own."""
+    folder = root / "grown"
+    _project(folder, n)
+    kept = ("CHARTBOOK_CACHE", "CHARTBOOK_SYSTEM_SETTINGS")
+    env = {name: value for name, value in _cli_env(root).items() if name in kept or not name.startswith(("CHARTBOOK_", "GIT_"))}
+    env.update(
+        CHARTBOOK_STORE=str(root / "store"), GIT_CONFIG_GLOBAL=str(root / "gitconfig"), GIT_CONFIG_NOSYSTEM="1", PROBE_OUT=str(root / "probe.json"),
+        PATH=str(Path(sys.executable).parent) + os.pathsep + env["PATH"], PYTHONPATH=str(root / "stand-in"),
+    )
+    _write(root / "gitconfig", "[user]\n\tname = t\n\temail = t@example.invalid\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n")
+    _write(root / "stand-in" / "sitecustomize.py", STAND_IN.format(shell=str(root / "shell")))
+    for name in (*react.SHELL_FILES, "assets/app.js"):
+        _write(root / "shell" / react.SHELL_DIR / name, f"/* {name} */\n")
+
+    def ran(*command: str) -> None:
+        done = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+        assert done.returncode == 0, f"{command[-3:]}: {done.stdout[-2000:]}{done.stderr[-2000:]}"
+
+    chartbook = (sys.executable, "-c", PROBE)
+    ran("git", "init", "-q", "-b", "main")
+    ran(*chartbook, "trust")
+    costs = []
+    for place, args in enumerate(COMMANDS):
+        if args == "upgrade --write":
+            _as_written_before(folder / "chartbook.toml")
+        ran(*chartbook, *args.split())
+        cost = json.loads((root / "probe.json").read_text(encoding="utf-8"))
+        assert cost["code"] == 0, args
+        costs.append(cost["calls"])
+        if place == 0:
+            ran("git", "add", "-A")
+            ran("git", "commit", "-q", "-m", "Work")
+    return costs
+
+
+def test_no_function_costs_four_times_as_much_in_a_project_twice_as_large(tmp_path):
+    with ThreadPoolExecutor(len(SIZES)) as pool:
+        small, middle, large = pool.map(lambda n: _costs(tmp_path.resolve() / str(n), n), SIZES)
+    wrong = []
+    for args, here, there, last in zip(COMMANDS, small, middle, large):
+        for pair, count in last.items():
+            first, second = there.get(pair, 0) - here.get(pair, 0), count - there.get(pair, 0)
+            if second > FEW and second > MOST * max(first, 1):
+                wrong.append(f"chartbook {args}: {pair}: {here.get(pair, 0)}, {there.get(pair, 0)}, {count} calls")
+    assert not wrong, "\n".join([f"More than twice the cost for twice the project ({', '.join(map(str, SIZES))} dataframes):", *wrong])

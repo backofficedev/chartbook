@@ -2154,7 +2154,7 @@ def check_series_bounds(
                     exprs.append(formats._this_column(col).is_nan().any().alias("_has_nan"))
                     exprs.append(formats._this_column(col).is_infinite().any().alias("_has_inf"))
                 try:
-                    stats = lf.select(exprs).collect().row(0, named=True)
+                    stats = lf.select(exprs).collect(engine="streaming").row(0, named=True)
                 except Exception as error:  # noqa: BLE001 - a column that cannot be read vouches for no bound
                     problems.append(
                         Problem(
