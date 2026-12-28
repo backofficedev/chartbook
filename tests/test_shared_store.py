@@ -703,6 +703,16 @@ class TestAVersionsSite:
             snapshot.materialize(taken, tmp_path / "laid", default_store())
         assert not (tmp_path / "laid" / "_data" / "treasury.parquet").exists()
 
+    def test_a_chartbook_toml_not_whole_is_said_to_be_so_before_it_is_read_for_what_is_private(self, drive, tmp_path):
+        work, machine, rates = drive
+        taken = snapshot.make(rates).snapshot
+        held = default_store().files(taken.documents["content_hash"], taken.pipeline).by_relative()["chartbook.toml"]
+        os.chmod(held, stat.S_IRUSR | stat.S_IWUSR)
+        held.write_bytes(held.read_bytes()[:10])
+        with pytest.raises(snapshot.StoreNotReadyError, match="not fully synced yet"):
+            snapshot.materialize(taken, tmp_path / "laid", default_store(), published_only=True)
+        assert not (tmp_path / "laid").exists()
+
 
 class TestAFileADirectorysRecordDoesNotList:
     def test_is_said_by_frozen_and_by_a_read(self, drive, monkeypatch):
