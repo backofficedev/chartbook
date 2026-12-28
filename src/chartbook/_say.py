@@ -268,8 +268,12 @@ def size(number: float) -> str:
 
 
 def short(of) -> str:
-    """A commit or a content hash by its first 7 letters, as git shows one. The files and ``--json`` have it whole."""
-    text = str(of or "")
+    """A commit or a content hash by its first 7 letters, as git shows one. The files and ``--json`` have it whole.
+
+    What a review of a whole pipeline is of has the time of its snapshot
+    behind the commit, ``commit:643d7fe…@2026-12-28T12:02:54Z``, which is left out.
+    """
+    text = str(of or "").partition("@")[0]
     return text.rpartition(":")[2][:7]
 
 

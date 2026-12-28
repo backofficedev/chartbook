@@ -283,3 +283,11 @@ def test_the_scores_of_a_catalogs_sphinx_site_have_it_too():
     stored = kept_for_a_page({"metrics": {"rmse": float("nan"), "n": 12345678901234567890, "r2": -0.031, "note": "text"}})
     page = "\n".join(SphinxWriter({"records": [], "pipelines": []}, theme="catalog")._stored_model_sections({}, stored, "p.md"))
     assert "| rmse | NaN |" in page and "| n | 12345678901234567890 |" in page and "| r2 | -0.031 |" in page and "note" not in page
+
+
+def test_a_review_of_a_whole_pipeline_is_said_by_its_commit():
+    """`chartbook review add acme/rates` said `at 54.9843`, the seconds of the pinned snapshot."""
+    from chartbook._say import short
+
+    assert short("commit:643d7fe0de83686fec9a7b4d23fc7dc369435c0b@2026-12-28T12:02:54.984314Z") == "643d7fe"
+    assert short("sha256:29c1b289e752") == "29c1b28" and short("643d7fe0de83") == "643d7fe" and short(None) == ""
