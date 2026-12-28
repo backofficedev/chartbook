@@ -88,7 +88,14 @@ chartbook publish --publish-dir ~/public-site
 chartbook docs build --project-dir ~/public-site/acme/rates
 ```
 
-`publish` copies the declared files, the README and the manifest into `~/public-site/<pipeline ID>`, and leaves out every asset marked `publish = false`. `docs build` then makes the site in the `docs/` folder there: plain HTML that you can host anywhere. Nothing is sent anywhere by either command.
+`publish` copies the declared files, the README and the manifest into `~/public-site/<pipeline ID>`, and leaves out every asset marked `publish = false`. `docs build` then makes the site in the `docs/` folder there: plain HTML that you can host anywhere. Nothing is sent anywhere by either command. The staged folder is a new one to ChartBook, so the first build asks whether you trust it: type `y`.
+
+`publish` stops, and stages nothing, where the site would have a hole in it:
+
+- **A declared file is not there.** Run `chartbook run` first, then publish.
+- **A published page links to an asset with `publish = false`.** Take the link out, or publish the asset. `--allow-unpublished-links` stages the page with the link's words and no link. A page that embeds such an asset is refused all the same.
+
+Reviews are staged and shown, with the names in them. To leave them out, see {doc}`audit-a-result`.
 
 To send someone the snapshots themselves, write them into a folder:
 
@@ -130,6 +137,23 @@ It looks at every store in your catalog, and changes only the ones you own. It a
 - **Whose store it is.** A store belongs to whoever made it, which for a shared folder is whoever first runs `chartbook snapshot` into it. A store made before 0.8.0 has no owner: `chartbook store own NAME` makes it yours (`chartbook store info` lists the names). That is a label, not a lock, and it does not change who can open the store. `chartbook store move PIPELINE --to NAME` takes snapshots only out of a store that is yours or has no owner; with `--keep` it copies them, whoever owns it. When it takes snapshots out, it names the other people's projects that read them, with `--dry-run` too: they need the new store in their catalog.
 - **Someone has moved on.** `chartbook store forget sam@example.edu` takes their notes out of your stores. The next gc can then move what only they used.
 - **A store you may only read.** ChartBook cannot leave a note there, and `chartbook run` says so in one line. Ask the owner to keep the snapshots you use.
+
+## 5. When a store is away
+
+A drive that is not mounted, or a shared folder that has not synced, does not stop your work. Reads, `chartbook ls` and `chartbook catalog build` use the stores that are there, and warn which one is not. What could go wrong without it does stop, and names the store: a snapshot into it, `chartbook restore`, `chartbook store gc`, and a run whose `keep = true` output is missing. Connect it and try again.
+
+An empty folder where a store was counts as a drive that is not mounted. To start a store again from nothing at the same place, or to stop using one that is gone:
+
+```bash
+chartbook store remove team
+chartbook store add team "~/Google Drive/chartbook-store-team"
+```
+
+`store remove` takes the store off your list and deletes nothing in it.
+
+## 6. Tidy what your catalog shows
+
+`chartbook ls versions` lists every snapshot in your stores, and `chartbook ls stores` the stores. To hide a pipeline from your own catalog without deleting anything, type `chartbook catalog disable acme/old_rates`; `chartbook catalog enable acme/old_rates` shows it again.
 
 For `catalog.toml`, for sending a pipeline to several stores, and for a store in a synced folder, see {doc}`../reference/configuration`.
 

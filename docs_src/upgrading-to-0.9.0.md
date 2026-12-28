@@ -114,7 +114,11 @@ If you later go back to `chartbook` alone, uninstalling the other one takes the 
 
 ## If you build sites with Sphinx or MkDocs
 
-The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,s3]"`: each install replaces the one before. Take `[sphinx]` out of the project's own line for `chartbook`: pip and uv only warn about it, and install no Sphinx.
+The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,databricks]"`: each install replaces the one before. Take `[sphinx]` out of the project's own line for `chartbook`: pip and uv only warn about it, and install no Sphinx.
+
+## If you publish a site
+
+Build it again with `chartbook docs build`, and publish that. In a site that 0.8.0 built, a Plotly chart has a button that sends the chart and its data to Plotly's servers when a reader clicks it. The first build over such a site asks before it replaces it: type `y`.
 
 ## If you work with others
 

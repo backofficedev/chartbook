@@ -103,12 +103,14 @@ By default (`writer = "react"`), ChartBook bundles the React shell into `./docs`
 
 When `[site] writer` is set to `"sphinx"` (with `uv tool install "chartbook-cli[sphinx]"`), ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs _docs/_build` with the Python that is running ChartBook, then copies the HTML to `./docs` with a `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless `--keep-build-dirs` keeps them, which is what you want when a build fails.
 
-The three folders are the build's own: it replaces the site and empties the other two. It leaves
-a file named `.chartbook-built` in each, and a build that finds one of them holding files that
-ChartBook did not write stops before it changes anything and names the folder. A folder of any
-earlier version is known by what only a build leaves there (Sphinx's `.buildinfo` in a site, the
-theme's page templates in a working folder), never by `conf.py` or `index.md`, which a hand-written
-folder has too. `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` at the top of the
+`_docs/` and `_docs_src/` are the build's own, and it empties them. In `docs/` it replaces what it
+wrote and nothing else: `docs/.chartbook-files` lists that. A file of yours there is kept, and the
+build names it. If a page needs the name of a file of yours, yours becomes `NAME.yours`.
+
+The build asks before it replaces a site that has no such list, as one made by ChartBook 0.8 or
+earlier, and a site of another project. `-f` answers yes, for a script. A folder that holds
+anything but a ChartBook site is refused, and nothing in it changes. `chartbook catalog build` never
+asks. `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` at the top of the
 site's folder are yours, and every build leaves them there.
 
 ## Incremental builds and watch mode
@@ -125,7 +127,8 @@ and refresh.
   the template is; if the record is wrong, the manifest or the file is.
 - **A dataframe page shows an error instead of a glimpse.** The file the record locates is missing
   or not of its format, or the database could not be opened; the page says which.
-- **A chart does not show.** Check `_static/{pipeline}/{name}.html` and the iframe's `src` in the
+- **A chart does not show.** `chartbook run --check` names a chart whose file, or a file it loads,
+  is not there. With Sphinx or MkDocs, check `_static/{pipeline}/{name}.html` and the iframe's `src` in the
   chart's page.
 - **A template override has no effect.** It must be in the root of the pipeline whose pages it
   should change, under the template's own name.

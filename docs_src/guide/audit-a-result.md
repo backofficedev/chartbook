@@ -8,7 +8,7 @@
 
 ```console
 $ chartbook review add claim/error_growth --scope definition --set reviewer=maya --set reviewer_type=human --set verdict=approved
-Added definition review backofficedev/us_rates_outlook:review/75e0ed6b8057911d for backofficedev/us_rates_outlook:claim/error_growth (sha256:0a8bb3652c1f…) in reviews/error_growth.toml
+Added definition review backofficedev/us_rates_outlook:review/75e0ed6b8057911d for backofficedev/us_rates_outlook:claim/error_growth (sha256:c0d4acf6bf9c…) in reviews/error_growth.toml
 ```
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
@@ -16,15 +16,17 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 - **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes.
 - **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes.
 
+A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
+
 The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. To leave them out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
 
 ## 2. Run `chartbook audit`
 
 ```console
 $ chartbook audit
-backofficedev/us_rates_outlook:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
+backofficedev/us_rates_outlook:claim/error_growth  (spec: c0d4acf6…  val: 72c1add4…)
   Inline checks:  OK
-  LaTeX checks:   OK (1 \cbcheck)
+  LaTeX checks:   OK (2 \cbcheck)
   Reviews:        1 current  def: maya (approved)
   Upstream cone:  1 table
     ✓ backofficedev/treasury_rate_forecasts:table/forecast_eval
@@ -59,12 +61,16 @@ Before editing an upstream table or dataset, ask what downstream claims and tabl
 ```console
 $ chartbook audit --impact table/rmse_by_horizon
 Downstream impact of backofficedev/us_rates_outlook:table/rmse_by_horizon:
-  Assets (2):
-    - Pipeline backofficedev/us_rates_outlook (via cb_link, depth 1)
+  Assets (3):
     - Chart backofficedev/us_rates_outlook:chart/rmse_by_horizon (via depends_on, depth 1)
-  LaTeX citations (2):
-    - paper/main.tex:56: \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
-    - paper/main.tex:57: \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
+    - Claim backofficedev/us_rates_outlook:claim/mae_to_rmse_ratio (via depends_on, depth 1)
+    - Note backofficedev/us_rates_outlook:note/yield_outlook (via cb_link, depth 1)
+  LaTeX citations (5):
+    - paper/main.tex:168: \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
+    - paper/main.tex:169: \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
+    - paper/main.tex:171: \cbcheck{0.757}{claim/mae_to_rmse_ratio#ratio_20d}
+    - paper/main.tex:183: \cbtable{rmse_by_horizon}
+    - paper/main.tex:215: \cbchart[width=0.82\linewidth]{rmse_by_horizon}
 ```
 
 ## 4. Trace upstream pins with `chartbook lineage`
@@ -74,8 +80,8 @@ To inspect the exact upstream commits and snapshot hashes a pipeline depends on:
 ```console
 $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
-├── backofficedev/treasury_rate_forecasts: pinned from its git clone at e55e6be; not walked further
-└── backofficedev/us_treasury_curve: pinned from its git clone at b3500e4; not walked further
+├── backofficedev/treasury_rate_forecasts: pinned from its git clone at c9b694b; not walked further
+└── backofficedev/us_treasury_curve: pinned from its git clone at 18b51f3; not walked further
 0 snapshot(s) upstream; no gaps.
 ```
 

@@ -3764,6 +3764,11 @@ def validate_verified_by_all(
                     )
 
 
+#: The tables and lists of ``[policy]``, and what one ``[[policy.reviews]]`` rule may say
+POLICY_KEYS = ("required", "recommended", "reviews", "units", "dependencies", "locks")
+POLICY_REVIEW_KEYS = ("kinds", "scope", "min_count", "match", "label")
+
+
 def _resolve_policy(raw_manifest: dict, source: str) -> dict:
     """Resolve a [policy] section, filling defaults.
 
@@ -3785,7 +3790,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
             f"{source}: [policy] must be a table, with `[policy.required]` and "
             f"`[policy.recommended]` under it; it is {policy_raw!r}."
         )
-    unknown = sorted(set(policy_raw) - {"mode", "required", "recommended", "reviews", "units", "dependencies", "locks"})
+    unknown = sorted(set(policy_raw) - {"mode", *POLICY_KEYS})
     if unknown:
         raise ValueError(
             f"{source}: [policy] has unknown key(s) {', '.join(unknown)}. "
@@ -3848,7 +3853,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
                 f"{source}: policy.reviews must be a list of review rule tables ([[policy.reviews]])."
             )
         rules: list[dict] = []
-        allowed_rule_keys = frozenset({"kinds", "scope", "min_count", "match", "label"})
+        allowed_rule_keys = frozenset(POLICY_REVIEW_KEYS)
         for r_idx, rule in enumerate(reviews_raw):
             r_where = f"{source}: policy.reviews[{r_idx}]"
             if not isinstance(rule, dict):
@@ -3970,6 +3975,9 @@ def effective_lock_output(
         return True
     return False
 
+
+#: What ``[pipelines."ID"]`` of a ``catalog.toml`` may say
+CATALOG_NOTE_KEYS = ("disabled", "repository", "first_commit")
 
 #: Keys inside [pipelines] that configure the registry itself rather than
 #: naming a pipeline entry. A pipeline cannot use these as a bare ID.
@@ -4397,7 +4405,7 @@ def _load_catalog_manifest(raw_manifest):
             validate_pipeline_id(key)
         except ValueError as error:
             raise type(error)(f"{source}: [pipelines] {key!r}: {error}") from None
-        if not isinstance(note, dict) or set(note) - {"disabled", "repository", "first_commit"}:
+        if not isinstance(note, dict) or set(note) - set(CATALOG_NOTE_KEYS):
             if (Path(base_dir) / "catalog.toml").is_file():
                 # Already a catalog.toml: `chartbook catalog migrate` would refuse it, so the entry itself is said
                 if not isinstance(note, dict):
@@ -4405,7 +4413,7 @@ def _load_catalog_manifest(raw_manifest):
                         f'{source}: [pipelines] "{key}" must be a table, [pipelines."{key}"], which takes only '
                         f"disabled, repository and first_commit."
                     )
-                unknown = ", ".join(sorted(set(note) - {"disabled", "repository", "first_commit"}))
+                unknown = ", ".join(sorted(set(note) - set(CATALOG_NOTE_KEYS)))
                 said = (
                     f'{source}: [pipelines."{key}"] takes only disabled, repository and first_commit, not {unknown}.'
                 )

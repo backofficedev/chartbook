@@ -595,7 +595,7 @@ class TestWhatTheSectionSays:
         """Found by review: it named `chartbook docs build`, which asks before it replaces `docs/`, and said to do what a message says."""
         text = agents.body()
         assert "docs build" not in text and "catalog open" not in text and "catalog build" not in text
-        assert "Do not answer a question it asks, add `--force` or `-f`, or run `chartbook trust` on your own" in text
+        assert "Do not answer a question it asks, add `--force`, `-f` or `--remake`, or run `chartbook trust` on your own" in text
 
     def test_its_markers_name_the_version_the_text_and_what_writes_it(self):
         first, *_, last = agents.section().splitlines()

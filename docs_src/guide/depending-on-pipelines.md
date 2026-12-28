@@ -70,6 +70,8 @@ backofficedev/us_treasury_curve: 1 moved
 Wrote chartbook.lock.
 ```
 
+A snapshot that somebody makes on another branch of `us_treasury_curve` is the newest until the next one. To make `main`'s files the newest again, type `chartbook snapshot` in its folder on `main`.
+
 Your own results were built on the old data, so build again and commit:
 
 ```bash

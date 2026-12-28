@@ -47,6 +47,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 - [Configuration](docs_src/reference/configuration.md): Complete `chartbook.toml` reference with all fields, types, and defaults
 - [Claims, Tables, and Reviews Reference](docs_src/reference/claims-and-tables.md): units, `cb:` modifiers, `.tex` limits, `\cbcheck` decorations, `[policy]`, `verified_by`, and auditor plugins
 - [How the Build Works](docs_src/reference/sites.md): resolve (the index) → write (React, Sphinx, or MkDocs) → build
+- [Stability](docs_src/reference/stability.md): experimental; what may change between releases, and how to pin a version
 - Reading from a Databricks warehouse (experimental, and not on the site yet: `docs_src/reference/databricks.md` in the repository): `[sources.x] backend = "databricks"`
 - [Python API](docs_src/reference/api.md): `from chartbook import data; lf = data.load(pipeline="my_pipeline", dataframe="df_id")` — pipeline accepts a bare name or a scoped name (`myorg/my_pipeline`)
 
@@ -57,8 +58,7 @@ chartbook init            # Scaffold a new pipeline project
 chartbook init --github   # ...then git init, commit, create a private GitHub repo with gh, and push
 chartbook docs build      # Render the HTML documentation website
 chartbook run             # Build: lock what is not locked yet, run [scripts] build, fail if a declared output was not written. Makes no snapshot
-chartbook docs build -f   # Force overwrite existing docs
-chartbook docs build -f --watch  # Rebuild incrementally on every file change
+chartbook docs build --watch  # Rebuild on every file change
 chartbook docs open          # Open the generated site
 chartbook run --check              # CI gate: missing metadata, broken paths, dependencies that cannot be found, expiring licenses
 # every build also writes docs/index.json: a record per pipeline, dataframe, column, chart,
@@ -75,7 +75,7 @@ chartbook index diff BEFORE AFTER [--json] [--exit-code]  # what changed between
 # A model is out of date when what it was trained on has moved: its page says so, index.json has stale_inputs, `chartbook run --check` warns; `chartbook run` retrains
 # In Python: data.sql("select * from {df_a} join {df_b} using (date)") runs SQL with dataframes named in braces (DuckDB, or the warehouse of a databricks source);
 # data.ref("df") is a dataframe's name in SQL; data.connect("source") the raw connection. [sources] in chartbook.toml.
-chartbook publish            # Stage publishable files into _output/to_be_published, or --publish-dir DIR; sends nothing anywhere
+chartbook publish            # Stage publishable files into _output/to_be_published, or --publish-dir DIR; sends nothing anywhere. Stops where a declared file is not built or a published page links to a `publish = false` asset
 chartbook create-data-glimpses  # Create data summary report
 chartbook run --snapshot     # The build and `chartbook snapshot` in one command, for a script that must end with a snapshot: refuses before building with anything uncommitted, exits 1 where no snapshot can be made; `--complete` keeps its snapshot complete
 chartbook snapshot           # What other pipelines read, which a run does not make: the build on disk into the store, labelled with the commit; builds nothing; refuses with anything uncommitted, and unless its pins account for every dependency. The store keeps it complete (every file of it in its own folder) or, where little changed, as an increment on an earlier complete one, and the last lines say which; to whatever reads or pins it, it is a snapshot either way. `chartbook snapshot --complete` makes a complete one and says where its folder is
@@ -97,11 +97,11 @@ chartbook run [script]        # Run a [scripts] entry here (default: build). For
 chartbook run --frozen       # Pin nothing, fetch nothing, write nothing but the store's note for gc; build only if every pin is in the store and every output is locked; exit 1 if one then differs
 chartbook run --remake       # Build even though a `keep = true` asset is missing while the store has it; without it, run stops and says `chartbook restore`
 chartbook trust              # Say this folder's pipeline is yours to build (at a terminal the first `run` or `docs build` asks: y trusts, Enter stops; `docs build` also offers r, which renders without its code); until then a build of it runs as a build of files from a store (--render, --repository, --list, --forget)
-chartbook store ls [ID]      # Every snapshot, each complete (its folder holds every file of its version) or an increment (its folder holds the files that the complete one it builds on does not have), with what its folder holds; remove snapshots with gc, never by hand (a store that ChartBook 0.5 laid out is read and not written, and is listed in the same two words: there a snapshot that keeps files in another's folder is an increment)
+chartbook store ls [ID]      # Every snapshot, each complete (its folder holds every file of its version) or an increment (its folder holds the files that the complete one it builds on does not have), with what its folder holds; remove snapshots with gc, never by hand
 chartbook store info         # Your stores: where each is, whose it is, how many snapshots it holds (under CHARTBOOK_STORE, that one store, what set it, and the cache folder)
 chartbook store verify       # Re-hash everything in the store; exit 1 if an object changed
 chartbook store gc           # Clear old snapshots out of the stores you own, into each store's trash for 30 days: looks at every store in the catalog, shows one screen, asks once (--dry-run, --yes, --verbose: who uses each). Kept: used by a project, newest of its pipeline, made in the last 7 days (--keep-days) or dated after today (a clock is wrong), named by a git branch, tag or model label (not with --aggressive), a version of a `keep = true` asset, needed by one that stays (--keep-lineage: everything upstream too). It goes by the notes that run, lock inputs and reads leave in a store (person's git email, project, last used), in every store; a store that cannot be reached stops it. --undo puts the last gc back, and exits 1 naming a pipeline that lacks files because they were moved to another store since
-chartbook store own NAME     # Make a store yours (its owner is whoever made it): only the owner's gc, and only the owner's `store move`, take anything out. Also turns notes from before 0.8.0 into new ones
+chartbook store own NAME     # Make a store yours (its owner is whoever made it): only the owner's gc, and only the owner's `store move`, take anything out
 chartbook store forget EMAIL [PROJECT]  # Take a person's notes out of the stores you own, when they have moved on; the next gc can then move what only they used
 chartbook store migrate      # Move a store of ChartBook 0.5 to this version's layout (snapshots/ and increments/): once, on one machine, after every machine that uses it has this ChartBook; files change folder by rename, and a file two folders must each hold is copied; --dry-run first (a store made by 0.2 takes two runs)
 chartbook store export ID --to DIR   # One pipeline's snapshots into DIR, laid out as a store, to send: complete ones under DIR/snapshots/<pipeline>/, and one the store keeps as an increment under DIR/increments/<pipeline>/; the last line says which folder to send (--latest: the newest alone, complete; --snapshot COMMIT[@MADE_AT])
@@ -210,7 +210,7 @@ my-pipeline/
 
 ## Catalogs and stores
 
-A catalog is `catalog.toml`, listing stores rather than working folders. `chartbook catalog migrate` keeps a backup when upgrading the old file. `chartbook catalog build` renders hubs over stored versions. `chartbook docs build` renders a pipeline site. A task runner owns the documentation step of `chartbook run`.
+A catalog is `catalog.toml`, listing stores rather than working folders. `chartbook catalog migrate` keeps a backup when upgrading the old file. `chartbook catalog build` renders hubs over stored versions. `chartbook docs build` renders a pipeline site. `chartbook run` builds no site by itself: end the `build` script with `chartbook docs build` to have one after every run.
 
 ```console
 chartbook store add NAME URL
@@ -221,4 +221,4 @@ chartbook ls versions
 chartbook link ID FOLDER
 ```
 
-Writes follow catalog routing; reads search every store. Dependency entries may name a portable publishing URL. A store in an S3 bucket is not available in ChartBook 0.8.0 (it is on the roadmap): use a store in a folder. Links explicitly override pins during local development, are recorded in build provenance, are ignored in CI and frozen runs, and prevent snapshots until removed.
+Writes follow catalog routing; reads search every store. Dependency entries may name a portable publishing URL. A store is a folder; one in an S3 bucket is not available. Links explicitly override pins during local development, are recorded in build provenance, are ignored in CI and frozen runs, and prevent snapshots until removed.
