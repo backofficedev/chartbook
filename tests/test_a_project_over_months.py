@@ -119,6 +119,8 @@ class TestADependencyByAnotherName:
         assert _chartbook(down, "lock", "inputs").exit_code == 0
         had = self._pins(down)
         self._name(down, a=names["b"], b=names["a"])
+        held = _chartbook(down, "lock", "--check").output
+        assert "a: names what b is in the lockfile" in held and "--update" not in held, "an update would move both to the newest"
         told = _chartbook(down, "lock", "inputs")
         assert told.exit_code == 0 and "It was b in chartbook.lock" in told.output and "It was a in chartbook.lock" in told.output, told.output
         assert self._pins(down) == {"a": had["b"], "b": had["a"]}

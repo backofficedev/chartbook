@@ -3861,8 +3861,16 @@ def verify(
             read.append(snapshot.readable_snapshots(store)[0])
         return read[0]
 
+    under_new_names = _under_new_names(locked, dependencies)[1]
     for key in sorted(dependencies):
         entry = entries.get(key)
+        if entry is not None and key in under_new_names:
+            report.problems.append(
+                FrozenProblem(
+                    key, None, f"names what {under_new_names[key]} is in the lockfile, whose pins it takes. Run `chartbook lock inputs{there}`.",
+                )
+            )
+            continue
         if entry is None:
             report.problems.append(
                 FrozenProblem(key, None, f"is in [dependencies] and not in the lockfile. Run `chartbook lock inputs{there}`.")
