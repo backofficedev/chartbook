@@ -307,6 +307,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A snapshot's own site names the commit each dependency was pinned at.** Under Connections it said "pinned at", and nothing after it.
 - A `chartbook run` that stops because what it reads is not in your store leaves `chartbook.lock` as it found it, and makes none where there was none. It wrote one with the pins it could make, and said so before the error.
 - Of a dependency given as `{}` that no store has, the list of what to do says "In a clone of the repository of acme/rates", and the line for `[dependencies]` that has its address. It said "In a clone of it".
+- `chartbook init` names `chartbook run` first. It began with `chartbook docs build`, which made a site with nothing in it.
 
 ## [0.8.0] - 2026-12-24
 

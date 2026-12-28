@@ -1374,8 +1374,9 @@ class TestTheQuestions:
         steps = said[said.index("To begin:"):]
         for command in ("chartbook docs build", "chartbook run", "chartbook docs open", "chartbook run --check"):
             assert f"  {command}" in steps
-        # The site comes first, before anything is installed
-        assert steps.index("chartbook docs build") < steps.index("pip install -r requirements.txt")
+        # In the order to type them: a site built before the project is has nothing in it
+        typed = [line.strip() for line in steps.splitlines() if line.startswith("  ")]
+        assert typed[-5:] == ["pip install -r requirements.txt", "chartbook run", "chartbook docs open", "chartbook run --check", "chartbook docs build"]
 
     def test_with_uv_every_next_step_is_typed_with_uv_run(self, template_dir, temp_dir, capfd):
         generate_project(template_dir, temp_dir, {**WITH_CHARTBOOK, "environment_manager": "uv"})
