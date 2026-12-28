@@ -57,9 +57,17 @@ class _Group(click.Group):
     renamed: dict = {}
     arguments_go_to: str = ""
 
+    def add_command(self, cmd, name=None):
+        """Every command gets `--json` here, and so does a group that does something when it is typed alone: none is without it."""
+        if not isinstance(cmd, click.Group) or cmd.invoke_without_command:
+            cmd.params.append(click.Option(["--json"], is_flag=True, expose_value=False, help=JSON_HELP))
+        super().add_command(cmd, name)
+
     def parse_args(self, ctx, args):
         if ctx.resilient_parsing:
             return super().parse_args(ctx, args)  # shell completion asking: nothing to say
+        if _answer and not self.invoke_without_command:
+            args = _json_goes_after_the_command(ctx, args)
         first = args[0] if args else None
         if first is not None and first not in self.commands and first != "--help":
             # The words as a person types them, whatever the program was invoked
@@ -77,6 +85,28 @@ class _Group(click.Group):
                 return super().parse_args(ctx, args)
             raise click.UsageError(f"`{old}` is `{new}` now. Try: {' '.join([new, *rest])}", ctx)
         return super().parse_args(ctx, args)
+
+
+#: A group made with no class of its own is one too, so that its commands get `--json`
+_Group.group_class = _Group
+
+#: What `--help` says of `--json`, for every command
+JSON_HELP = "Print the answer as JSON, for a script or an agent"
+
+#: Where `--json` was typed: what the command gives its answer to (:class:`chartbook._answers.Answer`), by
+#: `_answer.give(path=...)`, with the keys that chartbook._answer_shapes has for it. None otherwise
+_answer = None
+
+
+def _json_goes_after_the_command(ctx, args: list) -> list:
+    """What was typed after a group that does nothing alone, without `--json`: beside --help or --version it is taken, and before a command it is refused."""
+    first = next((at for at, word in enumerate(args) if not word.startswith("-")), len(args))
+    if "--json" not in args[:first]:
+        return args
+    if {"--help", "--version"} & set(args[:first]):
+        return [word for word in args[:first] if word != "--json"] + args[first:]
+    after = " ".join(args[first:]) or "COMMAND"
+    raise click.UsageError(f"`--json` goes after the command. Try: {ctx.command_path} {after} --json", ctx)
 
 
 def _reads_as_an_argument(word: str) -> bool:
@@ -102,6 +132,28 @@ TO_KNOW = (
 
 class _Main(_Group):
     renamed = {"browse": "docs open"}
+
+    def main(self, args=None, prog_name=None, complete_var=None, standalone_mode=True, **extra):
+        """Run what was typed; with `--json`, for the one JSON document it prints (:func:`chartbook._answers.run`)."""
+        typed = list(sys.argv[1:] if args is None else args)
+        if "--json" not in typed:
+            return super().main(args, prog_name, complete_var, standalone_mode, **extra)
+        from chartbook import _answers
+
+        if not _answers.asked(typed):
+            return super().main(args, prog_name, complete_var, standalone_mode, **extra)
+
+        def begin(answer):
+            global _answer
+            _answer = answer
+
+        run = super().main
+        code = _answers.run(
+            self, lambda: run(args, prog_name, complete_var, standalone_mode=False, **extra), typed, begin, own_process=args is None,
+        )
+        if standalone_mode:
+            sys.exit(code)
+        return code
 
     def make_context(self, info_name, args, parent=None, **extra):
         """A command's context; `NO_COLOR` set to anything (https://no-color.org) prints no colour at a terminal either, usage errors included."""
@@ -666,8 +718,17 @@ def docs_open(output_dir, project_dir):
 
     url = index_path.as_uri()
     click.echo(f"Opening {index_path}")
-    if not webbrowser.open(url):
+    opened = webbrowser.open(url)
+    if not opened:
         click.echo(f"Could not open browser. Open this URL manually: {url}")
+    if _answer:
+        _answer.give(site=index_path.parent, url=url, opened=opened)
+
+
+def _refuse_to_watch_in_json(watch) -> None:
+    """`--watch` builds until it is stopped, and `--json` prints one answer, at the end."""
+    if watch and _answer:
+        raise click.UsageError("--watch builds until you stop it, so it has no answer to print with --json: leave one of them out.")
 
 
 def _render_site(
@@ -709,6 +770,7 @@ def _render_site(
     """
     from click.core import ParameterSource
 
+    _refuse_to_watch_in_json(watch)
     context = click.get_current_context(silent=True)
     asked = context is not None and context.get_parameter_source("strict") is ParameterSource.COMMANDLINE
     if strict and not asked:
@@ -832,6 +894,8 @@ def _render_site(
         )
     if not watch:
         click.echo(f"Successfully generated documentation in {output_dir}")
+        if _answer:
+            _answer.give(site=output_dir, url=(output_dir / "index.html").as_uri())
 
 
 # Asking to trust a folder, once, when a person is at a terminal
@@ -918,13 +982,13 @@ def _file_said(path) -> str:
 
 def _wrote_or_unchanged(path, before) -> str:
     """``Wrote <file>``, or ``<file> is unchanged.`` where the write left it as it was (*before* is its stat beforehand, or None)."""
-    try:
-        after = Path(path).stat()
-    except OSError:
-        after = None
-    if before is not None and after is not None and (before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns):
-        return f"{_file_said(path)} is unchanged."
-    return f"Wrote {_file_said(path)}"
+    return f"{_file_said(path)} is unchanged." if _as_it_was(path, before) else f"Wrote {_file_said(path)}"
+
+
+def _as_it_was(path, before) -> bool:
+    """Whether a file is the one it was: *before* is its stat then, or None where there was none."""
+    after = _stat_or_none(path)
+    return before is not None and after is not None and (before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns)
 
 
 def _stat_or_none(path):
@@ -1481,6 +1545,8 @@ def publish(
                 click.echo(f"  {page}: {_printable(target)}")
             if len(dead) > 10:
                 click.echo(f"  and {len(dead) - 10} more")
+        if _answer:
+            _answer.staged(pipeline_id, publish_dir, staged, summary, unstaged, reviews_left_out, dead)
     except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -1942,6 +2008,9 @@ def path_command(ref, kind, project_dir, list_files):
     except (LookupError, OSError, ValueError, TypeError, StoreError, LockError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
+    if _answer:
+        _answer.give(path=None if list_files else found, files=list(found) if list_files else None)
+        return
     # Nothing but the paths on stdout: this output gets captured
     for asset_path in found if list_files else [found]:
         click.echo(str(asset_path))
@@ -2003,13 +2072,15 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     untrusted = _require_trust_to_render(project_dir)
     try:
         with _untrusted_mode(untrusted):
-            create_data_glimpses_main(
+            report, changed, described = create_data_glimpses_main(
                 output_dir=output_dir,
                 no_samples=no_samples,
                 no_stats=no_stats,
                 size_threshold=size_threshold,
                 project_dir=project_dir,
             )
+        if _answer:
+            _answer.give(path=report, changed=changed, assets=[f"{one.pipeline_id}:dataframe/{one.dataframe_id}" for one in described])
     except (FileNotFoundError, NotADirectoryError) as e:
         click.echo(f"Error: {e}", err=True)
         import sys
@@ -2089,11 +2160,10 @@ def index_group():
 @index_group.command("diff")
 @click.argument("before", type=click.Path(exists=True))
 @click.argument("after", type=click.Path(exists=True))
-@click.option("--json", "as_json", is_flag=True, help="Print the diff as JSON, for a script")
 @click.option(
     "--exit-code", is_flag=True, help="Exit 1 when the two differ, as `git diff --exit-code` does"
 )
-def index_diff(before, after, as_json, exit_code):
+def index_diff(before, after, exit_code):
     """Say what changed between two builds, from their index.json files.
 
     BEFORE and AFTER are two index.json files, or the folders that hold
@@ -2106,8 +2176,6 @@ def index_diff(before, after, as_json, exit_code):
         chartbook index diff docs-main/ docs/
         chartbook index diff old.json docs/index.json --exit-code
     """
-    import json
-
     from chartbook import indexdiff
 
     try:
@@ -2115,8 +2183,8 @@ def index_diff(before, after, as_json, exit_code):
     except (OSError, ValueError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(2)
-    if as_json:
-        click.echo(json.dumps(found.to_dict(), indent=2, default=str))
+    if _answer:
+        _answer.index_diff(found.to_dict())
     else:
         click.echo(indexdiff.format_diff(found))
     if exit_code and not found.empty:
@@ -2297,33 +2365,19 @@ def _ls_records(manifest, kinds=None):
     return [record for record in records if kinds is None or record["kind"] in kinds]
 
 
-def _echo_json(value):
-    """Print a value as JSON, for a script or an agent."""
-    import json
-
-    click.echo(json.dumps(value, indent=2, ensure_ascii=False, default=str))
-
-
-def _json_option(command):
-    """`--json`, on `chartbook ls` and each of its listings."""
-    return click.option("--json", "as_json", is_flag=True, help="Print the listing as JSON, for a script or an agent")(command)
-
-
 @main.group(cls=_Ls, invoke_without_command=True)
 @click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
-@_json_option
 @click.pass_context
-def ls(ctx, catalog, as_json):
+def ls(ctx, catalog):
     """List catalog objects (pipelines, dataframes, charts, tables, claims).
 
     Without a subcommand, lists pipelines and their dataframes, charts,
     tables and claims in a tree format.
     Use subcommands to list specific object types.
 
-    With --json, a list of records, one per pipeline and per asset of every
-    kind (models, files, notes and notebooks too): kind, id, name,
-    description, and an asset's pipeline. The id is what `chartbook
-    get-docs` and `data.load` take.
+    With --json, a list for every kind (models, files, notes and notebooks
+    too), each asset with its id, kind, pipeline, name and description. The
+    id is what `chartbook get-docs` and `data.load` take.
 
     \b
     Examples:
@@ -2335,12 +2389,11 @@ def ls(ctx, catalog, as_json):
     """
     ctx.ensure_object(dict)
     ctx.obj["catalog"] = catalog
-    ctx.obj["json"] = as_json
 
     if ctx.invoked_subcommand is None:
         manifest, catalog_path = _load_catalog_for_cli(catalog)
-        if as_json:
-            _echo_json(_ls_records(manifest))
+        if _answer:
+            _answer.listed(catalog_path, _ls_records(manifest))
             return
         # List everything in tree format
         click.echo(f"Catalog: {catalog_path}")
@@ -2395,14 +2448,13 @@ def _echo_tree_assets(pipeline_id, pipeline_manifest, *, published_only):
 
 
 @ls.command("pipelines")
-@_json_option
 @click.pass_context
-def ls_pipelines(ctx, as_json):
+def ls_pipelines(ctx):
     """List all pipelines."""
     catalog = ctx.obj.get("catalog")
-    manifest, _ = _load_catalog_for_cli(catalog)
-    if as_json or ctx.obj.get("json"):
-        _echo_json(_ls_records(manifest, ("pipeline",)))
+    manifest, catalog_path = _load_catalog_for_cli(catalog)
+    if _answer:
+        _answer.listed(catalog_path, _ls_records(manifest, ("pipeline",)), "pipeline")
         return
 
     if manifest["project"]["type"] == "catalog":
@@ -2420,14 +2472,13 @@ def ls_pipelines(ctx, as_json):
 
 
 @ls.command("dataframes")
-@_json_option
 @click.pass_context
-def ls_dataframes(ctx, as_json):
+def ls_dataframes(ctx):
     """List all dataframes across pipelines."""
     catalog = ctx.obj.get("catalog")
-    manifest, _ = _load_catalog_for_cli(catalog)
-    if as_json or ctx.obj.get("json"):
-        _echo_json(_ls_records(manifest, ("dataframe",)))
+    manifest, catalog_path = _load_catalog_for_cli(catalog)
+    if _answer:
+        _answer.listed(catalog_path, _ls_records(manifest, ("dataframe",)), "dataframe")
         return
 
     if manifest["project"]["type"] == "catalog":
@@ -2457,14 +2508,13 @@ def ls_dataframes(ctx, as_json):
 
 
 @ls.command("charts")
-@_json_option
 @click.pass_context
-def ls_charts(ctx, as_json):
+def ls_charts(ctx):
     """List all charts across pipelines."""
     catalog = ctx.obj.get("catalog")
-    manifest, _ = _load_catalog_for_cli(catalog)
-    if as_json or ctx.obj.get("json"):
-        _echo_json(_ls_records(manifest, ("chart",)))
+    manifest, catalog_path = _load_catalog_for_cli(catalog)
+    if _answer:
+        _answer.listed(catalog_path, _ls_records(manifest, ("chart",)), "chart")
         return
 
     if manifest["project"]["type"] == "catalog":
@@ -2701,8 +2751,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
     default=None,
     help="Search a single local pipeline directory instead of the catalog.",
 )
-@click.option("--json", "as_json", is_flag=True, help="Print results as JSON.")
-def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir, as_json):
+def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir):
     """Fuzzy and full-text search across catalog or pipeline assets.
 
     Finds what the site's Search page finds: names, descriptions, tags, IDs, a
@@ -2757,19 +2806,8 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir,
         said = f"These are the assets with the tag {tag!r}. There is also" if there else f"No asset has the tag {tag!r}. There is"
         click.echo(f"{said} {' and '.join(repr(t) for t in found)}: a tag's capitals count.", err=True)
 
-    if as_json:
-        _echo_json(
-            {
-                "query": query,
-                "total": res["total"],
-                "shown": len(shown),
-                "results": shown,
-                "counts": {
-                    "by_type": res["by_type"],
-                    "by_pipeline": res["by_pipeline"],
-                },
-            }
-        )
+    if _answer:
+        _answer.searched(query, res, shown)
         return
 
     if not shown:
@@ -2885,12 +2923,6 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
         store = shown_store_url(get_store_url())
     except (ValueError, OSError) as e:
         return _handle_catalog_error(e)
-    ctx = click.get_current_context(silent=True)
-    if ctx is not None and (
-        ctx.params.get("as_json")
-        or (isinstance(ctx.obj, dict) and ctx.obj.get("json"))
-    ):
-        ask = False
     if ask and _can_ask():
         click.echo("No catalog yet" + (", to show it in." if to_show_a_snapshot else "."), err=True)
         try:
@@ -3080,9 +3112,13 @@ def catalog_init(title):
     named = _default_catalog_path()
     if named is not None and named.is_file():
         click.echo(f"Global catalog already exists: {named}")
+        if _answer:
+            _answer.give(catalog=named, made=False)
         return
     if get_global_catalog_path().is_file():
         click.echo(f"Global catalog already exists: {get_global_catalog_path()}")
+        if _answer:
+            _answer.give(catalog=get_global_catalog_path(), made=False)
         return
 
     try:
@@ -3092,6 +3128,8 @@ def catalog_init(title):
         raise SystemExit(1)
     click.echo(said_catalog_made(catalog_path))
     click.echo("`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.")
+    if _answer:
+        _answer.give(catalog=catalog_path, made=True)
 
 
 def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
@@ -3171,6 +3209,7 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
                 note = notes.setdefault(pipeline_id, tomlkit.table())
                 if not isinstance(note, dict):
                     raise ValueError(f"{catalog_toml}: [pipelines.{pipeline_id!r}] must be a table.")
+                changed = note.get("disabled") is not True
                 note["disabled"] = True
                 _write_in_its_place(catalog_toml, tomlkit.dumps(document))
             else:
@@ -3180,7 +3219,10 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
                 noted = (notes or {}).get(pipeline_id)
                 if noted is None or (isinstance(noted, dict) and not noted.get("disabled")):
                     click.echo(f"{pipeline_id} is not disabled in {catalog_toml}: nothing to enable")
+                    if _answer:
+                        _answer.give(catalog=catalog_toml, pipeline=pipeline_id, disabled=False, changed=False)
                     return
+                changed = True
                 if isinstance(notes, dict) and pipeline_id in notes:
                     note = notes[pipeline_id]
                     if not isinstance(note, dict):
@@ -3193,6 +3235,8 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
         click.echo(f"{pipeline_id}: {'disabled' if disabled else 'enabled'} in {catalog_toml}")
         if disabled and unheld:
             click.echo(f"No store of this catalog has a pipeline called {pipeline_id}, so this hides nothing now.", err=True)
+        if _answer:
+            _answer.give(catalog=catalog_toml, pipeline=pipeline_id, disabled=disabled, changed=changed)
         return
 
     raise click.ClickException(f"{catalog_toml} is an old catalog. Run `chartbook catalog migrate`.")
@@ -3344,6 +3388,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     would, and the site shows what it leaves.
     Nothing is removed from the store unless you ask.
     """
+    _refuse_to_watch_in_json(watch)
     _check_sphinx_if_needed()
 
 
@@ -3422,7 +3467,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
         raise SystemExit(1)
     if run_gc and watch:
         raise click.UsageError("--gc runs once, and --watch keeps building: run `chartbook store gc` first, then watch.")
-    gc_failed = None
+    gc_failed = cleared = None
     if run_gc and not to_open:
         # Before the build, so that the site shows the stores as gc leaves them: built first, it listed
         # the snapshots gc then moved to the trash, and `catalog open` called it behind at once
@@ -3434,6 +3479,8 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
         except SystemExit as stopped:
             if stopped.code not in (None, 0):
                 gc_failed = stopped.code  # said by gc; the site is built all the same, and the exit is gc's
+        if _answer:
+            cleared = _answer.taken()
         click.echo("")
     with _untrusted_mode(untrusted):
         _run_docs_build(
@@ -3457,6 +3504,8 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     if to_open:
         return  # built by `chartbook catalog open`, which opens it now
     click.echo("Run 'chartbook catalog open' to open it in your browser.")
+    if _answer and gc_failed is None:
+        _answer.give(catalog=catalog_path, site=output_dir, url=(output_dir / "index.html").as_uri(), gc=cleared)
     if gc_failed is not None:
         raise SystemExit(gc_failed)
     if not run_gc:
@@ -3534,8 +3583,11 @@ def catalog_open(ctx):
 
     url = index_path.as_uri()
     click.echo(f"Opening {index_path}")
-    if not webbrowser.open(url):
+    opened = webbrowser.open(url)
+    if not opened:
         click.echo(f"Could not open browser. Open this URL manually: {url}")
+    if _answer:
+        _answer.give(catalog=catalog_path, site=index_path.parent, url=url, opened=opened, up_to_date=None if unknown else not said)
 
 
 # =============================================================================
@@ -3569,6 +3621,9 @@ def data_get_path(pipeline, dataframe, catalog):
     try:
         # The command is in the working directory's pipeline: the calling file is this one
         path = get_data_path(pipeline, dataframe, catalog_path=catalog, project_dir=Path.cwd())
+        if _answer:
+            _answer.give(path=path)
+            return
         click.echo(str(path))
     except (LookupError, OSError, ValueError, StoreError, LockError) as e:
         click.echo(f"Error: {_said(e)}", err=True)
@@ -3596,6 +3651,9 @@ def data_get_docs(pipeline, dataframe, catalog):
         _catalog_or_make_one()
     try:
         docs = get_docs_page(pipeline, parse_asset_ref(dataframe, kind="dataframe"), catalog_path=catalog)
+        if _answer:
+            _answer.give(text=docs)
+            return
         click.echo(docs.rstrip("\n"))
     except (KeyError, ValueError, StoreError) as e:
         click.echo(f"Error: {_said(e)}", err=True)
@@ -3626,6 +3684,9 @@ def data_get_docs_path(pipeline, dataframe, catalog):
         _catalog_or_make_one()
     try:
         path = get_docs_path(pipeline, dataframe, catalog_path=catalog)
+        if _answer:
+            _answer.give(path=path)
+            return
         click.echo(str(path))
     except (OSError, KeyError, ValueError, StoreError) as e:
         click.echo(f"Error: {_said(e)}", err=True)
@@ -3744,7 +3805,11 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
         _catalog_or_make_one()
     try:
         if as_path:
-            click.echo(str(get_docs_path(pipeline, asset, catalog_path=catalog)))
+            path = get_docs_path(pipeline, asset, catalog_path=catalog)
+            if _answer:
+                _answer.give(text=None, path=path)
+                return
+            click.echo(str(path))
         else:
             try:
                 page = get_docs_page(pipeline, asset, catalog_path=catalog)
@@ -3753,6 +3818,9 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
                 page = _claim_page(pipeline, asset, catalog) if "has no write-up" in str(e) else None
                 if page is None:
                     raise
+            if _answer:
+                _answer.give(text=page, path=None)
+                return
             click.echo(page.rstrip("\n"))
     except StoreError as e:
         # The store's own words, as a synced folder still downloading the snapshot
@@ -5482,8 +5550,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     is_flag=True,
     help="Also hash every asset of every snapshot again, with its display file and preview, which reads all of their bytes",
 )
-@click.option("--json", "as_json", is_flag=True, help="Print the lineage as JSON")
-def lineage_command(project_dir, check, rehash, as_json):
+def lineage_command(project_dir, check, rehash):
     """Show where this pipeline's data comes from: every snapshot upstream, and any gap.
 
     Follows the pins up from this pipeline's lockfile: each snapshot it is
@@ -5498,8 +5565,6 @@ def lineage_command(project_dir, check, rehash, as_json):
         chartbook lineage --check
         chartbook lineage --rehash --json
     """
-    import json
-
     from chartbook import lineage
     from chartbook import snapshot as snapshots
     from chartbook.store import StoreError
@@ -5512,8 +5577,8 @@ def lineage_command(project_dir, check, rehash, as_json):
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         raise SystemExit(2)
     gaps = found.gaps()
-    if as_json:
-        click.echo(json.dumps(found.to_dict(), indent=2))
+    if _answer:
+        _answer.lineage(found, rehash)
     else:
         for line in _lineage_lines(found.root):
             click.echo(line)
@@ -9271,12 +9336,13 @@ def catalog_migrate(catalog_path):
 
     for pipeline, folder in missing:
         click.echo(f"{pipeline} has no snapshot. Run: chartbook snapshot --project-dir {_quoted(folder)}")
+    if _answer:
+        _answer.give(catalog=target, without_snapshot=[{"pipeline": pipeline, "path": folder} for pipeline, folder in missing])
 
 
 @ls.command("stores")
-@_json_option
 @click.pass_context
-def ls_stores(ctx, as_json):
+def ls_stores(ctx):
     """List stores in catalog order."""
     from chartbook.multi_store import Stores
     catalog_arg = ctx.obj.get("catalog")
@@ -9292,11 +9358,8 @@ def ls_stores(ctx, as_json):
         stores.refuse_a_missing_catalog()
     except ValueError as error:
         raise click.ClickException(str(error)) from None
-    if as_json or ctx.obj.get("json"):
-        _echo_json([
-            {"name": entry.name, "url": str(entry.store), "read_only": bool(entry.read_only), "reachable": bool(entry.reachable)}
-            for entry in stores.entries
-        ])
+    if _answer:
+        _answer.stores(stores, resolved or _default_catalog_path())
         return
     for entry in stores.entries:
         state = "read-only" if entry.read_only else "writable"
@@ -9306,9 +9369,8 @@ def ls_stores(ctx, as_json):
 
 
 @ls.command("versions")
-@_json_option
 @click.pass_context
-def ls_versions(ctx, as_json):
+def ls_versions(ctx):
     """List every snapshot, newest first, with its store."""
     from chartbook.multi_store import Stores
     from chartbook.snapshot import readable_snapshots
@@ -9323,11 +9385,8 @@ def ls_versions(ctx, as_json):
     stores = Stores.configured(resolved)
     with stores.reading():
         found, unreadable = readable_snapshots(stores)  # a store that is not read is said by the group (_Ls)
-        if as_json or ctx.obj.get("json"):
-            _echo_json([
-                {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": stores.name_of(taken.path)}
-                for taken in reversed(found)
-            ])
+        if _answer:
+            _answer.versions(stores, resolved or _default_catalog_path(), reversed(found))
         else:
             for taken in reversed(found):
                 click.echo(f"{taken.pipeline} {taken.commit[:12]} {taken.made_at} {stores.name_of(taken.path)}")
@@ -9336,10 +9395,9 @@ def ls_versions(ctx, as_json):
 
 
 @ls.command("claims")
-@_json_option
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
-def ls_claims(ctx, as_json, project_dir):
+def ls_claims(ctx, project_dir):
     """List declared claims in this pipeline with ID, name, format, and hashes."""
     from chartbook import hashing
     from chartbook.manifest import load_manifest
@@ -9365,14 +9423,15 @@ def ls_claims(ctx, as_json, project_dir):
             {
                 "id": f"{pipe_id}:claim/{cid}",
                 "name": entry.get("name") or cid,
+                "description": entry.get("description"),
                 "data_format": fmt,
                 "spec_hash": spec_hash,
                 "content_hash": chash,
                 "tags": entry.get("tags") or [],
             }
         )
-    if as_json or ctx.obj.get("json"):
-        _echo_json(rows)
+    if _answer:
+        _answer.declared(pipe_id, "claim", rows)
         return
     if not rows:
         click.echo("No claims declared.")
@@ -9389,9 +9448,8 @@ def claims_group():
 
 @claims_group.command("show")
 @click.argument("ref")
-@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
-def claims_show(ref, as_json, project_dir):
+def claims_show(ref, project_dir):
     """Display a claim's body, metadata, values/table, depends_on, and hashes."""
     from chartbook import claims as claims_mod
 
@@ -9406,8 +9464,8 @@ def claims_show(ref, as_json, project_dir):
         "values": data.values_for_index(),
         "table": data.table.to_index_dict() if data.table is not None else None,
     }
-    if as_json:
-        _echo_json(payload)
+    if _answer:
+        _answer.valued("claim", payload, _pipeline_id_here(base))
         return
     click.echo(f"{data.ref} — {data.name}")
     if data.meta.get("description"):
@@ -9439,9 +9497,8 @@ def claims_show(ref, as_json, project_dir):
 @claims_group.command("get")
 @click.argument("ref")
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
-@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
-def claims_get(ref, as_unit, as_json, project_dir):
+def claims_get(ref, as_unit, project_dir):
     """Print a single #part value from a claim (script-friendly for shell/R/Stata)."""
     from chartbook import claims as claims_mod
 
@@ -9451,8 +9508,8 @@ def claims_get(ref, as_unit, as_json, project_dir):
         assert isinstance(cv, claims_mod.ClaimValue)
         if as_unit is not None:
             converted = cv.as_unit(as_unit)
-            if as_json:
-                _echo_json({"ref": ref, "value": converted, "unit": as_unit, "source_value": cv.value, "source_unit": cv.unit})
+            if _answer:
+                _answer.one_value("claim", ref, _pipeline_id_here(base), {**cv.to_dict(), "value": converted, "unit": as_unit}, cv)
             else:
                 # The bare number, for a script: the unit is the one --as named
                 click.echo(str(converted))
@@ -9460,8 +9517,8 @@ def claims_get(ref, as_unit, as_json, project_dir):
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
-    if as_json:
-        _echo_json({"ref": ref, **cv.to_dict()})
+    if _answer:
+        _answer.one_value("claim", ref, _pipeline_id_here(base), cv.to_dict(), cv)
     else:
         click.echo(str(cv.value))
 
@@ -9568,6 +9625,8 @@ def claims_write(name, sets, from_json, project_dir):
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
     click.echo(_wrote_or_unchanged(written_path, before))
+    if _answer:
+        _answer.wrote("claim", name, _pipeline_id_here(base), written_path, changed=not _as_it_was(written_path, before))
 
 
 #: What a table is made of, by its tier, in plain words: a display file, a data file, or both
@@ -9575,10 +9634,9 @@ _TABLE_FILES = {1: "display file", 2: "data file", 3: "display and data file"}
 
 
 @ls.command("tables")
-@_json_option
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
-def ls_tables(ctx, as_json, project_dir):
+def ls_tables(ctx, project_dir):
     """List declared tables in this pipeline with ID, files (display, data, or both), format, and hashes."""
     from chartbook import hashing
     from chartbook.manifest import load_manifest
@@ -9606,6 +9664,7 @@ def ls_tables(ctx, as_json, project_dir):
             {
                 "id": f"{pipe_id}:table/{tid}",
                 "name": entry.get("name") or tid,
+                "description": entry.get("description"),
                 "tier": entry.get("_tier"),
                 "data_format": fmt,
                 "key_cols": list(entry.get("key_cols") or ([entry["key_col"]] if entry.get("key_col") else [])),
@@ -9614,8 +9673,8 @@ def ls_tables(ctx, as_json, project_dir):
                 "tags": entry.get("tags") or [],
             }
         )
-    if as_json or ctx.obj.get("json"):
-        _echo_json(rows)
+    if _answer:
+        _answer.declared(pipe_id, "table", rows)
         return
     if not rows:
         click.echo("No tables declared.")
@@ -9664,6 +9723,11 @@ def export_tex_cmd(output, project_dir, relative_to, catalog_url):
         click.echo(f"{_file_said(report.output)} is unchanged: {report.values} value(s), {report.exhibits} exhibit(s).")
     else:
         click.echo(f"Wrote {_file_said(report.output)}: {report.values} value(s), {report.exhibits} exhibit(s).")
+    if _answer:
+        _answer.give(
+            path=report.output, changed=not getattr(report, "unchanged", False), relative_to=report.relative_to,
+            value_count=report.values, exhibit_count=report.exhibits,
+        )
 
 
 @main.group("tables")
@@ -9690,9 +9754,8 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
 
 @tables_group.command("show")
 @click.argument("ref")
-@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
-def tables_show(ref, as_json, project_dir):
+def tables_show(ref, project_dir):
     """Display a table's files (display, data, or both), hashes, and its values or rows."""
     from chartbook import tables as tables_mod
 
@@ -9707,8 +9770,8 @@ def tables_show(ref, as_json, project_dir):
         "values": data.values_for_index(),
         "table": data.table.to_index_dict() if data.table is not None else None,
     }
-    if as_json:
-        _echo_json(payload)
+    if _answer:
+        _answer.valued("table", payload, _pipeline_id_here(base))
         return
     click.echo(f"{data.ref} — {data.name}")
     if data.meta.get("description"):
@@ -9742,9 +9805,8 @@ def tables_show(ref, as_json, project_dir):
 @tables_group.command("get")
 @click.argument("ref")
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
-@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
-def tables_get(ref, as_unit, as_json, project_dir):
+def tables_get(ref, as_unit, project_dir):
     """Print one cell or value of a table, by table/x#row/column or table/x#group/value."""
     from chartbook import claims as claims_mod
     from chartbook import tables as tables_mod
@@ -9756,16 +9818,16 @@ def tables_get(ref, as_unit, as_json, project_dir):
             raise ValueError(f"{ref!r} is not one value. Name a cell (#row/column) or a value (#group/value).")
         if as_unit is not None:
             converted = cv.as_unit(as_unit)
-            if as_json:
-                _echo_json({"ref": ref, "value": converted, "unit": as_unit, "source_value": cv.value, "source_unit": cv.unit})
+            if _answer:
+                _answer.one_value("table", ref, _pipeline_id_here(base), {**cv.to_dict(), "value": converted, "unit": as_unit}, cv)
             else:
                 # The bare number, for a script: the unit is the one --as named
                 click.echo(str(converted))
             return
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
-    if as_json:
-        _echo_json({"ref": ref, **cv.to_dict()})
+    if _answer:
+        _answer.one_value("table", ref, _pipeline_id_here(base), cv.to_dict(), cv)
     else:
         click.echo(str(cv.value))
 
@@ -9802,6 +9864,8 @@ def tables_write(name, sets, from_json, project_dir):
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
     click.echo(_wrote_or_unchanged(written_path, before))
+    if _answer:
+        _answer.wrote("table", name, _pipeline_id_here(base), written_path, changed=not _as_it_was(written_path, before))
 
 
 @claims_group.command("check-tex")
@@ -9809,9 +9873,8 @@ def tables_write(name, sets, from_json, project_dir):
 @click.option("--appendix", "appendices", multiple=True, type=click.Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
 @click.option("--catalog-url", default=None, help="Base URL of your ChartBook catalog for clickable links in .xlsx appendices")
 @click.option("--no-follow-inputs", is_flag=True, default=False, help="Check only the files given, and none they read in (\\input, \\include, \\subfile, \\import, \\subimport, \\InputIfFileExists)")
-@click.option("--json", "as_json", is_flag=True, help="Output structured JSON results")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
-def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, project_dir):
+def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_dir):
     """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims and tables.
 
     The names that \\cbval, \\cbtable and \\cbchart use are checked too.
@@ -9881,45 +9944,8 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, 
             out.write_text(render(results, base_dir=base), encoding="utf-8", newline="\n")
 
     failures = [r for r in results if not r.ok]
-    if as_json:
-        _echo_json(
-            [
-                {
-                    "kind": m.kind,
-                    "index": None,
-                    "file": str(m.file),
-                    "line": m.line,
-                    "written": m.written,
-                    "ref": m.ref,
-                    "ok": False,
-                    "unchecked": False,
-                    "message": m.message,
-                    "stored_value": None,
-                    "stored_unit": None,
-                    "content_hash": None,
-                    "warnings": [],
-                }
-                for m in macro_problems
-            ]
-            + [
-                {
-                    "kind": "cbcheck",
-                    "index": r.index,
-                    "file": str(r.hit.file),
-                    "line": r.hit.line,
-                    "written": r.hit.written,
-                    "ref": r.resolved_ref or r.hit.raw_ref,
-                    "ok": r.ok,
-                    "unchecked": r.unchecked,
-                    "message": r.message,
-                    "stored_value": r.stored_value,
-                    "stored_unit": r.stored_unit,
-                    "content_hash": r.content_hash,
-                    "warnings": list(r.warnings),
-                }
-                for r in results
-            ]
-        )
+    if _answer:
+        _answer.citations(results, macro_problems, appendices)
     else:
         for r in results:
             try:
@@ -9981,7 +10007,6 @@ def _audit_command_body(
     policy_path,
     check_mode,
     allow_untracked,
-    as_json,
     project_dir,
 ):
     """The body of ``chartbook audit`` (any kind) and ``chartbook claims audit`` (claims)."""
@@ -9998,8 +10023,8 @@ def _audit_command_body(
             )
         except Exception as error:  # noqa: BLE001
             raise click.ClickException(_said(error)) from None
-        if as_json:
-            _echo_json(imp.to_dict())
+        if _answer:
+            _answer.impact(imp.to_dict(), base)
         else:
             click.echo(audit_mod.format_impact_report(imp))
         return
@@ -10063,8 +10088,8 @@ def _audit_command_body(
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
-    if as_json:
-        _echo_json(report.to_dict())
+    if _answer:
+        _answer.audited(report.to_dict())
     else:
         click.echo(audit_mod.format_audit_report(report))
 
@@ -10104,7 +10129,6 @@ def _audit_command_body(
 @click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
 @click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
-@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
 def claims_audit(
     ref,
@@ -10115,11 +10139,10 @@ def claims_audit(
     policy_path,
     check_mode,
     allow_untracked,
-    as_json,
     project_dir,
 ):
     """Check where claims and tables come from; or, with --impact, list what depends on one asset."""
-    _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
+    _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
 
 
 @main.command("audit")
@@ -10154,7 +10177,6 @@ def claims_audit(
 @click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
 @click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
-@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
 def audit_cmd(
     ref,
@@ -10165,7 +10187,6 @@ def audit_cmd(
     policy_path,
     check_mode,
     allow_untracked,
-    as_json,
     project_dir,
 ):
     """Audit one asset's pedigree (claim/x, table/y, dataframe/z, ...), or every claim and table.
@@ -10173,7 +10194,7 @@ def audit_cmd(
     Checks reviews, licenses, verifiers, \\cbcheck citations and policies across
     what the asset rests on; --impact lists what rests on it instead.
     """
-    _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
+    _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
 
 
 @main.group("review")
@@ -10269,6 +10290,11 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
             f"Added {entry.scope} review {entry.id} for {entry.asset} "
             f"({entry.target_hash[:19]}…) in {where}"
         )
+    if _answer:
+        _answer.give(
+            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash,
+            path=base / entry.source_path, changed=not getattr(entry, "already", False),
+        )
 
 
 @main.command("link")
@@ -10283,6 +10309,8 @@ def link_command(pipeline, folder, project_dir):
     except (ValueError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Linked {pipeline} in {path}; its pin is not in use.")
+    if _answer:
+        _answer.give(pipeline=pipeline, path=path, folder=Path(folder))
 
 
 @store.command("add")
