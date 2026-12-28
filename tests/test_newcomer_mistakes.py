@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from chartbook import _surroundings, formats, lock, run, snapshot
+from chartbook import _surroundings, data, formats, lock, run, snapshot
 from chartbook import store as stores
 from chartbook.cli import main
-from chartbook.errors import AssetNotDeclaredError
+from chartbook.errors import AssetNotDeclaredError, UnreadableTableError
 from chartbook.manifest import _warn_misspelled, load_manifest
 from chartbook.refs import KIND_TABLES
 from chartbook.resolve import resolve
@@ -281,3 +281,15 @@ def test_a_slip_in_toml_is_said_in_words(tmp_path, text, meant):
     with pytest.raises(ValueError, match=r"chartbook.toml is not valid TOML: .*\(at line \d") as said:
         load_manifest(tmp_path)
     assert meant in str(said.value)
+
+
+@pytest.mark.parametrize("name, what", [("rates.xlsx", "an Excel workbook"), ("rates.dta", "a Stata file"), ("rates.json", "a JSON file")])
+def test_a_table_of_another_program_is_said(tmp_path, name, what):
+    """`chartbook run` locked its bytes and said it was built; nothing said that no read takes it but the read."""
+    (tmp_path / "chartbook.toml").write_text(f'[dataframes.rates]\npath = "./{name}"\ndocs = "d"\n', encoding="utf-8", newline="\n")
+    (tmp_path / "README.md").write_text("# Rates\n", encoding="utf-8", newline="\n")
+    (tmp_path / name).write_bytes(b"no table")
+    checked = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(tmp_path)])
+    assert checked.exit_code == 0 and f"[dataframes.rates] path: {name} is {what}" in " ".join(checked.output.split()), checked.output
+    with pytest.raises(UnreadableTableError, match=f"{name} is {what}.*declare the file under"):
+        data.load("rates", project_dir=tmp_path)
