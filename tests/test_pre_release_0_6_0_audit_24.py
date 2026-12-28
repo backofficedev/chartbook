@@ -158,7 +158,7 @@ class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
         there = f" --project-dir {_quoted(kept.resolve())}"
         lines = result.output.splitlines()
         assert f"  chartbook restore{there}" in lines, result.output
-        assert f"  chartbook run --remake{there} runs the build without it, which makes it again" in lines, result.output
+        assert f"  chartbook run --remake{there}" in lines, result.output
         # ...and each does what it says, typed here
         put_back = CliRunner().invoke(main, ["restore", "--project-dir", str(kept)])
         assert put_back.exit_code == 0 and (kept / "_data" / "out.csv").is_file(), put_back.output
@@ -168,7 +168,7 @@ class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
         result = CliRunner().invoke(main, ["run"])
         assert result.exit_code == 1, result.output
         assert "To put it back:\n  chartbook restore\n" in result.output
-        assert "\n  chartbook run --remake      runs the build without it, which makes it again\n" in result.output
+        assert "\n  chartbook run --remake\n" in result.output
 
     def test_a_check_from_another_folder_names_the_pipeline_in_what_it_says_to_type(self, kept, monkeypatch):
         from chartbook.missing import _quoted

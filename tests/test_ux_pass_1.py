@@ -38,7 +38,7 @@ def _pipeline(folder: Path, built: bool, date_col: str = "date") -> Path:
 
 def test_publish_refuses_a_pipeline_that_has_not_built_what_it_declares(tmp_path):
     folder = _pipeline(tmp_path / "p", built=False)
-    with pytest.raises(ValueError, match=r"\[dataframes.rates\] names no file yet.*chartbook run"):
+    with pytest.raises(ValueError, match=r"no file yet of \[dataframes.rates\]\. Build it first:\n  chartbook run"):
         publish.publish_pipeline(tmp_path / "out", folder)
     assert not (tmp_path / "out").exists()
 
