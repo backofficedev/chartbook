@@ -1499,6 +1499,10 @@ class PinEvent:
             ``detail`` says where).
             For a
             whole dependency: ``removed`` (no longer in ``[dependencies]``),
+            ``held`` (no longer there either, and its pins stay in the
+            lockfile until ``detail``, a new one of this pin, has a pin),
+            ``renamed`` (the one of ``detail``, under another key now, with
+            the pins it had),
             ``at_snapshot`` (it stays pinned to the snapshot its entry names,
             and none of its assets is in the lockfile),
             ``unreachable`` (its directory holds no pipeline), ``fetched`` (a
@@ -2233,6 +2237,95 @@ def _sync(
         return _sync_now(project_dir, store, move, git_cache, only, clone_missing, built_here, before_writing, raise_floor)
 
 
+def _place_of(entry: dict) -> tuple[Optional[str], Optional[str]]:
+    """What a dependency's entry in the manifest leads to, to know it again under another key: the pipeline's own ID, and for a ``git`` one its repository's address."""
+    if entry.get("_store"):
+        return entry["_store"], None
+    if entry.get("_resolved_path"):
+        try:
+            return snapshot.pipeline_in(entry["_resolved_path"]), None
+        except (snapshot.SnapshotError, OSError, ValueError):
+            return None, None
+    url = _dependency_entry("", entry)["location"].get("url")
+    return None, repository_key(url) or (_one_spelling(url) if isinstance(url, str) else None)
+
+
+def _under_new_names(before: Lock, dependencies: dict, only: Optional[Iterable[str]] = None) -> tuple[Lock, dict[str, str]]:
+    """A lockfile with the pins of each dependency that has another key in the manifest now under that key; and each such key with the one it had.
+
+    A key is this pipeline's own name for the other one, and naming it
+    anew moves no pin: without this, the pins of the old key were let go
+    and the new key was pinned from the newest snapshot, so a rename took
+    new data with nothing asked. The two are one where the lockfile's
+    entry is gone from the manifest, the new key has none, and both lead
+    to one pipeline, by its own ID, or to one repository. Where several
+    would do, none is guessed.
+
+    :param only: The keys being looked at (:func:`_sync_now`): no other is renamed.
+    """
+    locked = {entry["id"]: entry for entry in before.dependencies}
+    gone = [entry for key, entry in locked.items() if key not in dependencies and holds_a_pin(entry, {**before.assets_of(key), **before.earlier_of(key)})]
+    new = [key for key in dependencies if key not in locked and (only is None or key in set(only))] if gone else []
+    places = {key: _place_of(dependencies[key]) for key in new}
+    pairs = []
+    for entry in gone:
+        url = (entry.get("location") or {}).get("url")
+        was = pinned_pipeline(entry), repository_key(url) or (_one_spelling(url) if isinstance(url, str) else None)
+        pairs += [(key, entry["id"]) for key, now in places.items() if any(one is not None and one == other for one, other in zip(was, now))]
+    names = {
+        old: key for key, old in pairs
+        if sum(1 for one, _ in pairs if one == key) == 1 and sum(1 for _, one in pairs if one == old) == 1
+    }
+    if not names:
+        return before, {}
+
+    def moved(records: dict) -> dict:
+        found = []
+        for record in records.values():
+            key = names.get(record.get("pipeline"))
+            if key is not None:
+                # With a model's label (`rev`), which is part of what was asked for
+                ref = AssetRef.from_dict({part: record["ref"][part] for part in ("kind", "name", "rev") if record["ref"].get(part)}).in_pipeline(key)
+                record = {**record, "id": str(ref), "ref": ref.to_dict(), "pipeline": key}
+            found.append(record)
+        return {record["id"]: record for record in found}
+
+    after = dataclasses.replace(before, dependencies=[], assets=moved(before.assets), earlier=moved(before.earlier))
+    for entry in before.dependencies:
+        old, key = entry["id"], names.get(entry["id"])
+        if key is not None:
+            entry = {**entry, "id": key}
+            # The hash over its pins is of their IDs too. One that was not of these pins stays wrong, and is said (mixed_said)
+            overall = pinned_hash(after.assets_of(key).values())
+            if overall is not None and not mixed_said({**entry, "id": old}, before.assets_of(old).values()):
+                entry["pinned_hash"] = overall
+        after.dependencies.append(entry)
+    return after, {key: old for old, key in names.items()}
+
+
+def read_for(project_dir: Union[str, Path], dependencies: dict) -> Optional[Lock]:
+    """A pipeline's lockfile as a pin will take it: each dependency under the key the manifest gives it now (:func:`_under_new_names`)."""
+    locked = read_lock(Path(project_dir) / LOCK_FILE)
+    return None if locked is None else _under_new_names(locked, dependencies)[0]
+
+
+def _stays_as_pinned_from_a_store(entry: dict, was: Optional[dict], had: dict, listed: dict) -> bool:
+    """Whether a ``git`` dependency is pinned from a snapshot, and so stays so until an update: its repository is neither fetched nor built for it."""
+    return (
+        "git" in entry
+        and not entry.get("_from_id")
+        and ((was or {}).get("location", {}).get("kind") in ("path", "store") or (was is not None and was.get("mode") != listed.get("mode")))
+        and holds_a_pin(was, had)
+    )
+
+
+def needs_its_repository(key: str, entry: dict, locked: Optional[Lock]) -> bool:
+    """Whether pinning a ``git`` dependency asks its repository for anything: not where its pins are a snapshot's, and stay."""
+    listed = _dependency_entry(key, entry)
+    was = next((one for one in locked.dependencies if one["id"] == key), None) if locked is not None else None
+    return locked is None or not _stays_as_pinned_from_a_store(entry, was, locked.assets_of(key), listed)
+
+
 def _sync_now(
     project_dir: Union[str, Path],
     store: Optional[Store],
@@ -2290,7 +2383,7 @@ def _sync_now(
         return read[0]
 
     lock_path = project_dir / LOCK_FILE
-    before = read_lock(lock_path) or Lock(root=root)
+    before, renamed = _under_new_names(read_lock(lock_path) or Lock(root=root), dependencies, only)
     if before_writing is None:
         before_writing = _refuse_a_cycle(project_dir, root, the_store, git_cache, read, before)
 
@@ -2310,6 +2403,7 @@ def _sync_now(
             moving = set(dependencies)
 
     report = PinReport(lockfile=lock_path)
+    report.events += [PinEvent("renamed", key, detail=old) for key, old in sorted(renamed.items())]
     after = Lock(root=root, outputs=dict(before.outputs))
     kept_earlier: dict = {}  # the records of an earlier lockfile that stay in this one
     cache = hashing.HashCache()
@@ -2491,16 +2585,7 @@ def _sync_body(
                             ),
                         )
                     )
-        elif (
-            "git" in entry
-            and not entry.get("_from_id")
-            and not may_move
-            and (
-                (was or {}).get("location", {}).get("kind") in ("path", "store")
-                or (was is not None and was.get("mode") != listed.get("mode"))
-            )
-            and holds_a_pin(was, had)
-        ):
+        elif not may_move and _stays_as_pinned_from_a_store(entry, was, had, listed):
             if _declared_elsewhere(was, listed):
                 report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
             for asset_id, record in sorted(had.items()):
@@ -2707,6 +2792,16 @@ def _sync_body(
             listed["pinned_hash"] = overall
         after.dependencies.append(listed)
         after.assets.update(records)
+    waits = [entry["id"] for entry in after.dependencies if entry["id"] not in locked_before and not holds_a_pin(entry, after.assets_of(entry["id"]))]
+    if waits and only is None:
+        # A new key with nothing to pin may be a slip in the name of one that was there: its pins stay until that is
+        # put right, or the key as it was before would be pinned anew, from the newest snapshot, with nothing asked
+        for entry in before.dependencies:
+            had = before.assets_of(entry["id"])
+            if entry["id"] not in dependencies and holds_a_pin(entry, had):
+                after.dependencies.append(dict(entry))
+                after.assets.update(had)
+                report.events[report.events.index(PinEvent("removed", entry["id"]))] = PinEvent("held", entry["id"], detail=waits[0])
     entries = {entry["id"]: entry for entry in after.dependencies}
     after.assets = {
         asset_id: _as_the_store_lists_it(store, record, entries.get(record.get("pipeline")))
@@ -9477,6 +9572,11 @@ def _annotate_sample_drift(checks: list[standins.OutputCheck], manifest: dict) -
                 check.drift_as_of = anc_check.actual_as_of or anc_check.as_of
                 break
             queue.extend(deps_of.get(anc, ()))
+
+
+def differing(report: "OutputVerifyReport") -> set[str]:
+    """The outputs a check found to be another version than their lock, or not to be read, each by its reference within the pipeline."""
+    return {check.name if check.kind == "dataframe" else f"{check.kind}/{check.name}" for check in (*report.mismatches, *report.unverifiable)}
 
 
 def format_output_check(check: standins.OutputCheck) -> str:

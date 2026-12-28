@@ -4053,6 +4053,8 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 )
             elif event.status == "removed":
                 summary = "no longer a dependency; its pins are let go"
+            elif event.status == "held":
+                summary = f"no longer a dependency; its pins stay until {event.detail} can be pinned"
             elif event.status in ("unreachable", "unfetched", "no_snapshot"):
                 note = f"cannot be pinned: {event.detail}"
                 summary = f"{note}; {summary}" if summary else note
@@ -4063,6 +4065,8 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         for event in whole:
             if event.status == "behind":
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
+            if event.status == "renamed":
+                click.echo(f"  It was {event.detail} in {report.lockfile.name}: the pins are the ones it had.")
             if event.status == "relocated":
                 click.echo(f"  [dependencies] now says {event.detail}, and it stays pinned where it was. To follow it:")
                 click.echo(f"    chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}")
@@ -5278,7 +5282,9 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     --as-is takes what is on disk as it is: for files you built from this
     commit another way (doit by hand, a notebook, a long job), or where
     what changed does not bear on them (a README). A pipeline with no
-    `build` script is not asked: it commits what it declares.
+    `build` script is not asked: it commits what it declares. It stops
+    too where a `keep = true` output on disk is the version of a commit of
+    another branch, as after a switch of branches.
     `chartbook run --snapshot` is the two in one command. Typed into the
     build that `chartbook run` runs (a Makefile's or a dodo.py's last
     step), it stops and says so, since that build has not ended: take it
@@ -5316,6 +5322,11 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
         stores = _stores_take_a_snapshot(project_dir, store_names)
         ran_by_chartbook = False if as_is else _held_against_its_build(project_dir, here, deep, store_names, complete)
+        if not as_is:
+            from chartbook import built
+
+            with_options = _options_typed(deep, store_names, complete) + here
+            snapshots.refuse_another_branchs(project_dir, stores, f"chartbook snapshot {built.AS_IS}{with_options}")
         # The stores the check asked, so that what it asked of each is not asked again
         report = snapshots.make(
             project_dir, store=stores, deep=deep, store_names=list(store_names) or None, complete=complete,
@@ -5421,6 +5432,15 @@ def _stores_take_a_snapshot(project_dir, store_names):
     return snapshots.check_stores_take_one(pipeline, list(store_names) or None)
 
 
+def _options_typed(deep: bool, store_names, complete: bool) -> str:
+    """The options of the snapshot command that was typed, for the one that is printed to be typed next."""
+    from chartbook.missing import _quoted
+
+    return "".join([
+        " --deep" if deep else "", *(f" --store {_quoted(name)}" for name in store_names), " --complete" if complete else "",
+    ])
+
+
 def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool) -> bool:
     """Hold a pipeline's folder against what the last `chartbook run` built here, before a snapshot of it is made; whether ChartBook ran the build.
 
@@ -5431,7 +5451,6 @@ def _held_against_its_build(project_dir, here: str, deep: bool, store_names, com
     """
     from chartbook import built
     from chartbook import snapshot as snapshots
-    from chartbook.missing import _quoted
 
     try:
         if snapshots.uncommitted(project_dir):
@@ -5448,10 +5467,7 @@ def _held_against_its_build(project_dir, here: str, deep: bool, store_names, com
     try:
         return built.check(project_dir, pipeline)
     except built.NotHeld as refusal:
-        typed = "".join([
-            " --deep" if deep else "", *(f" --store {_quoted(name)}" for name in store_names), " --complete" if complete else "",
-        ])
-        first, *rest = built.said(refusal, pipeline, here, typed)
+        first, *rest = built.said(refusal, pipeline, here, _options_typed(deep, store_names, complete))
         _say.error(first)
         for line in rest:
             click.echo(line, err=True)
@@ -6223,6 +6239,13 @@ def _run_script(
         if step.id in report.not_as_locked:
             # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
             _say.to_type("If the data was meant to change:", f"chartbook lock outputs --update{there}")
+        otherwise = report.kept_otherwise.get(step.id)
+        if otherwise:
+            from chartbook import snapshot as snapshots
+
+            for one in otherwise:
+                _say.warning(f"{one.name} is kept, and what is on disk is {one.said}.")
+            _say.to_type(*snapshots.put_back_said(otherwise, step.directory))
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
         first, again = ("put this folder in git, commit, then:", [f"chartbook run{there}"]) if step.id in report.not_in_git else ("commit, then:", [])
         _say.to_type(f"For other pipelines to read it, {first}", *again, f"chartbook snapshot{there}")
@@ -6301,6 +6324,8 @@ def restore_command(names, project_dir):
     for name, why in report.left:
         said = f"{name} was not put back: {_printable(why)}"
         _say.error(said) if asked and len(report.left) == 1 else click.echo(said, err=True)
+    if any(why.startswith("on disk at ") for _, why in report.left):
+        click.echo("To have the store's version in its place, delete the file, and type this again.", err=True)
     for path in report.arriving:
         click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if _answer:

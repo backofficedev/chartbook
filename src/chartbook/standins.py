@@ -263,12 +263,16 @@ def compare(taken, records: Mapping, store, *, pinned_pipeline: Optional[str] = 
     return found
 
 
-def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", yours: str = "your build's table") -> str:
+def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", yours: str = "your build's table", earlier: bool = False) -> str:
     """Where a table's rows are not a pin's, in one line: ``the rows of 2024-01-02 to 2024-12-31 differ``.
 
     :param than: What the table is beside: the pin, or an earlier record of it.
     :param yours: What the table is called: your build's, or ``it``.
+    :param earlier: Whether the table is the earlier of the two, held beside
+        the record of the later one (a table that ends sooner than it did,
+        :func:`_since`): a row it has more of is one the later one lacks.
     """
+    has, had_not, had_none = ("the earlier one had", "it does not have", "it has none") if earlier else ("it has", f"{than} did not have", f"{than} had none")
     if compared.undated:
         return f"{yours} has no column {record.get('date_col')!r} that holds dates, which {than}'s rows are dated by"
     periods = [key.replace("/", " to ") for key in compared.differ if key not in (rowhash.NO_DATE, rowhash.ALL)]
@@ -287,10 +291,10 @@ def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", y
     if compared.outside:
         one = compared.outside == 1
         through = f" up to {record['as_of']}" if record.get("as_of") else ""
-        parts.append(f"it has {compared.outside:,} row{'' if one else 's'}{through} that {than} did not have")
+        parts.append(f"{has} {compared.outside:,} row{'' if one else 's'}{through} that {had_not}")
     if compared.no_date:
         one = compared.no_date == 1
-        parts.append(f"it has {compared.no_date:,} row{'' if one else 's'} with no date, and {than} had none")
+        parts.append(f"{has} {compared.no_date:,} row{'' if one else 's'} with no date, and {had_none}")
     return "; ".join(parts) or "its rows differ"
 
 
@@ -407,7 +411,7 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
             back = rows_compared(after, before, taken, store, read)
         except Exception:  # noqa: BLE001 - the earlier table is not in the store, or may not be read
             return f"{ends}; whether the rows up to there changed could not be told"
-        return f"{ends}; the rows up to there are unchanged" if back.same else f"{ends}; and rows up to there changed: {said(back, after, 'it', 'the earlier one')}"
+        return f"{ends}; the rows up to there are unchanged" if back.same else f"{ends}; and rows up to there changed: {said(back, after, 'it', 'the earlier one', earlier=True)}"
     told = f"earlier rows changed: {said(compared, before, 'the earlier one', 'it')}" + (f"; {new}" if compared.newer else "")
     if compared.index_column:
         from chartbook.resolve import _held

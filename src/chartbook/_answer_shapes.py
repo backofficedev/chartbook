@@ -539,7 +539,7 @@ STATUSES = {
     "output": "locked updated unchanged removed skipped_lfs skipped_source skipped_unbuilt",
     "output_check": "exact match appended mismatch unbuilt unverifiable",
     "pin": (
-        "pinned kept moved stale dropped not_built restored removed redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"
+        "pinned kept moved stale dropped not_built restored removed held renamed redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"
         " unchecked id_changed let_go relocated glob_name lfs no_snapshot store_away unreachable fetched unfetched behind at_snapshot"
     ),
     "store_problem": "wrong_file no_record unreadable_record",

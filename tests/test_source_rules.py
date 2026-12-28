@@ -173,6 +173,15 @@ def test_json_is_read_by_its_own_reader():
     assert not wrong, "\n".join(wrong)
 
 
+def test_toml_is_read_for_an_edit_by_its_own_reader():
+    """`chartbook upgrade` said "Empty key at line 12 col 0" of git's conflict marks, which every other command names."""
+    wrong = [
+        _at(path, node) + ": read it with chartbook.tomlfile.editable or parse_for_edit, whose errors say what is wrong"
+        for path, node in _calls() if ast.unparse(node.func) in ("tomlkit.parse", "tomlkit.load", "tomlkit.loads") and path.name != "tomlfile.py"
+    ]
+    assert not wrong, "\n".join(wrong)
+
+
 #: What reads the files of a store, which whoever shares it can write
 _READS_A_STORE = ("store.py", "snapshot.py", "multi_store.py", "sharing.py", "transfer.py", "tomlfile.py", "jsonfile.py")
 
