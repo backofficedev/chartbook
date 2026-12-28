@@ -4550,7 +4550,10 @@ class FolderStore(Store):
             )
         layout = {V2_LAYOUT.schema: V2_LAYOUT, V3_LAYOUT.schema: V3_LAYOUT}.get(schema) if isinstance(schema, str) else None
         if layout is None:
+            from chartbook.manifest import later_form_said
+
             raise StoreError(
+                later_form_said(f"The store at {self}", schema, FOLDER_SCHEMA) or
                 f"The store at {self} has the layout {schema!r}, and this "
                 f"version of ChartBook reads {FOLDER_SCHEMA!r}. Use a newer ChartBook, "
                 f"or point CHARTBOOK_STORE at another directory."

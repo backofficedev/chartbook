@@ -6061,11 +6061,15 @@ def _run_script(
                 click.echo(line, err=True)
             if report.reason == runner.NOT_IN_STORE:
                 raise SystemExit(report.exit_code or 1)  # the list has said it
+        from chartbook.utils import and_also
+
         click.echo(
             click.style("Error: ", fg="red", bold=True)
             # A reason that names the pipeline first already says whose it is
-            + (report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}").rstrip(".")
-            + ". Nothing after it was run.",
+            + and_also(
+                report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}",
+                "Nothing after it was run.",
+            ),
             err=True,
         )
         raise SystemExit(report.exit_code or 1)
@@ -6565,6 +6569,9 @@ def _remind_of_gc(silenced: bool, pipeline: "str | None" = None) -> None:
     except Exception:  # noqa: BLE001 - a reminder never fails the command it follows
         return
     if clearable:
+        from chartbook import _newer
+
+        _newer.not_now()
         click.echo(clearable + " Nothing is moved unless you ask (`--no-gc-reminder` silences this line).", err=True)
 
 

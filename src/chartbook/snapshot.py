@@ -1921,10 +1921,10 @@ def _from_document(path: Path, document: object) -> Snapshot:
     """
     try:
         if document.get("schema") not in READS:
-            raise ValueError(
-                f"its schema is {document.get('schema')!r}, and this version of "
-                f"ChartBook reads {SCHEMA!r}{later_form_said(document.get('schema'), SCHEMA)}"
-            )
+            later = later_form_said(f"The snapshot {path}", document.get("schema"), SCHEMA)
+            if later:
+                raise SnapshotError(later)
+            raise ValueError(f"its schema is {document.get('schema')!r}, and this version of ChartBook reads {SCHEMA!r}")
         code = document["code"]
         # A record may come from a store anyone on a team writes; what names
         # folders and pages must be what it claims to be

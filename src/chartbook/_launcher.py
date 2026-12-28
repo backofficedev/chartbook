@@ -58,23 +58,9 @@ MOST_STEPS = 5
 #: The package that installs the tool, and so the name uv and pipx give its environment.
 TOOL_PACKAGE = "chartbook-cli"
 
-#: What to do on a computer with no tool.
-INSTALL_IT = f"""\
-Install it once, for every project:
-
-    uv tool install {TOOL_PACKAGE}
-
-Without uv:
-
-    pipx install {TOOL_PACKAGE}
-"""
-
-#: And in a conda environment, whose owner may have neither: the tool works there, and brings the client at its own version.
-INSTALL_IT_WITH_CONDA = f"""{INSTALL_IT}
-With neither, in this conda environment:
-
-    pip install {TOOL_PACKAGE}
-"""
+#: What is said on a computer with no tool, before the line that installs it: to someone who has just upgraded a
+#: `chartbook` of before 0.9, which had the command and everything else in it, and to someone who never had one
+NO_TOOL = "The chartbook command is now a package of its own."
 
 
 class NoToolError(Exception):
@@ -326,11 +312,14 @@ def _check_the_two_are_one_version() -> None:
     from chartbook.__about__ import __version__
 
     if chartbook_cli.__version__ != __version__:
-        from chartbook._installs import install_said
+        from packaging.version import Version
 
+        from chartbook._installs import install_line
+
+        later = max(__version__, chartbook_cli.__version__, key=Version)
         raise NotTheToolError(
-            f"This environment has chartbook {__version__} and {TOOL_PACKAGE} {chartbook_cli.__version__}, and the two must be one version.\n"
-            f"Upgrade {TOOL_PACKAGE}, which brings the other: {install_said(upgrade=True)}"
+            f"chartbook is {__version__} here and {TOOL_PACKAGE} is {chartbook_cli.__version__}, and the two must be one version.\n"
+            f"Upgrade: {install_line(version=f'>={later}', upgrade=True)}"
         )
 
 
@@ -425,20 +414,23 @@ def _an_older_tool(environ: Mapping[str, str], home: str, platform: str = sys.pl
 
 
 def _how_to_install() -> str:
-    """What to do on a computer with no tool; where this very client was installed as one, or an older ChartBook was, how to put the tool in its place."""
-    from chartbook._installs import is_a_broken_tool, is_a_tool, lines_to_the_tool
+    """What is said on a computer with no tool; where this very client was installed as one, or an older ChartBook was, how to put the tool in its place.
 
-    if not is_a_tool():
-        older = _an_older_tool(os.environ, os.path.expanduser("~"))
-        if not older:
-            return INSTALL_IT_WITH_CONDA if os.path.isdir(os.path.join(sys.prefix, "conda-meta")) else INSTALL_IT
-        # Its command has the name of the new one, which uv then does not install, and pipx leaves in its place
-        lines = "\n".join(f"    {line}" for line in lines_to_the_tool(older))
-        return f"The one installed at {_shown(older)} is from before 0.9, and this project needs a newer one. Put it in its place:\n\n{lines}\n"
+    Five short lines at most, and each command alone on its own: whoever
+    reads it typed a command that worked yesterday.
+    """
+    from chartbook._installs import is_a_broken_tool, is_a_tool, line_to_the_tool, lines_to_the_tool
+
     if is_a_broken_tool():
         return f"Packages the tool needs are missing from {sys.prefix}.\n{_mend_said(sys.prefix)}\n"
-    lines = "\n".join(f"    {line}" for line in lines_to_the_tool())
-    return f"The package `chartbook` is now only what a project's scripts read data with. Put the tool in its place:\n\n{lines}\n"
+    older = "" if is_a_tool() else _an_older_tool(os.environ, os.path.expanduser("~"))
+    if older or is_a_tool():
+        # The old one's command has the name of the new one, which uv then does not install, and pipx leaves in its place
+        what, lines = "Put it in the place of the old one, once, for every project:", lines_to_the_tool(older)
+    else:
+        lines = [line_to_the_tool()]
+        what = "Install it once, for every project:" if lines[0].startswith(("uv tool ", "pipx ")) else "Install it in this environment:"
+    return f"{NO_TOOL}\n{what}\n\n" + "".join(f"    {line}\n" for line in lines)
 
 
 def _shown(folder: str) -> str:
@@ -466,15 +458,16 @@ def _say_versions(command: Optional[str]) -> int:
         pass
     print(f"chartbook {__version__} (client, in this environment)", flush=True)
     if command is None:
-        from chartbook._installs import is_a_tool, lines_to_the_tool
-
-        older = "" if is_a_tool() else _an_older_tool(os.environ, os.path.expanduser("~"))
-        lines = ", then ".join(lines_to_the_tool(older)) if older or is_a_tool() else f"uv tool install {TOOL_PACKAGE}"
-        print(f"{TOOL_PACKAGE} (tool) is not on this computer. Install it once: {lines}")
+        print(f"{TOOL_PACKAGE} (tool) is not on this computer", flush=True)
+        _say(f"\n{_how_to_install()}")
         return 0
+    from chartbook import _newer
+
+    # The tool writes to this process, which is to read what it says of a later one to whoever is there
+    a_person = {_newer.FOR_A_CLIENT_ENV_VAR: "1"} if _newer.at_a_terminal() else {}
     try:
         asked = subprocess.run(
-            [command, "--version"], env=_told(command),
+            [command, "--version"], env={**_told(command), **a_person},
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
     except OSError as error:
@@ -482,7 +475,9 @@ def _say_versions(command: Optional[str]) -> int:
     words = asked.stdout.split()
     if asked.returncode or not words:
         raise NotTheToolError(asked.stderr.strip() or f"The ChartBook tool at {command} does not say its version.")
-    print(f"{TOOL_PACKAGE} {words[-1]} (tool, {_shown(_environment_of(command))})")
+    print(f"{TOOL_PACKAGE} {words[-1]} (tool, {_shown(_environment_of(command))})", flush=True)
+    if a_person:
+        _say(asked.stderr)
     return 0
 
 
@@ -510,12 +505,22 @@ def _leave_the_projects_path() -> None:
 
 
 def _run_here() -> int:
-    """Run the command in this process."""
+    """Run the command in this process, and then say a later ChartBook, now and then (:mod:`chartbook._newer`).
+
+    Not after one that failed: what it said last is what there is to do.
+    """
     _leave_the_projects_path()
     from chartbook.cli import main as command
 
-    # By its name, and not the file's: Windows may start it as chartbook.EXE
-    return command(prog_name="chartbook")
+    try:
+        # By its name, and not the file's: Windows may start it as chartbook.EXE
+        return command(prog_name="chartbook")
+    except SystemExit as ended:
+        if not ended.code:
+            from chartbook import _newer
+
+            _newer.at_the_end(sys.argv[1:])
+        raise
 
 
 def main() -> int:
@@ -537,8 +542,8 @@ def main() -> int:
                 finally:
                     if sys.stdout is not None:
                         sys.stdout.flush()
-                    _say(f"\nThese need the ChartBook tool, which isn't on this computer.\n{_how_to_install()}")
-            _say(f"This needs the ChartBook tool, which isn't on this computer.\n{_how_to_install()}")
+                    _say(f"\n{_how_to_install()}")
+            _say(_how_to_install())
             return 1
         if command is None:
             return _run_here()

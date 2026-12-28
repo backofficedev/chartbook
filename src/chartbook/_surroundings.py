@@ -311,38 +311,26 @@ def no_client_said(directory: Union[str, Path], environment: Mapping[str, str]) 
     if asked.stdout.strip() != "True":
         return ""
     return (
-        f". The first Python it finds, {python}, has no `chartbook` package, which the project's code imports. If that is "
-        f"where it stopped (\"No module named 'chartbook'\"), {add_it(directory)}"
+        f". If it stopped at \"No module named 'chartbook'\", that package is missing from the environment it ran in, {python}.\n"
+        f"Install: {add_it(directory, python)}"
     )
 
 
-def add_it(directory: Union[str, Path], upgrade: bool = False) -> str:
-    """How the ``chartbook`` package is put in a project's environment, as its files say it is kept."""
-    from chartbook import tomlfile
+def add_it(directory: Union[str, Path], python: Union[str, Path]) -> str:
+    """The line that puts the ``chartbook`` package where a project's code runs: in its uv project, or in the environment of that Python."""
+    from chartbook._installs import line_in, uv_project
 
-    folder = Path(directory)
-    try:
-        # One that holds only a tool's settings ([tool.ruff]) is no project of uv's, which refuses to add to it
-        project = "project" in tomlfile.read(folder / "pyproject.toml")
-    except (OSError, ValueError):
-        project = False
-    if project or (folder / "uv.lock").is_file():
-        return "type `uv add \"chartbook>=" + ".".join(__version__.split(".")[:2]) + "\"`" if upgrade else "type `uv add chartbook`"
-    flag = "-U " if upgrade else ""
-    return f"activate that environment and type `pip install {flag}chartbook` (one that uv made: `uv pip install {flag}chartbook`)"
+    own, there = os.path.join(directory, ".venv"), os.path.dirname(python)
+    if uv_project(own):
+        return line_in(own)
+    return line_in(os.path.dirname(there) if os.path.basename(there) in ("bin", "Scripts") else there)
 
 
-def older_client(prefix: Union[str, Path]) -> Optional[str]:
-    """The version of the ``chartbook`` package in an environment, where it is of an earlier release than this command (0.8 beside 0.9); else None."""
+def client_version(prefix: Union[str, Path]) -> Optional[str]:
+    """The version of the ``chartbook`` package in an environment, told by its files; None where it has none, or two."""
     here = Path(prefix)
     found = [*here.glob("lib/python*/site-packages/chartbook-*.dist-info"), *here.glob("Lib/site-packages/chartbook-*.dist-info")]
-    versions = [one.name[len("chartbook-"):-len(".dist-info")] for one in found]
-    try:
-        numbers = [tuple(int(part) for part in version.split(".")[:2]) for version in versions]
-        ours = tuple(int(part) for part in __version__.split(".")[:2])
-    except ValueError:
-        return None
-    return versions[0] if len(versions) == 1 and numbers[0] < ours else None
+    return found[0].name[len("chartbook-"):-len(".dist-info")] if len(found) == 1 else None
 
 
 def passed_over(directory: Union[str, Path]) -> Optional[Path]:
