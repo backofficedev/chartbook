@@ -122,6 +122,38 @@ def _a_page_names_only_files_its_site_has():
         yield
 
 
+#: What the running test says of the dead links of its own project (``@pytest.mark.a_dead_link``)
+_dead_on_purpose: list = []
+
+
+def pytest_runtest_setup(item):
+    _dead_on_purpose[:] = [text for mark in item.iter_markers("a_dead_link") for text in mark.args]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _a_link_leads_somewhere():
+    """The same of every Sphinx and MkDocs site: each link, picture, frame, script and anchor of its pages is asked for.
+
+    Both tools warn of a link in their own Markdown, and of none that ChartBook writes as HTML: 23 bugs were links
+    and pictures that led nowhere, each found by a person who clicked. A test whose project has a dead link of its
+    own on purpose says ``@pytest.mark.a_dead_link("what is in it", ...)``.
+    """
+    from unittest import mock
+
+    from chartbook import build_docs
+    from tests.links_of_a_site import assert_whole
+
+    write = build_docs._write_index  # the last thing a build does
+
+    def checked(manifest, _docs_dir, output_dir, *args, **kwargs):
+        write(manifest, _docs_dir, output_dir, *args, **kwargs)
+        if (Path(output_dir) / "index.html").is_file() and not (Path(output_dir) / "site.js").is_file():
+            assert_whole(output_dir, _dead_on_purpose)
+
+    with mock.patch.object(build_docs, "_write_index", checked):
+        yield
+
+
 @pytest.fixture(scope="session")
 def _a_shell_that_stands_in(tmp_path_factory):
     """A React shell of the right files, with nothing in them."""

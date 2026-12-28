@@ -244,6 +244,17 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A snapshot whose documents could not be read from the store is not laid out for a published site. It was, with the documents of assets that are not to be published among them. The same holds where its `chartbook.toml`, or a file that it includes, cannot be read.
 - An ID, a name, a commit or a hash that ends in a line break is refused wherever one is read.
 - The links in the data glimpses' report, and from the diagnostics to a note, lead to what they name.
+- **On a Sphinx or an MkDocs site, a link to the file of another page leads to that page** from a note, a write-up, a notebook and a site page too, and so does a `cb:` link to a column of a dataframe or a value of a claim or a table. They were dead links, and in an MkDocs site so was every `cb:` link in a notebook.
+- **A line break, `<!--` or a tag in the name of a chart, dataframe, model or files asset no longer breaks a Sphinx or an MkDocs site.** It ended the heading, hid the rest of the page, or left every page after it out of the list. A notebook with such a name was left out of Sphinx's menu.
+- `<b>` or `<!--` in a tag or a source was read as HTML on every page of a Sphinx site.
+- `~~words~~` in a heading put "System Message: WARNING" and a path of your computer in the menu of every page of a Sphinx site.
+- In a Sphinx or an MkDocs catalog, `&` in a pipeline's name was `and #58;` on the pages of its assets.
+- **An HTML report that keeps its files beside it, as Quarto and R Markdown write one (`report_files/`), has its pictures, styles and fonts** on every site a project builds, and `chartbook publish` stages them. They were left out, and nothing said so. A catalog has only the file that is declared, so `chartbook run --check` says so, and which files a report names that are not there.
+- `chartbook docs build --incremental`, `--watch` and `chartbook catalog build` with Sphinx show the new name of a chart or a dataframe in the menu of every page. Pages that did not change kept the old one, and the page of a tag that nothing has any more stayed.
+- A chart or a dataframe whose ID has `--` in it was shown with a dash on a Sphinx site.
+- In a Sphinx or an MkDocs catalog, the page of a chart made from another pipeline's dataframe listed that dataframe's charts as this pipeline's own, with links to pages that are not there.
+- `chartbook docs build --watch` builds again when a picture of the README changes, or a column's `docs_path` file or a picture in it. It did not look at them.
+- The index page of a Sphinx site lost its list of tags at an incremental build in which no page had changed.
 
 ## [0.8.0] - 2026-12-24
 

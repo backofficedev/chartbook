@@ -95,12 +95,16 @@ class MkDocsWriter(SphinxWriter):
         resolved = super().resolve_cb_url(link, from_page, pipeline_id)
         if resolved is None or not resolved[0] or not from_page.endswith(".ipynb"):
             return resolved
-        path, hash_mark, part = resolved[0].partition("#")
+        return (self.notebook_link(resolved[0]), *resolved[1:])
+
+    def notebook_link(self, page: str) -> str:
+        """The page as built: the notebook plugin leaves a link as written."""
+        path, hash_mark, part = page.partition("#")
         for ending in (".md", ".ipynb"):
             if path.endswith(ending):
                 path = path.removesuffix(ending) + ".html"
                 break
-        return (path + hash_mark + part, *resolved[1:])
+        return path + hash_mark + part
 
     def _pages(self, kind: str, from_root: bool = True, plain: bool = False) -> list:
         """The pages of one kind, as a list of titles and links, by pipeline then name."""
@@ -108,12 +112,15 @@ class MkDocsWriter(SphinxWriter):
             (r for r in self.records.values() if r["kind"] == kind and r.get("current", True)),
             key=lambda r: (r.get("pipeline", ""), _local_name(r)),
         )
+        from chartbook.writers.sphinx import _as_text, _name_text, _without_markup
+
         entries = []
         for record in records:
             if (record.get("location") or {}).get("kind") == "store" and record.get("kind") != "Pipeline":
-                from chartbook.writers.sphinx import _as_text, _without_markup
                 name = _without_markup(record.get("name")) if plain else _as_text(record.get("name"))
                 record = {**record, "name": name, "description": _as_text(record.get("description"))}
+            elif record.get("name") and not plain:  # a line break in a name ended the list, and no page after it was linked
+                record = {**record, "name": _name_text(record["name"])}
             path = self.page_path(record)
             entries.append(
                 {
@@ -166,6 +173,8 @@ class MkDocsWriter(SphinxWriter):
 
     def pipeline_page(self, pipeline_id: str) -> str:
         """The front page of a pipeline site as lists of links; a pipeline's README page in a catalog, as Sphinx's."""
+        from chartbook.writers.sphinx import _name_text
+
         if self.theme == "catalog":
             return super().pipeline_page(pipeline_id)
         pipeline = self.records[pipeline_id]
@@ -176,7 +185,7 @@ class MkDocsWriter(SphinxWriter):
         slug = _slug(pipeline_id)
         notebooks = [
             {
-                "title": r.get("name") or _local_name(r),
+                "title": _name_text(r.get("name") or _local_name(r)),
                 "link": f"cb/notebooks/{slug}/{Path((r.get('location') or {}).get('path', '')).stem}.ipynb",
             }
             for r in sorted((r for r in own if r["kind"] == "Notebook"), key=_local_name)
@@ -208,6 +217,7 @@ class MkDocsWriter(SphinxWriter):
         """A pipeline's notes as titles and links: a note's title is its first heading, as Sphinx titles its page, else its name."""
         from chartbook.config import untrusted_source
         from chartbook.hashing import escapes
+        from chartbook.writers.sphinx import _name_text
 
         untrusted = untrusted_source()
         root = (pipeline.get("location") or {}).get("value")
@@ -219,7 +229,7 @@ class MkDocsWriter(SphinxWriter):
                 source = Path(root) / written
                 if source.is_file() and (not untrusted or escapes(source, Path(root)) is None):
                     title = _first_heading(source)
-            entries.append({"title": title or r.get("name") or _local_name(r), "link": f"cb/{_local_name(r)}.md"})
+            entries.append({"title": title or _name_text(r.get("name") or _local_name(r)), "link": f"cb/{_local_name(r)}.md"})
         return entries
 
     def _site_pages(self, pipeline: dict) -> list:

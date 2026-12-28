@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import warnings
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -251,7 +252,7 @@ def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) 
     the frame policy first in it (:mod:`chartbook.framepolicy`), and a chart
     that the policy leaves undrawn has a page in its place that says why
     (:func:`withheld_chart_page`); in the pipeline's own site, with the
-    scripts it loads from files beside it.
+    scripts, styles and pictures it loads from files beside it.
 
     :param folders: The folders of the pipelines, which a script is taken from (:func:`scripts_beside`).
     """
@@ -274,11 +275,14 @@ def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) 
                 framepolicy.copy_with_policy(source, destination)
             else:
                 destination.write_bytes(framepolicy.with_policy(page.encode("utf-8")))
-        elif destination.suffix.lower() in (".html", ".htm") and (
-            scripts := scripts_beside(source, next((folder for folder in folders if Path(source).is_relative_to(folder)), None))[0]
-        ):
-            # In the file: a page frames it, and Sphinx gives it alone as a download
-            copy_with_scripts(source, destination, scripts, inside=True)
+        elif destination.suffix.lower() in (".html", ".htm"):
+            root = next((folder for folder in folders if Path(source).is_relative_to(folder)), None)
+            scripts = scripts_beside(source, root)[0]
+            if scripts or _names_files(source):
+                # In the file: a page frames it, and Sphinx gives it alone as a download
+                copy_with_scripts(source, destination, scripts, inside=True, root=root)
+            else:
+                shutil.copyfile(source, destination)
         else:
             shutil.copyfile(source, destination)
 
@@ -390,6 +394,139 @@ def scripts_beside(html_file: Path, root: Optional[Path] = None, named: Optional
     return found, missing
 
 
+#: An HTML file larger than this holds its pictures itself, and is not read for the files it names
+_PAGE_WITHIN = 8 * 1024 * 1024
+#: What of a file beside an exhibit goes into its copy, by its ending: a report's styles, pictures and fonts
+_SHOWN_IN_A_PAGE = {
+    ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml",
+    ".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon", ".bmp": "image/bmp", ".woff": "font/woff", ".woff2": "font/woff2",
+    ".ttf": "font/ttf", ".otf": "font/otf", ".eot": "application/vnd.ms-fontobject", ".mp4": "video/mp4", ".webm": "video/webm", ".mp3": "audio/mpeg", ".wav": "audio/wav",
+}
+#: A comment or a script, whose text is no part of the page; a style; or the tag of an element that may name a file to show
+_PARTS_OF_A_PAGE = re.compile(
+    r"""<!--.*?(?:-->|\Z)|<script\b.*?(?:</script\s*>|\Z)|(?P<style><style\b[^>]*>)(?P<css>.*?)(?=</style|\Z)"""
+    r"""|<(?:link|img|image|source|input|video|audio|body|td|table)\b(?:[^>"']|"[^"]*"|'[^']*')*>""",
+    re.IGNORECASE | re.DOTALL,
+)
+_NAMES_A_FILE = re.compile(r"""(?P<name>(?<![\w-])(?:src|srcset|href|poster|background))(?P<is>\s*=\s*)(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\s"'>]+))""", re.IGNORECASE)
+_NAMED_IN_CSS = re.compile(r"""/\*.*?\*/|url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)|(@import\s+)(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE | re.DOTALL)
+
+
+class _FilesOfAPage:
+    """The styles, pictures and fonts that an HTML file names as files beside it, and the file with them in it.
+
+    Quarto and R Markdown write a report as ``report.html`` and a folder,
+    ``report_files/``. A site has a copy of the page alone, under another
+    name, in a frame that loads no file from the disk: so what it names goes
+    into the copy. A file is taken as a script is (:func:`scripts_beside`):
+    from the pipeline's folder or the page's own, by where it really is.
+    """
+
+    def __init__(self, html_file: Path, root: Optional[Path]):
+        self.page = Path(html_file)
+        self.inside = [os.path.realpath(folder) for folder in (self.page.parent, root) if folder is not None]
+        #: The files that are there, and what is named and is not
+        self.found: list = []
+        self.missing: list = []
+        self._reading: list = []
+
+    def with_files(self, text: str) -> str:
+        """The page's text, with each file it names in the place of its name."""
+        if re.search(r"<base\b", text, re.IGNORECASE):
+            return text  # its addresses are from another place
+
+        def part(found) -> str:
+            if found["css"] is not None:
+                return found["style"] + self._css(found["css"], self.page.parent)
+            tag = found[0]
+            if tag[:4] == "<!--" or tag[:7].lower() == "<script":
+                return tag
+            name = re.match(r"<(\w+)", tag)[1].lower()
+            if name == "link" and not re.search(r"""rel\s*=\s*["']?[^"'>]*stylesheet""", tag, re.IGNORECASE):
+                return tag  # to another page, or a hint to load what is named again
+            return _NAMES_A_FILE.sub(lambda said: self._said(said, name), tag)
+
+        return _PARTS_OF_A_PAGE.sub(part, text)
+
+    def _said(self, said, element: str) -> str:
+        written = next(said[kind] for kind in ("double", "single", "bare") if said[kind] is not None)
+        attribute = said["name"].lower()
+        if attribute == "href" and element not in ("link", "image"):
+            return said[0]
+        if attribute == "srcset":
+            ways = [way.split() for way in written.split(",") if way.strip()]
+            if any(way[0].lower().startswith("data:") for way in ways):
+                return said[0]
+            given = [" ".join([self._address(way[0], self.page.parent) or way[0], *way[1:]]) for way in ways]
+            return f'{said["name"]}{said["is"]}"{", ".join(given)}"'
+        address = self._address(written, self.page.parent)
+        return said[0] if address is None else f'{said["name"]}{said["is"]}"{address}"'
+
+    def _css(self, css: str, folder: Path) -> str:
+        def named(found) -> str:
+            written = next((part for part in (*found.groups()[:3], *found.groups()[4:]) if part), "")
+            address = self._address(written, folder) if written else None
+            return found[0] if address is None else f'{found[4] or ""}url("{address}")'
+
+        return _NAMED_IN_CSS.sub(named, css)
+
+    def _address(self, written: str, folder: Path) -> Optional[str]:
+        """A file as an address that holds it; None for one of the web's, one that is not there, and a place in the page."""
+        from urllib.parse import unquote
+
+        said = html.unescape(written).strip()
+        if not said or said[0] == "#" or re.match(r"//|[a-z][a-z0-9+.-]*:", said, re.IGNORECASE):
+            return None
+        plain, _, part = said.partition("#")
+        plain = unquote(plain.split("?")[0])
+        path = folder / plain
+        try:
+            kind = _SHOWN_IN_A_PAGE.get(Path(plain).suffix.lower())
+            there = kind is not None and not plain.startswith(("/", "\\")) and path.is_file()
+            there = there and any(Path(os.path.realpath(path)).is_relative_to(inside) for inside in self.inside)
+        except (OSError, ValueError):
+            there = False
+        if not there:
+            if written not in self.missing:
+                self.missing.append(written)
+            return None
+        if path not in self.found:
+            self.found.append(path)
+        if path in self._reading:
+            return None  # a style that imports itself
+        data = path.read_bytes()
+        if kind == "text/css":
+            self._reading.append(path)
+            data = self._css(data.decode("utf-8", "replace"), path.parent).encode("utf-8")
+            self._reading.pop()
+        return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}" + (f"#{part}" if part else "")
+
+
+def files_beside(html_file: Path, root: Optional[Path] = None) -> tuple[list, list]:
+    """The styles, pictures and fonts that an HTML file shows from files beside it, with those its styles name, and the names of those that are not there."""
+    if not _names_files(html_file):
+        return [], []
+    page = _FilesOfAPage(html_file, root)
+    page.with_files(Path(html_file).read_bytes().decode("utf-8", "surrogateescape"))
+    return page.found, page.missing
+
+
+def _names_files(html_file: Path) -> bool:
+    """Whether an HTML file shows anything from another file: asked once of each, until it changes."""
+    try:
+        stat = Path(html_file).stat()
+        return stat.st_size <= _PAGE_WITHIN and _names_files_of(str(html_file), stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        return False
+
+
+@lru_cache(maxsize=4096)
+def _names_files_of(html_file: str, *_stamp) -> bool:
+    page = _FilesOfAPage(Path(html_file), None)
+    page.with_files(Path(html_file).read_bytes().decode("utf-8", "surrogateescape"))
+    return bool(page.found or page.missing)
+
+
 def script_copy(script: Path) -> str:
     """Where a script goes, beside the charts of a site that load it: two charts with one script share the copy."""
     import hashlib
@@ -397,8 +534,10 @@ def script_copy(script: Path) -> str:
     return f"{SCRIPTS_DIR}/{hashlib.sha256(Path(script).read_bytes()).hexdigest()[:12]}/{_plain_path(Path(script).name)}"
 
 
-def copy_with_scripts(source: Path, destination: Path, scripts: dict, copies: Optional[dict] = None, inside: bool = False) -> None:
+def copy_with_scripts(source: Path, destination: Path, scripts: dict, copies: Optional[dict] = None, inside: bool = False, root: Optional[Path] = None) -> None:
     """Copy an HTML file with the *scripts* it loads from files beside it (:func:`scripts_beside`), which the copy names where they went.
+
+    The other files that it shows (:func:`files_beside`) go into the copy.
 
     :param copies: Where each goes (:func:`script_copy`), when the caller knows.
     :param inside: Put each in the copy itself: where a site is opened from the disk, a sandboxed frame loads no file. As
@@ -406,6 +545,8 @@ def copy_with_scripts(source: Path, destination: Path, scripts: dict, copies: Op
         browser runs the text of an element at once, and as no module.
     """
     data = Path(source).read_bytes()
+    if _names_files(source):
+        data = _FilesOfAPage(source, root).with_files(data.decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape")
     head, rest = data[:_SCRIPTS_WITHIN], data[_SCRIPTS_WITHIN:]
     for written, script in scripts.items():
         if inside:
@@ -989,7 +1130,7 @@ def _pipeline_folders(index: dict) -> dict:
     }
 
 
-def copy_note_pictures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
+def copy_note_pictures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50, writer=None) -> None:
     """Copy the pictures each copied note names from the pipeline's folder beside it, and point its links there.
 
     A note is copied to ``cb/<name>.md``, away from the folder its links were
@@ -1003,7 +1144,7 @@ def copy_note_pictures(index: dict, docs_build_dir: Path, skip: Iterable[str] = 
     root = Path(docs_build_dir)
     skipped = set(skip)
     folders = _pipeline_folders(index)
-    cb_writer = SphinxWriter(index)
+    cb_writer = writer or SphinxWriter(index)
     for record in index.get("records", []):
         if record.get("kind") != "Note" or record.get("pipeline") in skipped or record.get("pipeline") not in folders:
             continue
@@ -1012,17 +1153,21 @@ def copy_note_pictures(index: dict, docs_build_dir: Path, skip: Iterable[str] = 
         if not source or not copied.is_file():
             continue
         text = copied.read_text(encoding="utf-8", errors="replace")
-        pictures = markdown_pictures([text], Path(source), folders[record["pipeline"]], untrusted=untrusted_source())
-        again = _rewritten(text, _copy_pictures(pictures, copied, folders[record["pipeline"]], size_threshold)) if pictures else text
-        again = cb_writer.rewrite_cb(again, f"cb/{record['ref']['name']}.md", record["pipeline"])
+        folder, page = folders[record["pipeline"]], f"cb/{record['ref']['name']}.md"
+        pictures = markdown_pictures([text], Path(source), folder, untrusted=untrusted_source())
+        linked = cb_writer.linked_pages([text], Path(source), cb_writer.records.get(record["pipeline"]) or {}, folder, page)
+        again = _rewritten(text, {**linked, **_copy_pictures(pictures, copied, folder, size_threshold)}) if pictures or linked else text
+        again = cb_writer.rewrite_cb(again, page, record["pipeline"])
         # What links to the note, as every other page of an asset says it
         again += cb_writer.cited_by_section(record, f"cb/{record['ref']['name']}.md")
         if again != text:
             copied.write_text(again, encoding="utf-8", newline="\n")
 
 
-def copy_write_up_pictures(record: dict, page: Path, folder: Path, size_threshold: float = 50) -> None:
+def copy_write_up_pictures(record: dict, page: Path, folder: Path, size_threshold: float = 50, writer=None) -> None:
     """Copy the pictures an asset's write-up names from the pipeline's folder beside its page, and point the page's links there.
+
+    So do its links to the file of a note, a notebook or a site page (*writer*'s ``linked_pages``).
 
     The write-up (``docs_path``) is read into the asset's page, at
     ``cb/charts/<id>.md`` say, away from the folder its links were written
@@ -1047,12 +1192,13 @@ def copy_write_up_pictures(record: dict, page: Path, folder: Path, size_threshol
         except OSError:
             return
     pictures = markdown_pictures([write_up], written_in, folder, untrusted=untrusted_source())
-    if not pictures:
+    linked = writer.linked_pages([write_up], written_in, writer.records.get(record["pipeline"]) or {}, folder, writer.page_path(record)) if writer else {}
+    if not pictures and not linked:
         return
     text = page.read_text(encoding="utf-8")
     # The chart pages of every pipeline share a folder: each pipeline's pictures have one of their own
     under = f"{NOTEBOOK_FILES_DIR}/{_slug(record['pipeline'])}" if record.get("kind") == "Chart" else NOTEBOOK_FILES_DIR
-    again = _rewritten(text, _copy_pictures(pictures, page, folder, size_threshold, under))
+    again = _rewritten(text, {**linked, **_copy_pictures(pictures, page, folder, size_threshold, under)})
     if again != text:
         page.write_text(again, encoding="utf-8", newline="\n")
 
@@ -1190,7 +1336,7 @@ def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
         said.write_text(json.dumps(copied), encoding="utf-8", newline="\n")
 
 
-def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
+def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50, writer=None) -> None:
     """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
     each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), each progress bar as it
     ended (:func:`settle_progress_bars`), its language where it names none
@@ -1199,13 +1345,15 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
     markdown names from the pipeline's folder copied beside it (:func:`copy_notebook_pictures`).
 
     The copy in the build tree is changed, never the pipeline's notebook.
+
+    :param writer: The site's own writer, which knows how its tool reads a link in a notebook: MkDocs' differs from Sphinx's.
     """
     from chartbook.writers.sphinx import SphinxWriter
 
     root = Path(docs_build_dir)
     skipped = set(skip)
     folders = _pipeline_folders(index)
-    cb_writer = SphinxWriter(index)
+    cb_writer = writer or SphinxWriter(index)
     for record in index.get("records", []):
         if record.get("kind") != "Notebook" or record.get("pipeline") in skipped:
             continue
@@ -1227,7 +1375,11 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
 
         budget = EmbedBudget()  # the cells are one page: it draws so many embeds in all
         for number, cell_text in markdown_cells(notebook):
-            rewritten = cb_writer.rewrite_cb(cell_text, nb_rel, record["pipeline"], budget=budget)
+            rewritten = cell_text
+            if source and record.get("pipeline") in folders:
+                rewritten = _rewritten(cell_text, cb_writer.linked_pages(
+                    [cell_text], Path(source), cb_writer.records.get(record["pipeline"]) or {}, folders[record["pipeline"]], nb_rel))
+            rewritten = cb_writer.rewrite_cb(rewritten, nb_rel, record["pipeline"], budget=budget)
             if rewritten != cell_text:
                 notebook["cells"][number]["source"] = rewritten
                 cb_changed += 1
@@ -1304,7 +1456,7 @@ def built_sites(folder: Path) -> list:
     return sorted({marker.parent for marker in Path(folder).rglob(OWN_FILE)})
 
 
-def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES) -> None:
+def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES, writer=None) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 
     Every file under the folder, but ``index_toc.md`` at its root, which the
@@ -1313,7 +1465,7 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
     them, so a catalog copies none.
     """
     root = Path(docs_build_dir)
-    cb_writer = None
+    cb_writer = writer
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline":
             continue
@@ -1382,13 +1534,15 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
                     raw_md = destination.read_text(encoding="utf-8")
                 except (OSError, UnicodeDecodeError):
                     raw_md = ""
-                # Only a page with a cb: link needs the writer, which needs the full index
-                if "cb:" in raw_md:
+                # Only a page with a link of these needs the writer, which needs the full index
+                if "cb:" in raw_md or ".md" in raw_md or ".ipynb" in raw_md:
                     if cb_writer is None:
                         from chartbook.writers.sphinx import SphinxWriter
 
                         cb_writer = SphinxWriter(index)
-                    rewritten = cb_writer.rewrite_cb(raw_md, relative.as_posix(), record["id"])
+                    pipeline_folder = (record.get("location") or {}).get("value")
+                    linked = cb_writer.linked_pages([raw_md], source, record, Path(pipeline_folder), relative.as_posix()) if pipeline_folder else {}
+                    rewritten = cb_writer.rewrite_cb(_rewritten(raw_md, linked), relative.as_posix(), record["id"])
                     if rewritten != raw_md:
                         destination.write_text(rewritten, encoding="utf-8", newline="\n")
 
@@ -1555,7 +1709,7 @@ def write_site(
         if kind == "Pipeline" and owner in folders:
             copy_readme_pictures(getattr(writer, "readme_pictures", {}).get(owner) or {}, page, folders[owner], size_threshold)
         elif owner in folders:
-            copy_write_up_pictures(record, page, folders[owner], size_threshold)
+            copy_write_up_pictures(record, page, folders[owner], size_threshold, writer)
 
     copy_files(
         copy_plan(
@@ -1570,14 +1724,14 @@ def write_site(
     )
     if pipeline_theme == "pipeline":
         # Notes are copied again on every build, so their pictures are too
-        copy_note_pictures(built_index, docs_build_dir, skip=set(skip_pipelines or ()), size_threshold=size_threshold)
+        copy_note_pictures(built_index, docs_build_dir, skip=set(skip_pipelines or ()), size_threshold=size_threshold, writer=writer)
     write_not_built(built_index, docs_build_dir, skip=not_generated)
     ensure_notebook_titles(built_index, docs_build_dir, skip=not_generated)
-    draw_notebook_figures(built_index, docs_build_dir, skip=not_generated, size_threshold=size_threshold)
+    draw_notebook_figures(built_index, docs_build_dir, skip=not_generated, size_threshold=size_threshold, writer=writer)
     own_pages = writer.own_page_paths()
     copy_theme_files(docs_src_dir, docs_build_dir, charts="cb/charts.md" not in own_pages, templates=writer.THEME_TEMPLATES_IN_SITE)
     if pipeline_theme == "pipeline":
-        copy_site_pages(built_index, docs_build_dir, getattr(writer, "RESERVED_PAGES", SPHINX_OWN_PAGES))
+        copy_site_pages(built_index, docs_build_dir, getattr(writer, "RESERVED_PAGES", SPHINX_OWN_PAGES), writer)
     # The site's own pages last: the theme's static copy of a page the writer renders would overwrite it
     for page_path in own_pages:
         page = docs_build_dir / page_path

@@ -1,3 +1,4 @@
+import filecmp
 import importlib.resources
 import os
 import re
@@ -1495,6 +1496,19 @@ def _pages_sphinx_read(sphinx_output: str) -> int | None:
     return int(match.group(1)) + int(match.group(2))
 
 
+def _said_on_other_pages(source: Path) -> list:
+    """What the other pages of a Sphinx site say of a page, from its source: its title, its tags, and the names its toctrees give (its date is on pages that ABlog writes each time)."""
+    if source.suffix not in (".md", ".ipynb"):
+        return []
+    text = source.read_text(encoding="utf-8", errors="replace")
+    title = re.search(r'^#+ .*|^\S.*\n(?:=+|-+)[ \t]*$|"\s*#+ [^"]*"', text, re.MULTILINE)
+    front_matter = re.match(r"---\n.*?\n---\n", text, re.DOTALL)
+    # Past the front matter, whose last line would make a title of the one before it
+    if front_matter and title and title.start() < front_matter.end():
+        title = re.compile(r"^#+ .*|^\S.*\n(?:=+|-+)[ \t]*$", re.MULTILINE).search(text, front_matter.end())
+    return [title and title[0], front_matter and re.sub(r"^date:.*", "", front_matter[0], flags=re.MULTILINE), *re.findall(r"^```+\{toctree\}.*?^```+", text, re.DOTALL | re.MULTILINE)]
+
+
 def _generate_docs_incremental(
     manifest: dict,
     output_dir: Path,
@@ -1597,9 +1611,19 @@ def _generate_docs_incremental(
                 hash_cache=cache,
                 built_index=built,
             )
+            named_anew: list = []
+
+            def same_source(new: Path, old: Path) -> bool:
+                if filecmp.cmp(new, old, shallow=False):
+                    return True
+                if _said_on_other_pages(new) != _said_on_other_pages(old):
+                    named_anew.append(new)
+                return False
+
             sources = incremental.sync_tree(
                 staging_dir,
                 _docs_dir,
+                same=same_source,
                 preserve=[
                     Path(incremental.SPHINX_BUILD_DIR),
                     Path(incremental.STATE_FILE),
@@ -1623,10 +1647,11 @@ def _generate_docs_incremental(
             # succeeds, so a failed render is retried without regenerating
             incremental.write_state(_docs_dir, plan, rendered=False)
 
-            if sources.pages_added_or_removed and not plan.fresh:
-                # Sphinx neither deletes the HTML of a page that is gone nor
-                # redraws the navigation of pages that did not themselves
-                # change. Dropping the rendered site makes it write every
+            if (sources.pages_added_or_removed or named_anew) and not plan.fresh:
+                # Sphinx neither deletes the HTML of a page that is gone, or of
+                # a tag that nothing has, nor redraws the navigation of pages
+                # that did not themselves change: they said the old name of a
+                # chart that was renamed. Dropping the rendered site makes it write every
                 # page again from its cache, which stays, so nothing is
                 # re-read to do it.
                 shutil.rmtree(html_build_dir, ignore_errors=True)

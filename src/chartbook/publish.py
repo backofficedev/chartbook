@@ -272,26 +272,30 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
         return kept
 
     def _add_scripts_of(base_dir, html_path, pipeline_manifest):
-        """The scripts an ``.html`` exhibit loads from files in the project beside it: staged without them, it was an empty box.
+        """The scripts, styles and pictures an ``.html`` exhibit loads from files in the project beside it.
+
+        Staged without them, it was an empty box, or a report with no pictures.
 
         Not one that an entry with ``publish = false`` holds: a chart that loads its data from it does not publish it.
         """
         from chartbook import hashing
-        from chartbook.sitefiles import scripts_beside
+        from chartbook.sitefiles import files_beside, scripts_beside
 
         if not isinstance(html_path, str) or not html_path.lower().endswith((".html", ".htm")) or hashing.is_pattern(html_path):
             return
-        scripts = scripts_beside(base_dir / html_path, base_dir)[0].values()
-        kept_back = _kept_back(base_dir, pipeline_manifest) if scripts else set()
-        for script in scripts:
-            if hashing.escapes(script, base_dir) is not None:
+        page = base_dir / html_path
+        # By where each is, once: a script is asked for by both
+        beside = dict.fromkeys(map(Path, (*scripts_beside(page, base_dir)[0].values(), *files_beside(page, base_dir)[0])))
+        kept_back = _kept_back(base_dir, pipeline_manifest) if beside else set()
+        for file in beside:
+            if hashing.escapes(file, base_dir) is not None:
                 continue
-            if os.path.realpath(script) not in kept_back:
-                _add_file_to_plan(base_dir, os.path.relpath(script, base_dir))
+            if os.path.realpath(file) not in kept_back:
+                _add_file_to_plan(base_dir, os.path.relpath(file, base_dir))
                 continue
             warnings.warn(
-                f"{html_path} loads {Path(os.path.relpath(script, base_dir)).as_posix()}, which publish = false keeps back: what is "
-                f"published may not draw.",
+                f"{html_path} loads {Path(os.path.relpath(file, base_dir)).as_posix()}, which publish = false keeps back: what is "
+                f"published may not show whole.",
                 UserWarning, stacklevel=2,
             )
 

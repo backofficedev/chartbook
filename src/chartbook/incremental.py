@@ -185,6 +185,10 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
                     files.update(_walk_files(declared_path))
                 else:
                     files.add(declared_path)
+            # A column's own write-up
+            for column in _columns_of(entry):
+                if isinstance(column.get("docs_path"), str) and column["docs_path"].strip() and not is_glob_pattern(column["docs_path"]):
+                    files.add(base_dir / column["docs_path"])
 
     for extra_include_file in pipeline_manifest.get("_include_files") or ():
         files.add(Path(extra_include_file))
@@ -225,8 +229,14 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
     return sorted(files)
 
 
+def _columns_of(entry) -> list:
+    """What an asset's entry says of each of its columns."""
+    series = entry.get("series") if isinstance(entry, dict) else None
+    return [column for column in series.values() if isinstance(column, dict)] if isinstance(series, dict) else []
+
+
 def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
-    """The pictures the pipeline's write-ups, notes and notebooks show from its folder, which a site build copies.
+    """The pictures the pipeline's README, write-ups, notes and notebooks show from its folder, which a site build copies.
 
     A picture is copied beside the page that shows it, not hashed as a declared file: an
     incremental build that left them out kept the old picture after the file was made again.
@@ -241,6 +251,7 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
         except (OSError, ValueError):
             pass
 
+    found.update(_shown_by(base_dir / (pipeline_manifest.get("project", {}).get("readme") or "README.md"), base_dir, notebook=False))
     for section in ("dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims"):
         for entry in (pipeline_manifest.get(section) or {}).values():
             if not isinstance(entry, dict):
@@ -251,6 +262,10 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
             if section == "claims" and isinstance(entry.get("body"), str) and entry["body"].strip():
                 shown([entry["body"]], base_dir / "chartbook.toml")
             text_paths = [entry.get("docs_path")] + ([entry.get("path")] if section == "notes" else []) + ([entry.get("body_path")] if section == "claims" else [])
+            for column in _columns_of(entry):
+                text_paths.append(column.get("docs_path"))
+                if isinstance(column.get("docs"), str) and column["docs"].strip():
+                    shown([column["docs"]], base_dir / "chartbook.toml")
             for declared in text_paths:
                 if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
                     found.update(_shown_by(base_dir / declared, base_dir, notebook=False))
@@ -262,8 +277,8 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
 
 
 def _scripts_loaded(pipeline_manifest: dict, base_dir: Path) -> set:
-    """The scripts that the pipeline's HTML charts and tables load from files beside them, which a site build copies with them."""
-    from chartbook.sitefiles import scripts_beside
+    """The scripts, styles and pictures that the pipeline's HTML charts and tables load from files beside them, which a site build copies with them."""
+    from chartbook.sitefiles import files_beside, scripts_beside
 
     found: set = set()
     for section in ("charts", "tables"):
@@ -272,6 +287,7 @@ def _scripts_loaded(pipeline_manifest: dict, base_dir: Path) -> set:
                 declared = entry.get(key) if isinstance(entry, dict) else None
                 if isinstance(declared, str) and declared.lower().endswith((".html", ".htm")) and not is_glob_pattern(declared):
                     found.update(scripts_beside(base_dir / declared, base_dir)[0].values())
+                    found.update(files_beside(base_dir / declared, base_dir)[0])
     return found
 
 
