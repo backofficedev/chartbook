@@ -733,8 +733,9 @@ class ClaimData:
         """Return a :class:`polars.DataFrame` for CSV-backed claims."""
         if self.table is None:
             raise TypeError(
-                f"{self._noun} {self.ref!r} has format {self.data_format!r}, not a keyed CSV table (table_path). "
-                f"Access values via {self._noun.lower()}['<key>']."
+                f"{self._noun} {self.ref!r} keeps its values in {'a .toml file' if self.data_format == 'toml' else 'chartbook.toml'}, "
+                f"and only a table whose data is a .csv is read as a dataframe. Read a value by its key, "
+                f"{self._noun.lower()}['<key>']."
             )
         return self.table.to_dataframe()
 

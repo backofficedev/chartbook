@@ -12,7 +12,7 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from chartbook import _surroundings, data, formats, lock, run, snapshot
+from chartbook import _surroundings, data, formats, lock, run, snapshot, tables
 from chartbook import store as stores
 from chartbook.cli import main
 from chartbook.errors import AssetNotDeclaredError, UnreadableTableError
@@ -328,6 +328,15 @@ def test_a_dataframe_that_no_step_of_the_build_makes(tmp_path, monkeypatch):
     (tmp_path / "old.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
     said = " ".join(CliRunner().invoke(main, ["docs", "build", "--project-dir", str(tmp_path)]).output.split())
     assert "dataframes.gdp.path" in said and "a task in dodo.py" in said and "`chartbook run` runs the build script" not in said, said
+
+
+def test_a_table_of_a_toml_file_is_no_dataframe(tmp_path):
+    """The message named `table_path`, a key that a manifest is refused for."""
+    (tmp_path / "chartbook.toml").write_text('[tables.fit]\npath = "./fit.toml"\n', encoding="utf-8", newline="\n")
+    (tmp_path / "fit.toml").write_text("alpha = 0.42\n", encoding="utf-8", newline="\n")
+    with pytest.raises(TypeError, match=r"keeps its values in a \.toml file, and only a table whose data is a \.csv") as said:
+        tables.load("fit", project_dir=tmp_path).to_dataframe()
+    assert "table_path" not in str(said.value)
 
 
 def test_completion_names_the_modules():
