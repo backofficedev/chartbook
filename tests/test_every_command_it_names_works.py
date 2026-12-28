@@ -10,6 +10,8 @@ each command that the message names:
   "Select a store", with itself, or with itself and more words;
 - is not the command that was just refused.
 
+And no line of what a command says has a word of the program's own in it: ``None``, ``,,``, ``.;``, a ``{name}`` not filled in.
+
 Name a command in a message with ``missing.command_in`` or ``run.in_its_folder(folder)`` after it. A place said in words will do too:
 "in a clone of it", "in FOLDER".
 """
@@ -25,6 +27,7 @@ import pytest
 from chartbook.cli import main
 from tests.every_command import LINES, Computer, Line
 from tests.fixtures import remove_tree
+from tests.links_of_a_site import A_PROGRAMS
 
 
 def _nothing_built(computer: Computer) -> None:
@@ -76,6 +79,8 @@ STATES = {
 }
 #: They ask, or make a site: other checks have them
 LEFT_OUT = ("init", "catalog build", "docs build")
+#: And in what is said at a terminal: a Python object, two full stops, a name in braces
+ODD = re.compile(A_PROGRAMS.pattern + r"|\bnan\b|(?<![.\w/\\])\.\.(?![./\w\\])|\{[a-z_]+\}| [,;](?=\s)|<[\w.]+ object at|(?:Windows|Posix)Path\(")
 #: They ask, open a browser or an installer
 NOT_TYPED = ("chartbook upgrade", "chartbook config", "chartbook init", "chartbook store gc", "chartbook catalog")
 #: A command in backquotes, or alone on its line up to two spaces
@@ -165,6 +170,9 @@ def test_what_a_message_says_to_type_is_right(computer, state):
         line = _in_another_folder(line)
         STATES[state](computer)
         ended = computer.run(line)
+        odd = [said_line for said_line in ended.said.splitlines() if ODD.search(said_line)]
+        if odd:
+            wrong.setdefault((odd[0].strip()[:300], "is no sentence a person wrote"), (line, ended.said))
         commands = [] if ended.said.startswith("Usage:") else named(ended.said)
         for typed, around in commands:
             problem = _wrong_as_named(typed, around, line.where == "out")

@@ -406,6 +406,8 @@ class TestWithNoBuildOfYours:
 
     def test_the_check_says_it_once_and_how_to_build_it(self, report, student, work):
         """What a student sees first: one block for the dependency, and the way on that is theirs."""
+        from chartbook.run import in_its_folder
+
         commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 1
@@ -416,7 +418,7 @@ class TestWithNoBuildOfYours:
             f"of yours meets a pin by the same file or, for a dataframe, by the same rows up to the pin's last date. "
             "That snapshot is then the newest of its pipeline: back on its branch, `chartbook snapshot --as-is` again "
             "puts the current one first.",
-            "  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order.",
+            f"  What it reads in turn may not be in the store either: `chartbook run{in_its_folder(report)}` lists all there is to build, in order.",
             "  Where a store is shared: point CHARTBOOK_STORE at the one that has them; in a synced folder, wait "
             "for the sync to finish, here and on the machine that made the pin.",
             "3 problem(s): the pipeline cannot be built from its lockfile alone. Nothing written.",
@@ -454,6 +456,8 @@ class TestWithNoBuildOfYours:
         assert checked.stood_in == {}
 
     def test_a_build_of_another_commit_is_not_looked_at(self, report, rates, student):
+        from chartbook.run import in_its_folder
+
         (rates / "chartbook.toml").write_text(
             (rates / "chartbook.toml").read_text(encoding="utf-8") + "\n# a later commit\n", encoding="utf-8", newline="\n"
         )
@@ -464,7 +468,7 @@ class TestWithNoBuildOfYours:
         (problem,) = checked.problems
         assert problem.asset == "acme/rates:treasury" and "does not have it" in problem.message
         # The store has a snapshot of it, of that other commit: `chartbook lock inputs --update` has one to move to
-        assert checked.not_in_store["acme/rates"][-1] == "  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/rates"
+        assert checked.not_in_store["acme/rates"][-1] == f"  To move the pin to a snapshot the store has: chartbook lock inputs --update acme/rates{in_its_folder(report)}"
 
     def test_where_the_store_is_shared_nothing_is_looked_for(self, report, work, monkeypatch):
         """The same file: the cheapest check, and a team with a shared store stops there every time."""

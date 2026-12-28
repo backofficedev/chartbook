@@ -688,9 +688,12 @@ class TestCheck:
         # Found by a new user's walkthrough: it said nothing of it could be read until it was
         # pinned, while the first read of it pins it
         assert "can be read" not in str(warning.message)
+        from chartbook.run import in_its_folder
+
+        there = in_its_folder(downstream)  # asked about from another folder
         assert (
-            "`chartbook lock inputs` pins its newest snapshot, as the first read of it does, and so does "
-            "`chartbook run` (the build)" in str(warning.message)
+            f"`chartbook lock inputs{there}` pins its newest snapshot, as the first read of it does, and so does "
+            f"`chartbook run{there}` (the build)" in str(warning.message)
         )
 
     def test_a_pinned_dependency_is_not_warned_about(self, two_pipelines):

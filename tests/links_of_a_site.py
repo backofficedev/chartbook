@@ -15,8 +15,16 @@ NAMES_A_FILE = {
     "*": ("src", "poster"), "a": ("href",), "area": ("href",), "link": ("href",), "object": ("data",), "form": ("action",),
     "image": ("href", "xlink:href"), "img": ("src", "srcset"), "source": ("src", "srcset"),
 }
+#: The elements that do not end a line of text
+IN_A_LINE = {"a", "span", "b", "i", "em", "strong", "small", "sup", "sub", "abbr", "code", "mark", "time", "img", "br", "wbr", "cite", "q", "s", "u"}
 #: Folders of files that a page shows or offers, and are no pages of the site: a chart's own HTML, a page's source
 NO_PAGES = {"_static", "_sources", "_downloads", "assets", "download_chart"}
+#: What is of a program's and no person wrote: a value that is not there put into a sentence, a template that was not filled
+A_PROGRAMS = re.compile(
+    r"\bNone\b(?!-)|\bundefined\b|\bNaN\b(?=[.,;:)])|\[object |\{\{\s*[a-z_]|\{%|%\}|,\s*(?:[,;)]|\.(?!\w))|\(\s*[,;)]|[:;]\s*\.(?![\w./])|\.;"
+)
+#: What shows a file, a formula or code as it is
+AS_IT_IS = {"pre", "code", "script", "style", "svg", "textarea", "math", "noscript", "samp"}
 ELSEWHERE = re.compile(r"(?i)[a-z][a-z0-9+.-]*:|//")
 
 
@@ -26,9 +34,14 @@ class _Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.links, self.places, self.base = [], set(), None
+        self.text, self.inside = [""], []
 
     def handle_starttag(self, tag, attributes):
         said = dict(attributes)
+        if tag in AS_IT_IS or "math" in (said.get("class") or "").split() or tag in self.inside[-1:]:
+            self.inside.append(tag)
+        elif tag not in IN_A_LINE:
+            self.text.append("")
         self.places.update(filter(None, (said.get("id"), said.get("name") if tag == "a" else None)))
         for name in (*NAMES_A_FILE["*"], *NAMES_A_FILE.get(tag, ())):
             if (value := said.get(name)) is None:
@@ -37,7 +50,18 @@ class _Page(HTMLParser):
                 if (tag, name, one) not in self.links:
                     self.links.append((tag, name, one))
 
-    handle_startendtag = handle_starttag
+    def handle_startendtag(self, tag, attributes):
+        self.handle_starttag(tag, attributes)
+        self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        if self.inside and self.inside[-1] == tag:
+            self.inside.pop()
+        elif not self.inside and tag not in IN_A_LINE:
+            self.text.append("")
+
+    def handle_data(self, data):
+        self.text[-1] += "x" if self.inside else data  # a word of its own, whatever it is
 
 
 def read(path: Path) -> _Page:
@@ -99,8 +123,18 @@ def broken(site: Path) -> list:
     return wrong
 
 
+def odd_words(site: Path) -> list:
+    """Each line of a page of *site* with what no person wrote in it (:data:`A_PROGRAMS`), as ``page: the line``."""
+    return [
+        f"{page.relative_to(site).as_posix()}: {' '.join(line.split())[:200]}"
+        for page in pages_of(Path(site)) for line in read(page).text if A_PROGRAMS.search(line)
+    ]
+
+
 def assert_whole(site: Path, known: tuple = ()) -> None:
-    """No page of *site* has a broken link, but for those with one of the *known* texts in them."""
+    """No page of *site* has a broken link or a word that is a program's, but for those with one of the *known* texts in them."""
     wrong = [one for one in dict.fromkeys(broken(site)) if not any(text in one for text in known)]
     assert not wrong, f"{len(wrong)} link(s) of the site lead nowhere:\n" + "\n".join(wrong[:12])
+    odd = [one for one in dict.fromkeys(odd_words(site)) if not any(text in one for text in known)]
+    assert not odd, "a page shows what no person wrote, as where a value is not there:\n" + "\n".join(odd[:12])
 

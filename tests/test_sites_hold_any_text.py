@@ -140,6 +140,8 @@ def _made_twice(root: Path, writer: str, own: bool) -> tuple:
             Path(os.environ["CHARTBOOK_SYSTEM_SETTINGS"]).write_text("", encoding="utf-8")
             instead = OF_THE_OWNERS_OWN if markdown else {}
             title = {} if writer == "react" else dict.fromkeys(("name", "maintainer", "copyright"), OF_A_TITLE)
+            if not markdown:
+                title["description"] = TEXTS["breaks"]  # which llms.txt and a catalog's home page say too
             sites.pipeline(folder, {name: words.of(name, text, plain, instead, not (markdown and name == "html")) for name, text in TEXTS.items()},
                            words.of("project", TEXTS["signs"], plain, {**instead, **title}))
             if own:
