@@ -428,9 +428,9 @@ class TestAProjectWithOnlyTheClient:
         """A script that asked for JSON reads why there is none of what it asked for, and is not left with nothing to parse."""
         gone = str(tmp_path / "gone" / "chartbook")
         for arguments, variables, command, message in (
-            (["ls", "versions", "--json"], {}, "ls versions", "This needs the ChartBook tool, which isn't on this computer."),
+            (["ls", "versions", "--json"], {}, "ls versions", "The chartbook command is now a package of its own."),
             (["run", "--json"], {"CHARTBOOK_TOOL": gone}, "run", f"CHARTBOOK_TOOL names {gone}, and there is no such file."),
-            (["no-such-command", "--json"], {}, None, "This needs the ChartBook tool, which isn't on this computer."),
+            (["no-such-command", "--json"], {}, None, "The chartbook command is now a package of its own."),
         ):
             done = _run(client, *arguments, **variables)
             said = json.loads(done.stdout)

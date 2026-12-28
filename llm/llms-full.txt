@@ -130,6 +130,7 @@ chartbook catalog disable ID [--catalog PATH]
 chartbook catalog enable ID [--catalog PATH]
 chartbook catalog init [--title TITLE]
 chartbook catalog migrate [--catalog PATH]
+chartbook config [--catalog PATH]        # which catalog.toml data loading uses by default
 chartbook create-data-glimpses [-o, --output-dir DIR] [--no-samples] [--no-stats] [--size-threshold MB] [--project-dir PATH]
 chartbook data get-path --pipeline ID --dataframe NAME [--catalog PATH]    # `get-docs` and `get-docs-path` take the same
 chartbook docs build [OUTPUT_DIR] [-f, --force-write] [--watch] [--watch-interval SECONDS] [--incremental] [--strict | --no-strict] [--size-threshold MB] [--all-versions] [--project-dir PATH]
@@ -139,7 +140,7 @@ chartbook docs build [--keep-build-dirs] [--docs-build-dir DIR] [--temp-docs-src
 chartbook docs open [OUTPUT_DIR] [--project-dir PATH]
 chartbook get-docs ID | --pipeline ID [--dataframe | --chart | --table | --model | --file | --note | --claim NAME] [--path] [--catalog PATH]
 chartbook index diff BEFORE AFTER [--exit-code]
-chartbook init [--git] [--github] [--public | --private]
+chartbook init [--name NAME] [--git] [--github] [--public | --private]    # with --name, nothing is asked
 chartbook install agents [-f, --force]
 chartbook install claude-skill [--project] [-f, --force]
 chartbook lineage [--check] [--rehash] [--project-dir PATH]
@@ -156,7 +157,7 @@ chartbook search [QUERY] [-t, --type KIND] [-p, --pipeline ID] [--tag TAG] [--so
 chartbook snapshot [--store NAME] [--complete] [--as-is] [--deep] [--no-gc-reminder] [--project-dir PATH]
 chartbook store add NAME FOLDER [--pipelines ID] [--read-only] [--catalog PATH]    # --pipelines: the pipelines whose snapshots go there, once for each
 chartbook store export ID --to DIR [--latest | --snapshot COMMIT[@MADE_AT]] [--store NAME]
-chartbook store forget EMAIL [PROJECT]
+chartbook store forget EMAIL [PROJECT] [-y, --yes]
 chartbook store gc [--dry-run] [-y, --yes] [-v, --verbose] [--keep-days DAYS] [--keep-lineage] [--aggressive] [--undo]
 chartbook store import DIR [--store NAME]
 chartbook store info [--store NAME]
