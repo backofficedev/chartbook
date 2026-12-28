@@ -3947,6 +3947,11 @@ class FolderStore(Store):
             _write_cleared(on_disk.parent / CLEARED_FILE, cleared)
         except OSError:
             pass
+        except KeyboardInterrupt:
+            # With neither a record nor this note the folder passes for a snapshot being made, which nothing clears
+            with contextlib.suppress(OSError):
+                _write_cleared(on_disk.parent / CLEARED_FILE, cleared)
+            raise
         if kept.readable and kept.made_by == "snapshot":
             from chartbook.snapshot import record_name
 

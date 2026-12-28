@@ -1,0 +1,150 @@
+"""What holds for every command while one of two stores is away, only half there, or cannot be written (24 past bugs).
+
+The newest snapshots of two pipelines are in the store ``team``, and older ones in ``default``. ``team`` is then put in each state that a
+drive, a synced folder or a slip of the hand leaves it in, and every command is typed. Whatever it does:
+
+- it ends in no traceback, and says `team` where its answer is not the one it gives with the store there: an older snapshot in place of the
+  newest, or "none", is never given in silence;
+- nothing is made in the store's place, and nothing that was in it or in the other store goes;
+- no pin moves back.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+
+import pytest
+
+from tests.every_command import COMMANDS, LINES, Computer
+from tests.fixtures import remove_tree
+
+
+def _emptied(computer: Computer) -> None:
+    remove_tree(computer.team)
+    computer.team.mkdir()
+
+
+def _records(computer: Computer) -> list:
+    found = sorted(computer.team.glob("snapshots/**/snapshot.json"))
+    assert len(found) >= 3
+    return found
+
+
+def _newest(computer: Computer) -> list:
+    """The record of each pipeline's newest snapshot in the store."""
+    newest = {}
+    for record in _records(computer):
+        newest[record.relative_to(computer.team).parts[1]] = record
+    return list(newest.values())
+
+
+def _nothing(computer: Computer) -> None:
+    remove_tree(computer.team)
+
+
+def _a_ds_store(computer: Computer) -> None:
+    _emptied(computer)
+    (computer.team / ".DS_Store").touch()
+
+
+def _a_file(computer: Computer) -> None:
+    remove_tree(computer.team)
+    computer.team.write_text("not a store\n", encoding="utf-8")
+
+
+def _another_folder(computer: Computer) -> None:
+    _emptied(computer)
+    (computer.team / "holiday.txt").write_text("not a store\n", encoding="utf-8")
+
+
+def _records_alone(computer: Computer) -> None:
+    for record in _newest(computer):
+        for path in sorted(record.parent.iterdir()):
+            if path != record:
+                remove_tree(path) if path.is_dir() else _removed(path)
+
+
+def _files_alone(computer: Computer) -> None:
+    for record in _newest(computer):
+        _removed(record)
+
+
+def _cut_short(computer: Computer) -> None:
+    for record in _newest(computer):
+        os.chmod(record, 0o644)
+        record.write_bytes(record.read_bytes()[:200])
+
+
+def _read_only(computer: Computer) -> None:
+    for folder, _, _ in os.walk(computer.team):
+        os.chmod(folder, 0o555)
+
+
+def _removed(path) -> None:
+    os.chmod(path, 0o644)
+    path.unlink()
+
+
+#: How `team` is left, and whether a command can know that something is not there
+STATES = {
+    "no folder": _nothing,
+    "an empty folder": _emptied,
+    "only .DS_Store": _a_ds_store,
+    "a file": _a_file,
+    "another folder": _another_folder,
+    "records whose files are not there yet": _records_alone,
+    "records cut short": _cut_short,
+    "files whose record is not there yet": _files_alone,
+    "read-only": _read_only,
+}
+AWAY = list(STATES)[:5]
+
+
+def _words(said: str) -> str:
+    """What was said, without the times in it, which are of the moment."""
+    return re.sub(r"\d+ (second|minute|hour)s? ago|\d\d:\d\d(:\d\d)?|just now|\b[0-9a-f]{16,64}\b", "", said)
+
+
+@pytest.fixture(scope="module")
+def with_it_there():
+    """What each command says and changes while both stores are there: filled by the first test that asks."""
+    return {}
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_it_is_named_and_loses_nothing(computer, with_it_there, state):
+    if not with_it_there:
+        for line in LINES:
+            with_it_there[line] = computer.run(line)
+            computer.put_back()
+    pins, wrong = computer.pins(), []
+    for line in LINES:
+        if not any(path.startswith(str(computer.team)) for path in with_it_there[line].opened):
+            continue  # it has nothing to do with this store
+        STATES[state](computer)
+        left = computer.look()
+        ended = computer.run(line)
+        said = f"chartbook {line.args}, in {line.where}"
+        if ended.crash:
+            wrong.append(f"{said}: {ended.crash}")
+        elif _words(ended.said) != _words(with_it_there[line].said) and not any(
+            "team" in one for one in set(_words(ended.said).splitlines()) - set(_words(with_it_there[line].said).splitlines())
+        ):
+            wrong.append(f"{said}: exit {ended.code}, says something else than with the store there, and not which store: {ended.said[-500:]!r}")
+        now = computer.look()
+        store = [path for path in now.keys() | left.keys() if path.startswith(str(computer.team)) and path not in (now if state not in AWAY else {})]
+        if state in AWAY and {path: now.get(path) for path in store} != {path: left.get(path) for path in store}:
+            wrong.append(f"{said}: changed the store's place: {computer.changed(since=left)[:5]}")
+        lost = [
+            path for path in left.keys() - now.keys()
+            if "/snapshots/" in path.replace(os.sep, "/") and path.startswith((str(computer.team), str(computer.default)))
+        ]
+        if lost and (ended.code or state in AWAY):
+            wrong.append(f"{said}: exit {ended.code}, and these are gone: {sorted(lost)[:3]}")
+        moved = [f"{one} from {pins[one]} to {to}" for one, to in computer.pins().items() if pins.get(one) and (not to or to < pins[one])]
+        if moved:
+            wrong.append(f"{said}: moved the pin of {moved} back")
+        computer.put_back()
+    assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])

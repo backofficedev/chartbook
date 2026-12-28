@@ -6148,7 +6148,7 @@ def _write_all(reader, writer) -> None:
             writer.write(chunk)
 
 
-def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
+def _copy_to_arriving(source: Path, target: Path, why: Optional[list] = None) -> Optional[Path]:
     """Copy a file to a name of this process's own beside *target* (:func:`_arriving`); that name, or None where it was not copied.
 
     Only a regular file is copied, not a link, and the very file that was
@@ -6156,6 +6156,8 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
     already. A name that is taken (another process's, or one drawn twice)
     is not written to, and another is drawn. Where the copy does not
     finish, for an error or because it is interrupted, what it wrote goes.
+
+    :param why: Where the reason is added, if the file could not be written.
     """
     reader = _opened_to_copy(source)
     if reader is None:
@@ -6167,12 +6169,14 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
                 writer = open(temporary, "xb")
             except FileExistsError:
                 continue  # someone else's, and left as it is: another name
-            except OSError:
+            except OSError as error:
+                _add_why(why, error)
                 return None
             try:
                 _write_all(reader, writer)
-            except OSError:
+            except OSError as error:
                 _clear_arriving(temporary)
+                _add_why(why, error)
                 return None
             except BaseException:  # interrupted (Ctrl-C): nothing of it is left
                 _clear_arriving(temporary)
@@ -6181,7 +6185,18 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
     return None
 
 
-def _copy_staged(source: Path, path: Path) -> bool:
+def _add_why(why: Optional[list], error: OSError) -> None:
+    """Add what the system said (``No space left on device``) to *why*, where a caller wants it."""
+    if why is not None:
+        why.append(error.strerror or str(error))
+
+
+def _so(why: list) -> str:
+    """The reason of :func:`_add_why` as the end of a sentence, or nothing."""
+    return f": {why[-1]}" if why else ""
+
+
+def _copy_staged(source: Path, path: Path, why: Optional[list] = None) -> bool:
     """Copy a file into a staging folder of this process's own (:func:`_copy_kept`), straight to its name there; whether it was copied.
 
     Nothing but this process writes in that folder, and nothing takes
@@ -6199,7 +6214,8 @@ def _copy_staged(source: Path, path: Path) -> bool:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             writer = open(path, "xb")
-        except OSError:
+        except OSError as error:
+            _add_why(why, error)
             return False
         try:
             _write_all(reader, writer)
@@ -6207,6 +6223,7 @@ def _copy_staged(source: Path, path: Path) -> bool:
             with contextlib.suppress(OSError):
                 os.unlink(path)
             if isinstance(error, OSError):
+                _add_why(why, error)
                 return False
             raise
     return True
@@ -6293,7 +6310,7 @@ def _pass_on(arrived: list) -> None:
         os.kill(os.getpid(), arrived[0])
 
 
-def _copy_regular_file(source: Path, target: Path) -> bool:
+def _copy_regular_file(source: Path, target: Path, why: Optional[list] = None) -> bool:
     """Copy a file only if it is a regular file, not a link, and the very file that was looked at; whole, or not at all.
 
     It is written beside *target* under a name of this process's own
@@ -6309,11 +6326,11 @@ def _copy_regular_file(source: Path, target: Path) -> bool:
     temporary = None
     try:
         made = _make_folder(target.parent)
-        temporary = _copy_to_arriving(source, target)
+        temporary = _copy_to_arriving(source, target, why)
         if temporary is not None and _put_in_place(temporary, target):
             return True
-    except OSError:
-        pass
+    except OSError as error:
+        _add_why(why, error)
     except BaseException:
         _take_back(folders=made, arriving=[temporary] if temporary is not None else [])
         raise
@@ -6802,6 +6819,7 @@ def _place_asset(
             f"snapshot holds a folder: put it back by hand"
         )
     single = not is_glob_pattern(plain) and not record.get("files")
+    why: list = []  # what the system says where a file is not written
     try:
         kept = files_where_whole(store, record, of.pipeline, Path(plain).name if single else None, (of.commit, of.made_at))
     except StoreError as error:
@@ -6823,9 +6841,9 @@ def _place_asset(
                 found_bad.add(str(file.location))
                 return f"{NOT_ITS_BYTES} ({file.location})"
     if is_glob_pattern(plain) or record.get("files") or not kept.single:
-        copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain))
+        copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain), why)
         if copied is False:
-            return "its files could not be written where its path says"
+            return f"its files could not be written where its path says{_so(why)}"
         if copied is None:
             return NOTHING_PLACED
     else:
@@ -6835,8 +6853,8 @@ def _place_asset(
         target = folder / plain
         # One chart's file may be another's preview: laid out already, as the same bytes
         shared = at is None and os.path.lexists(target) and _holds(target, kept.files[0].content_hash)
-        if not shared and (os.path.lexists(target) or not _copy_regular_file(kept.files[0].location, target)):
-            return "its file could not be written where its path says"
+        if not shared and (os.path.lexists(target) or not _copy_regular_file(kept.files[0].location, target, why)):
+            return f"its file could not be written where its path says{_so(why)}"
     if at is None:
         for which, part in record_companions(record):
             companion = companion_record(record, which, part)
@@ -7665,8 +7683,9 @@ def _place_table_data(record: dict, store: Store, folder: Path, of: Snapshot, at
     target = folder / plain
     if os.path.lexists(target):
         return NOTHING_PLACED
-    if not _copy_regular_file(Path(file.location), target):
-        return "its file could not be written where its path says"
+    why: list = []
+    if not _copy_regular_file(Path(file.location), target, why):
+        return f"its file could not be written where its path says{_so(why)}"
     return None
 
 
@@ -8137,7 +8156,7 @@ def _identity(path: Path) -> Optional[tuple]:
     return (found.st_dev, found.st_ino) if found.st_ino else None
 
 
-def _copy_kept(kept, target: Path) -> Optional[bool]:
+def _copy_kept(kept, target: Path, why: Optional[list] = None) -> Optional[bool]:
     """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable: all of them, or none; nothing on disk is written over.
 
     :returns: True where it put them there; False where it could not;
@@ -8206,7 +8225,7 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
             arriving.append(staging)
             staged = []
             for location, parts in wanted:
-                if not _copy_staged(location, staging.joinpath(*parts)):
+                if not _copy_staged(location, staging.joinpath(*parts), why):
                     _take_back(folders=made, arriving=arriving)
                     return False
                 staged.append((staging.joinpath(*parts), target.joinpath(*parts)))
@@ -8231,7 +8250,7 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
             for location, parts in wanted:
                 destination = target.joinpath(*parts)
                 made += _make_folder(destination.parent)
-                temporary = _copy_to_arriving(location, destination)
+                temporary = _copy_to_arriving(location, destination, why)
                 if temporary is None:
                     _take_back(folders=made, arriving=arriving)
                     return False
@@ -8257,7 +8276,8 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
                             raise
                         held = stop
         _take_back(arriving=arriving)  # the folder they were staged in, where there was one
-    except OSError:
+    except OSError as error:
+        _add_why(why, error)
         _take_back(placed, made, arriving)
         return False
     except BaseException:  # interrupted (Ctrl-C) while it copied, or a second time: the asset is as it was before, not part of it

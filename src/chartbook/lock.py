@@ -1111,15 +1111,15 @@ def cannot_be_raised(manifest_file: Union[str, Path], text: str, now: str) -> st
     return ""
 
 
-#: A file that a write of the manifest or of a lockfile makes beside it, then moves over it
-_BESIDE = re.compile(r"chartbook(?:\.links)?\.(?:lock|toml)\.[0-9a-f]{32}\.tmp")
+#: A file that a write of the manifest, a catalog or a lockfile makes beside it, then moves over it
+_BESIDE = re.compile(r"(?:catalog|chartbook(?:\.links)?)\.(?:lock|toml)\.[0-9a-f]{32}\.tmp")
 
 #: How old such a file is before it is no write's own any more
 _LEFT_AFTER_SECONDS = 3600
 
 
 def left_by_a_write(path: Union[str, Path]) -> bool:
-    """Whether a file is what a write of ``chartbook.toml``, ``chartbook.links.toml`` or ``chartbook.lock`` makes beside it, which a killed one leaves."""
+    """Whether a file is what a write of ``chartbook.toml``, ``catalog.toml``, ``chartbook.links.toml`` or ``chartbook.lock`` makes beside it, which a killed one leaves."""
     return _BESIDE.fullmatch(os.path.basename(path)) is not None
 
 
@@ -1140,7 +1140,7 @@ def _write_in_its_place(path: Path, text: str) -> None:
     disk that fills then leaves it cut short. The file a link points at is
     the one replaced, so the link stays; its mode is kept. A file with a
     second name (a hard link), or in a folder that takes no new file, is
-    written over where it is.
+    written over where it is. One that says *text* already is left alone.
 
     :raises PermissionError: If the file is read-only.
     """
@@ -1148,6 +1148,8 @@ def _write_in_its_place(path: Path, text: str) -> None:
     target = Path(os.path.realpath(path))
     if not os.access(target, os.W_OK):
         raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
+    if target.read_bytes() == text.encode("utf-8"):
+        return
     if target.stat().st_nlink > 1 or not os.access(target.parent, os.W_OK):
         with open(target, "w", encoding="utf-8", newline="") as f:
             f.write(text)

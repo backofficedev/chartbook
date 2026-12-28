@@ -1736,9 +1736,12 @@ def write_global_settings(settings: dict) -> None:
     # Edited in place, so the comments and the order a person wrote are kept
     document = tomlfile.parse_for_edit(path) if path.is_file() else tomlkit.document()
     _keep_in_step(document, settings)
+    text = tomlkit.dumps(document)
+    if path.is_file() and path.read_bytes() == text.encode("utf-8"):
+        return
     staged = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        staged.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+        staged.write_text(text, encoding="utf-8", newline="\n")
         if path.is_file():
             shutil.copymode(path, staged)  # a file kept private stays so
         replace_when_let(staged, path)
