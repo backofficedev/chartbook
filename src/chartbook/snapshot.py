@@ -2432,7 +2432,7 @@ def unreadable_newer(
                 except (SnapshotError, OSError, ValueError) as error:
                     return (
                         f"{'a' if holding else 'the newest'} snapshot of {pipeline_id} in the store, {name}, cannot be read "
-                        f"({str(error).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "
+                        f"({' '.join(str(error).split()).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "
                         f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
                     )
     return ""

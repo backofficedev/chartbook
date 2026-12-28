@@ -2795,7 +2795,7 @@ def _outside_a_pipeline(why: str, pipeline_id: str, catalog: Optional[Path]) -> 
         "Say which in its [dependencies] entry, with",
         f"Say which in [pipelines.\"{pipeline_id}\"] of {where}, with",
     )
-    return why.split(". Or name a commit of it with commit = ")[0]
+    return why.split("\nOr name a commit of it: commit = ")[0]
 
 
 def _claimed_by_several(why: str) -> bool:
