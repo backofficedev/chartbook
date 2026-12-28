@@ -1,4 +1,4 @@
-"""The samples of the pages, as a reader copies them: each TOML one loads, and each Python one calls what is there.
+"""The samples of the pages, as a reader copies them: each TOML one loads, each Python one calls what is there, and each command is one.
 
 A page is typed in by somebody who cannot tell a mistake of theirs from one
 of the page. Nothing here runs a sample's work, so it takes a second.
@@ -8,12 +8,15 @@ import ast
 import importlib
 import inspect
 import re
+import shlex
 import textwrap
 import warnings
 from pathlib import Path
 
+import click
 import pytest
 
+from chartbook.cli import main
 from chartbook.config import read_system_settings
 from chartbook.manifest import load_manifest
 
@@ -87,3 +90,61 @@ def test_a_python_sample_calls_what_is_there(sample):
 ])
 def test_the_rule_finds_a_wrong_call(sample, wrong):
     assert bool(list(_wrong_calls(sample))) == wrong
+
+
+def _typed(line):
+    """The `chartbook` commands of one line of a shell block, as lists of words: comments and other programs left out."""
+    line = re.sub(r"\s#.*$", "", re.sub(r"^\s*(?:\$|>|PS>)\s+", "", line)).strip()
+    line = re.sub(r"\[(-[^\]]*)\]", r"\1", line)  # [--check]: an option that may be left out
+    for command in re.split(r"&&|\|\||;|\|(?!\|)", line):
+        command = re.sub(r"^\s*(?:- run:\s*)?(?:[A-Z_]+=\S+\s+)*(?:uv run\s+)?", "", command).strip()
+        if command.startswith("chartbook "):
+            try:
+                yield shlex.split(command)[1:]
+            except ValueError:  # a quote that ends on a later line
+                continue
+
+
+def _commands():
+    for page in [*PAGES, *sorted((ROOT / "template").glob("*/README.md"))]:
+        text = page.read_text(encoding="utf-8")
+        for block in re.finditer(r"^[ ]*```(?:bash|console|powershell|yaml)?\n(.*?)^[ ]*```", text, re.S | re.M):
+            shown = re.search(r"^\s*\$ ", block[1], re.M)  # what is printed stands below the lines with a $
+            for at, line in enumerate(block[1].splitlines()):
+                if shown and not re.match(r"\s*\$ ", line):
+                    continue
+                for words in _typed(line):
+                    yield pytest.param(words, id=f"{page.name}:{text[:block.start()].count(chr(10)) + at + 2}")
+
+
+def _refused(words):
+    """What click says of the command, its options and how many arguments it was given; "" where it takes them. Nothing is run."""
+    command, named, words = main, [], list(words)
+    while isinstance(command, click.Group) and words and words[0] in command.commands:
+        command = command.commands[words[0]]
+        named.append(words.pop(0))
+    try:
+        command.make_context(" ".join(["chartbook", *named]), words)
+    except click.exceptions.Exit:  # --help, --version, or a group's own list
+        pass
+    except click.BadParameter as error:
+        # A page's own file is not here; an option that wants another kind of value is a slip of the page
+        if isinstance(error, click.MissingParameter) or "does not exist" not in error.message:
+            return error.format_message()
+    except click.UsageError as error:
+        return error.format_message()
+    return ""
+
+
+@pytest.mark.parametrize("words", _commands())
+def test_a_command_is_one_that_chartbook_takes(words):
+    assert not _refused(words)
+
+
+@pytest.mark.parametrize("line, wrong", [
+    ("chartbook run --chek", True), ("$ chartbook pin", True), ("chartbook store export acme/rates --latest", True),
+    ("chartbook data get-path rates yields", True), ("git add -A && chartbook snapshot --stor team", True),
+    ("chartbook store export acme/rates --latest --to ~/for-lee  # to send", False), ("uv run chartbook docs build -f", False),
+])
+def test_the_rule_finds_a_wrong_command(line, wrong):
+    assert any(_refused(words) for words in _typed(line)) == wrong
