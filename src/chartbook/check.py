@@ -3412,7 +3412,7 @@ def check_output_locks(
                 problems.append(
                     Problem(
                         lock_path, "lock.outputs", "",
-                        "not tracked by git: commit it, or pass --allow-untracked while drafting.",
+                        "not in git: commit it, or pass --allow-untracked while drafting.",
                     )
                 )
     try:
