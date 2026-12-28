@@ -24,6 +24,11 @@ def _said(told) -> str:
     return " ".join(told.output.split())
 
 
+def _later() -> str:
+    """A time as a snapshot's folder has it, after that of any made here: two made in one second have one time."""
+    return time.strftime("%Y-%m-%dT%H%M%SZ", time.gmtime(time.time() + 60))
+
+
 def _writable(folder: Path) -> None:
     for path in folder.rglob("*"):
         path.chmod(0o755 if path.is_dir() else 0o644)
@@ -145,7 +150,7 @@ class TestWhatStopsNothing:
     @pytest.mark.parametrize("left", ["nothing", "a desktop's file", "cleared"])
     def test_a_newer_folder_with_no_snapshot_in_it(self, two, reader, left):
         _, made = two
-        newer = made[1].parent / f"{time.strftime('%Y-%m-%dT%H%M%SZ', time.gmtime())}_0123456789ab"
+        newer = made[1].parent / f"{_later()}_0123456789ab"
         (newer / "_chartbook").mkdir(parents=True)
         if left != "nothing":
             (newer / ("desktop.ini" if left != "cleared" else "d.csv")).write_text("x", encoding="utf-8")
@@ -165,7 +170,7 @@ class TestWhatStopsNothing:
         assert _chartbook(reader, "lock", "inputs").exit_code == 0
         before = [_chartbook(reader, *command).output for command in (("lock", "inputs"), ("lock", "--check"))]
         _, made = two
-        newer = made[1].parent / f"{time.strftime('%Y-%m-%dT%H%M%SZ', time.gmtime())}_0123456789ab"
+        newer = made[1].parent / f"{_later()}_0123456789ab"
         newer.mkdir()
         (newer / "d.csv").write_text("a\n1\n", encoding="utf-8")
         assert [_chartbook(reader, *command).output for command in (("lock", "inputs"), ("lock", "--check"))] == before
@@ -192,9 +197,9 @@ def test_nobody_is_told_to_remove_a_folder_that_others_keep_files_in(work, two):
     assert NOT_YET in told and "Leave the folder where it is" in told and "remove that" not in told and "chartbook snapshot" not in told, told
 
 
-def _newer(made) -> Path:
+def _newer(made, commit: str = "0123456789ab") -> Path:
     """The folder of a snapshot made after *made*, with a file and no record."""
-    newer = made[0].parent / f"{time.strftime('%Y-%m-%dT%H%M%SZ', time.gmtime())}_0123456789ab"
+    newer = made[0].parent / f"{_later()}_{commit}"
     newer.mkdir()
     (newer / "d.csv").write_text("a\n1\n", encoding="utf-8")
     return newer
@@ -229,7 +234,7 @@ class TestALeftover:
     @pytest.mark.filterwarnings("always")
     def test_does_not_stop_a_restore_and_a_run_names_it(self, two, days_later):
         folder, made = two
-        newer = _newer(made)
+        newer = _newer(made, made[1].name[-12:])  # of this branch: another's is not asked about
         (folder / "_o" / "m.bin").unlink()
         told = _chartbook(folder, "run")
         assert told.exit_code == 1 and "chartbook restore" in told.output and "The store has its version" in _said(told), told.output
@@ -311,7 +316,7 @@ def test_the_base_of_one_whose_record_is_lost_too_is_left(work, two):  # noqa: F
 
 def test_one_being_made_now_is_no_fault(work, two, reader):  # noqa: F811
     folder, made = two
-    newer = _newer(made)
+    newer = _newer(made, made[1].name[-12:])
     note = work / "store" / "_chartbook" / "tmp" / "0123.pending"
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text(f"folder snapshots/acme+rates/{newer.name}\n", encoding="utf-8")

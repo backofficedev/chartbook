@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -362,6 +363,68 @@ def test_where_the_catalog_sends_it_nowhere_the_store_that_is_away_is_said(work,
         assert told.exit_code == 0, told.output
         assert f"There may be a newer version: which one is the newest cannot be told while the store '{away}'" in told.output, told.output
         assert _model(p) == at_hand
+
+
+class TestASnapshotWithNoRecordYet:
+    """A sync brings the files of a snapshot in any order: one is there, and its record is not."""
+
+    @staticmethod
+    def _newest(work) -> Path:
+        """The folder of the snapshot made last."""
+        return max((path.parent.parent for path in (work / "store").glob("*/acme+p/*/_chartbook/snapshot.json")), key=lambda folder: folder.name)
+
+    def _arriving(self, work) -> None:
+        os.replace(self._newest(work) / "_chartbook" / "snapshot.json", work / "record.json")
+
+    def test_of_another_branch_stops_nothing_where_this_one_has_its_own(self, two, work):
+        _git(two, "checkout", "-q", "side")
+        time.sleep(1.1)  # a snapshot's folder is named by the second
+        _trained(two, "side again")
+        self._arriving(work)
+        _git(two, "checkout", "-q", "main")
+        _gone(two)
+        told = _chartbook(two, "run")
+        assert told.exit_code == 1 and "The store has its version" in " ".join(told.output.split()), told.output
+        _restore(two)
+        assert _model(two) == "one"
+
+    def test_of_this_branch_stops(self, p, work):
+        time.sleep(1.1)
+        _trained(p, "two")
+        self._arriving(work)
+        for command in ("restore", "run"):
+            _gone(p)
+            told = _chartbook(p, command)
+            assert told.exit_code == 1 and "has files and no record yet" in " ".join(told.output.split()), told.output
+            assert not (p / "_o" / "m.bin").exists()
+
+    def test_of_this_branch_is_not_passed_over_for_a_newer_one_of_another(self, p, work):
+        """It said that no snapshot of this branch holds one, and gave the other's."""
+        self._arriving(work)
+        _git(p, "checkout", "-q", "-b", "side")
+        time.sleep(1.1)
+        (p / "side.txt").write_text("x", encoding="utf-8")
+        _trained(p, "side")
+        _git(p, "checkout", "-q", "main")
+        _gone(p)
+        told = _chartbook(p, "restore")
+        assert told.exit_code == 1 and "has files and no record yet" in " ".join(told.output.split()), told.output
+        assert not (p / "_o" / "m.bin").exists()
+
+    def test_the_only_one_whole_under_a_syncs_name_is_not_a_leftover(self, p, work, monkeypatch):
+        """After a day a costly output was made again, with the snapshot that holds it whole in the store."""
+        monkeypatch.setattr(stores, "_newest_in", lambda folder: time.time() - 2 * stores.PENDING_FOLDER_SECONDS)
+        there = work / "store" / "snapshots" / "acme+p"
+        os.rename(there, there.with_name("acme+p (1)"))
+        (p / "m.txt").write_text("made again", encoding="utf-8")
+        _gone(p)
+        for command in ("run", "restore"):
+            told = _chartbook(p, command)
+            assert told.exit_code == 1 and "acme+p (1)" in told.output, told.output
+            assert not (p / "_o" / "m.bin").exists()
+        os.rename(there.with_name("acme+p (1)"), there)
+        _restore(p)
+        assert _model(p) == "one"
 
 
 class TestAMarkThatABranchGives:

@@ -6271,7 +6271,9 @@ def restore_command(names, project_dir):
     asset that is missing and that no snapshot holds yet (a first build) is
     said, and the command exits 0, so that CI may run it before every
     build. Where the store named by CHARTBOOK_STORE, the settings or the
-    catalog is not there, it exits 1: for a new store, make its folder first. The snapshots are found through the commits the clone has: a
+    catalog is not there and a kept output is missing, it exits 1: for a
+    new store, make its folder first. The snapshots are found through the
+    commits the clone has: a
     shallow clone (CI's `fetch-depth: 1`) needs `git fetch --unshallow`
     first, which the command says.
 

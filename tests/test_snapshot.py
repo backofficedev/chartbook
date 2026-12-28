@@ -14,6 +14,7 @@ otherwise.
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -1148,7 +1149,7 @@ class TestClearingOldSnapshots:
         assert [t for t, _ in plan.remove] == [first, second]
 
     def test_removing_a_snapshot_leaves_one_being_made_alone(self, maker, work):
-        """Another process is making a snapshot: its folder has files and no record yet."""
+        """Another process is making a snapshot: its folder has files and no record yet, and it may keep files in an older one."""
         first = snapshot.make(maker, made_at=OLDER).snapshot
         (maker / "pull.py").write_text("print(1)\n", encoding="utf-8", newline="\n")
         _commit(work)
@@ -1159,8 +1160,11 @@ class TestClearingOldSnapshots:
         (being_made / "_data").mkdir(parents=True)
         (being_made / "_data" / "rates.parquet").write_bytes(b"rates-9")
         lock.run_gc(lock.plan_gc(store, recent_seconds=0), store)
-        assert not first.path.exists() and not _origins_note(first).exists()
+        assert first.path.exists()
         assert (being_made / "_data" / "rates.parquet").read_bytes() == b"rates-9"
+        shutil.rmtree(being_made)
+        lock.run_gc(lock.plan_gc(store, recent_seconds=0), store)
+        assert not first.path.exists() and not _origins_note(first).exists()
 
     def test_gc_removes_the_record_and_then_what_only_it_named(self, three):
         first, second, third = three

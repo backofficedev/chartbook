@@ -472,7 +472,7 @@ answer["result"]["path"]
 | `label` | text | What a person calls it |
 | `last_used` | a day | The day the project was last run |
 | `lead_id` | text | The ID of the note a match in a collection is shown under |
-| `left_alone` | a list of objects | Pipelines of which nothing goes, as a file is missing |
+| `left_alone` | a list of objects | Pipelines of which nothing goes, as a file is missing, or a snapshot has no record yet |
 | `left_over` | a list of objects | Files in a store that no snapshot names |
 | `level` | text | `run`, `render`, or null for not trusted |
 | `licenses` | a list of objects | Licenses that end soon or have ended |
@@ -503,7 +503,7 @@ answer["result"]["path"]
 | `newest` | a time | When the newest snapshot was made |
 | `not_built` | a list of objects | What is declared and has no file yet |
 | `not_forgotten` | a list of objects | The notes that could not be removed |
-| `not_listed` | a list of objects | Records that this version of ChartBook cannot read |
+| `not_listed` | a list of objects | Records that this version of ChartBook cannot read, and folders of snapshots with no record yet |
 | `not_restored` | a list of objects | What could not be put back |
 | `not_staged` | a list of IDs | What is not in the folder, as its data is in a source and not in a file |
 | `note` | text | A remark on the value or the check |

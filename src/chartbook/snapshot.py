@@ -2467,7 +2467,8 @@ def unreadable_newer(
 
     One in which nothing has changed for a day is a leftover, which the
     person may have no right to clear: it is passed over, and a warning
-    names it.
+    names it. Not where *holding* is asked of one that has its record, under
+    a sync's name: it is whole, and would be made again at its full cost.
     """
     from chartbook.store import OWN_DIR, RECORD_FILE, FolderStore, _is_there, snapshot_folders
 
@@ -2513,7 +2514,7 @@ def unreadable_newer(
         for waiting in one.waiting_among(others) if others else ():
             if _recorded_in(stores, waiting) or (passes and waiting.made_now):
                 continue
-            if waiting.made_now or not waiting.left:
+            if waiting.made_now or not waiting.left or (holding and waiting.recorded):
                 return f"{which} snapshot of {pipeline_id} in the store {waiting.why}, and {so}: {waiting.folder}. {one.until_it_is_read(waiting)}"
             left.append(f"a snapshot of {pipeline_id} in the store {waiting.why}, and is passed over: {waiting.folder}. {one.until_it_is_read(waiting)}.")
     for said in left if not quiet else ():
@@ -7212,7 +7213,9 @@ NO_SNAPSHOT_HOLDS_IT = "no snapshot of this pipeline holds it"
 NO_SNAPSHOT_OF_THIS_DATA = "no snapshot holds it drawn from the data that is on disk now; `chartbook run` draws it"
 
 
-def newest_holder(snapshots: list, store: Store, name: str, pipeline: str = "") -> tuple[Optional[Snapshot], str]:
+def newest_holder(
+    snapshots: list, store: Store, name: str, pipeline: str = "", commits: Optional[Iterable[str]] = None,
+) -> tuple[Optional[Snapshot], str]:
     """The newest snapshot holding an asset built, with its bytes in the store and whole; or why there is none.
 
     Walked newest first and stopped at the first that holds the asset: an
@@ -7226,10 +7229,14 @@ def newest_holder(snapshots: list, store: Store, name: str, pipeline: str = "") 
     :param snapshots: The pipeline's snapshots, oldest first (:func:`history`).
     :param pipeline: The pipeline's ID, so that a newer snapshot whose record
         cannot be read is not passed over (:class:`CannotTell`).
+    :param commits: The commits whose snapshots are asked for, where not
+        any: one of another that cannot be read then stops nothing.
     :returns: The snapshot and ``""``, or None and the reason.
     """
+    of = None if commits is None else {commit[:12] for commit in commits}
+
     def cannot_tell(newest: Optional[Snapshot]) -> str:
-        return unreadable_newer(store, pipeline, newest, holding=newest is None) if pipeline else ""
+        return unreadable_newer(store, pipeline, newest, commits=of, holding=newest is None) if pipeline else ""
 
     for taken in reversed(snapshots):
         record = taken.assets.get(name) or {}
@@ -7352,8 +7359,15 @@ def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str,
 
     if not line.head:
         return newest_holder(snapshots, store, name, pipeline)
-    near = holding(lambda commit: commit == line.head) or holding(lambda commit: commit in line.before or commit in line.once)
-    found, why = newest_holder(near or snapshots, store, name, pipeline)
+    # One that cannot be read stops this only where, read, it would be the one: another branch's is not, where this one has its own
+    for ours in ({line.head}, line.before | line.once):
+        near = holding(ours.__contains__)
+        if near:
+            found, why = newest_holder(near, store, name, pipeline, ours)
+            break
+    else:
+        unread = unreadable_newer(store, pipeline, commits={commit[:12] for commit in ours}, holding=True) if pipeline else ""
+        found, why = (None, CannotTell(unread)) if unread else newest_holder(snapshots, store, name, pipeline)
     if found is None:
         return None, why
     if not near:

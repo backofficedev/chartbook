@@ -581,7 +581,7 @@ class TestWhatTheSecondReviewFound:
         snapshot._write(dataclasses.replace(taken, made_at="2099-01-01T00:00:00.000000Z"), default_store())
         report = snapshot.make(work / "real" / "rates")
         assert not report.made and report.snapshot.made_at == taken.made_at  # the real one, not the one dated ahead
-        taken.path.unlink()
+        _remove(taken)
         report = snapshot.make(work / "real" / "rates")
         assert report.made and not report.snapshot.made_at.startswith("2099")
 
@@ -634,7 +634,7 @@ class TestWhatTheThirdReviewFound:
         lock.pin(forecast)
         other = _another(work, "shallow", 666.0, remote="https://github.com/someone-else/rates")
         # As a shallow clone records it: an address, and no first commit
-        other.path.unlink()
+        _remove(other)
         snapshot._write(dataclasses.replace(other, first_commit=""), default_store())
         report = lock.update(forecast)
         assert _pinned(forecast)["location"]["commit"] == second.commit
@@ -742,6 +742,12 @@ class TestWhatTheThirdReviewFound:
         assert messages and not any("is pinned from" in m for m in messages)
 
 
+def _remove(taken):
+    """Take a snapshot out of the store as gc does where others keep files in its folder: files with no record and no note are of one still on its way."""
+    taken.path.unlink()
+    (taken.path.parent / "CLEARED.txt").write_text("cleared", encoding="utf-8")
+
+
 def _record(taken, **changes):
     """A copy of a snapshot's record, written to the store as another clone or ChartBook would have."""
     import dataclasses
@@ -762,7 +768,7 @@ class TestWhatTheFourthReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         _record(real, made_at="2026-09-01T00:00:00.000000Z")  # the main checkout: address and first commit
         _record(real, made_at="2026-10-01T00:00:00.000000Z", first_commit="")  # a shallow CI clone
         _record(real, made_at="2026-10-15T00:00:00.000000Z", repository="")  # an agent's clone, a path remote
@@ -776,7 +782,7 @@ class TestWhatTheFourthReviewFound:
             (t.made_at, why) for t, why in plan.keep
         ]
         for taken, _ in plan.remove:
-            taken.path.unlink()
+            _remove(taken)
         groups, unnamed = snapshot.repository_groups(snapshot.all_snapshots(store))
         assert len(groups) == 1 and unnamed == []
 
@@ -786,18 +792,18 @@ class TestWhatTheFourthReviewFound:
         forecast = _forecast(work / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
         # The main checkout's record goes; a shallow clone's and an agent's clone's are left
-        real.path.unlink()
+        _remove(real)
         _record(real, made_at="2026-10-01T00:00:00.000000Z", first_commit="")
         _record(real, made_at="2099-01-01T00:00:00.000000Z", repository="")  # dated ahead: never taken
         later = _again(work / "real", 5.0, "Later")
-        later.path.unlink()
+        _remove(later)
         _record(later, repository="")  # the agent's clone made it
         lock.update(forecast)
         assert _pinned(forecast)["location"] == {
             "kind": "store", "pipeline": "acme/rates", "commit": later.commit, "repository": A, "first_commit": real.first_commit,
         }
         newest = _again(work / "real", 6.0, "Newest")
-        newest.path.unlink()
+        _remove(newest)
         _record(newest, first_commit="")  # CI's shallow clone made the newest
         lock.update(forecast)
         assert _pinned(forecast)["location"]["commit"] == newest.commit
@@ -805,7 +811,7 @@ class TestWhatTheFourthReviewFound:
     def test_two_clones_taking_turns_at_one_commit_make_two_records(self, tmp_path):
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         _git(work, "clone", "--quiet", str(work / "real"), str(work / "agent"))
         (work / "agent" / "rates" / "_data").mkdir()
         shutil.copy(work / "real" / "rates" / "_data" / "treasury.parquet", work / "agent" / "rates" / "_data")
@@ -827,7 +833,7 @@ class TestWhatTheFourthReviewFound:
         (repository / ".gitignore").write_text("_output/\nchartbook.lock\n", encoding="utf-8", newline="\n")
         _commit(repository)
         v1 = snapshot.make(folder, made_at="2026-01-01T00:00:00.000000Z").snapshot
-        v1.path.unlink()
+        _remove(v1)
         _record(v1, repository="", first_commit="")  # as an older ChartBook wrote it
         start = v1.assets["model/m"]["content_hash"].split(":", 1)[1][:12]
         manifest["models"]["m"]["aliases"] = {"champion": start}
@@ -881,14 +887,14 @@ class TestWhatTheFifthReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         _record(real, made_at="2026-09-01T00:00:00.000000Z", first_commit="")  # CI, a shallow clone
         _record(real, made_at="2026-09-20T00:00:00.000000Z", repository="", first_commit="")  # an older ChartBook
         forecast = _forecast(work / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
         assert _pinned(forecast)["location"]["repository"] == A
         later = _again(work / "real", 5.0, "Later")
-        later.path.unlink()
+        _remove(later)
         _record(later, made_at="2026-10-10T00:00:00.000000Z", repository="", first_commit="")
         store = default_store()
         for taken in snapshot.all_snapshots(store):
@@ -896,7 +902,7 @@ class TestWhatTheFifthReviewFound:
         plan = snapshot.plan_removals(store, set(), set(), keep_days=7, now=datetime(2026, 10, 16, tzinfo=timezone.utc))
         assert ("2026-09-01T00:00:00.000000Z", "it is the newest that names its repository") in [(t.made_at, w) for t, w in plan.keep]
         for taken, _ in plan.remove:
-            taken.path.unlink()
+            _remove(taken)
         lock.update(forecast)
         assert _pinned(forecast)["location"]["commit"] == later.commit
 
@@ -905,9 +911,9 @@ class TestWhatTheFifthReviewFound:
         real = _another(work, "real", 4.0, remote=A)
         forecast = _forecast(work / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
-        real.path.unlink()
+        _remove(real)
         later = _again(work / "real", 5.0, "Later")
-        later.path.unlink()
+        _remove(later)
         _record(later, repository="", first_commit="")  # only an older ChartBook's snapshot is left
         lock.update(forecast)
         assert _pinned(forecast)["location"]["commit"] == later.commit
@@ -917,7 +923,7 @@ class TestWhatTheFifthReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         for day, address in enumerate(("acme/rates", "acme/rates-old2", "forker/rates", "acme/rates-now", "acme/rates-now"), 1):
             _record(real, made_at=f"2026-09-0{day}T00:00:00.000000Z", repository=f"https://github.com/{address}")
         store = default_store()
@@ -933,7 +939,7 @@ class TestWhatTheFifthReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         now = datetime(2026, 10, 16, tzinfo=timezone.utc)
         ahead = (now + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
         _record(real, made_at=ahead)  # the main checkout, its clock 30 minutes ahead
@@ -962,7 +968,7 @@ class TestWhatTheSixthReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         _record(real, made_at="2026-09-01T00:00:00.000000Z")  # the main checkout
         agent = "2026-10-01T00:00:00.000000Z"
         _record(real, made_at=agent, repository="")  # an agent's clone, a path remote
@@ -973,7 +979,7 @@ class TestWhatTheSixthReviewFound:
         plan = snapshot.plan_removals(store, {(real.commit, agent)}, set(), keep_days=7, now=datetime(2026, 10, 16, tzinfo=timezone.utc))
         assert ("2026-09-01T00:00:00.000000Z", "it names the address of a kept snapshot's first commit") in [(t.made_at, w) for t, w in plan.keep]
         for taken, _ in plan.remove:
-            taken.path.unlink()
+            _remove(taken)
         assert not lock.update(forecast).problems
 
     def test_where_only_unnamed_are_kept_every_address_and_first_commit_stays(self, tmp_path):
@@ -981,7 +987,7 @@ class TestWhatTheSixthReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         _record(real, made_at="2026-09-01T00:00:00.000000Z")  # the main checkout
         _record(real, made_at="2026-09-10T00:00:00.000000Z", repository="")  # an agent's clone
         _record(real, made_at="2026-10-01T00:00:00.000000Z", repository="", first_commit="")  # an older ChartBook
@@ -989,7 +995,7 @@ class TestWhatTheSixthReviewFound:
         plan = snapshot.plan_removals(store, set(), set(), keep_days=7, now=datetime(2026, 10, 16, tzinfo=timezone.utc))
         assert ("2026-09-01T00:00:00.000000Z", "it is the newest that names its repository") in [(t.made_at, w) for t, w in plan.keep]
         for taken, _ in plan.remove:
-            taken.path.unlink()
+            _remove(taken)
         forecast = _forecast(work / "forecast", {"acme/rates": {"repository": A}})
         assert not lock.pin(forecast).problems
 
@@ -998,7 +1004,7 @@ class TestWhatTheSixthReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         fred = ("f" * 40, "2026-08-01T00:00:00.000000Z")
         _record(real, pipeline="acme/fred", commit=fred[0], made_at=fred[1])
         made_from = [{"id": "acme/fred", "via": "store", "location": {"kind": "store", "pipeline": "acme/fred", "commit": fred[0]}, "snapshot": fred[1]}]
@@ -1018,9 +1024,9 @@ class TestWhatTheSixthReviewFound:
         real = _another(work, "real", 4.0, remote=A)
         forecast = _forecast(work / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
-        real.path.unlink()
+        _remove(real)
         later = _again(work / "real", 5.0, "Later")
-        later.path.unlink()
+        _remove(later)
         _record(later, repository="", first_commit="")
         (event,) = [e for e in lock.update(forecast).events if e.status == "unchecked"]
         assert "names no repository" in event.detail
@@ -1040,7 +1046,7 @@ class TestWhatTheSeventhReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         _record(real, made_at="2026-09-01T00:00:00.000000Z")  # (A, F)
         _record(real, made_at="2026-09-05T00:00:00.000000Z", repository="https://github.com/forker/rates")  # (B, F)
         clone = "2026-10-01T00:00:00.000000Z"
@@ -1050,7 +1056,7 @@ class TestWhatTheSeventhReviewFound:
         store = self._gone(work)
         plan = snapshot.plan_removals(store, {(real.commit, clone)}, set(), keep_days=7, now=datetime(2026, 10, 16, tzinfo=timezone.utc))
         for taken, _ in plan.remove:
-            taken.path.unlink()
+            _remove(taken)
         assert not lock.update(forecast).problems
 
     def test_a_pin_that_knew_only_a_first_commit_keeps_finding_its_repository(self, tmp_path):
@@ -1058,7 +1064,7 @@ class TestWhatTheSeventhReviewFound:
 
         work = tmp_path.resolve()
         real = _another(work, "real", 4.0, remote=A)
-        real.path.unlink()
+        _remove(real)
         _record(real, made_at="2026-08-01T00:00:00.000000Z", repository="")  # F only
         unnamed = "2026-08-10T00:00:00.000000Z"
         _record(real, made_at=unnamed, repository="", first_commit="")  # an older ChartBook
@@ -1071,7 +1077,7 @@ class TestWhatTheSeventhReviewFound:
         store = self._gone(work)
         plan = snapshot.plan_removals(store, {(real.commit, unnamed)}, set(), keep_days=7, now=datetime(2026, 10, 16, tzinfo=timezone.utc))
         for taken, _ in plan.remove:
-            taken.path.unlink()
+            _remove(taken)
         lock.update(forecast)
         assert _pinned(forecast)["snapshot"] == shallow
 
