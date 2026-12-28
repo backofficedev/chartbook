@@ -2123,7 +2123,7 @@ def held_elsewhere(lock_path: Path) -> bool:
     """
     from chartbook.config import get_cache_path
 
-    name = hashlib.sha256(str(Path(lock_path).resolve()).encode()).hexdigest()[:24]
+    name = hashlib.sha256(os.path.realpath(lock_path).encode()).hexdigest()[:24]
     guard = _in_process_locks.get(name)
     if guard is not None and guard.locked():
         return True
@@ -2172,7 +2172,7 @@ def _one_at_a_time(lock_path: Path):
 
     from chartbook.config import get_cache_path
 
-    name = hashlib.sha256(str(Path(lock_path).resolve()).encode()).hexdigest()[:24]
+    name = hashlib.sha256(os.path.realpath(lock_path).encode()).hexdigest()[:24]
     guard = _in_process_locks.setdefault(name, threading.Lock())
     with guard:
         handle = None

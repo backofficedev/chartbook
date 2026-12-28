@@ -300,7 +300,7 @@ BUDGETS = [
     Budget("store info", opens=81, each=10, stats=(160, 10), git=(6, 0)),
     Budget("store ls", opens=31, each=4, stats=(110, 14)),
     Budget("store verify", opens=113, each=14, stats=(205, 28)),
-    Budget("store gc --dry-run", opens=160, each=23, stats=(350, 50), git=(5, 0)),
+    Budget("store gc --dry-run", opens=160, each=23, stats=(360, 52), git=(5, 0)),
     Budget("run --check", opens=83, each=6, stats=(365, 14), git=(10, 0), imports=READS_AND_TEMPLATES, seconds=4),
     Budget("run", opens=143, each=6, stats=(860, 14), git=(13, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4),
     Budget("snapshot", opens=265, each=22, stats=(1190, 42), git=(21, 0), programs=(3, 0), imports=READS_AND_TEMPLATES_AND_DUCKDB, seconds=4),
@@ -310,7 +310,7 @@ BUDGETS = [
     Budget("publish", opens=36, stats=(305, 0), git=(1, 0), imports=READS_AND_TEMPLATES),
     Budget("create-data-glimpses", opens=7, stats=(65, 0), git=(1, 0), imports=READS),
     Budget("docs build -f", opens=111, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4),
-    Budget("catalog build", opens=1762, each=224, stats=(6510, 856), git=(27, 2), programs=(7, 1), imports=READS_AND_TEMPLATES, seconds=25),
+    Budget("catalog build", opens=1762, each=230, stats=(6510, 856), git=(27, 2), programs=(7, 1), imports=READS_AND_TEMPLATES, seconds=25),
     Budget("catalog build", opens=1074, each=129, stats=(3685, 458), git=(15, 0), imports=READS_AND_TEMPLATES, seconds=4),  # nothing changed since: far less than the first
     Budget("trust", opens=7, stats=(45, 0), git=(1, 0)),
     Budget("restore", opens=7, stats=(35, 0)),

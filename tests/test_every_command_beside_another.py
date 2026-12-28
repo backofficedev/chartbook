@@ -8,6 +8,7 @@ leaves where the other was refused in words.
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -66,6 +67,12 @@ def _left(computer: Computer) -> dict:
     """What a command leaves, in a form that two runs share: each file that is not as it was, with what it says but for what is of the moment."""
     found = {}
     for plain, names in computer.changed_files().items():
+        snapshot = re.match(r"(.*/snapshots/[^/]+/\*_\*)/", plain)
+        if snapshot:
+            # Whether it has a file itself or leaves it to the one before goes by the sizes of all, which are not the same on
+            # every system. computer.snapshots() reads each one whole
+            found[snapshot[1]] = {"a snapshot"}
+            continue
         found[plain] = set()  # two snapshots of the same are one here: neither takes anything from the other
         for name in names:
             file = computer.here / name

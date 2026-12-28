@@ -137,7 +137,7 @@ def test_what_is_left_is_whole_and_the_same_command_finishes(computer, monkeypat
             if where.startswith("os.remove") and LEFT_LYING.search(where):  # stopped as it cleared up after itself: this one does stay
                 (computer.here / where.split(" ", 1)[1]).unlink(missing_ok=True)
             said = [ended.crash] if ended.crash else []
-            if why == "full disk" and ended.code and "space" not in ended.said:
+            if why == "full disk" and ended.code and "space" not in ended.said and "is full" not in ended.said:
                 said.append(f"exit {ended.code}, and does not say that the disk is full: {ended.said[-300:]!r}")
             if not ended.code and whole - set(computer.changed_files()):
                 said.append(f"exit 0, and left out {sorted(whole - set(computer.changed_files()))[:4]}: {ended.said[-300:]!r}")
