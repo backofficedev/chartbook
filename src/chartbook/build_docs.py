@@ -842,13 +842,11 @@ def _make_way(output_dir: Path, written: set) -> list:
     def named(files):
         return ", ".join(str(file) for file in files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
 
-    warning = click.style("warning: ", fg="yellow")
     moved = set_aside(output_dir, {*written, Path("index.json"), Path(ASSISTANT_FILE)})
     if moved:
-        click.echo(
-            f"{warning}in {output_dir}, this site needs names that files of yours had, so yours were renamed: "
-            + ", ".join(f"{before} is now {after}" for before, after in moved) + ".",
-            err=True,
+        _say.warning(
+            f"In {output_dir}, this site needs names that files of yours had, so yours were renamed: "
+            + ", ".join(f"{before} is now {after}" for before, after in moved) + "."
         )
     theirs = files_of_a_person(output_dir)
     said = {after for _, after in moved}
@@ -863,7 +861,7 @@ def _make_way(output_dir: Path, written: set) -> list:
         )
     replaced = [file for file in theirs if file in written]
     if replaced:
-        click.echo(f"{warning}replaced in {output_dir}, since this site has a file of the same name: {named(replaced)}.", err=True)
+        _say.warning(f"Replaced in {output_dir}, since this site has a file of the same name: {named(replaced)}.")
     return theirs
 
 

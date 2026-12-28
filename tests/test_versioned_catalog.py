@@ -190,7 +190,7 @@ class TestTheSite:
         readme.write_bytes(readme.read_bytes()[:-1])
         # Every version's site: the one before is not the newest any more, and nothing pins it
         result = _build(root, monkeypatch, "--all-versions")
-        assert f"warning: pipeline_a at {third.commit[:7]}: it is not all in the store yet" in result.output
+        assert f"Warning: pipeline_a at {third.commit[:7]}: it is not all in the store yet" in result.output
         name = versions.version_name(third.commit, third.made_at)
         placeholder = (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").read_text(encoding="utf-8")
         assert "not all in the store yet" in placeholder

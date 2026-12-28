@@ -553,7 +553,7 @@ class TestStoreInfo:
             result = CliRunner().invoke(main, ["store", "info"])
             assert result.exit_code == 1
             assert "Your store: s3://bkt/p" in result.output and "an S3 bucket, set by CHARTBOOK_STORE" in result.output
-            assert "a store in a bucket is not available in ChartBook 0.6" in result.output.replace("\n", " ")
+            assert "is in a bucket, which is not available in ChartBook 0.6" in result.output.replace("\n", " ")
             assert "Traceback" not in result.output and "pip install" not in result.output
 
 

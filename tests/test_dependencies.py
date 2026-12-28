@@ -778,7 +778,7 @@ class TestCheckCommand:
         _depend(downstream, acme__rates={"path": "../rates"})
         result = self._check(downstream, monkeypatch)
         assert result.exit_code == 0, result.output
-        assert "0 notebooks, 1 dependencies)" in result.output
+        assert ", 1 dependency)" in result.output
 
     def test_a_missing_dependency_fails(self, two_pipelines, monkeypatch):
         downstream, _ = two_pipelines
@@ -802,16 +802,16 @@ class TestCheckCommand:
         _depend(downstream, acme__crsp={"git": "https://example.org/acme/crsp"})
         result = self._check(downstream, monkeypatch)
         assert result.exit_code == 0, result.output
-        assert "warning: " in result.output
+        assert "Warning: " in result.output
         assert '[dependencies."acme/crsp"] git: not checked' in result.output
-        assert "1 dependencies)" in result.output
+        assert "1 dependency)" in result.output
 
     def test_an_unpinned_dependency_is_a_warning(self, two_pipelines, monkeypatch):
         downstream, _ = two_pipelines
         _depend(downstream, acme__rates={"path": "../rates"})
         result = self._check(downstream, monkeypatch)
         assert result.exit_code == 0, result.output
-        assert 'warning: ' in result.output and '[dependencies."acme/rates"] path: not pinned yet.' in result.output
+        assert 'Warning: ' in result.output and '[dependencies."acme/rates"] path: not pinned yet.' in result.output
         pin_from_snapshots(downstream)
         result = self._check(downstream, monkeypatch)
         assert result.exit_code == 0 and "not pinned" not in result.output

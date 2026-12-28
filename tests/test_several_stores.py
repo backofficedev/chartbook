@@ -294,7 +294,7 @@ def test_a_dependency_that_names_a_bucket_as_its_store_is_refused_with_the_line(
     consumer = tmp_path / "consumer"
     consumer.mkdir()
     (consumer / "chartbook.toml").write_text('[project]\nid="acme/consumer"\n[dependencies]\n"acme/upstream"={store="s3://chartbook-public-test/data"}\n')
-    with pytest.raises(StoreNotAvailableError, match="a store in a bucket is not available in ChartBook 0.6"):
+    with pytest.raises(StoreNotAvailableError, match="is in a bucket, which is not available in ChartBook 0.6"):
         lock.pin(consumer, clone_missing=False)
 
 

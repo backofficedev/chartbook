@@ -6712,11 +6712,10 @@ def store_for_url(url: str) -> Store:
         # Withdrawn in 0.6: a bucket still has the layout of 0.5, which this version reads in a folder and does not
         # write. Refused here, the one place a URL becomes a store, before anything of it is loaded or contacted
         raise StoreNotAvailableError(
-            f"The store {shown_store_url(url)} is a store in a bucket, and a store in a bucket is not available in "
-            f"ChartBook 0.6 or later: it has not been brought to this version's store layout yet, and is on the roadmap. Use a "
-            f"store in a folder ([store] url in your settings, or CHARTBOOK_STORE; in a catalog, that store's url): one "
-            f"on a network drive or in a synced folder is shared between machines. Nothing is lost: the bucket is as it "
-            f"was, and ChartBook 0.5 still reads and writes it."
+            f"The store {shown_store_url(url)} is in a bucket, which is not available in ChartBook 0.6 or later.\n"
+            f"Use a store in a folder: one on a network drive or in a synced folder is shared between machines. Name it in "
+            f"[store] url of your settings, or in CHARTBOOK_STORE; in a catalog, in that store's url.\n"
+            f"Nothing is lost: the bucket is as it was, and ChartBook 0.5 still reads and writes it."
         )
     if kind == "folder":
         return FolderStore(folder_of_store_url(url))
