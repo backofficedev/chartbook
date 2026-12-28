@@ -739,6 +739,28 @@ def _dependency_records(
     return sorted(records, key=lambda record: record["id"])
 
 
+def _add_recorded_commits(dependencies: list[dict], was: object) -> None:
+    """Give each dependency of a version laid out from the store the commit its snapshot recorded.
+
+    A snapshot holds no ``chartbook.lock``, so the manifest alone would leave
+    the version's site with nothing to say after "pinned at".
+
+    :param was: The pipeline's own record in the snapshot's index. Anyone can
+        write a store, so a commit is taken only where it is written as one.
+    """
+    recorded = was.get("dependencies") if isinstance(was, dict) else None
+    commits = {}
+    for entry in recorded if isinstance(recorded, list) else []:
+        location = entry.get("location") if isinstance(entry, dict) else None
+        commit = location.get("commit") if isinstance(location, dict) else None
+        if isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit):
+            commits[str(entry.get("key") or entry.get("id"))] = commit
+    for dependency in dependencies:
+        commit = commits.get(dependency.get("key") or dependency["id"])
+        if commit and "commit" not in dependency["location"]:
+            dependency["location"]["commit"] = commit
+
+
 def _pinned_inputs(
     references: Iterable[AssetRef],
     dependencies: Mapping[str, dict],
@@ -1471,6 +1493,7 @@ def pipeline_records(
         record["dependencies"] = _dependency_records(
             dependencies, known_pipelines, locked
         )
+        _add_recorded_commits(record["dependencies"], stored.get(pipeline_id))
     if project.get("show_reviews") is False:
         record["show_reviews"] = False  # said only where they are not to be shown: a catalog reads it from a snapshot
     record["assets"] = [a["id"] for a in assets if a["kind"] != "Series"]
