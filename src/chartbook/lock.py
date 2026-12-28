@@ -4979,13 +4979,13 @@ def _newest_in_store(
         claiming = sorted({group_of[id(t)] for t in mine if id(t) in group_of})
         if len(claiming) > 1:
             # Each with the line that names it: an address, or, for a repository with no remote, its first commit
-            lines = "; or ".join(
-                f"{one['line']} ({snapshot.said_of_claiming(one)})"
+            lines = "\n".join(
+                f"  {one['line']}  # {snapshot.said_of_claiming(one)}"
                 for one in snapshot.claiming([t for t in mine if id(t) in group_of])
             )
             return None, (
-                f"snapshots from {len(claiming)} repositories claim the ID {pipeline_id}. Say which in its "
-                f"[dependencies] entry, with {lines}. Or name a commit of it with commit = \"...\""
+                f"snapshots from {len(claiming)} repositories claim the ID {pipeline_id}.\n"
+                f"Say which in its [dependencies] entry, with one of these:\n{lines}\nOr name a commit of it: commit = \"...\""
             ), {}
 
         def made_there(taken) -> bool:

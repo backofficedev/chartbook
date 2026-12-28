@@ -4170,7 +4170,7 @@ def _a_few(names, most: int = 4) -> str:
 def _say_not_pinned(events: list, others: bool) -> None:
     """How many could not be pinned, where the list of what to build does not say it."""
     if events:
-        click.echo(f"\n{_counted(len(events), 'other thing' if others else 'thing')} could not be pinned.", err=True)
+        _say.error(f"{_counted(len(events), 'other pin' if others else 'pin')} could not be made.")
 
 
 def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=None, again="chartbook lock inputs", slip=None, only=None):
@@ -10826,7 +10826,7 @@ def store_move(pipeline, to, keep, dry_run, no_route):
         return
     click.echo(f"{'Would move' if dry_run else 'Copied' if keep else 'Moved'} {_counted(count, 'snapshot')}, {_format_bytes(size)}, to {to}.")
     if not keep and not dry_run:
-        _say.note("the paths that `chartbook path` gave before are gone. Ask it again.")
+        _say.note("the paths that `chartbook path` gave before are gone: ask it again.")
 
 
 if __name__ == "__main__":

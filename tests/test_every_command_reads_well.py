@@ -1,0 +1,259 @@
+"""What every command prints is short and easy to read: the rules of ``docs_src/contributing.md``, "What a command prints", that a test can hold.
+
+Each line of :data:`tests.every_command.COMMANDS` is typed on the scratch computer as at a terminal of 100 columns, and so are the most
+common mistakes (:data:`REFUSED`). :func:`wrong_with` has the rules, and :data:`LINES_AT_MOST` how much each command may say when all is well.
+
+What is printed with ``--json`` is held by ``test_every_command_in_json.py``, and is not looked at here.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+
+import click
+import pytest
+from click.testing import CliRunner
+
+from chartbook import _say
+from chartbook.cli import main
+from tests.every_command import COMMANDS, Line
+from tests.fixtures import remove_tree
+
+#: How many lines each command may print here when it does what it was asked, the empty ones too. Say less before you raise one:
+#: what only some need goes behind the command's ``--verbose``, or in the docs. The computer has three small projects, so a list is short
+LINES_AT_MOST = {
+    "add": 3, "audit": 4, "catalog build": 10, "catalog disable": 1, "catalog enable": 1, "catalog init": 1, "catalog migrate": 1, "catalog open": 3,
+    "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims write": 1, "config": 5, "create-data-glimpses": 1,
+    "data get-docs": 15, "data get-docs-path": 1, "data get-path": 1, "docs build": 2, "docs open": 1, "export tex": 3, "get-docs": 15, "index diff": 15,
+    "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 3, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 13,
+    "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls pipelines": 3, "ls stores": 3, "ls tables": 1, "ls versions": 7, "path": 1, "publish": 10,
+    "push": 3, "restore": 1, "review add": 1, "run": 8, "search": 3, "snapshot": 4, "store add": 1, "store export": 5, "store forget": 3, "store gc": 15,
+    "store import": 2, "store info": 12, "store ls": 17, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,
+    "tables get": 1, "tables show": 6, "tables write": 1, "trust": 3, "upgrade": 23,
+}
+#: And how many a refusal may: what is wrong, and what to do
+A_REFUSAL_AT_MOST = 8
+#: But for one that lists each pipeline to build first, with its commands
+LONGER_REFUSALS = {"add acme/nobody": 18}
+
+#: The mistakes that are made most, and where, with the exit code of each
+REFUSED = (
+    # Where there is no project, or it is not one yet
+    *(Line(args, where="out", code=1) for args in (
+        "run", "run --check", "lock inputs", "lock outputs", "lock --check", "snapshot", "add acme/up", "audit", "docs build", "docs open",
+        "restore", "publish", "link acme/up ../up", "claims get claim/slope#slope", "tables get table/fit#ols/beta", "export tex out.tex",
+        "create-data-glimpses", "review add claim/slope", "path dataframe/copy",
+    )),
+    Line("lineage", where="out", code=2), Line("trust", where="out"),
+    # A name that is nothing here
+    *(Line(args, code=1) for args in (
+        "path dataframe/cpy", "path acme/up:dataframe/return", "path acme/nobody:dataframe/x", "path nonsense", "get-docs acme/nobody", "get-docs acme/up:dataframe/return",
+        "add acme/nobody", "claims get claim/slope#other", "claims get claim/none#slope", "claims show claim/none", "tables get table/fit#ols/gamma", "tables show table/none",
+        "claims write claim/none --set a=1", "audit claim/none", "review add claim/none", "restore file/none", "run nothing",
+        "data get-path --pipeline acme/up --dataframe none", "data get-path --pipeline acme/nobody --dataframe x", 
+        "store own nowhere", "store remove nowhere", "store ls --store nowhere", "store move acme/nobody --to team",
+        "store move acme/up --to nowhere", "store forget nobody@example.edu", "store export acme/nobody --latest --to {here}/sent", "store import {here}/study",
+        "store add team {here}/more", "snapshot --store nowhere",
+    )),
+    Line("catalog disable acme/nobody"), Line("store ls acme/nobody"),
+    # Mistyped
+    *(Line(args, code=2) for args in (
+        "nothing", "run --nothing", "lock inputs --only acme/nobody", "store gc --keep-days few", "claims check-tex none.tex", "index diff none.json after.json",
+        "link acme/up {here}/nowhere",
+    )),
+    # Refused as things are, or with nothing to do
+    Line("search nothing-has-this-word"), Line("run", where="lone", code=1), Line("snapshot", where="lone"), Line("snapshot", where="up"),
+    Line("lock --check", where="lone"), Line("lock outputs --check", where="lone"), Line("run", where="old", code=1), Line("add acme/up", code=1), Line("ls", where="out"),
+    Line("store gc --yes"), Line("restore"), Line("store add team {here}/team", code=1),
+)
+
+#: What a line to copy begins with
+A_COMMAND = re.compile(r"^ {2,}(chartbook|git|uv|uvx|pip|pipx|python|cd|conda|export|set|\$env:\w+|setx) ?\S*")
+#: The end of a sentence that another one follows on the same line
+TWO_SENTENCES = re.compile(r"[^.][.!?] +[A-Z`]")
+#: A command inside a sentence that tells the reader to type it
+TOLD_IN_PROSE = re.compile(r"(?:\b(?:[Rr]un|[Tt]ype|[Uu]se|[Tt]ry|with) `(?:chartbook|git|uv|pip|pipx) [^`]+`|: `(?:chartbook|git|uv|pip|pipx) [^`]+`\.?$)")
+
+
+def _without_paths(line: str) -> str:
+    """A line without what cannot be made shorter: each path, address or other word of more than 30 letters."""
+    return " ".join(word if len(word) <= 30 else "…" for word in line.split(" "))
+
+
+def wrong_with(said: str, wide: int = 100) -> list[str]:
+    """The rules that a command's words break, each with the line that breaks it."""
+    wrong = []
+    lines = said.split("\n")
+    for line in lines:
+        if len(line) > wide and not A_COMMAND.match(line) and len(_without_paths(line)) > wide:
+            wrong.append(f"{len(line)} columns: {line}")
+        if line != line.rstrip():
+            wrong.append(f"spaces at the end: {line!r}")
+        if TOLD_IN_PROSE.search(line):
+            wrong.append(f"a command to type is not alone on its line: {line}")
+        if re.search(r"\w\((?:s|es|ies)\)", line):
+            wrong.append(f"says neither one nor many: {line}")
+        if not line.startswith("  ") and re.search(r"(?<![0-9a-f/\\])[0-9a-f]{40,64}(?![0-9a-f])", line):  # but whole on a line to copy
+            wrong.append(f"a whole hash: {line}")
+        if re.search(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", line):
+            wrong.append(f"a control character: {line!r}")
+        if line.startswith("Error: ") and not said.startswith("Usage: "):  # those are click's own words
+            if len(line) > 120 and len(_without_paths(line)) > 120:
+                wrong.append(f"an error's first line is {len(line)} letters: {line}")
+            if TWO_SENTENCES.search(line):
+                wrong.append(f"an error's first line is more than one sentence: {line}")
+            if not line.endswith((".", ":", "?", "!")):
+                wrong.append(f"an error's first line is no sentence: {line}")
+    if "\n\n\n" in said:
+        wrong.append("two blank lines together")
+    if said.startswith("\n"):
+        wrong.append("begins with a blank line")
+    if said.endswith("\n\n"):
+        wrong.append("ends with a blank line")
+    if "Traceback (most recent call last)" in said:
+        wrong.append("a traceback")
+    warned = [line for line in lines if re.match(r"(\w*Warning|Note): ", line)]
+    wrong.extend(f"said twice: {line}" for line in sorted(set(warned)) if warned.count(line) > 1)
+    if sum(line.startswith("Error: ") for line in lines) > 1:
+        wrong.append("two errors")
+    return wrong
+
+
+@pytest.fixture
+def said_by(computer, monkeypatch):
+    """Types each line as at a terminal of 100 columns, and gives it back with what was said, the computer put back after each."""
+    monkeypatch.setattr(_say, "columns", lambda err=False, widest=_say.WIDEST: min(100, widest))
+
+    def each(lines):
+        for line in lines:
+            ended = computer.run(line)
+            computer.put_back()
+            assert not ended.crash, f"chartbook {line.args}, in {line.where}: {ended.crash}"
+            # The questions of `init` and what was typed are on one line here, and each on its own at a terminal
+            yield line, ended, ended.said.rpartition("[y/n] (n): ")[2] if line.args == "init" else ended.said
+    return each
+
+
+def test_every_command_has_its_number_of_lines():
+    assert LINES_AT_MOST.keys() == COMMANDS.keys(), "Say in LINES_AT_MOST how many lines the command may print"
+
+
+def test_what_is_said_when_all_is_well(said_by):
+    wrong = []
+    for name, lines in COMMANDS.items():
+        for line, _, said in said_by(line for line in lines if "--json" not in line.args):
+            found = wrong_with(said)
+            if len(said.splitlines()) > LINES_AT_MOST[name]:
+                found.append(f"{len(said.splitlines())} lines, and it may have {LINES_AT_MOST[name]}")
+            if found:
+                wrong.append("\n  ".join([f"chartbook {line.args}, in {line.where}:", *found, "It said:", *said.splitlines()]))
+    assert not wrong, "\n\n".join(wrong)
+
+
+def test_what_is_said_of_a_mistake(said_by):
+    wrong = []
+    for line, ended, said in said_by(REFUSED):
+        found = wrong_with(said)
+        if ended.code != line.code:
+            found.append(f"exit {ended.code}, and it is {line.code} here")
+        if ended.code and "Error: " not in said:
+            found.append("it is refused, and no line begins with Error:")
+        if ended.code and len(said.splitlines()) > LONGER_REFUSALS.get(line.args, A_REFUSAL_AT_MOST):
+            found.append(f"{len(said.splitlines())} lines")
+        if found:
+            wrong.append("\n  ".join([f"chartbook {line.args}, in {line.where}:", *found, "It said:", *said.splitlines()]))
+    assert not wrong, "\n\n".join(wrong)
+
+
+def test_help_has_a_whole_line_for_each_command():
+    """At 80 columns: click ends one that does not fit in ``...``, which says nothing of the rest."""
+    wrong = []
+    groups = [((), main)]
+    while groups:
+        path, group = groups.pop()
+        groups += [((*path, name), one) for name, one in group.commands.items() if isinstance(one, click.Group)]
+        said = CliRunner().invoke(main, [*path, "--help"], terminal_width=80).output
+        for name, one in group.commands.items():
+            if one.hidden:
+                continue
+            listed = [line for line in said.splitlines() if re.match(rf"  (chartbook )?{' '.join([*path, name]) if path else name}  +\S|  {name}  +\S", line)]
+            if not listed or listed[-1].rstrip().endswith(".") or len(listed[-1]) > 80:
+                wrong.append(f"chartbook {' '.join([*path, name])}: {listed}")
+    assert not wrong, "Give each a short_help of a few words, with no full stop:\n" + "\n".join(wrong)
+
+
+# --- That each rule finds what breaks it ---------------------------------------------
+
+
+@pytest.mark.parametrize("said, found", [
+    ("word " * 25, "columns"),
+    ("Done. \n", "spaces at the end"),
+    ("Error: There is no pin. Run `chartbook lock inputs`.\n", "not alone"),
+    ("To make one: `chartbook snapshot`\n", "not alone"),
+    ("3 snapshot(s)\n", "neither one nor many"),
+    ("Snapshot of " + "0123456789" * 4 + "\n", "a whole hash"),
+    ("Name: \x1b[31mred\n", "a control character"),
+    (f"Error: {'word ' * 24}ends.\n", "an error's first line is"),
+    ("Error: It is not there. It never was.\n", "more than one sentence"),
+    ("Error: not there\n", "no sentence"),
+    ("One\n\n\nTwo\n", "two blank lines"),
+    ("\nOne\n", "begins with a blank line"),
+    ("One\n\n", "ends with a blank line"),
+    ("Traceback (most recent call last):\n", "a traceback"),
+    ("Warning: it is old.\nDone\nWarning: it is old.\n", "said twice"),
+    ("UserWarning: it is old.\nUserWarning: it is old.\n", "said twice"),
+    ("Error: One.\nError: Two.\n", "two errors"),
+])
+def test_a_rule_that_is_broken_is_found(said, found):
+    assert any(found in one for one in wrong_with(said)), wrong_with(said)
+
+
+def test_what_may_be_long_is_let_be():
+    assert not wrong_with("Error: No chartbook.toml in /a/" + "folder/" * 20 + "x.\nTo begin a project:\n  chartbook init --project-dir /a/" + "folder/" * 20 + "x\n")
+
+
+def test_too_many_lines_and_a_new_command_are_found(said_by, monkeypatch):
+    monkeypatch.setitem(LINES_AT_MOST, "run", 3)
+    with pytest.raises(AssertionError, match="8 lines, and it may have 3"):
+        test_what_is_said_when_all_is_well(said_by)
+    monkeypatch.delitem(LINES_AT_MOST, "run")
+    with pytest.raises(AssertionError, match="LINES_AT_MOST"):
+        test_every_command_has_its_number_of_lines()
+
+
+# --- One ID in two projects -----------------------------------------------------------
+
+
+class TestTwoProjectsOfOneId:
+    """What lists everything lists the rest, and says which is left out and why; what writes or reads by that ID stops."""
+
+    @pytest.fixture
+    def claimed(self, computer):
+        """``acme/lone`` is another project's ID too, and that one's snapshot is in the store ``team``."""
+        other = computer.here / "more" / "other"
+        shutil.copytree(computer.lone, other, ignore=shutil.ignore_patterns(".git", "_data"))
+        computer.git(other, "init", "-q", "-b", "main")
+        computer.commit(other)
+        made = computer.run(Line("snapshot --as-is --store team", where="more/other"))
+        assert made.code == 0, made.said
+        yield computer
+        remove_tree(other)
+
+    @pytest.mark.parametrize("args, rest", [("ls", "acme/study"), ("ls dataframes", "acme/up:dataframe/returns"), ("search returns", "acme/up:dataframe/returns"), ("catalog build", "acme/study")])
+    def test_what_lists_all_lists_the_rest_and_says_it_once(self, claimed, args, rest):
+        ended = claimed.run(Line(args))
+        assert ended.code == 0 and not ended.crash, ended.said
+        assert rest in ended.said
+        assert "acme/lone:dataframe" not in ended.said and "\nacme/lone " not in ended.said
+        warned = [line for line in ended.said.splitlines() if line.startswith("Warning: ")]
+        assert len(warned) == 1 and "acme/lone" in warned[0], ended.said
+        assert ended.said.count("  first_commit = ") == 2, "each of the two has the line that chooses it"
+        assert "\n  chartbook catalog disable acme/lone\n" in ended.said
+        assert not wrong_with(ended.said)
+
+    @pytest.mark.parametrize("args, code", [("path acme/lone:dataframe/few", 1), ("get-docs acme/lone", 1), ("add acme/lone", 1)])
+    def test_what_is_of_that_id_stops(self, claimed, args, code):
+        ended = claimed.run(Line(args))
+        assert ended.code == code and "Error: " in ended.said and "acme/lone" in ended.said, ended.said
+        assert not claimed.pins().get("acme/lone"), "nothing is pinned of it"
