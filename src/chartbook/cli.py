@@ -4043,6 +4043,8 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 )
             elif event.status == "removed":
                 summary = "no longer a dependency; its pins are let go"
+            elif event.status == "held":
+                summary = f"no longer a dependency; its pins stay until {event.detail} can be pinned"
             elif event.status in ("unreachable", "unfetched", "no_snapshot"):
                 note = f"cannot be pinned: {event.detail}"
                 summary = f"{note}; {summary}" if summary else note
@@ -4053,6 +4055,8 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         for event in whole:
             if event.status == "behind":
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
+            if event.status == "renamed":
+                click.echo(f"  It was {event.detail} in {report.lockfile.name}: the pins are the ones it had.")
             if event.status == "relocated":
                 click.echo(f"  [dependencies] now says {event.detail}, and it stays pinned where it was. To follow it:")
                 click.echo(f"    chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}")

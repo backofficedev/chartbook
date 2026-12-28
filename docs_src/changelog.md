@@ -95,6 +95,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - The first snapshot of a pipeline is refused where the store has the same ID in other capitals. Every catalog over that store stopped. Where a store has both already, the catalog names the one to leave out.
 - `chartbook audit --impact` of a misspelled asset of another pipeline says so. It said that nothing depends on it.
 - `chartbook run --check` warns of columns that differ only in capitals: `data.sql("select beta …")` may give `Beta`, since SQL does not tell them apart.
+- **A dependency that gets another name in `[dependencies]` keeps its pins.** `"acme/rates" = {}` written as `rates = { id = "acme/rates" }`, or as a `path`, was pinned anew from the newest snapshot by a plain `chartbook run`, so the data moved with nothing asked. Nor does a slip in the name lose the pins any more: they stay until the new name can be pinned.
+- `chartbook run` no longer builds the repository of a `git` dependency that is still pinned to a snapshot of a store: nothing would have read that build.
+- What `snapshot` and `lock inputs --update` say of a table that ends sooner than it did: the rows it lacks were said to be ones it has more of.
 - **`chartbook restore` puts back this branch's version** of an output that `chartbook.lock` does not lock, a model say. It took the newest of any branch, so a side branch's model could come back on `main` and go into `main`'s snapshot. It says so where another branch, or one that is gone, has a newer one.
 - **`chartbook search` finds what the newest snapshots say.** Its texts came from the last built site, so it printed a claim's old number and found assets by tags they no longer have. It refuses a `--type` that does not exist.
 - **`chartbook search` finds the words of write-ups and the names of columns**, as the site's Search page does. A dataset whose write-up alone had the word was found on the site and not in the terminal.
