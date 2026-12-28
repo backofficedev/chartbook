@@ -571,7 +571,7 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
         return None
     try:
         # As an editor may have saved it after a merge: a byte-order mark at its start is read past
-        with open(path, "rb") as f:
+        with open(path, "rb", opener=jsonfile.small) as f:
             document = jsonfile.record(tomlfile.text_of(f.read(), path))
     except tomlfile.NotUtf8Error as error:
         raise LockError(str(error)) from None  # it names the file, and says how to save it

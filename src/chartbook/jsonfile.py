@@ -12,16 +12,67 @@ Python's own reader raises two things that nobody expects of a file:
 
 Everything that reads JSON reads it through here
 (``tests/test_source_rules.py``).
+
+And a file of a shared folder may be no file: a pipe, which is waited on
+for ever, or a link to a device, whose bytes do not end and fill the
+memory. What a store keeps is opened as a regular file or not at all
+(:func:`regular`), and a record no larger than any that ChartBook writes
+(:func:`small`).
 """
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import re
-from typing import Any
+import stat
+from typing import Any, Optional
 
 #: The escape of half of a character. Two make a whole one, so what was read is looked at before it is refused
 _HALF = re.compile(r"\\u[dD][89a-fA-F]")
+
+
+#: The most a record, a note or a marker is read of. A snapshot of a million files has a record about this long
+RECORD_LIMIT = 512 * 1024 * 1024
+
+
+def regular(path, flags: int, limit: Optional[int] = None) -> int:
+    """The ``opener`` of an ``open()`` that reads a regular file and nothing else: a pipe is not waited on, a device not read.
+
+    One ``open`` and one ``fstat``, as Python's own, so it costs a store on a
+    network drive nothing. A link is followed, to a regular file.
+
+    :raises OSError: If it is not a regular file, or is longer than ``limit`` bytes.
+    """
+    descriptor = os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+    try:
+        opened = os.fstat(descriptor)
+        if stat.S_ISDIR(opened.st_mode):
+            raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))
+        if not stat.S_ISREG(opened.st_mode):
+            raise OSError(errno.EINVAL, "It is a pipe or a device, not a regular file", str(path))
+        if limit is not None and opened.st_size > limit:
+            raise OSError(errno.EFBIG, f"It is longer than {limit // 1024 ** 2} MB, which no such file is", str(path))
+    except BaseException:
+        os.close(descriptor)
+        raise
+    return descriptor
+
+
+def small(path, flags: int) -> int:
+    """:func:`regular`, for a file that is read whole into memory: at most :data:`RECORD_LIMIT` bytes."""
+    return regular(path, flags, RECORD_LIMIT)
+
+
+def read_text(path, errors: str = "strict") -> str:
+    """The text of a store's own file, opened with :func:`small`.
+
+    :raises OSError: As :func:`regular`.
+    :raises UnicodeDecodeError: If it is not UTF-8.
+    """
+    with open(path, encoding="utf-8", errors=errors, opener=small) as f:
+        return f.read()
 
 
 def loads(text) -> Any:

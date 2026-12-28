@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -144,6 +145,10 @@ def _let_go(remove, path, _why) -> None:
     remove(path)
 
 
+class _StillRunning(BaseException):
+    """A command that waits for what does not come (:meth:`TestADamagedFile.test_a_stores_file_that_is_no_file_is_not_waited_on`)."""
+
+
 class TestADamagedFile:
     @pytest.mark.parametrize("name", FILES)
     @pytest.mark.parametrize("lines", [READS, WRITING], ids=["reads", "writes"])
@@ -193,6 +198,48 @@ class TestADamagedFile:
                 os.utime(file, ns=(times.st_atime_ns, times.st_mtime_ns))  # else a built file is not the one its build left
         assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])
 
+
+    @pytest.mark.skipif(not hasattr(signal, "SIGALRM"), reason="no pipe is a file there, and no signal stops a command that waits")
+    @pytest.mark.parametrize("name", ["record", "store", "note", "origins of up", "kept data", "kept index"])
+    def test_a_stores_file_that_is_no_file_is_not_waited_on(self, world, name, monkeypatch):
+        """Whoever writes to a shared store can put a pipe where a file was, or a link to /dev/zero, which filled the memory: what refuses
+        the one refuses the other (``test_jsonfile.py``), and only the first is safe to try here."""
+        monkeypatch.chdir(world.project)
+        for variable, value in world.env.items():
+            monkeypatch.setenv(variable, value)
+        if name.startswith("kept"):
+            folder = _record(world).parent.parent
+            files = [path for path in sorted(folder.rglob("*")) if path.is_file() and (path.name == "index.json") == (name == "kept index")]
+            file = next(path for path in files if name == "kept index" or path.suffix == ".parquet")
+        else:
+            file = _place(world, name)
+
+        def too_long(*_):
+            raise _StillRunning  # no Exception, which a command that passes over what it cannot read would catch, and wait again
+
+        before, wrong = signal.signal(signal.SIGALRM, too_long), []
+        aside = world.root / "aside"
+        file.rename(aside)
+        try:
+            os.mkfifo(file)
+            for line in ("ls", "store ls", "store verify", "store gc --dry-run", "store export acme/up --to there", "get-docs acme/up", "lock --check"):
+                signal.setitimer(signal.ITIMER_REAL, 5, 1)
+                try:
+                    result = CliRunner().invoke(main, line.split())
+                except _StillRunning:
+                    wrong.append(f"chartbook {line}: still running after 5 seconds")
+                    continue
+                finally:
+                    signal.setitimer(signal.ITIMER_REAL, 0)
+                if result.exception is not None and not isinstance(result.exception, SystemExit):
+                    wrong.append(f"chartbook {line}: {result.exception!r:.200}")
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, before)
+            file.unlink()
+            aside.rename(file)
+            shutil.rmtree(world.project / "there", ignore_errors=True)
+        assert not wrong, "\n".join(wrong)
 
     def test_a_snapshot_that_cannot_be_read_is_told_of_where_it_is_the_newest(self, world, monkeypatch):
         """An old one is in no list of the newest, and was warned of by every `ls` all the same."""

@@ -1082,7 +1082,7 @@ def _reflink(source: str, destination: str) -> None:
         import fcntl
 
         ficlone = 0x40049409  # FICLONE, from <linux/fs.h>
-        with open(source, "rb") as original, open(destination, "xb") as clone:
+        with open(source, "rb", opener=jsonfile.regular) as original, open(destination, "xb") as clone:
             fcntl.ioctl(clone.fileno(), ficlone, original.fileno())
         return
     raise OSError(errno.ENOTSUP, "no copy-on-write clone here", destination)
@@ -1162,7 +1162,7 @@ def _read_marker_document(marker: Path) -> dict:
     """
     for attempt in range(20):
         try:
-            with open(marker, encoding="utf-8-sig") as f:  # one written by hand may begin with a byte-order mark
+            with open(marker, encoding="utf-8-sig", opener=jsonfile.small) as f:  # one written by hand may begin with a byte-order mark
                 return jsonfile.load(f)
         except PermissionError:
             if os.name != "nt" or attempt == 19:
@@ -1483,7 +1483,7 @@ def read_root(stored: dict, note: str = "") -> Root:
 def _read_note(note: Path) -> Optional[Root]:
     """One note, read from its file; None if there is none, or it cannot be read."""
     try:
-        with open(note, encoding="utf-8") as f:
+        with open(note, encoding="utf-8", opener=jsonfile.small) as f:
             return read_root(jsonfile.record(f.read()), note.name)
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -1542,7 +1542,7 @@ def why_not_read(path: Path) -> str:
     store's does not, no more is known than that.
     """
     try:
-        with open(_any_length(path), encoding="utf-8") as f:
+        with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
             jsonfile.load(f)
     except OSError as error:
         return f"it cannot be opened ({error.strerror or error})"
@@ -2739,7 +2739,7 @@ def _record_detail(
             # A store never rewrites a record: one whose file changed since (a sync service's copy made again) is
             # read as it is now, and is not whole, which keeps `store gc` from its pipeline's folder
             whole = _record_stamp(path) == record.stamp
-            with open(_any_length(path), encoding="utf-8") as f:
+            with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
                 document = jsonfile.record(f.read())
             if document.get("schema") not in SNAPSHOT_SCHEMAS:
                 raise ValueError("a record of another version")
@@ -2791,7 +2791,7 @@ def read_kept_record(path: Path) -> KeptRecord:
             _read_records[str(path)] = found
             return found
     try:
-        with open(_any_length(path), encoding="utf-8") as f:
+        with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
             document = jsonfile.record(f.read())
     except (OSError, ValueError):
         document = None
@@ -2985,7 +2985,7 @@ def record_summary(path: Path, stamp: Optional[tuple], snapshot: bool = False) -
     if file is None:
         return None
     try:
-        with open(file, "rb") as f:
+        with open(file, "rb", opener=jsonfile.small) as f:
             summary = jsonfile.loads(f.readline())
             if snapshot and isinstance(summary, dict):
                 summary["snapshot"] = jsonfile.loads(f.readline()).get("snapshot")
@@ -3110,7 +3110,7 @@ def prune_summaries(store_root: Optional[Path] = None) -> int:
                 continue
             if not name.endswith(".json"):
                 continue
-            with open(entry.path, "rb") as f:
+            with open(entry.path, "rb", opener=jsonfile.small) as f:
                 try:
                     head = jsonfile.loads(f.readline())
                 except ValueError:
@@ -3219,7 +3219,7 @@ class FolderStore(Store):
             if ran_at is None or not os.path.isdir(_any_length(path)) or os.path.islink(_any_length(path)):
                 continue
             try:
-                with open(_any_length(path / TRASH_RECORD), encoding="utf-8") as f:
+                with open(_any_length(path / TRASH_RECORD), encoding="utf-8", opener=jsonfile.small) as f:
                     record = jsonfile.load(f)
                 record = record if isinstance(record, dict) else {}
             except (OSError, ValueError):
@@ -3484,13 +3484,13 @@ class FolderStore(Store):
                     if os.path.isfile(_any_length(cleared)):
                         _remove_file(Path(_any_length(cleared)))
         for source, target in merged:
-            with open(_any_length(source), encoding="utf-8") as f:
+            with open(_any_length(source), encoding="utf-8", opener=jsonfile.small) as f:
                 theirs = [line for line in f.read().splitlines() if line]
-            with open(_any_length(target), encoding="utf-8") as f:
+            with open(_any_length(target), encoding="utf-8", opener=jsonfile.small) as f:
                 known = set(f.read().splitlines())
             more = [line for line in dict.fromkeys(theirs) if line not in known]
             if more:
-                with open(_any_length(target), "rb") as f:
+                with open(_any_length(target), "rb", opener=jsonfile.small) as f:
                     ends = f.read().endswith(b"\n") or os.path.getsize(_any_length(target)) == 0
                 with open(_any_length(target), "a", encoding="utf-8", newline="\n") as f:
                     f.write(("" if ends else "\n") + "".join(line + "\n" for line in more))
@@ -3563,7 +3563,7 @@ class FolderStore(Store):
             if target.name != RECORD_FILE or target.parent.name != OWN_DIR:
                 continue
             try:
-                document = jsonfile.loads(Path(_any_length(source)).read_text(encoding="utf-8"))
+                document = jsonfile.loads(jsonfile.read_text(_any_length(source)))
             except (OSError, ValueError):
                 continue
             found = _increment_of(target.parent.parent, document) if isinstance(document, dict) else None
@@ -4002,7 +4002,7 @@ class FolderStore(Store):
                 if now - note.stat().st_mtime > PENDING_FOLDER_SECONDS:
                     continue
                 # A last line cut in the middle of a letter is of no use, and the ones before it are
-                for line in note.read_text(encoding="utf-8", errors="replace").splitlines():
+                for line in jsonfile.read_text(note, errors="replace").splitlines():
                     if line.startswith(FOLDER_MARK):
                         folders.add(str(self.root / line[len(FOLDER_MARK):]))
                     elif line:
@@ -4206,7 +4206,7 @@ class FolderStore(Store):
         _check_length(note)
         note.parent.mkdir(parents=True, exist_ok=True)
         try:
-            known = note.read_text(encoding="utf-8", errors="replace").splitlines()
+            known = jsonfile.read_text(note, errors="replace").splitlines()
         except FileNotFoundError:
             known = []
         if top not in known:
@@ -4215,7 +4215,7 @@ class FolderStore(Store):
 
     def origins(self, commit: str, name: str) -> list[str]:
         try:
-            return [line for line in self.origins_file(commit, name).read_text(encoding="utf-8", errors="replace").splitlines() if line]
+            return [line for line in jsonfile.read_text(self.origins_file(commit, name), errors="replace").splitlines() if line]
         except FileNotFoundError:
             return []
 
@@ -4678,7 +4678,7 @@ class FolderStore(Store):
         note.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps(root_document(root), indent=1) + "\n"
         with contextlib.suppress(OSError, ValueError):
-            if note.read_text(encoding="utf-8") == text:
+            if jsonfile.read_text(note) == text:
                 return  # a note says the day, and each run writes it: in a synced folder every write is sent to everyone
         _write_whole(note, text)
 
@@ -4688,7 +4688,7 @@ class FolderStore(Store):
     def root_unread(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> str:
         note = self.roots_path() / root_name(lockfile, this_machine(create=False) if machine is None else machine)
         try:
-            with open(note, encoding="utf-8") as f:
+            with open(note, encoding="utf-8", opener=jsonfile.small) as f:
                 read_root(jsonfile.record(f.read()), note.name)
         except FileNotFoundError:
             return ""
@@ -4788,7 +4788,7 @@ class FolderStore(Store):
         found = []
         for note in (directory / name for name in names):
             try:
-                with open(note, encoding="utf-8") as f:
+                with open(note, encoding="utf-8", opener=jsonfile.small) as f:
                     found.append(read_root(jsonfile.record(f.read()), note.name))
             except (OSError, ValueError, KeyError, TypeError) as error:
                 raise StoreError(self._unread_said(note, error)) from None

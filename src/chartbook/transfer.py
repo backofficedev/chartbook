@@ -115,7 +115,7 @@ def copy_snapshot(taken, source, target, complete=False, whole=None, decides=Fal
                 raise NotWholeThere(taken, target, held.path, problems)
             whole.add(str(held.path))
             return held.path
-    document = jsonfile.loads(Path(_any_length(taken.path)).read_text(encoding="utf-8"))
+    document = jsonfile.loads(jsonfile.read_text(_any_length(taken.path)))
     # Where the target decides, its kind is said once every file of it is put, as for the store it was made in
     by_rule = (
         decides and not complete and document.get("made_by", "snapshot") == "snapshot"

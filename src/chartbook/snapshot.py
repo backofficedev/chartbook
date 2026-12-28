@@ -1970,7 +1970,7 @@ def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
     if document is None:
         try:
             # In the form Windows takes whatever its length: a record another machine wrote may be past this one's limit
-            with open(_any_length(path), encoding="utf-8") as f:
+            with open(_any_length(path), encoding="utf-8", opener=jsonfile.small) as f:
                 document = jsonfile.record(f.read())
         except (OSError, ValueError) as error:
             # Not JSON, or not readable: in a store a sync service keeps, a file
@@ -3502,7 +3502,7 @@ def _count(path: Path, made_at: Optional[str] = None) -> int:
 
         folder = path.parent.parent.name
         try:
-            made = made_at if made_at is not None else jsonfile.loads(path.read_text(encoding="utf-8")).get("made_at", "")
+            made = made_at if made_at is not None else jsonfile.loads(jsonfile.read_text(path)).get("made_at", "")
             later = datetime.strptime(folder[:18], "%Y-%m-%dT%H%M%SZ") - datetime.strptime(made[:19], "%Y-%m-%dT%H:%M:%S")
         except (OSError, ValueError, AttributeError, TypeError):
             return 1
@@ -4068,7 +4068,7 @@ def _inputs(directory: Path, stood_in: Optional[dict] = None) -> list:
         from chartbook import tomlfile
 
         # Read raw JSON so legacy v1 lockfiles preserve their original pinned_hash verbatim
-        with open(lockfile, "rb") as f:
+        with open(lockfile, "rb", opener=jsonfile.regular) as f:
             document = jsonfile.loads(tomlfile.text_of(f.read(), lockfile))
         if isinstance(document.get("inputs"), dict):
             deps = document["inputs"].get("dependencies") or []
@@ -5959,7 +5959,7 @@ def _markdown_pictures(directory: Path, raw: dict) -> set:
             return
         try:
             if (directory / plain).is_file() and (directory / plain).stat().st_size <= _NOTEBOOK_READ_LIMIT:
-                texts.append(((directory / plain).read_text(encoding="utf-8", errors="replace"), directory / plain))
+                texts.append((jsonfile.read_text(directory / plain, errors="replace"), directory / plain))
         except OSError:
             pass
 
@@ -7940,7 +7940,7 @@ def _tags_of_its_manifest(taken: Snapshot, store: Store) -> dict:
     file = _kept_tags_file(taken)
     if file is not None:
         with contextlib.suppress(OSError, ValueError, TypeError, RecursionError):
-            kept = jsonfile.loads(file.read_text(encoding="utf-8"))
+            kept = jsonfile.loads(jsonfile.read_text(file))
             if isinstance(kept, list) and all(
                 isinstance(kind, str) and isinstance(name, str) and all(isinstance(tag, str) for tag in tags) for kind, name, tags in kept
             ):

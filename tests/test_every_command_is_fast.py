@@ -49,6 +49,7 @@ where = json.loads(os.environ["PROBE_WHERE"])
 counts = {name: 0 for name in where}
 counts.update(programs=0, git=0, stats=0)
 started = []
+opening = [None]
 def place(path):
     try:
         path = os.path.normcase(os.path.abspath(os.fsdecode(path)))
@@ -57,8 +58,11 @@ def place(path):
     return next((name for name, folder in where.items() if path.startswith(folder)), None)
 def hook(event, args):
     if event in ("open", "os.listdir", "os.scandir") and args and not isinstance(args[0], int):
+        # An open() that is given an opener tells of two: itself, and the opener's os.open, whose mode is None. It is one
+        again = event == "open" and args[1] is None and opening[0] == args[0]
+        opening[0] = args[0] if event == "open" and args[1] is not None else None
         name = place(args[0] if args[0] is not None else ".")
-        if name:
+        if name and not again:
             counts[name] += 1
     elif event == "subprocess.Popen":
         words = args[1] if isinstance(args[1], (list, tuple)) else re.findall(r'"[^"]*"|\\S+', str(args[1]))  # Windows gives one line

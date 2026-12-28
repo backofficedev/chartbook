@@ -24,6 +24,8 @@ from typing import Any, BinaryIO, Optional, Union
 
 import tomli
 
+from chartbook import jsonfile
+
 #: The byte-order mark, as text: what a UTF-8 file that begins with ``EF BB BF`` decodes to first.
 BOM = "﻿"
 
@@ -73,7 +75,7 @@ def read_text(path: Union[str, Path]) -> str:
     :raises OSError: If it cannot be opened.
     :raises NotUtf8Error: If it is not UTF-8 text.
     """
-    with open(path, "rb") as f:
+    with open(path, "rb", opener=jsonfile.small) as f:
         return text_of(f.read(), path)
 
 
@@ -113,7 +115,7 @@ def read(path: Union[str, Path]) -> dict[str, Any]:
     :raises NotUtf8Error: If it is not UTF-8 text.
     :raises TOMLDecodeError: If it is not TOML.
     """
-    with open(path, "rb") as f:
+    with open(path, "rb", opener=jsonfile.small) as f:
         return load(f, path)
 
 

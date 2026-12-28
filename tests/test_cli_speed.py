@@ -228,6 +228,7 @@ def _count_cli_io(store_dir: Path, args: list[str]) -> tuple[int, str, Counter]:
     _clear_caches()
     store_prefix = os.path.normcase(os.path.abspath(store_dir))
     counts: Counter = Counter()
+    opening: list = []
 
     real_open = builtins.open
     real_os_open = os.open
@@ -258,10 +259,14 @@ def _count_cli_io(store_dir: Path, args: list[str]) -> tuple[int, str, Counter]:
                 counts["open_index"] += 1
             else:
                 counts["open_other"] += 1
-        return real_open(file, *a, **kw)
+        opening.append(file)  # one open, though it is given an opener, which calls os.open
+        try:
+            return real_open(file, *a, **kw)
+        finally:
+            opening.pop()
 
     def wrap_os_open(path, *a, **kw):
-        if _in_store(path):
+        if not opening and _in_store(path):
             name = os.path.basename(os.fspath(path))
             if name == "snapshot.json":
                 counts["open_snapshot"] += 1

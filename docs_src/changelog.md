@@ -226,6 +226,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook store gc --undo` puts nothing back through a link that leads out of the store.
 - `chartbook search` says so where two repositories have snapshots under one ID. It printed a traceback.
 - **`chartbook store gc` no longer gets slow with the square of the store.** For each pipeline, and for each snapshot it cleared, it read every record of the store again. With 300 pipelines `--dry-run` took 10 s and takes 1 s, and clearing 1,000 snapshots took 32 s and takes 10 s; in a synced or network folder each of those reads is slow.
+- A pipe in place of a file in a shared store no longer makes a command wait for ever, nor does a link to a device (`/dev/zero`) in place of a snapshot's record, a note or `store.json` fill the memory: such a file is said to be no regular file, as one that cannot be read is. `chartbook store import` refuses a snapshot with such a record and names it, where it passed over it.
 
 ## [0.8.0] - 2026-12-24
 

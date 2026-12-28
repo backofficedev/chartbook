@@ -82,7 +82,7 @@ def _records_in(folder: Path) -> list[KeptRecord]:
     found = []
     for snapshot in sorted(p for p in folder.iterdir() if p.is_dir() and is_snapshot_folder(p.name)):
         path = snapshot / OWN_DIR / RECORD_FILE
-        if os.path.isfile(_any_length(path)):  # a record past Windows' limit is there too
+        if os.path.lexists(_any_length(path)):  # a record past Windows' limit is there too; one that is no file is refused, and said
             found.append(read_kept_record(path))
     return sorted(found, key=lambda record: (record.made_at, record.folder.name))
 
@@ -176,7 +176,7 @@ def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[s
             done.refused.append((what, why))
             continue
         try:
-            document = jsonfile.loads(Path(_any_length(record.path)).read_text(encoding="utf-8"))
+            document = jsonfile.loads(jsonfile.read_text(_any_length(record.path)))
         except (OSError, ValueError) as error:
             done.refused.append((what, f"its record cannot be read: {error}"))
             continue
@@ -201,7 +201,7 @@ def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[s
                 pending.discard()
                 pending = into.begin(record.pipeline, record.commit, record.made_at)
                 done.size_bytes = counted  # what the increment had counted is counted once
-                document = jsonfile.loads(Path(_any_length(record.path)).read_text(encoding="utf-8"))
+                document = jsonfile.loads(jsonfile.read_text(_any_length(record.path)))
                 why = _copy_parts(document, record, pending, done, allow_held=isinstance(error, PathTooLongError))
                 if why is None:
                     pending.write(document)
@@ -224,7 +224,7 @@ def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[s
 
 def _logical_document(path: Path) -> dict:
     """A snapshot record without storage-layout fields (top-level and per-part ``stored``)."""
-    raw = jsonfile.loads(Path(_any_length(path)).read_text(encoding="utf-8"))
+    raw = jsonfile.loads(jsonfile.read_text(_any_length(path)))
     if not isinstance(raw, dict):
         raise ValueError("record is not a JSON object")
     raw.pop("stored", None)

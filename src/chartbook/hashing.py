@@ -202,7 +202,7 @@ def format_hash(hex_digest: str) -> str:
 def _file_hex(path: Path) -> str:
     """SHA-256 of a file's bytes, as hex, read in chunks."""
     digest = hashlib.sha256()
-    with open(path, "rb") as f:
+    with open(path, "rb", opener=jsonfile.regular) as f:
         while chunk := f.read(_CHUNK_SIZE):
             digest.update(chunk)
     return digest.hexdigest()

@@ -625,7 +625,8 @@ class Stores:
                 found.append(path)
                 continue
             try:
-                content = Path(_any_length(path)).read_bytes()
+                with open(_any_length(path), "rb", opener=jsonfile.small) as f:
+                    content = f.read()
                 try:
                     document = jsonfile.loads(content)
                     if isinstance(document, dict):

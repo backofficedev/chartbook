@@ -170,6 +170,28 @@ def test_json_is_read_by_its_own_reader():
     assert not wrong, "\n".join(wrong)
 
 
+#: What reads the files of a store, which whoever shares it can write
+_READS_A_STORE = ("store.py", "snapshot.py", "multi_store.py", "sharing.py", "transfer.py", "tomlfile.py", "jsonfile.py")
+
+
+def test_a_stores_file_is_opened_as_a_regular_file_or_not_at_all():
+    """In place of a record in a shared store, a pipe was waited on for ever, and a link to a device filled the memory: 16 GB in seconds."""
+    wrong = []
+    for path, node in _calls():
+        name = ast.unparse(node.func)
+        if path.name not in _READS_A_STORE or path.parent.name != "chartbook" or not (name == "open" or name.endswith((".read_text", ".read_bytes"))):
+            continue
+        if name == "open":
+            mode = next((one for one in [*node.args[1:2], *(word.value for word in node.keywords if word.arg == "mode")]), None)
+            reads = mode is None or (isinstance(mode, ast.Constant) and mode.value in ("r", "rb", "rt"))
+            opener = next((ast.unparse(word.value) for word in node.keywords if word.arg == "opener"), "")
+            if reads and opener not in ("small", "jsonfile.small", "jsonfile.regular"):
+                wrong.append(_at(path, node) + ": give it `opener=jsonfile.small`, or `jsonfile.regular` where it is read in parts")
+        elif name != "open" and name not in ("jsonfile.read_text", "tomlfile.read_text"):
+            wrong.append(_at(path, node) + ": read it with `jsonfile.read_text`, or `open(..., opener=jsonfile.small)`")
+    assert not wrong, "\n".join(wrong)
+
+
 # --- What ChartBook tells a person to type --------------------------------------
 
 #: Written in backticks, on one line or folded over two: `chartbook store add NAME FOLDER`
