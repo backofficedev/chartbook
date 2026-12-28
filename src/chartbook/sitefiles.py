@@ -1449,6 +1449,15 @@ def _a_site_page(relative: Path) -> bool:
     return True
 
 
+def site_notebook(site_folder: str, relative: str) -> Optional[str]:
+    """The page of a notebook of the site folder, by its path there: that path, or None where the site has no such page (:func:`copy_site_pages`)."""
+    try:
+        here = not relative.startswith("../") and _a_site_page(Path(relative)) and (Path(site_folder) / relative).is_file()
+    except (OSError, ValueError):
+        return None
+    return relative if here and not untrusted_source() else None
+
+
 #: The pages Sphinx writes at a site's root itself; a site page by one of these names would be replaced.
 SPHINX_OWN_PAGES = frozenset({"search", "genindex", "py-modindex"})
 
