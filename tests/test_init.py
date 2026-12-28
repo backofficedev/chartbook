@@ -805,6 +805,13 @@ class TestRenderingSaysWhatWentWrong:
             scaffold._refuse_names_the_site_does_not_take({"project_name": "Rates", "author_name": "Ann", **answers}, asked=False)
         assert instead in str(raised.value) and "question" not in str(raised.value)
 
+    @pytest.mark.parametrize("name", ["{{ x", "Rates {{ 1 + 1 }}", "a {% b"])
+    def test_a_name_given_is_not_read_as_part_of_the_template(self, tmp_path, name):
+        """`--name "{{ x"` ended in jinja2's traceback, and `Rates {{ 1 + 1 }}` was made as "Rates 2"."""
+        with pytest.raises(scaffold.ScaffoldError, match="is read by the project's template"):
+            scaffold.render(tmp_path, no_input=True, answers={"project_name": name})
+        assert list(tmp_path.iterdir()) == []
+
     @pytest.mark.parametrize("folder", ["Rates Study", "a/b", "/abs/name", "2024_rates", "beta_𝛽", ""])
     def test_a_folder_name_it_does_not_take_leaves_nothing(self, tmp_path, folder):
         """`a/b` left a folder `a`, and `/abs/name` ended in a traceback."""

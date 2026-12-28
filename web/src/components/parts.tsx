@@ -115,7 +115,7 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
               )}
               {hover === c.name && (
                 <div className="tnum pointer-events-none absolute -top-8 right-0 z-10 whitespace-nowrap rounded-md border border-line bg-surface px-2 py-1 text-[11.5px] text-ink shadow-pop">
-                  {c.start == null ? "No values" : <>{Math.round(c.fill * 100)}% filled · last value {fmtDataDate(c.last)}</>}
+                  {c.start == null ? (c.fill > 0 ? `${Math.round(c.fill * 100)}% filled · only in rows with no date` : "No values") : <>{Math.round(c.fill * 100)}% filled · last value {fmtDataDate(c.last)}</>}
                 </div>
               )}
             </div>

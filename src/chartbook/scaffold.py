@@ -428,6 +428,8 @@ def render(
             for key, value in context["cookiecutter"].items():
                 if isinstance(value, str) and not key.startswith("_"):
                     context["cookiecutter"][key] = _of_one_line(value)
+            # What was given, before cookiecutter fills in the rest: it would read a brace in it as part of the template
+            _refuse_names_the_site_does_not_take({key: context["cookiecutter"][key] for key in answers or {} if key in context["cookiecutter"]}, asked=not no_input)
             with _answers_of_one_line():
                 context["cookiecutter"] = prompt_for_config(context, no_input)
             _refuse_names_the_site_does_not_take(context["cookiecutter"], asked=not no_input)

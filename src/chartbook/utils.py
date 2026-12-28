@@ -529,18 +529,21 @@ def most_recent_valid_datapoints(
     schema = frame.collect_schema()
     date_expr = formats._this_column(date_col)
     kind = schema[date_col]
+    other_cols = [col for col in schema if col != date_col]
+    if not other_cols:
+        return "N/A", "N/A"
     if kind == pl.String:  # text dates, as a CSV has them
         dates_of = text_dates(frame.select(formats._this_column(date_col)).collect().to_series().alias("dates"))
         if dates_of is None:
             return "N/A", "N/A"
-        frame = frame.collect().with_columns(dates_of.alias(date_col)).lazy()
+        # Beside the dates, whether each row has a value in each column, which is all that is asked of the others
+        frame = frame.select(
+            [pl.when(formats._this_column(col).is_not_null()).then(True).alias(col) for col in other_cols]
+        ).collect(engine="streaming").with_columns(dates_of.alias(date_col)).lazy()
     elif kind.base_type() not in (pl.Date, pl.Datetime):
         return "N/A", "N/A"  # 20200131, as a number, is no count of microseconds; nor is a time of day or a length of time a date
     elif kind != pl.Datetime:
         date_expr = date_expr.cast(pl.Datetime, strict=False)
-    other_cols = [col for col in schema if col != date_col]
-    if not other_cols:
-        return "N/A", "N/A"
     latest = frame.select(
         [date_expr.filter(formats._this_column(col).is_not_null()).max().alias(col) for col in other_cols]
     ).collect(engine="streaming")
