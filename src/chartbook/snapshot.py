@@ -98,7 +98,7 @@ import sys
 import subprocess
 import unicodedata
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
@@ -7219,6 +7219,65 @@ def version_to_restore(
     return found, f"{lacked}, so this is the newest one. {why}".strip(), False
 
 
+def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping) -> list:
+    """The same snapshots, with an asset of theirs under the name chartbook.toml gives it now, where no snapshot has that name yet.
+
+    So a costly output that was renamed is found where it is missing from
+    the disk, and is not made again: in a clone made after the rename,
+    say, where the store has it under its old name only. It is the one of
+    its kind that the manifest declares no more, and that has its path, or
+    the bytes chartbook.lock has for it. Its record then says what it was
+    called, as ``formerly``.
+    """
+    from chartbook.lock import LockError
+
+    built = {name for taken in snapshots for name, record in taken.assets.items() if isinstance(record, dict) and record.get("content_hash")}
+    declared = {str(local): path for local, path, _ in declared_files(directory)}
+    new = {name: path for name, path in declared.items() if name not in built and structured_table_entry(raw, name) is None}
+    gone = {name for name in built if name not in declared and not _in_the_manifest(raw, name)}
+    if not new or not gone:
+        return snapshots
+    try:
+        locked = {name: one.record.get("content_hash") for name, one in locked_outputs(directory, raw).items()}
+    except (LockError, OSError, ValueError):
+        locked = {}  # said by what reads the lockfile next
+    called = {}
+    for name, path in new.items():
+        for taken in reversed(snapshots):
+            found = sorted(
+                old for old in gone if old.rpartition("/")[0] == name.rpartition("/")[0] and (record := taken.assets.get(old) or {}).get("content_hash")
+                and (record["content_hash"] == locked.get(name) or _same_path((record.get("location") or {}).get("path"), path))
+            )
+            if found:
+                called[name] = found[0]
+                break
+    if not called:
+        return snapshots
+    return [
+        replace(taken, assets={**taken.assets, **{
+            name: {**taken.assets[old], "formerly": old} for name, old in called.items() if isinstance(taken.assets.get(old), dict)
+        }})
+        for taken in snapshots
+    ]
+
+
+def _same_path(one: object, other: str) -> bool:
+    """Whether two declared paths are of one place in the pipeline's folder."""
+    return isinstance(one, str) and safe_relative(one) is not None and safe_relative(one) == safe_relative(other)
+
+
+def _in_the_manifest(raw: Mapping, name: str) -> bool:
+    """Whether the manifest declares an asset, by its reference within the pipeline."""
+    kind, _, own = name.rpartition("/")
+    return own in (raw.get(KIND_TABLES.get(kind or "dataframe", "")) or {})
+
+
+def formerly_said(taken: Snapshot, name: str) -> str:
+    """What a snapshot calls an asset that was renamed since (:func:`by_the_names_of_now`), in a sentence; empty for any other."""
+    old = (taken.assets.get(name) or {}).get("formerly")
+    return f"It is called {old} there, its name before." if old else ""
+
+
 class KeptOtherwise(NamedTuple):
     """A ``keep = true`` output that is on disk in another version than this branch's, which the store has."""
 
@@ -7514,7 +7573,7 @@ def restore(
             # A structured table is its data file and the display file and preview drawn from it: each part
             # missing is put back at the path the manifest declares for it now
             if snapshots is None and missing_table_parts(directory, table_entry):
-                snapshots, line = history(directory, store), history_line(directory)
+                snapshots, line = by_the_names_of_now(history(directory, store), directory, raw), history_line(directory)
             _restore_table(name, table_entry, directory, store, snapshots or [], report, asked=names is not None, pipeline=pipeline, line=line)
             continue
         if name in in_source:
@@ -7572,7 +7631,7 @@ def restore(
         if goes != directory and goes.is_dir():
             _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
-            snapshots, line = history(directory, store), history_line(directory)
+            snapshots, line = by_the_names_of_now(history(directory, store), directory, raw), history_line(directory)
         if preview_only:
             _restore_preview(name, path, absolute, p_rel_to_restore, directory, store, snapshots, report)
             continue
@@ -7647,6 +7706,7 @@ def restore(
             drawn = _preview_companion(record, p_on_disk)
             if drawn is not None and not _holds(Path(os.path.normpath(directory / p_on_disk)), drawn["content_hash"]):
                 why = f"{why} Its preview on disk, {p_on_disk}, is not the one this version was kept with: the build draws it again.".strip()
+        why = f"{formerly_said(holder, name)} {why}".strip()
         if why:
             report.remarks[name] = why
         size = record.get("size_bytes")

@@ -311,7 +311,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     pipeline = ""
     try:
         pipeline = snapshots.pipeline_in(directory)
-        history = snapshots.history(directory, store)
+        history = snapshots.by_the_names_of_now(snapshots.history(directory, store), directory, raw)
         line = snapshots.history_line(directory)
     except snapshots.SnapshotError:
         # In no repository, or one with no commit yet: it has no snapshots. But a record that cannot be read may hold one
@@ -1980,6 +1980,7 @@ def run(
                     f"{step.id}: {name} is kept, and {where}. The store has its version "
                     f"from {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC"
                     + (f", in another format than {MANIFEST_NAME} gives it now, so it is not put back." if other else ".")
+                    + (f" {before}" if (before := snapshots.formerly_said(taken, name)) else "")
                 )
                 if other:
                     continue

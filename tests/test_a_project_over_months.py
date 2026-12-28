@@ -110,8 +110,8 @@ def _git(folder: Path, *words: str) -> str:
     return done.stdout.strip()
 
 
-class TestAKeptOutputOfAnotherBranch:
-    """A build leaves a kept output that is there, so after a switch of branches it is the other branch's: said, and no commit is said to have made it."""
+class _Builds:
+    """A project whose build makes what is not there."""
 
     BUILD = (
         "import pathlib\n"
@@ -134,6 +134,10 @@ class TestAKeptOutputOfAnotherBranch:
         _git(folder, "commit", "--allow-empty", "-qm", "lock")
         told = _chartbook(folder, "snapshot")
         assert told.exit_code == 0, told.output
+
+
+class TestAKeptOutputOfAnotherBranch(_Builds):
+    """A build leaves a kept output that is there, so after a switch of branches it is the other branch's: said, and no commit is said to have made it."""
 
     def _project(self, work: Path, **tables) -> Path:
         """On ``main``, with the kept files that ``side`` made: each branch has a snapshot of its own."""
@@ -218,3 +222,55 @@ class TestAKeptOutputOfAnotherBranch:
     def test_restore_of_one_that_is_on_disk_says_how(self, model):
         told = _chartbook(model, "restore", "model/m")
         assert "delete the file, and type this again" in told.output, told.output
+
+
+class TestAKeptOutputByAnotherName(_Builds):
+    """The store has a costly output under the name it was made by: one that is renamed, and is not on disk, is not made again."""
+
+    @pytest.fixture
+    def renamed(self, work):
+        """A clone made after a kept output was renamed, by its name, its path or both; nothing was snapshotted since."""
+        def make(table: str, name: str, now: str, path: str) -> Path:
+            folder = _project(work / "p", {
+                "project": {"id": "acme/p"}, "scripts": {"build": f'"{Path(sys.executable).as_posix()}" build.py'},
+                table: {name: {"path": f"./_o/{path}", "keep": True, **({"aliases": {}} if table == "models" else {})}},
+            }, "/_o/\n")
+            (folder / "build.py").write_text(self.BUILD, encoding="utf-8", newline="\n")
+            self._built(folder, "one", "y")
+            text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+            (folder / "chartbook.toml").write_text(text.replace(f"{table}.{name}", f"{table}.{now}"), encoding="utf-8", newline="\n")
+            told = _chartbook(folder, "run")
+            assert told.exit_code == 0, told.output
+            assert _chartbook(folder, "lock", "outputs", "--update").exit_code == 0
+            _commit(folder)
+            clone = work / "clone"
+            subprocess.run(["git", "clone", "-q", str(folder), str(clone)], check=True, capture_output=True)
+            return clone
+        return make
+
+    @pytest.mark.parametrize("table, name, now, path", [("models", "m", "forecaster", "m.bin"), ("dataframes", "d", "rates", "d.csv")])
+    def test_the_run_stops_and_restore_puts_it_back(self, renamed, table, name, now, path):
+        clone = renamed(table, name, now, path)
+        old, new = (f"model/{name}", f"model/{now}") if table == "models" else (name, now)
+        told = _chartbook(clone, "run")
+        assert told.exit_code == 1 and f"{new} is kept, and is not on disk" in told.output, told.output
+        assert f"It is called {old} there, its name before." in told.output
+        assert not (clone / "_o").exists()
+        back = _chartbook(clone, "restore")
+        assert back.exit_code == 0 and f"It is called {old} there, its name before." in back.output, back.output
+        assert (clone / "_o" / path).exists()
+        assert _chartbook(clone, "run").exit_code == 0
+        assert _chartbook(clone, "snapshot").exit_code == 0
+
+    def test_one_of_another_path_is_found_by_the_lock(self, renamed):
+        clone = renamed("dataframes", "d", "rates", "d.csv")
+        text = (clone / "chartbook.toml").read_text(encoding="utf-8")
+        (clone / "chartbook.toml").write_text(text.replace("d.csv", "rates.csv"), encoding="utf-8", newline="\n")
+        assert _chartbook(clone, "restore").exit_code == 0
+        assert (clone / "_o" / "rates.csv").exists()
+
+    def test_one_that_is_new_is_made(self, renamed):
+        clone = renamed("models", "m", "forecaster", "m.bin")
+        text = (clone / "chartbook.toml").read_text(encoding="utf-8")
+        (clone / "chartbook.toml").write_text(text.replace("./_o/m.bin", "./_o/other.bin"), encoding="utf-8", newline="\n")
+        assert "is kept, and is not on disk" not in _chartbook(clone, "run").output

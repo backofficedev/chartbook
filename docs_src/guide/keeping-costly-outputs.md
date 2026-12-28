@@ -28,6 +28,8 @@ To make it again, which the build does:
   chartbook run --remake
 ```
 
+After you rename the output, the store has it under its old name until your next snapshot. The run stops for it all the same, and `chartbook restore` finds it, by its path or by the bytes that `chartbook.lock` has for it.
+
 The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again.
 
 ## 2. Restore on a fresh clone

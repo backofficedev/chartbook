@@ -135,6 +135,11 @@ it. doit skips a task whose targets exist and whose inputs it has seen before; o
 has seen nothing and runs the task anyway. The guide gives the recipe for a costly task: targets,
 `uptodate: [True]` and no `file_dep`, so that it runs only when its file is missing.
 
+A renamed asset is in no snapshot by its new name until the next one. It is taken for the one of its kind that the
+manifest declares no more and that has its path, or the bytes `chartbook.lock` has for it, and what is printed says what
+it was called (*2026-12-28; before, a clone made after a rename built the costly output again, with nothing said*). One
+whose name and path both changed, and that is not locked, cannot be told from a new one.
+
 ## After a switch of branches
 
 *2026-12-28.* A kept output is made once and a build leaves the file that is there, so after `git checkout main` it is
