@@ -345,11 +345,11 @@ def add_it(directory: Union[str, Path], python: Union[str, Path]) -> str:
     return line_in(os.path.dirname(there) if os.path.basename(there) in ("bin", "Scripts") else there)
 
 
-def client_version(prefix: Union[str, Path]) -> Optional[str]:
-    """The version of the ``chartbook`` package in an environment, told by its files; None where it has none, or two."""
-    here = Path(prefix)
-    found = [*here.glob("lib/python*/site-packages/chartbook-*.dist-info"), *here.glob("Lib/site-packages/chartbook-*.dist-info")]
-    return found[0].name[len("chartbook-"):-len(".dist-info")] if len(found) == 1 else None
+def client_version(prefix: Union[str, Path], package: str = "chartbook") -> Optional[str]:
+    """The version of the ``chartbook`` package in an environment, or of the tool's, told by its files; None where it has none, or two."""
+    here, begins = Path(prefix), package.replace("-", "_") + "-"
+    found = [*here.glob(f"lib/python*/site-packages/{begins}*.dist-info"), *here.glob(f"Lib/site-packages/{begins}*.dist-info")]
+    return found[0].name[len(begins):-len(".dist-info")] if len(found) == 1 else None
 
 
 def locked_clients(prefix: Union[str, Path]) -> list:

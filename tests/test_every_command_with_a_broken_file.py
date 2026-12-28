@@ -281,7 +281,7 @@ def test_all_json_is_read_through_the_one_reader():
     source = Path(chartbook.__file__).parent
     wrong = []
     for path in sorted(source.rglob("*.py")):
-        if path.name == "jsonfile.py":
+        if path.name in ("jsonfile.py", "_newer.py"):  # the second runs with nothing of ChartBook around it, and passes over whatever is raised
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or node.func.attr not in ("load", "loads"):

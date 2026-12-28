@@ -4,6 +4,8 @@ import json
 import os
 import sys
 
+from pathlib import Path
+
 import chartbook_cli
 import pytest
 
@@ -314,6 +316,45 @@ def test_a_project_of_a_later_one_upgrades_the_tool(asked, said):
     with pytest.raises(manifest.RequiresChartbookError) as raised:
         manifest.require_chartbook({"project": {"requires_chartbook": asked}})
     assert str(raised.value) == f"this project {said.format(v=__version__)}"
+
+
+class TestAProjectKeptAtAnEarlierOne:
+    """`uv tool install "chartbook-cli>=0.8.5,<0.9.0.dev0"` typed for one project made the tool too old for the next, which said to upgrade it."""
+
+    KEPT = ">=0.9.0.dev0,<0.10"
+
+    @pytest.fixture
+    def folder(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("chartbook.__about__.__version__", "0.10.0")
+        monkeypatch.setattr(_installs, "is_a_tool", lambda environment="": True)
+        return tmp_path
+
+    def _said(self, asked=KEPT):
+        with pytest.raises(manifest.RequiresChartbookError) as raised:
+            manifest.require_chartbook({"project": {"requires_chartbook": asked}}, "chartbook.toml")
+        return str(raised.value).partition("\n")[2]
+
+    def test_it_goes_in_the_projects_own_environment_with_its_command(self, folder, monkeypatch):
+        assert self._said() == f'Activate the environment of that project, and install one there.\nInstall: pip install "chartbook-cli{self.KEPT}"'
+        monkeypatch.setattr(_installs, "uv_project", UV_PROJECT)
+        (folder / "uv.lock").write_text("version = 1\n", encoding="utf-8", newline="\n")
+        assert self._said() == f'Install: uv add "chartbook-cli{self.KEPT}"\nThen, in place of chartbook, type: uv run chartbook'
+
+    def test_the_client_alone_is_not_the_command(self, folder):
+        """Its `chartbook` starts the tool that is too late, and says this again."""
+        command = Path(_launcher.command_in(str(folder / ".venv")))
+        command.parent.mkdir(parents=True)
+        command.write_text("", encoding="utf-8", newline="\n")
+        packages = folder / ".venv" / ("Lib/site-packages" if sys.platform == "win32" else "lib/python3.12/site-packages")
+        (packages / "chartbook-0.9.2.dist-info").mkdir(parents=True)
+        assert "chartbook-cli" in self._said()
+        (packages / "chartbook_cli-0.9.2.dist-info").mkdir()
+        assert self._said() == f"Its own environment has 0.9.2. In place of chartbook, type: {os.path.relpath(command, folder)}"
+
+    @pytest.mark.parametrize("asked", [">=0.11", "==0.12.*", "!=0.10.0"])
+    def test_one_that_a_later_tool_meets_is_as_it_was(self, folder, asked):
+        assert "type:" not in self._said(asked) and "that project" not in self._said(asked)
 
 
 class TestAProjectKeptBefore09:

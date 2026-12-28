@@ -212,7 +212,7 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         what = "names no version" if value.strip() in ("", ",") else "is not a version specifier"
         raise ValueError(f"{where}: requires_chartbook = {shown!r} {what}. {hint}") from None
     if not met:
-        how = _an_earlier_one(value, source) if _is_before_the_tool(value) else _another_one(value)
+        how = _an_earlier_one(value, source) if _is_before_the_tool(value) or _is_for_the_project_alone(value, source) else _another_one(value)
         raise RequiresChartbookError.of(_whose(source), f"{_in_words(value)}, and this is {__version__}.\n{how}")
 
 
@@ -271,13 +271,12 @@ def _is_before_the_tool(value: str) -> bool:
     return any(wanted.contains(v) for v in _versions_before("0.9.0")) and not any(wanted.contains(v) for v in later)
 
 
-def _another_one(value: str) -> str:
-    """The line that puts a ChartBook a specifier admits in the place of this one."""
+def _asks_for_a_later_one(value: str) -> bool:
+    """Whether a specifier names a version later than this one, which an upgrade is then the way to."""
     from packaging.specifiers import SpecifierSet
     from packaging.version import InvalidVersion, Version
 
     from chartbook.__about__ import __version__
-    from chartbook._installs import install_line
 
     def is_later(one) -> bool:
         try:
@@ -285,32 +284,55 @@ def _another_one(value: str) -> str:
         except InvalidVersion:
             return False
 
-    later = any(one.operator in (">=", ">", "==", "~=") and is_later(one) for one in SpecifierSet(value))
-    return f"Upgrade: {install_line(version=value, upgrade=True)}" if later else f"Install: {install_line(version=value)}"
+    return any(one.operator in (">=", ">", "==", "~=") and is_later(one) for one in SpecifierSet(value))
+
+
+def _is_for_the_project_alone(value: str, source: str) -> bool:
+    """Whether a specifier admits only earlier ones than this, and this is the tool of every project: one put in its place is too old for the next."""
+    from chartbook._installs import _same_folder, has_tool, is_a_tool
+
+    if _asks_for_a_later_one(value) or _admits(value, "99.0.0") or not has_tool():
+        return False
+    own = _folder_of(source) / ".venv"
+    return is_a_tool() or own.is_dir() and not _same_folder(str(own), sys.prefix)
+
+
+def _folder_of(source: str) -> Path:
+    path = Path(source)
+    return path.resolve().parent if path.is_file() else Path.cwd()
+
+
+def _another_one(value: str) -> str:
+    """The line that puts a ChartBook a specifier admits in the place of this one."""
+    from chartbook._installs import install_line
+
+    if _asks_for_a_later_one(value):
+        return f"Upgrade: {install_line(version=value, upgrade=True)}"
+    return f"Install: {install_line(version=value)}"
 
 
 def _an_earlier_one(value: str, source: str) -> str:
-    """How a project that is kept at a ChartBook of before 0.9 is worked in, beside a later tool.
+    """How a project that is kept at an earlier ChartBook is worked in, beside a later tool.
 
     That one goes in the project's own environment, and never in the
     tool's place, where every other project would get it; and its own
-    command is the one to type.
+    command is the one to type. From 0.9 on, that command is of the
+    tool's package, and with the client alone it would start the later one.
     """
     from chartbook._installs import _from_here, has_tool, line_in, uv_project
-    from chartbook._launcher import command_in
+    from chartbook._launcher import TOOL_PACKAGE, command_in
     from chartbook._surroundings import client_version
 
-    path = Path(source)
-    folder = path.resolve().parent if path.is_file() else Path.cwd()
-    environment = str(folder / ".venv") if has_tool() else sys.prefix
+    package = "chartbook" if _is_before_the_tool(value) else TOOL_PACKAGE
+    environment = str(_folder_of(source) / ".venv") if has_tool() else sys.prefix
     command = command_in(environment)
     its_own = "uv run chartbook" if uv_project(environment) else _from_here(command)
-    there = client_version(environment)
+    there = client_version(environment, package)
     if there is not None and Path(command).is_file() and _admits(value, there):
         return f"Its own environment has {there}. In place of chartbook, type: {its_own}"
     if uv_project(environment) or Path(environment).is_dir():
-        return f"Install: {line_in(environment, version=value)}\nThen, in place of chartbook, type: {its_own}"
-    return f'Activate the environment of that project, and install one there.\nInstall: pip install "chartbook{value}"'
+        return f"Install: {line_in(environment, package, version=value)}\nThen, in place of chartbook, type: {its_own}"
+    return f'Activate the environment of that project, and install one there.\nInstall: pip install "{package}{value}"'
 
 
 def _admits(value: str, version: str) -> bool:
