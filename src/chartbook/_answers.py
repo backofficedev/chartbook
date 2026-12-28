@@ -434,7 +434,7 @@ def run(main: click.Group, call: Callable, arguments: list, begin: Callable[[Opt
     """
     said = Answer()
     output, errors = sys.stdout, sys.stderr
-    with open(os.devnull, "w", encoding="utf-8") as nowhere:
+    with open(os.devnull, "w", encoding="utf-8", newline="\n") as nowhere:
         for stream in (output, errors):
             with contextlib.suppress(AttributeError, OSError, ValueError):
                 stream.flush()
@@ -466,5 +466,5 @@ def run(main: click.Group, call: Callable, arguments: list, begin: Callable[[Opt
             if output is not None and not deliver(whole, output):
                 code = code or 1
         if own_process:
-            sys.stdout = _Aside(behind if behind is not nowhere else open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115 - to the end
+            sys.stdout = _Aside(behind if behind is not nowhere else open(os.devnull, "w", encoding="utf-8", newline="\n"))  # noqa: SIM115 - to the end
     return code
