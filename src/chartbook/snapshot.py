@@ -2400,7 +2400,7 @@ class CannotTell(str):
 
 def unreadable_newer(
     store: Store, pipeline_id: str, newest: Optional[Snapshot] = None, at: str = "", commits: Optional[set] = None, holding: bool = False,
-    passes: bool = False, so: str = "an older one is not read in its place",
+    passes: bool = False, so: str = "an older one is not read in its place", quiet: bool = False,
 ) -> str:
     """Why the newest snapshot of a pipeline that can be read may not be the newest there is; empty where it is.
 
@@ -2421,10 +2421,13 @@ def unreadable_newer(
         one does, whichever is the newest: said in those words.
     :param passes: For a new pin and a first read, which ``lock inputs
         --update`` moves on: one that is being made now is no snapshot yet,
-        and is passed over; so is one in which nothing has changed for a
-        day, a leftover that a reader may have no right to clear, and a
-        warning names it.
+        and is passed over.
     :param so: What is done where the newest is not read, for the message.
+    :param quiet: Do not warn of a leftover: for what moves nothing.
+
+    One in which nothing has changed for a day is a leftover, which the
+    person may have no right to clear: it is passed over, and a warning
+    names it.
     """
     from chartbook.store import OWN_DIR, RECORD_FILE, FolderStore, _is_there, snapshot_folders
 
@@ -2470,10 +2473,10 @@ def unreadable_newer(
         for waiting in one.waiting_among(others) if others else ():
             if _recorded_in(stores, waiting) or (passes and waiting.made_now):
                 continue
-            if not (passes and waiting.left):
+            if waiting.made_now or not waiting.left:
                 return f"{which} snapshot of {pipeline_id} in the store {waiting.why}, and {so}: {waiting.folder}. {one.until_it_is_read(waiting)}"
             left.append(f"a snapshot of {pipeline_id} in the store {waiting.why}, and is passed over: {waiting.folder}. {one.until_it_is_read(waiting)}.")
-    for said in left:
+    for said in left if not quiet else ():
         import warnings
 
         warnings.warn(said, stacklevel=1)  # from one line, so that it is said once however often it is asked
@@ -7288,8 +7291,8 @@ def version_to_restore(
         passes = _passes_the_lock(locked, record, taken, store)
         if passes is False:
             continue
-        # Locked by its bytes, or with those very bytes: nothing in one that cannot be read would pass the lock better
-        exact = not locked.by_rows or content_hash == locked.record.get("content_hash")
+        # Locked by its bytes, or with those very bytes or rows: nothing in one that cannot be read would pass the lock better
+        exact = not locked.by_rows or content_hash == locked.record.get("content_hash") or bool(record.get("rows")) and record["rows"] == locked.record.get("rows")
         found, why = newest_holder([taken], store, name, "" if exact else pipeline)
         if found is not None and passes:
             said = f"A newer version could not be had ({passed_over}), so this is an older one that passes chartbook.lock."

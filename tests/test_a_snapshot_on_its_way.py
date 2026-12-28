@@ -226,15 +226,48 @@ class TestALeftover:
         with pytest.warns(UserWarning, match=newer.name):
             data.load("acme/rates:d")
 
-    def test_stops_a_restore_with_a_way_out_that_works(self, two, days_later):
+    @pytest.mark.filterwarnings("always")
+    def test_does_not_stop_a_restore_and_a_run_names_it(self, two, days_later):
         folder, made = two
         newer = _newer(made)
         (folder / "_o" / "m.bin").unlink()
-        for command in ("restore", "run"):
-            told = _chartbook(folder, command)
-            assert told.exit_code == 1 and str(newer) in told.output and "clears it with `chartbook store gc`" in _said(told), told.output
-        assert CliRunner().invoke(main, ["store", "gc", "--yes"]).exit_code == 0
-        assert not newer.exists() and _chartbook(folder, "restore").exit_code == 0
+        told = _chartbook(folder, "run")
+        assert told.exit_code == 1 and "chartbook restore" in told.output and "The store has its version" in _said(told), told.output
+        told = _chartbook(folder, "restore")
+        assert told.exit_code == 0 and str(newer) in told.output, told.output
+        assert (folder / "_o" / "m.bin").read_text(encoding="utf-8") == "model 2"
+
+    @pytest.mark.filterwarnings("always")
+    def test_is_not_said_to_a_project_that_is_pinned(self, two, reader, days_later):
+        assert _chartbook(reader, "lock", "inputs").exit_code == 0
+        newer = _newer(two[1])
+        for command in (("lock", "inputs"), ("run",), ("lock", "--check")):
+            assert newer.name not in _chartbook(reader, *command).output
+
+    @pytest.mark.filterwarnings("always")
+    def test_beside_the_stores_own_folders_is_no_failure(self, two, days_later):
+        """What a sync put back of a snapshot that gc had cleared: files and no record, in a second folder."""
+        there = two[1][1].parent / "2020-01-01T000000Z_0123456789ab (1)"
+        there.mkdir()
+        (there / "d.csv").write_text("a\n1\n", encoding="utf-8")
+        told = CliRunner().invoke(main, ["store", "verify"])
+        assert told.exit_code == 0 and there.name in told.output and "OK (" in told.output, told.output
+
+    def test_that_gc_leaves_for_another_is_said(self, two, days_later):
+        newer = _newer(two[1])
+        shutil.copytree(two[1][1], two[1][1].parent / "2020-01-01T000000Z_0123456789ab (1)")
+        told = CliRunner().invoke(main, ["store", "gc", "--yes"])
+        assert newer.is_dir() and "Left alone: acme/rates" in told.output and "0123456789ab (1)" in told.output, told.output
+
+
+@pytest.mark.parametrize("by_hand", ["{} BAD", "{}-old", "{}-DESKTOP-1", "{} - withdrawn, wrong units"])
+def test_one_a_person_put_aside_is_not_a_syncs(two, reader, by_hand):
+    folder, (_, newest) = two
+    os.rename(newest, newest.parent / by_hand.format(newest.name))
+    assert _chartbook(reader, "lock", "inputs").exit_code == 0
+    assert "OK (" in CliRunner().invoke(main, ["store", "verify"]).output
+    (folder / "_o" / "m.bin").unlink()
+    assert _chartbook(folder, "restore").exit_code == 0
 
 
 def test_the_bytes_locked_are_put_back_whatever_is_newer(work):  # noqa: F811
@@ -253,7 +286,7 @@ def test_the_bytes_locked_are_put_back_whatever_is_newer(work):  # noqa: F811
     assert told.exit_code == 0 and (folder / "_o" / "d.csv").read_text(encoding="utf-8") == _csv(1), told.output
 
 
-@pytest.mark.parametrize("second", ["{} (1)", "{} (Case Conflict)", "{} (conflicted copy 2026-12-01)", "{}-DESKTOP-1", "{} (1) (1)", "pipeline"])
+@pytest.mark.parametrize("second", ["{} (1)", "{} (Case Conflict)", "{} (Ann's conflicted copy 2026-12-01)", "{} 2", "{} (1) (1)", "pipeline"])
 def test_one_split_over_two_folders_is_to_be_joined(two, reader, second):
     """The files are under its own name, and its record under a sync's second one: the advice was to remove the files."""
     _, (_, newest) = two
@@ -261,7 +294,7 @@ def test_one_split_over_two_folders_is_to_be_joined(two, reader, second):
     (there / "_chartbook").mkdir(parents=True)
     os.replace(newest / RECORD, there / RECORD)
     for told in (CliRunner().invoke(main, ["store", "verify"]), _chartbook(reader, "lock", "inputs")):
-        assert told.exit_code == 1 and f"move what is in {there} into {newest}" in _said(told), told.output
+        assert told.exit_code == 1 and f"move what is in {there} into {newest}, and replace no file" in _said(told), told.output
         assert "remove" not in told.output and "clears" not in told.output
     os.replace(there / RECORD, newest / RECORD)
     assert CliRunner().invoke(main, ["store", "verify"]).exit_code == 0
@@ -353,6 +386,13 @@ def test_when_a_folder_last_changed(tmp_path):
     time.sleep(0.1)
     (tmp_path / "desktop.ini").write_text("x", encoding="utf-8")
     assert _newest_in(tmp_path) <= before
+    # Where every time is ahead, the one in the folder's name: a snapshot made today by a clock that is days ahead is not a leftover
+    today = tmp_path / "2026-10-26T182205Z_9b1e22d7a0c4 (1)"
+    today.mkdir()
+    (today / "d.csv").write_text("a", encoding="utf-8")
+    os.utime(today / "d.csv", (old, time.time() + 9 * 86400))
+    os.utime(today, (old, time.time() + 9 * 86400))
+    assert _newest_in(today) >= 1793038925
 
 
 class TestGc:

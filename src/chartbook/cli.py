@@ -8123,7 +8123,10 @@ def _say_plans(plans: list, days: float, verbose: bool) -> None:
             click.echo("")
             click.echo(click.style("Left alone:", bold=True) + f" {_printable(pipeline)} in {one.entry.name}. A folder of it {waiting.why}:")
             click.echo(f"  {_near(waiting.folder)}")
-            click.echo("  If a sync is still running, wait for it. `chartbook store verify` says more.")
+            if waiting.made_now:
+                click.echo("  Wait for that to finish. If it was stopped, `gc` clears it a day after its last change.")
+            else:
+                click.echo("  If a sync is still running, wait for it. `chartbook store verify` says more.")
 
     going = [(one, taken, why) for one in plans for taken, why in one.going]
     left_over = sum(one.left_over for one in plans)

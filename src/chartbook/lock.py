@@ -2808,12 +2808,14 @@ def _sync_body(
                 # The manifest says which repository by its first commit, as it does for one with no
                 # remote: that alone decides, whatever the pin before was taken from
                 repository, first_commit = None, entry["first_commit"]
+            stays = not may_move and (names_a_snapshot(was) or any(record.get("content_hash") for record in had.values()))
             records, listed = _sync_from_snapshots(
                 key, None, was, listed, had, may_move, store, report,
                 newest_of=(lambda chosen=chosen: (chosen[0], "", chosen[1])) if chosen is not None else (
-                    lambda entry=entry, repository=repository, first_commit=first_commit, named=named, declared=bool(entry.get("first_commit")): _newest_in_store(
+                    lambda entry=entry, repository=repository, first_commit=first_commit, named=named, declared=bool(entry.get("first_commit")), stays=stays: _newest_in_store(
                         entry["_store"], entry.get("commit"), store, repository,
                         found=snapshots_in_store(), first_commit=first_commit, named=named, first_commit_declared=declared,
+                        quiet=stays,  # what is pinned and stays hears of no leftover
                     )
                 ),
                 found=snapshots_in_store,
@@ -4379,7 +4381,7 @@ def _taken_by_an_update(entry: dict, declared: dict, store: Store, every: list) 
             declared["_store"], declared.get("commit"), store,
             None if first else declared["_repository"] if named else location.get("repository"),
             found=every, first_commit=first or (None if named else location.get("first_commit")),
-            named=named, first_commit_declared=bool(first),
+            named=named, first_commit_declared=bool(first), quiet=True,
         )
         return newest
     except (snapshot.SnapshotError, StoreError, OSError, ValueError):
@@ -5078,6 +5080,7 @@ def _newest_in_store(
     first_commit: Optional[str] = None,
     named: bool = False,
     first_commit_declared: bool = False,
+    quiet: bool = False,
 ) -> tuple[Optional["snapshot.Snapshot"], str, dict]:
     """The newest snapshot of a pipeline in the store, by its ID; None, and why, if there is none to take.
 
@@ -5186,7 +5189,7 @@ def _newest_in_store(
         there = None
 
     taken = [t for t in mine if made_there(t)]
-    unread = snapshot.unreadable_newer(store, pipeline_id, max(taken, key=lambda t: t.made_at) if taken else None, at or "", passes=True)
+    unread = snapshot.unreadable_newer(store, pipeline_id, max(taken, key=lambda t: t.made_at) if taken else None, at or "", passes=True, quiet=quiet)
     if unread:
         return None, snapshot.CannotTell(unread), {}
     accepted = sorted((t for t in every if made_there(t)), key=lambda t: t.made_at, reverse=True)
@@ -8776,10 +8779,11 @@ def _hold_back_where_one_may_be_arriving(store: Store, plan: "GcPlan") -> None:
     asked = getattr(type(store), "held_for", None)
     if asked is None:
         return
-    for pipeline in sorted({taken.pipeline for taken, _ in plan.snapshots_delete + plan.pinned_delete}):
-        waiting = asked(store, pipeline_folder(pipeline))
-        if waiting is not None:
-            plan.arriving[pipeline] = waiting
+    # Said too where no snapshot would go: a leftover beside it, which is left for it, stops a person who waits for gc
+    held = asked(store)
+    for pipeline in sorted({taken.pipeline for taken, _ in plan.snapshots_delete + plan.pinned_delete + plan.snapshots_kept + plan.pinned_kept}) if held else ():
+        if pipeline_folder(pipeline) in held:
+            plan.arriving[pipeline] = held[pipeline_folder(pipeline)]
     for delete, keeping in ((plan.snapshots_delete, plan.snapshots_kept), (plan.pinned_delete, plan.pinned_kept)):
         for taken, why in list(delete):
             if taken.pipeline in plan.arriving:

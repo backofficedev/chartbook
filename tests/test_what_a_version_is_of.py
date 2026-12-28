@@ -168,6 +168,8 @@ def test_a_locked_output_is_not_put_back_past_a_newer_record_that_cannot_be_read
     snapshot.make(folder, made_at=TIMES[0])
     _dates(folder, 122)
     newest = snapshot.make(folder, made_at=TIMES[1]).snapshot
+    _dates(folder, 80)
+    fewer = snapshot.make(folder, store=FolderStore(work / "aside"), made_at=TIMES[0]).snapshot.assets["x"]
     history = snapshot.history(folder, default_store())
     older = [taken for taken in history if taken.made_at == TIMES[0]]
     locked = snapshot.LockedOutput(older[0].assets["x"], {"path": "./_data/x.parquet", "date_col": "d"}, True)
@@ -176,8 +178,11 @@ def test_a_locked_output_is_not_put_back_past_a_newer_record_that_cannot_be_read
     newest.path.write_bytes(newest.path.read_bytes()[:200])
     # The very bytes locked are what chartbook.lock names: they are put back
     assert snapshot.version_to_restore(older, default_store(), "x", locked, pipeline="acme/p")[0].made_at == TIMES[0]
-    # The same rows in another file pass too, and so may what the newer one has
-    others = snapshot.LockedOutput({**older[0].assets["x"], "content_hash": "sha256:" + "0" * 64}, locked.entry, True)
+    # And the very rows, in another file
+    same_rows = snapshot.LockedOutput({**older[0].assets["x"], "content_hash": "sha256:" + "0" * 64}, locked.entry, True)
+    assert snapshot.version_to_restore(older, default_store(), "x", same_rows, pipeline="acme/p")[0].made_at == TIMES[0]
+    # Newer rows pass too, and so may what the newer one has
+    others = snapshot.LockedOutput(fewer, locked.entry, True)
     found, why, _ = snapshot.version_to_restore(older, default_store(), "x", others, pipeline="acme/p")
     assert found is None and isinstance(why, snapshot.CannotTell)
     # Locked by its bytes, nothing newer could pass: the locked one is put back

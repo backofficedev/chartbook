@@ -106,6 +106,7 @@ import contextlib
 import dataclasses
 import errno
 import abc
+import calendar
 import functools
 import hashlib
 import itertools
@@ -3794,8 +3795,8 @@ class FolderStore(Store):
         """
         return self.waiting_among(snapshot_folders(self.root, [tree.name for tree in self._trees()], pipeline_folder(pipeline), wanted))
 
-    def awaiting(self) -> list[WaitingSnapshot]:
-        """Those of every pipeline, but for one being made now, which is no snapshot yet: for ``store verify``, ``store ls`` and a catalog.
+    def awaiting(self, made_now: bool = False) -> list[WaitingSnapshot]:
+        """Those of every pipeline, but, without *made_now*, for one being made now, which is no snapshot yet: for ``store verify``, ``store ls`` and a catalog.
 
         Told by what the last reading of the records (:meth:`records`) passed
         over: no folder is listed again.
@@ -3803,7 +3804,7 @@ class FolderStore(Store):
         return [one for one in self.waiting_among([
             (place / name, place.parent / _own_pipeline_name(place.name) / _own_name(name))
             for place, names in self._passed_over.items() for name in names
-        ]) if not one.made_now]
+        ]) if made_now or not one.made_now]
 
     def waiting_among(self, folders: Iterable[tuple[Path, Path]]) -> list[WaitingSnapshot]:
         """Of folders of snapshots, each with the path a store keeps its snapshot at (:func:`snapshot_folders`), the snapshots that have files and are not read."""
@@ -3835,7 +3836,7 @@ class FolderStore(Store):
         if one.unlisted:
             return "If its permissions keep you out, ask the store's owner"
         if one.renamed:
-            return f"If a sync is still at work, wait for it to finish; if not, move what is in {' and '.join(map(str, one.renamed))} into {one.own}"
+            return f"If a sync is still at work, wait for it to finish; if not, move what is in {' and '.join(map(str, one.renamed))} into {one.own}, and replace no file that is there already"
         if one.record_renamed:
             return f"If a sync is still at work, wait for it to finish; if not, give {one.own / OWN_DIR / one.record_renamed} its name back, {RECORD_FILE}"
         building = {record.builds_on for record in self.records_in(self.pipelines_path() / one.own.parent.name) if record.readable}
@@ -3849,17 +3850,16 @@ class FolderStore(Store):
         folders = snapshot_folders(self.root, [tree.name for tree in self._trees()], one.own.parent.name)
         return [other for other in self.waiting_among(folders) if other.own != one.own]
 
-    def held_for(self, folder: str) -> Optional[WaitingSnapshot]:
-        """A snapshot not read for which ``store gc`` is to leave a pipeline as it is, by the name of the pipeline's folder; None where there is none.
+    def held_for(self) -> dict[str, WaitingSnapshot]:
+        """For each pipeline that ``store gc`` is to leave as it is, by the name of its folder: a snapshot not read that it is left for.
 
         Only its record says for sure which complete snapshot it builds on.
-        One whose folder or record a sync gave a second name has all its
-        files, most likely, and is held for however old it is; another until it is a
-        leftover (:attr:`WaitingSnapshot.left`). What one being made now
-        needs is in its note.
+        One that has its record under a name of a sync's has all its files,
+        most likely, and is held for however old it is; any other until it
+        is a leftover (:attr:`WaitingSnapshot.left`).
         """
         self.records()  # what it passes over is what `awaiting` tells these by
-        return next((one for one in self.awaiting() if one.own.parent.name == folder and (one.renamed or one.record_renamed or not one.left)), None)
+        return {one.own.parent.name: one for one in self.awaiting(made_now=True) if one.made_now or one.recorded or not one.left}
 
     def _forget(self) -> None:
         """Read the records again next time: this process has just written or removed one."""
@@ -4198,7 +4198,7 @@ class FolderStore(Store):
             cleared = os.path.isfile(_any_length(folder / OWN_DIR / CLEARED_FILE))
             if not recorded and not cleared:
                 if held is None:
-                    held = self.held_for(pipeline_path.name) is not None
+                    held = pipeline_path.name in self.held_for()
                 if (older_than and held) or str(folder) in folders or (older_than and now - _newest_in(folder) < PENDING_FOLDER_SECONDS):
                     continue  # a snapshot being made, most likely
             # Everything ChartBook writes in a snapshot's _chartbook/. An increment's line for a person is its own while
@@ -5462,7 +5462,12 @@ class FolderStore(Store):
         waiting = self.awaiting()
         unread = [problem for problem in unread if not any(problem.path in one.folders for one in waiting)]
         for one in waiting:
-            if one.folder not in named:
+            if one.folder != one.own and one.left and not one.recorded:
+                # Beside the store's own folders, with no record in it: a leftover, and nothing of a snapshot is wrong
+                import warnings
+
+                warnings.warn(f"{self._shown(one.folder)} {one.why}, and nothing reads it. {self.until_it_is_read(one)}.", stacklevel=2)
+            elif one.folder not in named:
                 problems.append(StoreProblem("", one.folder, f"{self._shown(one.folder)} {one.why}, so it is not read. {self.until_it_is_read(one)}.", no_record=True))
         # A snapshot's files together, in the order of their paths
         problems.sort(key=lambda problem: (str(problem.path), problem.message))
@@ -5832,10 +5837,15 @@ def _newest_in(folder: Path) -> float:
     """When anything in a folder last changed or came, as the disk says.
 
     Not by a file that is no part of a snapshot (:func:`_is_no_part`), nor by
-    the time of a folder that one was put in; nor by a time more than a day
-    ahead, which another machine's clock gave.
+    the time of a folder that one was put in. In place of a time more than a
+    day ahead, which another machine's clock gave, the time in the folder's
+    name is taken.
     """
     newest = 0.0
+    try:
+        named = calendar.timegm(time.strptime(_own_name(folder.name)[:17], "%Y-%m-%dT%H%M%S"))
+    except ValueError:
+        named = 0
     ahead = time.time() + PENDING_FOLDER_SECONDS
     for directory, _, files in os.walk(_long_form(folder)):
         parts = [name for name in files if not _is_no_part(name)]
@@ -5844,7 +5854,7 @@ def _newest_in(folder: Path) -> float:
                 seen = os.lstat(path)
             except OSError:
                 continue
-            newest = max([newest, *(moment for moment in (seen.st_mtime, seen.st_ctime) if moment < ahead)])
+            newest = max([newest, *(moment if moment < ahead else named for moment in (seen.st_mtime, seen.st_ctime))])
     return newest
 
 
@@ -6728,20 +6738,21 @@ def is_snapshot_folder(name: str) -> bool:
     return isinstance(name, str) and bool(_SNAPSHOT_FOLDER.match(name))
 
 
-#: A snapshot's folder under its own name, or under that of the second of two a sync service holds under one name, which
-#: adds to it: ``x (1)``, ``x 2``, ``x-LAPTOP``, ``x (conflicted copy)``.
-_ANY_NAME = re.compile(r"(" + _SNAPSHOT_FOLDER.pattern[1:-2] + r")(?:[ (-].*)?\Z", re.DOTALL)
+#: What a sync service adds to the name of the second of two it holds under one name, once or more: ``x (1)``, ``x 2``,
+#: ``x (conflicted copy 2026-12-01)``, ``x (Case Conflict)``. Any other name is a person's: a snapshot put aside by hand.
+_ADDED_BY_A_SYNC = r"(?: \([0-9]{1,3}\)| [0-9]{1,3}| \([^()]*conflicted copy[^()]*\)| \(Case Conflict[^()]*\))+"
+_SECOND_NAME = re.compile(_ADDED_BY_A_SYNC + r"\Z", re.IGNORECASE)
 
 
 def _own_name(name: str) -> str:
     """The name a store gives a snapshot's folder, by the one it has now, which a sync may have added to; empty for any other folder."""
-    found = _ANY_NAME.match(name)
-    return found[1] if found else ""
+    own = _SECOND_NAME.sub("", name)
+    return own if is_snapshot_folder(own) else ""
 
 
 def _own_pipeline_name(name: str) -> str:
-    """The same of a pipeline's folder, whose own name has no space and no ``(``. It may have a ``-``, so what is added with one is not told."""
-    return re.split(r"[ (]", name, maxsplit=1)[0]
+    """The same of a pipeline's folder."""
+    return _SECOND_NAME.sub("", name)
 
 
 @dataclass(frozen=True)
@@ -6769,7 +6780,12 @@ class WaitingSnapshot:
             names = os.listdir(_any_length(self.own / OWN_DIR))
         except OSError:
             return ""
-        return next((name for name in sorted(names) if re.match(re.escape(stem) + r"[ (-].*" + re.escape(dot + ending) + r"\Z", name)), "")
+        return next((name for name in sorted(names) if re.fullmatch(re.escape(stem) + _ADDED_BY_A_SYNC + re.escape(dot + ending), name, re.IGNORECASE)), "")
+
+    @property
+    def recorded(self) -> bool:
+        """Whether it has its record, under a name of a sync's or in a folder with one."""
+        return bool(self.record_renamed) or any(_is_there(folder / OWN_DIR / RECORD_FILE) for folder in self.renamed)
 
     @property
     def unlisted(self) -> bool:
