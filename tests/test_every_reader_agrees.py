@@ -101,7 +101,7 @@ KEYS = {
     "na": (["NA", "1"], None), "braces": (["{x}", "$1"], None), "pattern": (["[ab]", "x"], None), "accent": (["\u00e9", "e"], None), "equals": (["a=b", "c"], None),
     "huge": (["99999999999999999999", "1"], [99999999999999999999, 1]), "a b": (["1", "2"], [1, 2]), "SELECT": (["1", "2"], [1, 2]),
     # No folder on Windows has these in its name; a time is written there as Hive has it
-    **({"at": (["2020-01-01 10%3A00%3A00", "2021-01-01 00%3A00%3A00"], [datetime(2020, 1, 1, 10), datetime(2021, 1, 1)]), "clock": (["10%3A00%3A00", "11%3A00%3A00"], None)}
+    **({"at": (["2020-01-01 10%3A00%3A00", "2021-01-01 00%3A00%3A00"], [datetime(2020, 1, 1, 10), datetime(2021, 1, 1)]), "clock": (["10%3A00%3A00", "11%3A00%3A00"], ["10:00:00", "11:00:00"])}
        if os.name == "nt" else {"star": (["a*", "b"], None), "question": (["q?", "b\\c"], None)}),
 }
 #: Keys that each part holds as a column too, which ``partition_by`` writes: the column's type is the key's, whatever the folder's word would be read as alone
