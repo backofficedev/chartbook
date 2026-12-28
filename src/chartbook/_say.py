@@ -266,6 +266,11 @@ def short(of) -> str:
     return text.rpartition(":")[2][:7]
 
 
+def short_hashes(said: str) -> str:
+    """What the library says, with each content hash in it as :func:`short` has one."""
+    return re.sub(r"sha256:([0-9a-f]{7})[0-9a-f]*…?", r"\1", said)
+
+
 def near(path: Union[str, "os.PathLike[str]"]) -> str:
     """A path as it is shortest for whoever is here: from this folder if it is in it, from ``~`` if it is in their home, else whole.
 

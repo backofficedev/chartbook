@@ -506,7 +506,7 @@ def test_the_commands_snapshot_into_one_store_a_pipeline_pinned_from_another(tmp
     monkeypatch.chdir(consumer)
     result = CliRunner().invoke(main, command)
     assert result.exit_code == 0, result.output
-    assert "Stores: mine" in result.output
+    assert ", in store mine\n" in result.output
     assert len(FolderStore(tmp_path / "mine").all_snapshot_files()) == 1
 
 

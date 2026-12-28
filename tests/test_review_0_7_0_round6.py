@@ -96,7 +96,7 @@ class TestC2CbvalInMacroDefinitionsCommentsAndVerbatimIsNotChecked:
         folder = _paper(work, tex="\\iffalse \\cbcheck{9.99}{claim/fitc#r2} \\fi\n\\cbcheck{0.31}{claim/fitc#r2}\n")
         result = _cli("claims", "check-tex", "--project-dir", str(folder))
         assert result.exit_code == 0, result.output
-        assert "1 \\cbcheck citation(s) verified" in result.output
+        assert "1 \\cbcheck citation verified" in result.output
 
 
 # C5 --------------------------------------------------------------------------------------------
@@ -326,10 +326,10 @@ def test_c13_files_written_are_named_from_here_and_quoted(work, store, monkeypat
     monkeypatch.chdir(elsewhere)
     result = _cli("review", "add", "claim/fitc", "--project-dir", str(folder))
     assert result.exit_code == 0, result.output
-    assert f"in '{folder / 'reviews' / 'fitc.toml'}'" in result.output or f'in "{folder / "reviews" / "fitc.toml"}"' in result.output
+    assert f": '{folder / 'reviews' / 'fitc.toml'}'" in result.output or f': "{folder / "reviews" / "fitc.toml"}"' in result.output
     monkeypatch.chdir(folder)
     result = _cli("review", "add", "claim/fitc", "--scope", "definition")
-    assert f"in {_quoted(str(Path('reviews') / 'fitc.toml'))}" in result.output, result.output
+    assert f": {_quoted(str(Path('reviews') / 'fitc.toml'))}" in result.output, result.output
 
 
 # C12 -------------------------------------------------------------------------------------------
@@ -392,7 +392,7 @@ def test_c16_the_same_review_again_is_not_written_twice(work, store):
     args = ("review", "add", "claim/fitc", "--set", "reviewer=ann", "--project-dir", str(folder))
     assert _cli(*args).exit_code == 0
     again = _cli(*args)
-    assert again.exit_code == 0 and "Already recorded" in again.output
+    assert again.exit_code == 0 and "already. Nothing was written." in again.output
     assert (folder / "reviews" / "fitc.toml").read_text(encoding="utf-8").count("[[review]]") == 1
     other = _cli("review", "add", "claim/fitc", "--set", "reviewer=bob", "--project-dir", str(folder))
     assert "Added" in other.output
@@ -478,7 +478,7 @@ def test_f1_run_upstream_over_an_unmigrated_upstream_warns_and_goes_on(work, sto
     report = run.run(down, upstream=True, echo=said.append)
     assert report.failed is None, (report.reason, said)
     assert _order(work) == ["up", "down"]
-    warned = [line for line in said if line.startswith("up: warning: ") and "does not load" in line]
+    warned = [line for line in said if line.startswith("Warning: up: ") and "does not load" in line]
     assert len(warned) == 1 and "not checked" in warned[0], said
     assert [t for t in snapshot.readable_snapshots(default_store())[0] if t.pipeline == "up"]
 
@@ -510,10 +510,10 @@ def test_f3_project_dir_is_the_folder_given_and_the_walk_up_says_where(work, sto
     empty.mkdir()
     monkeypatch.chdir(work)
     result = CliRunner().invoke(main, ["audit", "--project-dir", str(empty)])
-    assert result.exit_code == 1 and "No chartbook.toml found" in result.output, result.output
+    assert result.exit_code == 1 and "No chartbook.toml in " in result.output, result.output
     for args in (["claims", "check-tex"], ["ls", "claims"], ["review", "add", "claim/fitc"]):
         refused = CliRunner().invoke(main, [*args, "--project-dir", str(empty)])
-        assert refused.exit_code != 0 and "No chartbook.toml found" in refused.output, (args, refused.output)
+        assert refused.exit_code != 0 and "No chartbook.toml in " in refused.output, (args, refused.output)
     monkeypatch.chdir(empty)
     walked = CliRunner().invoke(main, ["ls", "claims"])
     assert walked.exit_code == 0, walked.output

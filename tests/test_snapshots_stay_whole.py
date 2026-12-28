@@ -353,15 +353,11 @@ class TestASnapshotsFolderIsNotChangedOnceItsRecordIsWritten:
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(rates)])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        assert lines[0] == f"acme/rates at {second.commit[:7]}: 2 assets in the store"
-        assert lines[1] == (
-            f"  The same files as the snapshot made 2026-11-19 14:02 UTC ({_folder_of(second).name}), which lacks "
-            f"_data/treasury.parquet in the store: this one is whole, and that one is left as it is."
-        )
+        assert lines[0] == f"Snapshot made: acme/rates at {second.commit[:7]}"
         # The older one is whole, so the new one is an increment on it: its chart and its index are its own
-        assert lines[2].startswith("Snapshot made, kept as an increment: 2 of 5 files, ")
-        assert lines[2].endswith(". The rest is in the snapshot made 2026-01-01 09:15 UTC.")
-        assert lines[3] == "A pipeline that depends on this one gets it with `chartbook lock inputs --update`."
+        assert lines[1].startswith("  2 assets; 2 of 5 files new, ") and lines[1].endswith(" (the rest is in the one made 2026-01-01 09:15 UTC)")
+        assert any("_data/treasury.parquet" in line and _folder_of(second).name in line for line in lines), lines
+        assert lines[-2:] == ["In a pipeline that depends on it, move to it with:", "  chartbook lock inputs --update"]
         assert not lost.exists()
 
     def test_the_run_after_it_stands_on_the_new_one(self, holed, rates, store):
@@ -474,7 +470,7 @@ class TestStoreVerify:
         assert result.exit_code == 1
         # A count for the snapshot first, then the line for each file as it was, and the count of objects last
         assert result.output.splitlines() == [
-            self.BY_SNAPSHOT.format(files=1, snapshots=1),
+            self.BY_ONE,
             f"  acme/rates  {_folder_of(second).name}  1 file",
             f"{table}: {problem.message}",
             "",
@@ -484,6 +480,7 @@ class TestStoreVerify:
         assert FolderStore(store.root).verify([table]) == []
 
     #: The first line where a snapshot has something wrong: what the lines for each file add up to
+    BY_ONE = "1 file of 1 snapshot is missing, or not as recorded. By snapshot, and then each file:"
     BY_SNAPSHOT = "{files} files of {snapshots} snapshots are missing, or not as recorded. By snapshot, and then each file:"
 
     def test_a_count_for_each_snapshot_comes_before_the_lines_for_each_file(self, work, store, rates):
@@ -543,7 +540,7 @@ class TestStoreVerify:
         result = CliRunner().invoke(main, ["store", "verify"])
         lines = result.output.splitlines()
         assert result.exit_code == 1 and len(lines) == 6, result.output
-        assert lines[:2] == [self.BY_SNAPSHOT.format(files=1, snapshots=1), f"  acme/rates  {_folder_of(second).name}  1 file"]
+        assert lines[:2] == [self.BY_ONE, f"  acme/rates  {_folder_of(second).name}  1 file"]
         assert lines[2].startswith(f"The snapshot record {record} cannot be read: it is not JSON (")
         assert lines[2].endswith("), as a file is that a sync has brought part of. Nothing of its snapshot is checked.")
         assert lines[3].endswith(f": _data/treasury.parquet is not in the store (the snapshot {_folder_of(second).name})") and lines[4] == ""
@@ -634,7 +631,7 @@ class TestGcWhereASnapshotThatStaysLacksAFile:
         assert [taken for taken, _ in plan.snapshots_delete] == [first] and plan.held_back == {}
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("Moved 1 snapshot, ")
+        assert result.output.splitlines()[-2].startswith("Moved 1 snapshot, ")
         fresh = FolderStore(store.root)
         assert not _folder_of(first).exists() and snapshot.all_snapshots(fresh) == [second] and fresh.verify() == []
 
@@ -731,7 +728,7 @@ class TestAHoleNoRunCanFill:
         assert moved.exit_code == 0, moved.output
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("Moved 2 snapshots, ")
+        assert result.output.splitlines()[-2].startswith("Moved 2 snapshots, ")
         fresh = FolderStore(store.root)
         assert snapshot.all_snapshots(fresh) == [third] and fresh.verify() == []
         assert not _folder_of(first).exists() and not _folder_of(second).exists()
@@ -791,7 +788,7 @@ class TestEachKeptSnapshotsOwnFilesAfterAGc:
         third = _complete(rates, store, NOW).snapshot
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert "Moved 2 snapshots, " in result.output.splitlines()[-1]
+        assert "Moved 2 snapshots, " in result.output.splitlines()[-2]
         fresh = FolderStore(store.root)
         assert snapshot.all_snapshots(fresh) == [third]
         _whole(third, own=True)

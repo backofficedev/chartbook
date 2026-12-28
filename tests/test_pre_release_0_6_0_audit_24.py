@@ -177,11 +177,11 @@ class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
         monkeypatch.delenv("CI", raising=False)
         monkeypatch.chdir(kept.parent)
         result = CliRunner().invoke(main, ["run", "--check", "--project-dir", "kept one"])
-        assert f"Nothing is built yet: `chartbook run --project-dir {_quoted(kept.resolve())}` builds it." in result.output, result.output
+        assert f"Nothing is built yet. To build it:\n  chartbook run --project-dir {_quoted(kept.resolve())}\n" in result.output, result.output
         assert f"`chartbook trust` in {kept.resolve()} trusts it" in result.output, result.output
         monkeypatch.chdir(kept)
         here = CliRunner().invoke(main, ["run", "--check"])
-        assert "Nothing is built yet: `chartbook run` builds it." in here.output, here.output
+        assert "Nothing is built yet. To build it:\n  chartbook run\n" in here.output, here.output
         assert "`chartbook trust` here trusts it" in here.output, here.output
 
 

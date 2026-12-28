@@ -1065,7 +1065,7 @@ def evaluate_review_policies(
                         asset=aid,
                         severity=severity,
                         message=(
-                            f"{label}: requires >= {min_count} current {scope} reviews"
+                            f"{label}: requires >= {min_count} current {scope} {'review' if min_count == 1 else 'reviews'}"
                             + (f" matching {match_desc}" if match_desc else "")
                             + f", found {len(reviewers)}"
                             + (f" ({len(matched)} reviews, by {_say.count(len(reviewers), 'reviewer')}; min_count counts "

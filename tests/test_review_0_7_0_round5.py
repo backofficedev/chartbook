@@ -5,6 +5,7 @@ Each test names its finding (A1 to A10, U1 to U6).
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -304,7 +305,7 @@ class TestA9Tables:
         listed = _cli("ls", "tables", "--project-dir", str(folder)).output
         assert "acme/paper:table/summary" in listed and "tier" not in listed
         shown = _cli("tables", "show", "summary", "--project-dir", str(folder)).output
-        assert "Files:       data file (csv)" in shown and "Tier" not in shown
+        assert re.search(r"^  Data +.*summary\.csv$", shown, re.M) and "Tier" not in shown
 
     def test_the_guides_show_a_row_by_its_key_cols_and_scale(self, work, store):
         ref = (Path(__file__).resolve().parents[1] / "docs_src" / "reference" / "claims-and-tables.md").read_text(encoding="utf-8")

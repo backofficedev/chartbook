@@ -58,7 +58,7 @@ class TestAudit27RehashHashesTheCopyAReadIsHanded:
         assert "as treasury, which is not what its name says: _data/treasury.parquet is no longer what its record says" in gaps[0][1]
         monkeypatch.chdir(reader)
         result = CliRunner().invoke(main, ["lineage", "--check", "--rehash"])
-        assert result.exit_code == 1 and "1 gap(s)" in result.output, result.output
+        assert result.exit_code == 1 and "1 gap in" in result.output, result.output
         # `store verify` checks every snapshot's own files, and says the same
         result = CliRunner().invoke(main, ["store", "verify"])
         assert result.exit_code == 1 and _folder_of(pinned).name in result.output, result.output

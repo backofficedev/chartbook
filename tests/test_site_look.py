@@ -210,11 +210,11 @@ def test_a_theme_that_gave_way_is_said_in_the_look_line(no_environment, monkeypa
     assert "theme classic (the writer's first (" in line and 'theme = "navy" is a look of another writer' in line
 
 
-def test_the_build_prints_the_look_line(pipeline_project, shell, no_environment, monkeypatch):  # noqa: F811
+def test_the_build_says_nothing_of_the_look_nobody_chose(pipeline_project, shell, no_environment, monkeypatch):  # noqa: F811
     monkeypatch.chdir(pipeline_project)
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
     assert result.exit_code == 0, result.output
-    assert "Site look: writer react (the default), theme mono (the default)" in result.output
+    assert "Site look" not in result.output and "docs/index.html" in result.output
 
 
 def test_a_warning_is_said_once_per_command(capsys):

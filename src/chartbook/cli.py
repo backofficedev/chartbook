@@ -5547,7 +5547,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node)]
     inner = prefix + ("" if top else ("    " if last else "│   "))
     for gap in node.gaps:
-        lines.append(f"{inner}{'│ ' if node.children else '  '} gap: {gap}")
+        lines.append(f"{inner}{'│ ' if node.children else '  '} gap: {_say.short_hashes(gap)}")
     for number, child in enumerate(node.children):
         lines += _lineage_lines(child, inner, number == len(node.children) - 1, top=False)
     return lines
