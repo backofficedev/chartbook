@@ -108,56 +108,95 @@ def utc_now_iso() -> str:
 
 
 def _normalize_datetime(value: _dt.datetime) -> str:
-    if value.tzinfo is None:
-        dt_utc = value.replace(tzinfo=_dt.timezone.utc)
-    else:
-        dt_utc = value.astimezone(_dt.timezone.utc)
-    if dt_utc.microsecond:
-        return dt_utc.strftime("%Y-%m-%dT%H:%M:%S.%f").rstrip("0") + "Z"
-    return dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    """*value* in UTC, with a ``Z``; one that names no zone as it was written, since a ``Z`` would say what its writer did not."""
+    zone = "" if value.tzinfo is None else "Z"
+    said = value if value.tzinfo is None else value.astimezone(_dt.timezone.utc)
+    if said.microsecond:
+        return said.strftime("%Y-%m-%dT%H:%M:%S.%f").rstrip("0") + zone
+    return said.strftime("%Y-%m-%dT%H:%M:%S") + zone
 
 
-def _time_said(review: Mapping[str, Any]) -> tuple[str, bool]:
-    """A review's ``reviewed_at`` in UTC, as text that sorts, and whether it is a day alone; ``("", False)`` where it says no time."""
-    said = (review.get("fields") or {}).get("reviewed_at")
-    text = said.strip() if isinstance(said, str) else ""
-    try:
-        # Python 3.10 reads neither a Z nor one digit of a second's fraction
-        moment = _dt.datetime.fromisoformat(re.sub(r"\.\d+", "", text).replace("Z", "+00:00"))
-    except ValueError:
-        return "", False
-    moment = moment.replace(tzinfo=_dt.timezone.utc) if moment.tzinfo is None else moment
-    try:
-        shown = moment.astimezone(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-    except (OverflowError, ValueError):
-        return "", False
-    return shown.rjust(19, "0"), len(text) == 10
+_LONG_AGO, _NOT_YET = (moment.replace(tzinfo=_dt.timezone.utc) for moment in (_dt.datetime.min, _dt.datetime.max))
+_TIME_RE = re.compile(
+    r"(\d{4})-(\d\d)-(\d\d)(?:[Tt ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?(?:\s*([Zz])|([+-])(\d\d):?(\d\d))?)?", re.ASCII,
+)
+#: What an approval is said as, by the first words of a verdict. A site colours a verdict by the same (web/src/snapshotWords.ts)
+_APPROVES = r"^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm)( |$)"
 
 
-def when_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
-    """When each of *revs*, records in the order of their files, was said: text that sorts, two of one time by their place.
+def approves(verdict: Any) -> bool:
+    """Whether *verdict*, the reviewer's own word, is one that is known for an approval."""
+    said = re.sub(r"[_\s-]+", " ", verdict.lower()).strip() if isinstance(verdict, str) else ""
+    return re.match(_APPROVES, said) is not None and not said.startswith(("approved with changes", "approved with conditions", "approved with comments"))
 
-    By ``reviewed_at``. A review file is only added to, so a review that
-    gives no time was said after the one above it; and one that gives a day
-    alone, after one above it of that day.
+
+def _time_said(review: Mapping[str, Any]) -> tuple[_dt.datetime, _dt.datetime]:
+    """The first and the last moment a review's ``reviewed_at`` may mean.
+
+    A second, where it is a time in a zone; the hours that a day, or a
+    time with no zone, may be anywhere on earth (UTC+14 to UTC-12); and any
+    time at all where it says none that can be read.
     """
-    found: list[str] = []
-    above: dict[Any, str] = {}
-    for review in revs:
-        file = (review.get("pipeline"), review.get("source_path"))
-        before = above.get(file, "")
-        at, day_alone = _time_said(review)
-        if not at or (day_alone and before[:10] == at[:10]):
-            at = before
-        above[file] = at
-        found.append(at)
+    said = (review.get("fields") or {}).get("reviewed_at")
+    read = _TIME_RE.fullmatch(said.strip()) if isinstance(said, str) else None
+    if read is None:
+        return _LONG_AGO, _NOT_YET
+    year, month, day, hour, minute, second, fraction, utc, sign, hours, minutes = read.groups()
+    try:
+        first = _dt.datetime(
+            int(year), int(month), int(day), int(hour or 0), int(minute or 0), int(second or 0),
+            int((fraction or "0")[:6].ljust(6, "0")), tzinfo=_dt.timezone.utc,
+        )
+        lasts = _dt.timedelta(microseconds=1) if fraction else _dt.timedelta(seconds=1) if second else _dt.timedelta(minutes=1)
+        last = first + (lasts if hour else _dt.timedelta(days=1)) - _dt.timedelta(microseconds=1)
+        if utc:
+            return first, last
+        if sign:
+            ahead = _dt.timedelta(hours=int(hours), minutes=int(minutes)) * (-1 if sign == "-" else 1)
+            return first - ahead, last - ahead
+        return first - _dt.timedelta(hours=14), last + _dt.timedelta(hours=12)
+    except (OverflowError, ValueError):
+        return _LONG_AGO, _NOT_YET
+
+
+def when_said(revs: Sequence[Mapping[str, Any]]) -> list[_dt.datetime]:
+    """When each of *revs*, records in the order of their files, was said; of two of one moment, the later in the list is the later.
+
+    By ``reviewed_at``, whatever its zone. It may leave the moment open:
+    none is given, or a day alone, or a time with no zone. A review file is
+    only added to, so such a review is after the ones above it in its
+    file and before the ones below, as far as their times allow. What is
+    still open, against a review in another file, is settled against the
+    approval: an approval counts from the first moment it may have been
+    said, and any other word from the last.
+    """
+    files: dict[Any, list[int]] = {}
+    for i, review in enumerate(revs):
+        files.setdefault((review.get("pipeline"), review.get("source_path")), []).append(i)
+    may_be = [_time_said(review) for review in revs]
+    found = [first for first, _ in may_be]
+    for places in files.values():
+        above = _LONG_AGO
+        for n, i in enumerate(places):
+            first, last = may_be[i]
+            if first <= above <= last:
+                first = above
+            if not approves((revs[i].get("fields") or {}).get("verdict")):
+                first = min([last, *(may_be[j][1] for j in places[n + 1:] if may_be[j][1] >= first)])
+            found[i] = first
+            above = max(above, first)
     return found
 
 
 def newest_first(revs: Sequence[Mapping[str, Any]]) -> list:
     """*revs*, records in the order of their files, the last said first (:func:`when_said`)."""
+    return [revs[i] for i in reversed(_in_order(revs))]
+
+
+def _in_order(revs: Sequence[Mapping[str, Any]]) -> list[int]:
+    """The places of *revs*, the first said first (:func:`when_said`)."""
     at = when_said(revs)
-    return [revs[i] for i in sorted(range(len(revs)), key=lambda i: (at[i], i), reverse=True)]
+    return sorted(range(len(revs)), key=lambda i: (at[i], i))
 
 
 def normalize_review_value(value: Any, *, where: str = "review") -> Any:
@@ -1108,9 +1147,8 @@ def add_review(
         # The same review again (all but its time), where it is its reviewer's newest of this asset: not written
         # twice, which would count one person's word twice
         if target_file.is_file():
-            same = _already_recorded(tomlfile.read(target_file), head_said, normalized_fields)
-            if same:
-                entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
+            entries = reader.entries(raw := tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
+            if _already_recorded(raw, entries, head_said, normalized_fields):
                 found = _entry_written(entries, head_said, normalized_fields, ignore_time=True)
                 if found is not None:
                     return dataclasses.replace(found, current=True, status="fresh", why=None, already=True)
@@ -1169,18 +1207,15 @@ def _entry_written(entries: list, head_said: dict, fields: Mapping[str, Any], ig
     )
 
 
-def _already_recorded(raw: Mapping[str, Any], head_said: dict, fields: Mapping[str, Any]) -> bool:
-    """Whether a review file holds this review, all but its ``reviewed_at``, as its reviewer's newest of the asset and scope."""
-    items = raw.get("review") if isinstance(raw, Mapping) else None
-    if not isinstance(items, list):
-        return False
+def _already_recorded(raw: Mapping[str, Any], entries: list, head_said: dict, fields: Mapping[str, Any]) -> bool:
+    """Whether a review file, *raw* and read as *entries*, holds this review, all but its ``reviewed_at``, as its reviewer's newest of the asset and scope."""
+    # In the order they were said: a merge of two branches may leave the older of two below the newer
+    items = [raw["review"][i] for i in _in_order([e.to_record() for e in entries])]
     new = {**head_said, **_without_time(fields)}
     who = fields.get("reviewer")
     asset = head_said.get("asset", head_said.get("pipeline"))
     newest = None
     for item in items:
-        if not isinstance(item, Mapping):
-            continue
         if item.get("asset", item.get("pipeline")) != asset or item.get("scope", "value") != head_said.get("scope", item.get("scope", "value")):
             continue
         if item.get("reviewer") != who:

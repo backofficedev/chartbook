@@ -95,9 +95,9 @@ def test_the_order_reviews_were_said_in():
     def review(at=None, file="./reviews/a.toml"):
         return {"source_path": file, "fields": {} if at is None else {"reviewed_at": at}}
 
-    # by the moment, whatever its zone; one with no time, or none that can be read, after the one above it
+    # by the moment, whatever its zone; one with no time, or none that can be read, after all that are above it
     said = [review("2026-12-01T10:00:00Z"), review("2026-12-01T11:00:00+05:00"), review(), review("soon"), review("2026-12-01T06:30:00Z", "./reviews/b.toml")]
-    assert reviews.newest_first(said) == [said[0], said[4], said[3], said[2], said[1]]
+    assert reviews.newest_first(said) == [said[3], said[2], said[0], said[4], said[1]]
     # a day alone is after what is above it of that day, and before the next day
     said = [review("2026-12-01T10:00:00Z"), review("2026-12-01"), review("2026-12-02T00:00:01Z")]
     assert reviews.newest_first(said) == [said[2], said[1], said[0]]

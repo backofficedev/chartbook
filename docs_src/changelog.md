@@ -219,7 +219,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - A pie has its legend, so its slices have names. `showlegend` is followed.
   - A colour that the author chose stays, with the edges of a band undrawn and a heatmap in its own colours. Plotly's default colours still become the site's, and a black line is light in dark mode.
   - A chart that cannot be drawn from its file says so. Its box was empty.
-- **A rejection added by hand below an approval takes it back.** With no `reviewed_at`, or the day alone, it was read as the older of the two: `chartbook audit` said "approved", and a policy that asks for an approval passed.
+- **A rejection added by hand below an approval takes it back.** With no `reviewed_at`, the day alone, or a time with no zone, it could be read as the older of the two: `chartbook audit` said "approved", and a policy that asks for an approval passed. Where two files of reviews leave open which of the two was said last, the approval counts as the earlier. A time written with no zone is no longer shown as UTC.
 - `chartbook audit` says that a review of a definition is out of date, where it said "not reviewed", and whether the numbers or their definition changed. It counts the paper's citations of a dependency too.
 - **`?scale=100` counts for a value whose unit is a label**, such as `share of firms`. It was taken and not used, so `0.42` passed for `42` there.
 - **A paper's own macro round `\cbcheck` is named where the paper is checked,** since the numbers given to it are not. They were passed by, and the check said OK.
