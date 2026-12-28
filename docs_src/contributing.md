@@ -137,8 +137,9 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_every_command_is_fast.py` | a budget for every command: the files it opens or looks at, how often it asks git or starts another program, how each of these grows with the store, the heavy packages it imports, and a time limit well above what it takes |
 | `tests/test_every_command_behaves.py` | a damaged file ends in a message that names it (every command but `catalog build`), folders may have odd names, a command that reads changes no file, and one run again with nothing changed writes nothing |
 | `tests/conftest.py` | every React site that a test builds in its own process has every file its pages name |
+| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made |
 
-A new command fails the suite until it has a line in `BUDGETS`. It is then in the other checks too, but for the last, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
+A new command fails the suite until it has a line in `BUDGETS`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
 
 When you fix a bug, ask which of these would have found it. A rule that covers every command is worth more than a test of the one that broke.
 
