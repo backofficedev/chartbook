@@ -382,6 +382,14 @@ class RunError(Exception):
     """Raised when the pipelines to run cannot be put in an order, or found."""
 
 
+class NoScriptError(RunError):
+    """Raised when the pipelines to run have no script of the name."""
+
+
+class NotTrustedError(RunError):
+    """Raised when a pipeline to run is in a folder that is not trusted to run."""
+
+
 @dataclass(frozen=True)
 class Step:
     """One pipeline a script may be run in, in the order they come.
@@ -427,6 +435,7 @@ class RunReport:
         skipped: The pipelines it was not run in, each with why.
         failed: The pipeline in which it failed, if it did.
         exit_code: 0, or the exit code of what failed.
+        script_failed: Whether it was the script itself that failed.
         reason: What went wrong, when it was not the script itself.
         snapshots: The snapshot made of each pipeline after its build, as
             :class:`chartbook.snapshot.SnapshotReport`.
@@ -473,6 +482,7 @@ class RunReport:
     not_in_store: Optional[object] = None
     failed: Optional[Step] = None
     exit_code: int = 0
+    script_failed: bool = False
     reason: str = ""
     output_locks: list = field(default_factory=list)
     output_verify: list = field(default_factory=list)
@@ -1235,7 +1245,7 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
     its commit: naming it in ``[dependencies]`` is the trust for that, and
     it is not asked about here.
 
-    :raises RunError: Naming each folder that is not trusted to run, with
+    :raises NotTrustedError: Naming each folder that is not trusted to run, with
         its ID and the command that trusts it.
     """
     from chartbook.config import trust_of
@@ -1255,7 +1265,7 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
 
     if len(refused) == 1 and refused[0][0].directory == here:
         step, level = refused[0]
-        raise RunError(
+        raise NotTrustedError(
             f"{step.id} is {standing(level)}, so its {script!r} script was not run. A build script is "
             f"code, and it runs here once you say the pipeline is yours to run: `chartbook trust` in "
             f"{step.directory} trusts it."
@@ -1268,7 +1278,7 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
         "`chartbook trust` in a folder trusts that one, once you have read what its build runs; "
         "`chartbook trust FOLDER` trusts a folder and every pipeline under it."
     )
-    raise RunError(
+    raise NotTrustedError(
         f"These pipelines are not trusted to run, so nothing was run:\n{listed}\n"
         f"A build script is code, and it runs here once you say the pipeline is yours to run: {remedy}"
     )
@@ -1833,13 +1843,13 @@ def run(
     for step in steps:
         if step.directory == here and script not in step.scripts:
             declared = ", ".join(sorted(step.scripts)) or "(none)"
-            raise RunError(
+            raise NoScriptError(
                 f"{step.id} has no script named {script!r}. Its scripts are: "
                 f"{declared}. To add it, put the command under [scripts] in "
                 f'{MANIFEST_NAME}: {script} = "…".'
             )
     if not any(script in step.scripts for step in steps if step.source == "asked"):
-        raise RunError(f"No pipeline here has a script named {script!r}.")
+        raise NoScriptError(f"No pipeline here has a script named {script!r}.")
     _require_trust_to_run(steps, script, here)
     _no_script_in_a_share_without_a_letter(steps, script)
     if snapshot and not building:
@@ -2329,6 +2339,7 @@ def run(
                     its_own.append(note["pipeline"])
             if code != 0:
                 report.failed, report.exit_code = step, code
+                report.script_failed = True
                 report.reason = f"its {script!r} script exited with {code}"
                 if code == 141 and os.name != "nt":
                     # 128 + SIGPIPE: under pipefail, a command a later one cut short (`| head`, `grep -q`)

@@ -70,10 +70,10 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 Every command takes `--json`, after the command. Standard output is then one JSON document, and what the command says on the way goes to standard error:
 
 ```json
-{"schema": "chartbook/cli/v1", "command": "ls dataframes", "chartbook": "0.9.0", "ok": true, "result": {"catalog": "/home/ana/.chartbook/catalog.toml", "dataframes": [{"id": "acme/rates:dataframe/returns", "kind": "dataframe", "pipeline": "acme/rates", "name": "Returns", "description": "Daily returns"}]}, "warnings": []}
+{"schema": "chartbook/cli/v1", "command": "ls dataframes", "chartbook": "0.9.0", "ok": true, "result": {"catalog": "/home/ana/.chartbook/catalog.toml", "dataframes": [{"id": "acme/rates:dataframe/returns", "kind": "dataframe", "pipeline": "acme/rates", "name": "Returns", "description": "Daily returns", "commit": "0000000000000000000000000000000000000005", "made_at": "2026-01-05T12:00:00Z", "store": "default", "content_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555", "row_count": 2500, "columns": [{"column": "day", "dtype": "date"}, {"column": "ret", "dtype": "float64"}]}]}, "warnings": []}
 ```
 
-A command that failed has `"error": {"message": "...", "hint": null}` in place of `result`. A check that finds something wrong has `ok: false` and a `result`. `ok` is true exactly where the exit code is 0, and the exit code is the same without `--json`. Paths are absolute, times are ISO 8601 with a zone, sizes are bytes, and what is not there is null. Nothing is asked: the error names the option that answers. The keys of every answer are at https://backofficedev.github.io/chartbook/reference/json.html
+A command that failed has `"error": {"code": "not_found", "message": "...", "hint": null}` in place of `result`; `code` is one of `usage`, `question`, `not_trusted`, `not_found`, `store_unavailable`, `script_failed`, `no_tool`, `interrupted`, `internal`, `failed`. A check that finds something wrong has `ok: false` and a `result`. `ok` is true exactly where the exit code is 0, and the exit code is the same without `--json`. Paths are absolute, times are ISO 8601 with a zone, sizes are bytes, and what is not there is null. Nothing is asked: the error names the option that answers. The keys of every answer are at https://backofficedev.github.io/chartbook/reference/json.html
 
 ### Commands Overview
 
@@ -365,7 +365,7 @@ chartbook ls [OPTIONS] [COMMAND]
 
 **Options:**
 - `--catalog PATH`: Path to a `catalog.toml` (overrides default)
-- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name` and `description`
+- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name`, `description`, the snapshot they are read from (`commit`, `made_at`, `store`), `content_hash`; `ls dataframes` has each one's `row_count` and `columns` (`column`, `dtype`) too
 
 **Examples:**
 ```bash

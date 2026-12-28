@@ -14,6 +14,7 @@ What each command gives is made in :mod:`chartbook._answer_results`; its keys ar
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import math
 import os
@@ -35,6 +36,16 @@ FLAG = "--json"
 
 #: The options that answer a command's question, as a refusal to ask it names them
 _ANSWERS_A_QUESTION = ("--yes", "--force", "--force-write", "--update", "--catalog")
+
+#: The ``code`` of an error, by the exceptions behind it. Every code, with what it says, is in chartbook._answer_shapes.CODES
+_CODES = {
+    "not_trusted": ("NotTrustedError", "RepositoryNotTrusted", "VerifierTrustError"),
+    "store_unavailable": ("StoreNotAvailableError", "StoreUnreachableError"),
+    "not_found": (
+        "AssetNotDeclaredError", "DependencyNotDeclaredError", "ManifestNotFoundError", "NoScriptError", "PipelineNotFoundError",
+        "ProjectRootNotFoundError", "TargetNotFoundError", "VersionNotFoundError",
+    ),
+}
 
 
 def asked(arguments: list) -> bool:
@@ -69,13 +80,15 @@ def plain(value):
     return plain(single()) if callable(single) and getattr(value, "ndim", None) == 0 else str(value)
 
 
-def document(command: Optional[str], *, result: Optional[dict] = None, error: Optional[tuple] = None, ok: bool = False, warnings=()) -> dict:
+def document(
+    command: Optional[str], *, result: Optional[dict] = None, error: Optional[tuple] = None, code: Optional[str] = None, ok: bool = False, warnings=(),
+) -> dict:
     """The envelope: a ``result``, or an ``error`` with what to do about it, never both."""
     said = {"schema": SCHEMA, "command": command, "chartbook": __version__, "ok": ok}
     if error is None:
         said["result"] = plain(result if result is not None else {})
     else:
-        said["error"] = {"message": error[0], "hint": error[1] or None}
+        said["error"] = {"code": code or "failed", "message": error[0], "hint": error[1] or None}
     said["warnings"] = list(warnings)
     return said
 
@@ -92,6 +105,30 @@ def write(said: dict, stream) -> None:
     else:
         binary.write(data)
     stream.flush()
+
+
+def deliver(said: dict, stream) -> bool:
+    """Write a document to standard output; whether it could be.
+
+    What could not be written stays with the stream, which would try again
+    as the process ends, by when standard output may be somewhere else:
+    it goes nowhere instead. Of a reader that stopped reading (``| head``)
+    nothing is said, as no command does.
+    """
+    try:
+        write(said, stream)
+    except OSError as error:
+        with contextlib.suppress(OSError, ValueError):
+            nothing = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(nothing, stream.fileno())
+            os.close(nothing)
+            stream.flush()
+        # Windows says of a pipe that was closed that the argument is not valid
+        if isinstance(error, BrokenPipeError) or (os.name == "nt" and error.errno == errno.EINVAL):
+            return True
+        click.echo(f"Error: The answer could not be written to standard output: {error.strerror or error}.", err=True)
+        return False
+    return True
 
 
 def command_of(main: click.Group, arguments: list) -> Optional[str]:
@@ -132,6 +169,8 @@ class Answer(Results):
         self._before = 0
         self._warned: list[str] = []
         self._failure: Optional[tuple] = None
+        #: What kind of error stopped the command, where the command knows it and no exception says so
+        self.code: Optional[str] = None
 
     def give(self, **found) -> None:
         """Say what the command found, by the keys of its ``result``. A second call adds to the first."""
@@ -168,12 +207,14 @@ class Answer(Results):
         self._open = not text.endswith("\n")
 
     def _of(self, word: str) -> list:
-        """What was said after a word, with where each stands."""
-        said = re.compile(rf"\s*{word}:\s*(.*)", re.IGNORECASE | re.DOTALL)
+        """What was said after a word, or one of several (``warning|note``), with where each stands."""
+        said = re.compile(rf"\s*(?:{word}):\s*(.*)", re.IGNORECASE | re.DOTALL)
         return [(at, found.group(1).strip()) for at, text in enumerate(self._said) if (found := said.match(text))]
 
-    def warnings(self) -> list:
-        return list(dict.fromkeys([*(text for _, text in self._of("warning")), *self._warned]))
+    def warnings(self, printed: str = "") -> list:
+        """The warnings and notes said, those among what a person reads on standard output (*printed*) included: ``run`` says there that an output differs."""
+        there = re.findall(r"^(\S+: )?(?:warning|note): +(.+)$", click.unstyle(printed), re.IGNORECASE | re.MULTILINE)
+        return list(dict.fromkeys([*(text for _, text in self._of("warning|note")), *(whose + text.strip() for whose, text in there), *self._warned]))
 
     def error(self) -> Optional[tuple]:
         """What stopped the command, and what to do about it: the last error said, and what was said after it.
@@ -202,7 +243,7 @@ def refuse(said: str, arguments: list) -> None:
     if asked(arguments) and sys.stdout is not None:
         from chartbook.cli import main
 
-        write(document(command_of(main, arguments), error=_parted(said)), sys.stdout)
+        deliver(document(command_of(main, arguments), error=_parted(said), code="no_tool"), sys.stdout)
 
 
 def _parted(text: str) -> tuple:
@@ -284,13 +325,17 @@ def _output_turned_aside(for_good: bool) -> Iterator[Callable[[], None]]:
         os.close(kept)
 
 
+class _AskedError(click.ClickException):
+    """A question that was not asked."""
+
+
 def _refuse_to_ask(text="", *args, **kwargs):
     """In the place of click's questions: nobody is asked, and the option that answers is named."""
     question = click.unstyle(str(text)).strip()
     context = click.get_current_context(silent=True)
     options = [name for one in (context.command.params if context else ()) for name in getattr(one, "opts", ())]
     option = next((name for name in _ANSWERS_A_QUESTION if name in options), None)
-    raise click.ClickException(
+    raise _AskedError(
         f"The command asks a question here, and with {FLAG} nothing is asked.\n"
         + (f"{option} answers it. " if option else f"Run it without {FLAG} to be asked. ")
         + f"The question: {question}"
@@ -299,8 +344,12 @@ def _refuse_to_ask(text="", *args, **kwargs):
 
 @contextlib.contextmanager
 def _nobody_is_asked() -> Iterator[None]:
-    """No question while the command runs, one that a library asks included: it reads the end of the input."""
-    confirm, prompt, stdin, nothing = click.confirm, click.prompt, sys.stdin, None
+    """No question while the command runs, one that a library or a program it starts asks included: they read the end of the input.
+
+    What is not a terminal stays as it is: a script may read what was
+    given to the command.
+    """
+    confirm, prompt, stdin, nothing, kept = click.confirm, click.prompt, sys.stdin, None, None
     try:
         terminal = stdin is not None and stdin.isatty()
     except (AttributeError, OSError, ValueError):
@@ -308,43 +357,71 @@ def _nobody_is_asked() -> Iterator[None]:
     click.confirm = click.prompt = _refuse_to_ask
     if terminal:
         nothing = sys.stdin = open(os.devnull, encoding="utf-8")  # noqa: SIM115 - closed below
+    with contextlib.suppress(OSError):  # started with none
+        if os.isatty(0):  # which a program that is started has as its own
+            kept = os.dup(0)
+            empty = os.open(os.devnull, os.O_RDONLY)
+            os.dup2(empty, 0)
+            os.close(empty)
     try:
         yield
     finally:
         click.confirm, click.prompt, sys.stdin = confirm, prompt, stdin
         if nothing is not None:
             nothing.close()
+        if kept is not None:
+            os.dup2(kept, 0)
+            os.close(kept)
+
+
+def _kind(error: Optional[BaseException]) -> Optional[str]:
+    """The code of what stopped the command: of the exception, or of what it was raised about."""
+    met: list = []
+    while error is not None and error not in met:
+        names = {one.__name__ for one in type(error).__mro__}
+        found = next((code for code, of in _CODES.items() if names.intersection(of)), None)
+        if found is not None:
+            return found
+        # A name that was looked up, as the libraries' own errors say it: only right behind the command's error, not somewhere below it
+        if len(met) < 2 and "LookupError" in names and "StoreError" not in names:
+            return "not_found"
+        if isinstance(error, FileNotFoundError) and "chartbook.toml" in str(error):
+            return "not_found"
+        met.append(error)
+        error = error.__cause__ or error.__context__
+    return None
 
 
 def _ended(call: Callable, said: Answer) -> tuple:
-    """Run the command, and tell how it ended: its exit code, and its error where the command itself did not say one."""
+    """Run the command, and tell how it ended: its exit code, its error where the command itself did not say one, and what kind of error it is."""
     try:
         code = call()
-        return (code if type(code) is int else 0), None
+        return (code if type(code) is int else 0), None, None
     except click.UsageError as error:
         error.show()
         message, rest = _parted(error.format_message())
         help_ = f"{error.ctx.command_path} --help" if error.ctx is not None else "chartbook --help"
-        return error.exit_code, (message, "\n".join(filter(None, [rest, f"`{help_}` says what it takes."])))
+        return error.exit_code, (message, "\n".join(filter(None, [rest, f"`{help_}` says what it takes."]))), "usage"
     except click.ClickException as error:
         error.show()
-        return error.exit_code, _parted(error.format_message())
+        return error.exit_code, _parted(error.format_message()), "question" if isinstance(error, _AskedError) else _kind(error)
     except click.Abort as stop:
         click.echo("Aborted!", err=True)
-        asked_for_more = isinstance(stop.__cause__, EOFError)
-        return 1, ("The command asks for something, and with --json nothing is asked." if asked_for_more else "It was stopped before it ended.", None)
+        if isinstance(stop.__cause__, EOFError):
+            return 1, ("The command asks for something, and with --json nothing is asked.", None), "question"
+        return 1, ("It was stopped before it ended.", None), "interrupted"
     except SystemExit as stop:
         if stop.code is None or isinstance(stop.code, int):
-            return int(stop.code or 0), None
+            return int(stop.code or 0), None, _kind(stop)
         click.echo(str(stop.code), err=True)
-        return 1, _parted(re.sub(r"^Error:\s*", "", str(stop.code)))
+        return 1, _parted(re.sub(r"^Error:\s*", "", str(stop.code))), _kind(stop)
     except KeyboardInterrupt:
-        return 130, ("It was stopped before it ended.", None)
+        return 130, ("It was stopped before it ended.", None), "interrupted"
     except Exception as error:  # noqa: BLE001 - whatever happens is said in the document
         import traceback
 
         traceback.print_exc()
-        return 1, (f"{type(error).__name__}: {error}".strip(), "This is a fault in ChartBook. Where it happened is on standard error.")
+        return 1, (f"{type(error).__name__}: {error}".strip(), "This is a fault in ChartBook. Where it happened is on standard error."), "internal"
 
 
 def run(main: click.Group, call: Callable, arguments: list, begin: Callable[[Optional[Answer]], None], own_process: bool) -> int:
@@ -367,7 +444,7 @@ def run(main: click.Group, call: Callable, arguments: list, begin: Callable[[Opt
             sys.stdout, sys.stderr = printed, _Aside(behind, said.heard)
             begin(said)
             try:
-                code, error = _ended(call, said)
+                code, error, kind = _ended(call, said)
             finally:
                 begin(None)
                 for stream in (sys.stdout, sys.stderr):
@@ -382,17 +459,12 @@ def run(main: click.Group, call: Callable, arguments: list, begin: Callable[[Opt
                 error = said.error()
             before = said.errors_before() if error is not None else []
             whole = document(
-                command_of(main, arguments), result=result, error=error, ok=code == 0, warnings=[*said.warnings(), *before],
+                command_of(main, arguments), result=result, error=error, code=said.code or kind, ok=code == 0,
+                warnings=[*said.warnings(printed.text), *before],
             )
             put_back()
-            if output is not None:
-                try:
-                    write(whole, output)
-                except BrokenPipeError:  # what reads it stopped reading: the flush at exit does not meet the closed pipe again
-                    with contextlib.suppress(OSError, ValueError):
-                        nothing = os.open(os.devnull, os.O_WRONLY)
-                        os.dup2(nothing, output.fileno())
-                        os.close(nothing)
+            if output is not None and not deliver(whole, output):
+                code = code or 1
         if own_process:
             sys.stdout = _Aside(behind if behind is not nowhere else open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115 - to the end
     return code

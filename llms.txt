@@ -132,7 +132,7 @@ chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbt
 chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
 chartbook data get-path --pipeline <id> --dataframe <id>   # Get parquet path
 chartbook data get-docs --pipeline <id> --dataframe <id>   # Print docs content
-# Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {message, hint}, warnings} where it failed; `ok` is true exactly where the exit code is 0, and nothing is asked
+# Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; `ok` is true exactly where the exit code is 0, and nothing is asked
 chartbook ls --json                       # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind
 chartbook search <query>                  # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag)
 chartbook get-docs <pipeline>:chart/<name>  # Any asset's write-up, by its id; a bare <pipeline> is its README

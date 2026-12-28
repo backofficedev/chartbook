@@ -33,6 +33,28 @@ def listed_asset(record: dict) -> dict:
     }
 
 
+def read_asset(record: dict) -> dict:
+    """A line of ``ls``: the asset, and the snapshot it is read from. Null for a project's folder, of which nothing is hashed."""
+    taken, content_hash = record.get("taken"), (record.get("indexed") or {}).get("content_hash")
+    return {
+        **listed_asset(record), "commit": taken.commit if taken else None, "made_at": taken.made_at if taken else None, "store": record.get("store") or None,
+        "content_hash": content_hash if isinstance(content_hash, str) and content_hash else None,
+    }
+
+
+def read_dataframe(record: dict) -> dict:
+    """A line of ``ls dataframes``: with what the snapshot's index has of the data. ``ls`` leaves that out, which is most of it."""
+    indexed = record.get("indexed") or {}
+    columns = indexed.get("columns")
+    if not (isinstance(columns, list) and all(isinstance(one, dict) and all(isinstance(one.get(key), str) for key in ("name", "dtype")) for one in columns)):
+        columns = None  # anyone who can write to the store wrote these
+    rows = indexed.get("row_count")
+    return {
+        **read_asset(record), "row_count": rows if type(rows) is int else None,
+        "columns": columns and [{"column": one["name"], "dtype": one["dtype"]} for one in columns],
+    }
+
+
 class Results:
     """The answers that take more than a line, a method for each."""
 
@@ -49,7 +71,7 @@ class Results:
         lists = {"pipeline": "pipelines", **KIND_TABLES}
         found: dict = {lists[one]: [] for one in ([kind] if kind else lists)}
         for record in records:
-            found[lists[record["kind"]]].append(listed_asset(record))
+            found[lists[record["kind"]]].append(read_dataframe(record) if kind == "dataframe" else read_asset(record))
         self.give(catalog=catalog, **found)
 
     def declared(self, pipeline: str, kind: str, rows: list) -> None:
@@ -210,9 +232,13 @@ class Results:
 
     def ran(self, report, pinned: list) -> None:
         """``run``: where the script ran, what was pinned and locked for it, and the snapshots it made."""
+        checks = {step.id: verified_outputs(step.directory, one, not one.ok) for step, one in report.output_verify}
         self.give(
             script=report.script,
-            ran=[{"pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot} for one in report.ran],
+            ran=[
+                {"pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot, "outputs_check": checks.get(one.id)}
+                for one in report.ran
+            ],
             skipped=[{"pipeline": one.id, "path": one.directory, "message": why} for one, why in report.skipped],
             inputs=[{"pipeline": step.id, **pins(one, getattr(one, "not_in_store", None))} for step, one in pinned],
             outputs=[line for step, one in report.output_locks for line in output_events(step.directory, one.events, step.id)],
@@ -268,6 +294,12 @@ class Results:
         }
         self.add(stores=about)
         return about
+
+    def store_not_there(self, name: str, folder) -> None:
+        """Say in the line that ``store ls`` has of a store that its folder is not there: it lists nothing, and that is not a store with nothing in it."""
+        for about in self.result["stores"]:
+            if about["store"] == name:
+                about["message"] = f"Its folder {folder} is not there: not made yet, or a synced folder that is not mounted."
 
     def held(self, about: dict, snapshots: list, unreadable: list) -> None:
         """What a store holds, for its line in ``store info``."""
@@ -378,12 +410,19 @@ def pins(report, listing) -> dict:
     sources = with_dependencies(report.lockfile.parent) if report.snapshots else None
     named = getattr(sources, "name_of", lambda path: None)
     keys = dict.fromkeys(event.dependency for event in report.events)
+
+    def read(key: str) -> Optional[dict]:
+        """The snapshot a dependency is read from: the one it was pinned to now, or before."""
+        if key in report.linked:
+            return None
+        if key in report.snapshots:
+            return snapshot_line(report.snapshots[key], named(report.snapshots[key].path))
+        return pinned_before.get(key)
+
+    pinned_before = {} if all(key in report.snapshots for key in keys) else pinned_snapshots(report.lockfile)
     return {
         "lockfile": report.lockfile, "written": report.written, "requires_chartbook": _raised(report),
-        "dependencies": [{
-            "dependency": key, "linked": key in report.linked,
-            "snapshot": snapshot_line(report.snapshots[key], named(report.snapshots[key].path)) if key in report.snapshots else None,
-        } for key in keys],
+        "dependencies": [{"dependency": key, "linked": key in report.linked, "snapshot": read(key)} for key in keys],
         "events": [{
             "dependency": one.dependency, "id": asset_id(one.asset) if one.asset else None, "status": one.status, "old": one.old, "new": one.new,
             "detail": one.detail or None,
@@ -392,6 +431,22 @@ def pins(report, listing) -> dict:
             {"pipeline": one.pipeline, "commit": one.commit, "repository": one.repository, "folder": one.folder} for one in (listing.wanted if listing else ())
         ],
     }
+
+
+def pinned_snapshots(lockfile) -> dict:
+    """The snapshot that a lockfile pins each dependency to, by its key. The lockfile names no store."""
+    from chartbook.lock import LockError, read_lock
+
+    try:
+        pinned = read_lock(lockfile)
+    except (LockError, OSError, ValueError):
+        return {}
+    found = {}
+    for entry in pinned.dependencies if pinned is not None else ():
+        commit, made_at = (entry.get("location") or {}).get("commit"), entry.get("snapshot")
+        if commit and made_at:
+            found[entry["id"]] = {"pipeline": entry.get("pinned_from") or entry["id"], "commit": commit, "made_at": made_at, "store": None}
+    return found
 
 
 def output_events(folder, events: Iterable, pipeline: Optional[str] = None) -> list:

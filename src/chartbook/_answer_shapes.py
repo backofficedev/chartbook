@@ -65,7 +65,7 @@ KEYS = {
     "by_kind": ("counts", "How many matches there are of each kind"),
     "by_pipeline": ("counts", "How many matches there are in each pipeline"),
     "cache": ("path", "Where what is read from a remote store is kept"),
-    "catalog": ("path", "The catalog's `catalog.toml`; null where no catalog was read"),
+    "catalog": ("path", "The catalog's `catalog.toml`, or the `chartbook.toml` that `--catalog` named; null where no catalog was read"),
     "catalog_before": ("path", "The catalog that the settings named before"),
     "changed": ("flag", "Whether the command changed anything"),
     "changed_assets": ("list", "What both indexes have, and is not the same in them"),
@@ -82,6 +82,8 @@ KEYS = {
     "clearable": ("object", "What `chartbook store gc` would move to the trash; null where there is nothing, or it cannot be told"),
     "code": ("text", "The auditor's own code for the finding"),
     "collection": ("text", "The collection a note is in"),
+    "column": ("text", "The name of a column, as the data has it"),
+    "columns": ("list", "The dataframe's columns, in order; null where no snapshot says them"),
     "commit": ("text", "The git commit, in full"),
     "complete": ("flag", "Whether the snapshot's own folder has every file of it"),
     "cone": ("list", "The reviews of everything the asset is made from"),
@@ -113,6 +115,7 @@ KEYS = {
     "documents_skipped": ("list", "Documents that are not in the snapshot"),
     "drift_source": ("text", "What differs: the definition or the data"),
     "dry_run": ("flag", "Whether nothing was moved, as `--dry-run` was given"),
+    "dtype": ("text", "The type of the column, by its name in polars in lowercase, as `float64`"),
     "earlier_count": ("count", "How many earlier gcs are in the trash still"),
     "elsewhere_count": ("count", "How many of the snapshot's files are in another snapshot's folder"),
     "emptied_bytes": ("bytes", "What was in the trash for over 30 days, and is removed for good; with `--dry-run`, would be"),
@@ -249,6 +252,7 @@ KEYS = {
     "reviews_not_staged": ("ids", "What has reviews that are not in the folder"),
     "root": ("object", "The project, at the top of the lineage"),
     "routed": ("texts", "The pipelines whose next snapshots the catalog sends to the store"),
+    "row_count": ("count", "How many rows the dataframe has; null where no snapshot says it"),
     "rows_not_hashed": ("list", "Dataframes of which only the file was hashed, and why"),
     "rule": ("text", "The rule in `[audit]` that is broken"),
     "run_count": ("count", "How many gcs are in the trash"),
@@ -269,7 +273,7 @@ KEYS = {
     "skill": ("object", "The skill for Claude Code"),
     "skipped": ("list", "Pipelines whose script did not run, and why"),
     "skipped_sources": ("texts", "What was not checked, as its data is in a source and not in a file"),
-    "snapshot": ("object", "The snapshot that is read; null where the working folder is, or none could be"),
+    "snapshot": ("object", "The snapshot that is read; null where the working folder is, or there is none"),
     "snapshot_count": ("count", "How many snapshots there are"),
     "snapshots": ("list", "The snapshots"),
     "snippet": ("text", "The words around the match"),
@@ -301,7 +305,7 @@ KEYS = {
     "text": ("text", "The documentation, in Markdown"),
     "tier": ("any", "What the table is made of: 1 for a file to show, 2 for values, 3 for both"),
     "to_build": ("list", "Pipelines that have to be built and snapshotted before they can be pinned"),
-    "to_snapshot": ("flag", "Whether a snapshot of it is made after"),
+    "to_snapshot": ("flag", "Whether it was built and has no snapshot of it yet: `chartbook snapshot` in its folder makes one"),
     "tool": ("text", "The verifier's name"),
     "trash": ("object", "What `chartbook store gc` moved, and can put back"),
     "trusted": ("flag", "Whether the new folder is trusted to run"),
@@ -315,7 +319,7 @@ KEYS = {
     "unreadable_count": ("count", "How many records cannot be read"),
     "unresolved": ("texts", "What it is made from, and could not be found"),
     "up_to_date": ("flag", "Whether it is as it should be; null where it cannot be told"),
-    "url": ("url", "The address"),
+    "url": ("url", "The address: a `file://` URL of a site, and a store's as the catalog writes it, which is a path where the store is a folder"),
     "used_by": ("list", "Other people's projects that read the pipeline from where it was"),
     "value": ("any", "The value, in `unit`"),
     "value_count": ("count", "How many values the file has"),
@@ -337,6 +341,9 @@ KEYS = {
 
 OBJECTS = {
     "asset": "id kind pipeline? name? description?",
+    "listed_asset": "+asset commit? made_at? store? content_hash?",
+    "listed_dataframe": "+listed_asset row_count? columns[column]?",
+    "column": "column dtype",
     "declared_claim": "+asset data_format? spec_hash? content_hash? tags",
     "declared_table": "+declared_claim tier? key_cols",
     "match": "+asset tags snippet? collection? lead_id? note_count?",
@@ -388,7 +395,7 @@ OBJECTS = {
     "new_version": "id version_name",
     "about_asset": "id message",
     "document": "name message",
-    "step": "pipeline path origin to_snapshot",
+    "step": "pipeline path origin to_snapshot outputs_check{outputs_check}?",
     "skipped_step": "pipeline path? message",
     "manifest_problem": "file section? field? message",
     "restored_asset": "id path commit made_at size_bytes message?",
@@ -467,11 +474,11 @@ RESULTS = {
     "lock inputs --check": _LOCK_CHECK,
     "lock outputs": "lockfile written deleted up_to_date outputs[output] pending[output] skipped_sources requires_chartbook?",
     "lock outputs --check": _LOCK_CHECK,
-    "ls": "catalog? " + " ".join(f"{one}[asset]" for one in _LISTS),
-    "ls charts": "catalog? charts[asset]",
+    "ls": "catalog? " + " ".join(f"{one}[listed_asset]" for one in _LISTS),
+    "ls charts": "catalog? charts[listed_asset]",
     "ls claims": "pipeline claims[declared_claim]",
-    "ls dataframes": "catalog? dataframes[asset]",
-    "ls pipelines": "catalog? pipelines[asset]",
+    "ls dataframes": "catalog? dataframes[listed_dataframe]",
+    "ls pipelines": "catalog? pipelines[listed_asset]",
     "ls stores": "catalog? stores[store]",
     "ls tables": "pipeline tables[declared_table]",
     "ls versions": "catalog? snapshots[snapshot]",
@@ -509,6 +516,35 @@ RESULTS = {
     "upgrade": "written diff old_catalog manifests[manifest] undecided_notebooks[notebook]",
 }
 OBJECTS["gc"] = RESULTS["store gc"]
+
+#: What an error's ``code`` can be. A new kind of error may get a code of its own, and is ``failed`` until then
+CODES = {
+    "usage": "The line was typed wrong: an option, an argument or a command that is not there. The exit code is 2",
+    "question": "The command asks something, and `hint` names the option that answers",
+    "not_trusted": "The pipeline's folder is not trusted to run: `chartbook trust`",
+    "not_found": "Nothing has that name: an asset, a pipeline, a version or a project",
+    "store_unavailable": "A store is not there, or cannot be reached",
+    "script_failed": "The project's own script failed. The exit code is the script's",
+    "no_tool": "There is no ChartBook tool on this computer to run the command with",
+    "interrupted": "It was stopped before it ended, as by Ctrl-C",
+    "internal": "A fault in ChartBook",
+    "failed": "Anything else: `message` says what",
+}
+
+#: The words of ``status`` in each object that has one. More may come
+STATUSES = {
+    "lineage": "working snapshot git results nothing no_snapshot missing mismatch unreadable",
+    "lock_problem": "cycle differs display not_built not_in_store nothing_pinned",
+    "old_note": "elsewhere gone unreadable",
+    "output": "locked updated unchanged removed skipped_lfs skipped_source skipped_unbuilt",
+    "output_check": "exact match appended mismatch unbuilt unverifiable",
+    "pin": (
+        "pinned kept moved stale dropped not_built restored removed redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"
+        " unchecked id_changed let_go relocated glob_name lfs no_snapshot store_away unreachable fetched unfetched behind at_snapshot"
+    ),
+    "store_problem": "wrong_file no_record unreadable_record",
+    "verifier": "passed failed skipped static_ok static_error",
+}
 
 #: The commands that can answer and still fail (``ok`` is false, with a ``result`` and no ``error``), each with the key that says what they found
 FINDS = {
@@ -614,6 +650,8 @@ def _wrong_in(value, line: str, at: str) -> list:
             said += _wrong_in(found, OBJECTS[field.of], here)
         elif not _FITS[kind](found):
             said.append(f"{here} is not {TYPES[kind]}: {found!r}")
+        elif key == "status" and not any(line in (OBJECTS[name], RESULTS.get(name)) and found in words.split() for name, words in STATUSES.items()):
+            said.append(f"{here} is {found!r}, which STATUSES does not have")
         elif kind == "text" and found in ("", "-") and key not in _MAY_BE_EMPTY:
             said.append(f"{here} is {found!r}: what is not there is null")
     return said
@@ -644,8 +682,8 @@ def wrong_with(document) -> list:
         error = document["error"]
         if document["ok"]:
             said.append("ok is true beside an error")
-        if not isinstance(error, dict) or list(error) != ["message", "hint"] or not isinstance(error["message"], str) or not error["message"].strip():
-            said.append(f"error is a message and a hint: {error!r}")
+        if not isinstance(error, dict) or list(error) != ["code", "message", "hint"] or error["code"] not in CODES or not isinstance(error["message"], str) or not error["message"].strip():
+            said.append(f"error is a code, a message and a hint: {error!r}")
         elif error["hint"] is not None and (not isinstance(error["hint"], str) or not error["hint"].strip()):
             said.append(f"error.hint is a text or null: {error['hint']!r}")
         return said
@@ -683,12 +721,16 @@ def as_page() -> str:
                 reached[field.of] = None
                 reach(OBJECTS[field.of])
 
-    lines = [BEGIN, "", "### The result of each command", "", "| Command | Keys of `result` |", "|---|---|"]
+    lines = [BEGIN, "", "(json-error-codes)=", "", "### The code of an error", "", "| `code` | What stopped the command |", "|---|---|"]
+    lines += [f"| `{code}` | {words} |" for code, words in CODES.items()]
+    lines += ["", "### The result of each command", "", "| Command | Keys of `result` |", "|---|---|"]
     for name, shape in RESULTS.items():
         lines.append(f"| `chartbook {name}` | {'always an `error`' if shape is None else _said(shape)} |")
         reach(shape or "")
     lines += ["", "### The objects in them", "", "| Object | Keys |", "|---|---|"]
     lines += [f"| {name} | {_said(OBJECTS[name])} |" for name in sorted(reached)]
+    lines += ["", "### The words of `status`", "", "`detail` or `message` beside it says the rest. More words may come.", "", "| Object | `status` |", "|---|---|"]
+    lines += [f"| {name} | {', '.join(f'`{word}`' for word in words.split())} |" for name, words in STATUSES.items()]
     lines += ["", "### Every key", "", "| Key | Type | What it says |", "|---|---|---|"]
     lines += [f"| `{key}` | {TYPES[kind]} | {words} |" for key, (kind, words) in KEYS.items()]
     return "\n".join([*lines, "", END])
