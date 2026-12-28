@@ -1965,7 +1965,7 @@ def forget(path: Union[str, Path]) -> None:
 #: What is said of a record that is no JSON, after its file and what is wrong with it
 _OF_ONE_UNREAD = (
     "A sync that has not finished is the likeliest cause (a file there before its bytes): run this again once it has finished. "
-    "If it stays unreadable, remove the file; it is the record of one snapshot, and the store then has that snapshot no more"
+    "If it stays unreadable, remove the file; it is the record of one snapshot. `chartbook store verify` then says what to do with its folder"
 )
 
 
@@ -1977,7 +1977,7 @@ def unread_said(unreadable: Iterable[tuple[Path, str]]) -> tuple[list[str], str]
         if why.startswith(lead) and why.endswith(end):
             why, advise = f"{_say.near(path)}: {why[len(lead):-len(end)]}", True
         lines.append(why)
-    advice = "Most likely a sync has not finished: run this again once it has. If one stays unreadable, remove its file; the store then has that snapshot no more."
+    advice = "Most likely a sync has not finished: run this again once it has. If one stays unreadable, remove its file; `chartbook store verify` then says what to do with its folder."
     return lines, advice if advise else ""
 
 
@@ -2409,13 +2409,17 @@ def unreadable_newer(
     newest, with nothing said. Only the pipeline's own folders are looked
     in, in each store in a folder.
 
+    So does a folder that has files and no record, or whose name a sync
+    changed (:func:`chartbook.store.awaits_its_record`): a sync brings
+    files in any order.
+
     :param newest: The newest that can be read, if any can.
     :param at: The start of a commit, where only its snapshots are asked about.
     :param commits: The first 12 digits of commits, where only theirs are.
     :param holding: Asked of a snapshot that may hold an asset no readable
         one does, whichever is the newest: said in those words.
     """
-    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _is_there, is_snapshot_folder
+    from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _is_there, awaits_its_record, snapshot_folders
 
     def stamp(made_at: str) -> str:
         return made_at[:10] + "T" + made_at[11:19].replace(":", "")
@@ -2424,23 +2428,23 @@ def unreadable_newer(
     # One dated after now is never the newest, read or not
     until = stamp((datetime.now(timezone.utc) + timedelta(seconds=FUTURE_SLACK_SECONDS)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     store = vars(store).get("_store", store)  # what a pin wraps the store in, until its lockfile is written
-    for one in store.in_order() if hasattr(store, "in_order") else [store]:
-        if not isinstance(one, FolderStore):
-            continue
-        for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
-            place = Path(one.root) / top / pipeline_folder(pipeline_id)
-            try:
-                names = sorted(os.listdir(place), reverse=True)
-            except OSError:
-                continue
-            for name in names:
-                if not is_snapshot_folder(name) or not after < name[:17] <= until or not name.rpartition("_")[2].startswith(at[:12]):
-                    continue
-                if commits is not None and name.rpartition("_")[2] not in commits:
-                    continue
-                record = place / name / OWN_DIR / RECORD_FILE
-                if not _is_there(record):
-                    continue
+
+
+    def wanted(name: str) -> bool:
+        commit = name.rpartition("_")[2]
+        return after < name[:17] <= until and commit.startswith(at[:12]) and (commits is None or commit in commits)
+
+    folder = pipeline_folder(pipeline_id)
+    stores = [one for one in (store.in_order() if hasattr(store, "in_order") else [store]) if isinstance(one, FolderStore)]
+    which, so = ("a", "may hold it") if holding else ("the newest", "an older one is not read in its place")
+    for one in stores:
+        try:
+            folders = snapshot_folders(Path(one.root), [tree.name for tree in one._trees()], folder, wanted)
+        except (StoreError, OSError, ValueError):
+            continue  # one that is away, or of no layout this reads, is said by what reads its records
+        for found in folders:
+            record = found.folder / OWN_DIR / RECORD_FILE
+            if not found.renamed and _is_there(record):
                 try:
                     read(record)
                 except (SnapshotError, OSError, ValueError) as error:
@@ -2449,10 +2453,15 @@ def unreadable_newer(
 
                         return and_also(error, "It may be the one asked for" if holding else "An older one is not read in its place")
                     return (
-                        f"{'a' if holding else 'the newest'} snapshot of {pipeline_id} in the store, {name}, cannot be read "
-                        f"({' '.join(str(error).split()).rstrip('.')}), and {'may hold it' if holding else 'an older one is not read in its place'}. If a sync is still bringing it, "
+                        f"{which} snapshot of {pipeline_id} in the store, {found.own.name}, cannot be read "
+                        f"({' '.join(str(error).split()).rstrip('.')}), and {so}. If a sync is still bringing it, "
                         f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
                     )
+            # In a store of 0.5 a folder with no record may hold files that a later record names, for good
+            elif found.own.parent.parent.name != PIPELINES_DIR and awaits_its_record(
+                found, [Path(other.root) / top / folder for other in stores for top in (SNAPSHOTS_DIR, INCREMENTS_DIR)]
+            ):
+                return f"{which} snapshot of {pipeline_id} in the store {found.why}, and {so}: {found.folder}. {one.until_it_is_read(found)}"
     return ""
 
 

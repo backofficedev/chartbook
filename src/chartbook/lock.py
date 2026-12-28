@@ -1829,11 +1829,11 @@ def choose_for_rev(
                         or snapshot.unreadable_newer(store, pipeline, newest, commits={commit[:12]})
                     )
                     if nearer:
-                        return "none", nearer
+                        return "none", snapshot.CannotTell(nearer)
                 return "snapshot", (newest, {"repository": newest.repository, "first_commit": first or newest.first_commit})
         nearer = snapshot.unreadable_newer(store, pipeline, commits=passed) if unread else ""
         if nearer:
-            return "none", nearer
+            return "none", snapshot.CannotTell(nearer)
     return "entry", converted
 
 
@@ -5177,7 +5177,7 @@ def _newest_in_store(
     taken = [t for t in mine if made_there(t)]
     unread = snapshot.unreadable_newer(store, pipeline_id, max(taken, key=lambda t: t.made_at) if taken else None, at or "")
     if unread:
-        return None, unread, {}
+        return None, snapshot.CannotTell(unread), {}
     accepted = sorted((t for t in every if made_there(t)), key=lambda t: t.made_at, reverse=True)
     if not taken:
         others = sorted({_made_in(t) for t in mine})
@@ -8278,6 +8278,9 @@ class GcPlan:
         not_intact: The pipelines of *held_back* whose snapshot that stays
             has a file with other bytes than its record says, found by
             reading it (*hashed*); *held_back* then gives what is wrong.
+        arriving: The pipelines none of whose snapshots is removed, as a
+            folder of one has files and no record yet: each with that
+            folder. Empty, as *held_back* is, with ``looks=False``.
         others, leaves_out, recent_seconds, keep_days, keep_lineage, aggressive, hashed:
             What the plan was made with, so that it can be made again the
             same way when it is carried out.
@@ -8300,6 +8303,7 @@ class GcPlan:
     file_sizes: dict = field(default_factory=dict)
     held_back: dict = field(default_factory=dict)
     not_intact: set = field(default_factory=set)
+    arriving: dict = field(default_factory=dict)
     others: tuple = ()
     leaves_out: Optional[Callable] = None
     recent_seconds: float = RECENT_SECONDS
@@ -8449,6 +8453,7 @@ def _narrow_to_pipeline(plan: GcPlan, pipeline: str, store: Optional[Store] = No
     plan.kept_versions = [kept for kept in plan.kept_versions if kept.pipeline == pipeline]
     plan.held_back = {key: value for key, value in plan.held_back.items() if key == pipeline}
     plan.not_intact = plan.not_intact & {pipeline}
+    plan.arriving = {key: value for key, value in plan.arriving.items() if key == pipeline}
     plan.recent = []
     plan.unused = []
     plan.recent_files = set()
@@ -8533,6 +8538,7 @@ def _plan_gc(store: Store, plan: GcPlan, looks: bool) -> None:
         # Asks whether each file of each snapshot that stays is there, for every pipeline something goes from:
         # what keeps a real gc from removing a snapshot while one that stays lacks a file. A plan that removes
         # nothing and may not look goes by the records, and may count a snapshot that this would hold back
+        _hold_back_where_one_may_be_arriving(store, plan)
         _hold_back_where_one_that_stays_has_a_hole(store, plan, keep)
     named_by_snapshots = set().union(*(taken.hashes() for taken, _ in plan.snapshots_kept + plan.pinned_kept))
     keep |= named_by_snapshots
@@ -8737,6 +8743,30 @@ def _held_by_pipeline(kept: list) -> dict:
 HELD_BACK = "a snapshot of its pipeline that stays has lost a file"
 #: And where that snapshot has the file, with other bytes than its record says (:attr:`GcPlan.not_intact`)
 HELD_BACK_OTHER_BYTES = "a snapshot of its pipeline that stays has a file with other bytes than its record says"
+
+
+#: Why ``store gc`` removes no snapshot of a pipeline that has a folder with files and no record, which a sync may still be bringing
+ARRIVING = "a snapshot of its pipeline may still be on its way"
+
+
+def _hold_back_where_one_may_be_arriving(store: Store, plan: "GcPlan") -> None:
+    """Remove no snapshot of a pipeline while a folder of it with files and no record may still be arriving (:attr:`GcPlan.arriving`).
+
+    Only its record says which complete snapshot it builds on: one whose
+    record came after that was cleared would lack most of its files.
+    """
+    asked = getattr(type(store), "may_be_arriving", None)
+    if asked is None:
+        return
+    for pipeline in sorted({taken.pipeline for taken, _ in plan.snapshots_delete + plan.pinned_delete}):
+        folder = asked(store, pipeline)
+        if folder is not None:
+            plan.arriving[pipeline] = folder
+    for delete, keeping in ((plan.snapshots_delete, plan.snapshots_kept), (plan.pinned_delete, plan.pinned_kept)):
+        for taken, why in list(delete):
+            if taken.pipeline in plan.arriving:
+                delete.remove((taken, why))
+                keeping.append((taken, ARRIVING))
 
 
 def _hold_back_where_one_that_stays_has_a_hole(store: Store, plan: "GcPlan", keep: frozenset = frozenset()) -> None:

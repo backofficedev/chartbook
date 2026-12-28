@@ -405,9 +405,6 @@ def export(
 
     if which == "latest":
         records = [max(records, key=lambda r: (r.made_at, r.folder.name))]
-        unread = unreadable_newer(store, pipeline, records[0])
-        if unread:
-            raise SharingError(f"{unread[:1].upper()}{unread[1:]}. Nothing was exported.")
         newer = [folder for folder in store.unrecorded(pipeline) if folder.name > records[0].folder.name]
         if newer:
             raise SharingError(
@@ -415,6 +412,9 @@ def export(
                 f"still bringing it, or it is being made now, export again once that has finished. If making it was stopped, "
                 f"remove that folder; or name the snapshot to export, with --snapshot."
             )
+        unread = unreadable_newer(store, pipeline, records[0])
+        if unread:
+            raise SharingError(f"{unread[:1].upper()}{unread[1:]}. Nothing was exported.")
     elif which:
         chosen = []
         for asked in which:

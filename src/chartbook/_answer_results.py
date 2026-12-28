@@ -364,6 +364,9 @@ class Results:
             left_alone=[
                 {"store": one.entry.name, "pipeline": pipeline, "path": record.parent.parent, "missing": str(file), "missing_count": count}
                 for one in plans for pipeline, (record, file, count) in sorted(one.plan.held_back.items())
+            ] + [
+                {"store": one.entry.name, "pipeline": pipeline, "path": folder, "missing": "_chartbook/snapshot.json", "missing_count": 1}
+                for one in plans for pipeline, folder in sorted(one.plan.arriving.items())
             ],
             left_over=[{"store": one.entry.name, "size_bytes": one.left_over} for one in plans if one.left_over],
             freed_bytes=sum(one.plan.freed_bytes for one in plans), **found,

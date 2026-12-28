@@ -2497,7 +2497,7 @@ def resolve(
 
     catalog_stores = listed["stores"] if listed is not None and catalog is not None and (catalog.parent / "catalog.toml").is_file() else None
     if catalog_stores is not None and not in_pipeline:
-        from chartbook import lock
+        from chartbook import lock, snapshot
         if why_not is not None:
             raise why_not from None
         # The same rule as a reference: a batch run outside any pipeline reads nothing
@@ -2515,6 +2515,8 @@ def resolve(
             # Another snapshot is the way only where there is none: two repositories claiming the ID are said in the catalog
             if any(taken.pipeline == key for taken in found):
                 raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {_outside_a_pipeline(why, key, catalog)}.")
+            if isinstance(why, snapshot.CannotTell):
+                raise AssetNotPinnedError(str(asset), "no_snapshot", and_also(f"{asset}: {why}"))
             raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {why}. Run `chartbook snapshot` in its pipeline.")
         if asset.local_name not in newest.assets:
             raise KeyError(f"Dataframe {asset.name!r} not found in pipeline {key!r} in its newest snapshot. Available assets: {', '.join(sorted(newest.assets))}")

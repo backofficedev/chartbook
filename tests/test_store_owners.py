@@ -1164,9 +1164,8 @@ class TestAnOlderSnapshotIsNeverTakenForTheNewest:
 
     def test_an_update_says_it_moved_back(self, cut, stores):
         self._lock()
-        late = snapshot.all_snapshots(stores[0])[-1].path
-        late.chmod(0o644)
-        late.unlink()
+        late = snapshot.all_snapshots(stores[0])[-1].path.parent.parent
+        remove_tree(late)
         assert "Moved back to an older snapshot: the store does not have the one pinned, made 2026-03-01" in self._lock("--update")
 
     def test_by_a_restore_or_a_run(self, stores, tmp_path, monkeypatch):
