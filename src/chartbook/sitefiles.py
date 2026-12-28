@@ -668,9 +668,7 @@ def write_not_built(index: dict, docs_build_dir: Path, skip: Iterable[str] = ())
             }
             destination = root / "cb" / "notebooks" / slug / Path(location["path"]).name
             destination.parent.mkdir(parents=True, exist_ok=True)
-            with open(destination, "w", encoding="utf-8", newline="\n") as file:
-                json.dump(notebook, file, indent=1, ensure_ascii=False)
-                file.write("\n")
+            _write_notebook(notebook, destination)
 
 
 def _read_notebook(copied: Path, record: dict) -> dict:
@@ -703,10 +701,18 @@ def _read_notebook(copied: Path, record: dict) -> dict:
     ):
         raise refused("JSON, with no list of cells")
     if notebook is not written:  # an old one, which the notebook plugin of MkDocs stopped the whole build at
-        with open(copied, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(notebook, file, indent=1, ensure_ascii=False)
-            file.write("\n")
+        _write_notebook(notebook, copied)
     return notebook
+
+
+def _write_notebook(notebook: dict, copied: Path) -> None:
+    """Write the copy of a notebook, each letter as itself; or as its escape, where the text holds half of a character, which no file takes."""
+    text = json.dumps(notebook, indent=1, ensure_ascii=False)
+    try:
+        content = text.encode("utf-8")
+    except UnicodeEncodeError:
+        content = json.dumps(notebook, indent=1).encode("utf-8")
+    copied.write_bytes(content + b"\n")
 
 
 def _whole_notebook(copied: Path) -> Optional[dict]:
@@ -747,9 +753,7 @@ def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str
         notebook.setdefault("cells", []).insert(
             0, {"cell_type": "markdown", "metadata": {}, "source": [f"# {title}\n"]}
         )
-        with open(copied, "w", encoding="utf-8", newline="\n") as file:
-            json.dump(notebook, file, indent=1, ensure_ascii=False)
-            file.write("\n")
+        _write_notebook(notebook, copied)
 
 
 #: The MIME type Plotly saves a figure under in a notebook's output, when the renderer writes no HTML
@@ -1394,9 +1398,7 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
         if _as_the_site_shows_it(
             notebook, copied, record["id"], Path(source) if source else None, folders.get(record.get("pipeline")), record["pipeline"], nb_rel, cb_writer, size_threshold,
         ):
-            with open(copied, "w", encoding="utf-8", newline="\n") as file:
-                json.dump(notebook, file, indent=1, ensure_ascii=False)
-                file.write("\n")
+            _write_notebook(notebook, copied)
 
 
 def copy_theme_files(docs_src_dir: Path, docs_build_dir: Path, charts: bool = True, templates: bool = True) -> None:
@@ -1555,9 +1557,7 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
                 _as_the_site_shows_it(
                     written, destination, relative.as_posix(), source, Path(pipeline_folder) if pipeline_folder else None, record["id"], relative.as_posix(), cb_writer, size_threshold,
                 )
-                with open(destination, "w", encoding="utf-8", newline="\n") as file:
-                    json.dump(written, file, indent=1, ensure_ascii=False)
-                    file.write("\n")
+                _write_notebook(written, destination)
             if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
                 _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
             if source.suffix.lower() == ".md":
