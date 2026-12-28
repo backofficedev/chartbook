@@ -9503,15 +9503,14 @@ def locked_said(events: Sequence, where: str, word: str = "Locked") -> list[str]
     head = f"{word} {_say.count(len(events), 'output')} in {where}:"
     if len(events) == 1:
         return [f"{head} {events[0].name} ({events[0].detail})"]
-    more = [f"  and {len(events) - 10:,} more"] if len(events) > 10 else []
-    return [head, *(f"  {one.name}: {one.detail}" for one in events[:10]), *more]
+    return [head, *_say.first(f"  {one.name}: {one.detail}" for one in events)]
 
 
 def tips_said(tips: Sequence[str]) -> list[str]:
-    """The tips to print: each, but for the one about `date_col`, which every dataframe with a date may have, the first ten of it and how many more."""
+    """The tips to print: each, but for the one about `date_col`, which every dataframe with a date may have, the first three of it and how many more."""
     of_dates = [tip for tip in tips if "adding date_col = " in tip]
-    left_out = set(of_dates[10:])
-    more = [f"{len(of_dates) - 10:,} more dataframes have a date column and no date_col."] if left_out else []
+    left_out = set(of_dates[3:])
+    more = [f"{_say.count(len(of_dates) - 3, 'more dataframe')} {'has' if len(of_dates) == 4 else 'have'} a date column and no date_col."] if left_out else []
     return [f"Tip: {tip}" for tip in (*(tip for tip in tips if tip not in left_out), *more)]
 
 
@@ -9545,9 +9544,9 @@ def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Seque
     if wrong:
         total = len(fine) + len(wrong)
         head = f"{len(wrong)} of {_say.count(total, 'output')} {'does' if len(wrong) == 1 else 'do'} not match {where}:" if total > 1 else f"The output does not match {where}:"
-        lines = [head, *wrong, *news]
+        lines = [head, *_say.first(wrong), *_say.first(news)]
     elif fine:
-        lines = [f"{_say.count(len(fine), 'output')} {'matches' if len(fine) == 1 else 'match'} {where}{':' if news else '.'}", *news]
+        lines = [f"{_say.count(len(fine), 'output')} {'matches' if len(fine) == 1 else 'match'} {where}{':' if news else '.'}", *_say.first(news)]
     else:
         lines = [f"{_say.count(len(waiting), 'locked output')} not built yet."] if waiting else []
     if any(one.drift_source for one in checks):

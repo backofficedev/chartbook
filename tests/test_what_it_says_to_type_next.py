@@ -147,7 +147,7 @@ class TestHundredsOfThem:
         said = _typed(many, "lock outputs --as-is", where="up").splitlines()
         assert re.fullmatch(r"Locked 20\d outputs in chartbook.lock:", said[0])
         assert said[11] == f"  and {int(said[0].split()[1]) - 10} more"
-        assert len(said) == 23 and all(line.startswith("Tip: ") for line in said[12:]) and re.fullmatch(r"Tip: 19\d more dataframes have a date column and no date_col\.", said[-1])
+        assert len(said) == 16 and all(line.startswith("Tip: ") for line in said[12:]) and re.fullmatch(r"Tip: 19\d more dataframes have a date column and no date_col\.", said[-1])
 
     def test_the_names_a_dependency_has(self, many):
         listed = next(line for line in _typed(many, "path acme/up:dataframe/none", code=1).splitlines() if line.startswith("Its dataframes"))

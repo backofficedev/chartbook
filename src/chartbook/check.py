@@ -3354,8 +3354,7 @@ def check_output_locks(
                 problems.append(
                     Problem(
                         lock_path, "lock.outputs", "",
-                        "chartbook.lock has locked outputs but is not tracked by git. "
-                        "Run `git add chartbook.lock` and commit it (or pass --allow-untracked while drafting).",
+                        "chartbook.lock has locked outputs but is not tracked by git: add it and commit it, or pass --allow-untracked while drafting.",
                     )
                 )
     try:

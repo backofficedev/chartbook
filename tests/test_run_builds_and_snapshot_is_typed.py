@@ -501,8 +501,9 @@ class TestASnapshotIsTyped:
             "  ?? chartbook.lock",
             "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first.",
             # Its owner commits it. In a clone at a commit somebody else pinned, a commit would be one nobody else has
-            "  Only chartbook.lock is not committed: commit it. Or, at a commit somebody else pinned, `chartbook run "
-            "--snapshot`, which builds and takes its snapshot with the lockfile as it is.",
+            "Only chartbook.lock is not committed: commit it.",
+            "Or, at a commit somebody else pinned, build it and take its snapshot with the lockfile as it is:",
+            "  chartbook run --snapshot",
         ]
         assert refused.output.splitlines()[-1] in refused.stderr and "Only chartbook.lock" not in refused.stdout
         assert [taken.pipeline for taken in _snapshots(store)] == ["acme/up"]
@@ -517,7 +518,7 @@ class TestASnapshotIsTyped:
             elsewhere = _snapshot("--project-dir", str(demo))
         finally:
             os.chdir(demo)
-        assert f"`chartbook run --snapshot --project-dir {missing._quoted(demo)}`, which builds" in elsewhere.output.splitlines()[-1]
+        assert elsewhere.output.splitlines()[-1] == f"  chartbook run --snapshot --project-dir {missing._quoted(demo)}"
         _committed(demo)
         made = _snapshot()
         assert made.exit_code == 0 and said_made(made.output, COMPLETE)
