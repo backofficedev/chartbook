@@ -32,6 +32,8 @@ After you rename the output, the store has it under its old name until your next
 
 The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again.
 
+In a shallow clone, as most CI services make, git lacks the older commits, and their snapshots are not found by them. The run stops where the store has the output from such a commit. `git fetch --unshallow` gets the history, and then `chartbook restore` finds it. In GitHub Actions, give `actions/checkout` the option `fetch-depth: 0`.
+
 ## 2. Restore on a fresh clone
 
 ```bash
@@ -64,7 +66,7 @@ To have the version of 618a624 back, delete ./_data/forecaster.pt, then:
   chartbook restore
 ```
 
-Until then `chartbook snapshot` makes no snapshot, since it would say that this branch made the other one's model. Where the model is meant to be this branch's too, `chartbook snapshot --as-is` takes it. ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.
+Until then `chartbook snapshot` makes no snapshot, since it would say that this branch made the other one's model. Where the model is meant to be this branch's too, `chartbook snapshot --as-is` takes it. A model that came with its branch's work is taken with nothing said: after you merge or squash the branch, or cherry-pick the commit. It goes the other way too: go from `main` to a branch that is ahead, and `main`'s older model is said to be there. ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.
 
 ## 4. Tell your build tool
 

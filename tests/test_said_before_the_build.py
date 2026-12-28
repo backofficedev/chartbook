@@ -1,10 +1,12 @@
 """What is wrong before a build is said before it, and what is not there is not said to be: a manifest that does not load, a Git LFS pointer, a lockfile git could not merge."""
 
+import dataclasses
 import json
 
 import pytest
 
 from chartbook import config
+from tests.test_lock_by_kind import _git
 from tests.test_two_coauthors import _chartbook, _commit, _project
 
 POINTER = "version https://git-lfs.github.com/spec/v1\noid sha256:" + "a" * 64 + "\nsize 12345\n"
@@ -72,3 +74,55 @@ def test_the_check_names_the_file_the_problem_is_in(folder):
     assert told.exit_code == 1 and len(last) == 1 and last[0].endswith("chartbook.lock."), told.output
     (problem,) = json.loads(_chartbook(folder, "run", "--check", "--json").stdout)["result"]["problems"]
     assert problem["file"].endswith("chartbook.lock")
+
+
+class TestAShallowClone:
+    """It finds no snapshot of the commits it lacks, so a costly output was made again with nothing said, as in CI."""
+
+    @pytest.fixture
+    def clone(self, tmp_path, monkeypatch):
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
+        monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "cache"))
+        monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+        folder = _project(tmp_path.resolve() / "p", {
+            "project": {"id": "acme/p"}, "scripts": {"build": "echo ran > ran.log && echo made > _o/m.bin"}, "models": {"m": {"path": "./_o/m.bin", "keep": True}},
+        }, "*.log\n/_o/*.bin\n")
+        (folder / "_o" / "kept.txt").write_text("the folder", encoding="utf-8")
+        (folder / "_o" / "m.bin").write_text("costly", encoding="utf-8")
+        _commit(folder)
+        assert _chartbook(folder, "snapshot", "--as-is").exit_code == 0
+        (folder / "more.txt").write_text("more", encoding="utf-8")
+        _commit(folder)
+        _git(tmp_path, "clone", "--quiet", "--depth", "1", folder.as_uri(), "clone")
+        return tmp_path.resolve() / "clone"
+
+    def test_the_run_stops_and_what_it_prints_leads_on(self, clone):
+        told = _chartbook(clone, "run")
+        assert told.exit_code == 1 and "this clone is shallow and does not have that commit" in told.output, told.output
+        assert "fetch --unshallow\n  chartbook restore" in told.output and not (clone / "ran.log").exists()
+        assert "fetch --unshallow" in _chartbook(clone, "restore").output
+        _git(clone, "fetch", "--quiet", "--unshallow")
+        assert _chartbook(clone, "restore").exit_code == 0
+        assert (clone / "_o" / "m.bin").read_text(encoding="utf-8") == "costly"
+        assert _chartbook(clone, "run").exit_code == 0
+
+    def test_made_again_on_purpose_nothing_stops(self, clone):
+        told = _chartbook(clone, "run", "--remake")
+        assert told.exit_code == 0 and "shallow" not in told.output, told.output
+
+    def test_where_the_store_has_none_it_is_said_and_built(self, clone, monkeypatch, tmp_path):
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "another"))
+        told = _chartbook(clone, "run")
+        assert told.exit_code == 0 and "This clone is shallow" in told.output and (clone / "ran.log").exists(), told.output
+        assert "shallow" not in _chartbook(clone, "run").output
+
+    def test_a_snapshot_of_another_repository_of_that_name_does_not_stop_it(self, clone, monkeypatch):
+        _git(clone, "remote", "set-url", "origin", "https://example.invalid/else/p.git")
+        from chartbook import snapshot
+        from chartbook.store import default_store
+
+        assert [name for name, _ in snapshot.beyond_the_clone(clone, default_store(), ["model/m"])] == ["model/m"], "it has no address to tell by"
+        theirs, unread = snapshot.readable_snapshots(default_store())
+        elsewhere = [dataclasses.replace(one, repository="https://example.invalid/acme/p") for one in theirs]
+        monkeypatch.setattr(snapshot, "readable_snapshots", lambda store: (elsewhere, unread))
+        assert snapshot.beyond_the_clone(clone, default_store(), ["model/m"]) == []

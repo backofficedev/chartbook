@@ -7236,6 +7236,45 @@ def to_put_back_from(directory: Path, store: Store, raw: Mapping, names: Iterabl
     return by_the_names_of_now(found, directory, raw)
 
 
+def is_shallow(directory: Union[str, Path]) -> bool:
+    """Whether a folder is in a shallow clone, which lacks the commits before some point, and so finds no snapshot of them (:func:`history`)."""
+    try:
+        return _git(code_of(directory).top, "rev-parse", "--is-shallow-repository").strip() == "true"
+    except SnapshotError:
+        return False
+
+
+def beyond_the_clone(directory: Union[str, Path], store: Store, names: Iterable[str]) -> list:
+    """Of a pipeline's own assets, those that a snapshot of a commit this clone does not have holds, each with the newest such snapshot.
+
+    By the pipeline's ID, since the clone cannot say more of a commit it
+    lacks. One made in a repository of another address is another's.
+    """
+    directory = Path(directory).resolve()
+    top, pipeline = code_of(directory).top, pipeline_in(directory)
+    ours = repository_key(web_link(remote_to_web_url(get_git_remote_url(top))))
+    theirs = [
+        taken for taken in readable_snapshots(store)[0]
+        if taken.pipeline == pipeline and not (ours and taken.repository and repository_key(taken.repository) != ours)
+    ]
+    there = _git(top, "cat-file", "--batch-check=%(objectname) %(objecttype)", stdin="".join(f"{taken.commit}\n" for taken in theirs)).splitlines()
+    here = {line.split()[0] for line in there if line.endswith(" commit")}
+    found = []
+    for name in names:
+        holding = [taken for taken in theirs if taken.commit not in here and (taken.assets.get(name) or {}).get("content_hash")]
+        if holding:
+            found.append((name, holding[-1]))
+    return found
+
+
+def unshallow_command(directory: Union[str, Path]) -> str:
+    """The command that gets the history a shallow clone lacks, to be typed where the person stands."""
+    from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
+
+    return f"git{f' -C {_quoted(directory)}' if in_its_folder(directory) else ''} fetch --unshallow"
+
+
 def _made_in_another_folder(directory: Path, store: Store, raw: Mapping) -> list:
     """The snapshots of this pipeline from before its folder was moved in its repository, as git tells of its chartbook.toml.
 

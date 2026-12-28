@@ -6295,7 +6295,8 @@ def restore_command(names, project_dir):
     asset that is missing and that no snapshot holds yet (a first build) is
     said, and the command exits 0, so that CI may run it before every
     build. The snapshots are found through the commits the clone has: a
-    shallow clone (CI's `fetch-depth: 1`) sees none of them.
+    shallow clone (CI's `fetch-depth: 1`) needs `git fetch --unshallow`
+    first, which the command says.
 
     \b
     Examples:
@@ -6335,6 +6336,8 @@ def restore_command(names, project_dir):
         _say.error(said) if asked and len(report.left) == 1 else click.echo(said, err=True)
     if any(why.startswith("on disk at ") for _, why in report.left):
         click.echo("To have the store's version in its place, move the file to another folder or delete it, and type this again.", err=True)
+    if any(why == snapshots.NO_SNAPSHOT_HOLDS_IT for _, why in report.left) and snapshots.is_shallow(directory):
+        _say.to_type("This clone is shallow, so a snapshot of an earlier commit is not found. To get the history:", snapshots.unshallow_command(directory), err=True)
     for path in report.arriving:
         click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if _answer:

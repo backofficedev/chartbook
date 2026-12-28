@@ -260,7 +260,7 @@ def build_tool_runs_chartbook_build(
     return None
 
 
-def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> list:
+def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, nowhere: Optional[list] = None) -> list:
     """The assets a pipeline marks ``keep = true`` that are not on disk while a snapshot in the store holds them.
 
     Not on disk too is a folder, or a glob, where a ``chartbook restore``
@@ -275,6 +275,8 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     to be made, and nothing is said of it. A pipeline that is not in git
     has no snapshots, and a shallow clone sees only the commits it has.
 
+    :param nowhere: A list that the name of each one not on disk that no
+        snapshot found here holds is added to.
     :raises ValueError: If the manifest cannot be read.
     :raises chartbook.snapshot.SnapshotError: If whether the store has one
         cannot be told, as a snapshot's record cannot be read; or if a
@@ -345,7 +347,37 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
             raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
         if holder is not None:
             held.append((name, declared[name][0], holder))
+    if nowhere is not None:
+        nowhere += [name for name in missing if name not in {one for one, _, _ in held}]
     return held
+
+
+def _of_a_shallow_clone(step: "Step", names: list, store: Optional[Store], remake: str) -> str:
+    """What is said of kept outputs that are not on disk and that no snapshot found here holds, where the clone is shallow; empty where it is not.
+
+    :raises RunError: If the store has a snapshot of this pipeline that
+        holds one, at a commit the clone does not have.
+    """
+    if not names or not snapshots.is_shallow(step.directory):
+        return ""
+    fetch, there = snapshots.unshallow_command(step.directory), in_its_folder(step.directory)
+    found = snapshots.beyond_the_clone(step.directory, store if store is not None else default_store(), names)
+    if not found:
+        are = "are" if len(names) > 1 else "is"
+        return _say.then(
+            f"{step.id}: {', '.join(names)} {are} kept, and not on disk. This clone is shallow, so a snapshot of an earlier commit is not found. To get the history:",
+            fetch,
+        )
+    them = "them" if len(found) > 1 else "it"
+    raise RunError("\n".join([
+        *(
+            f"{step.id}: {name} is kept, and is not on disk. The store has its version from {taken.commit[:7]}, made "
+            f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC, and this clone is shallow and does not have that commit."
+            for name, taken in found
+        ),
+        _say.then(f"Nothing was built. To get the history, and put {them} back:", fetch, f"chartbook restore{there}"),
+        _say.then(f"To make {them} again, which the build does:", remake),
+    ]))
 
 
 def _kept_and_not_to_be_had(name: str, why: str) -> str:
@@ -2004,12 +2036,16 @@ def run(
             if step.source not in ("asked", "upstream") or step.directory is None or script not in step.scripts:
                 continue
             try:
-                kept = kept_missing(step.directory, store)
+                nowhere: list = []
+                kept = kept_missing(step.directory, store, nowhere)
+                shallow = _of_a_shallow_clone(step, nowhere, store, (f"{remake_command} --upstream" if upstream else remake_command) + in_its_folder(here))
             except snapshots.SnapshotError as error:
                 raise RunError(
                     f"{step.id}: {error}. `{remake_command}{in_its_folder(here)}` runs the build all the same, which makes it again."
                     f"\nNothing was built."
                 ) from None
+            if shallow:
+                echo(shallow)
             for name, declared, taken in kept:
                 left = kept_cut_short(step.directory, declared)
                 where = (

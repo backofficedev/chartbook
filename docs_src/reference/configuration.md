@@ -897,7 +897,7 @@ An entry has `path` or `git`, not both, or neither. Named by its ID alone, "newe
 
 **The name and the place are separate on purpose.** Your code, your lineage and `index.json` say `ftsfr/fed_yield_curve`. Only this table says where that is. When a repository moves, one line changes.
 
-**The key is your name for it.** It usually matches what the other pipeline calls itself, and it does not have to. Rename the key, or name the same pipeline by its folder in place of its ID, and `chartbook lock inputs` keeps the pins it had, under the new name. In a reference you may leave the scope off when only one dependency has that name: with the table above, `fed_yield_curve:treasury_rates` and `ftsfr/fed_yield_curve:treasury_rates` are the same dataframe.
+**The key is your name for it.** It usually matches what the other pipeline calls itself, and it does not have to. Rename the key, or name the same pipeline by its folder in place of its ID, and `chartbook lock inputs` keeps the pins it had, under the new name. Two keys that are swapped keep each its own. In a reference you may leave the scope off when only one dependency has that name: with the table above, `fed_yield_curve:treasury_rates` and `ftsfr/fed_yield_curve:treasury_rates` are the same dataframe.
 
 **What it does today.**
 
