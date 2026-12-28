@@ -4136,7 +4136,7 @@ def _discover_member_pipelines(
                     f"{source}: catalog member {member_dir} uses the old v1 "
                     f"chartbook.toml format.\n"
                     f"To fix, do one of:\n"
-                    f"  - upgrade it: {upgrade_said(member_dir)}\n"
+                    f"  - upgrade it: `{upgrade_said(member_dir).split('`')[1]}`\n"
                     f"  - exclude it from this catalog: add "
                     f"\"{pattern if not is_glob else member_dir}\" to pipelines.exclude"
                 )
