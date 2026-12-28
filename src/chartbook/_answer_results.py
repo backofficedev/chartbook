@@ -92,7 +92,7 @@ class Results:
         kinds = {table: kind for kind, table in KIND_TABLES.items()}
         self.give(
             pipeline=pipeline, path=folder, file_count=count,
-            assets=[f"{pipeline}:{kinds[table]}/{name}" for table, names in summary.items() for name in names],
+            asset_ids=[f"{pipeline}:{kinds[table]}/{name}" for table, names in summary.items() for name in names],
             not_staged=[f"{pipeline}:dataframe/{name}" for name in in_a_source],
             reviews_not_staged=[asset_id(one, pipeline) for one in reviews],
             dead_links=[{"page": str(page), "target": str(target)} for page, target in dead],
@@ -160,7 +160,7 @@ class Results:
                 "auditor": one["auditor"], "passed": one["ok"], "summary": one["summary"] or None, "data": one["data"],
                 "findings": [_about(finding, "code", "severity", "message", "details") for finding in one["findings"]],
             } for one in found["plugin_results"]],
-            problems=found["problems"], outputs=output_locks(root, found.get("output_locks")),
+            problems=found["problems"], outputs_check=output_locks(root, found.get("output_locks")),
         )
 
     def lineage(self, found, rehashed: bool) -> None:
@@ -193,8 +193,8 @@ class Results:
             found = {"passed": not inputs_failed, "dependency_count": inputs.dependencies, "pin_count": inputs.pins, "problems": problems}
             self.warn(one.message for one in inputs.warnings)
         self.give(
-            lockfile=(outputs or inputs).lockfile, passed=not inputs_failed and not outputs_failed, inputs=found,
-            outputs=verified_outputs(folder, outputs, outputs_failed) if outputs is not None else None,
+            lockfile=(outputs or inputs).lockfile, passed=not inputs_failed and not outputs_failed, inputs_check=found,
+            outputs_check=verified_outputs(folder, outputs, outputs_failed) if outputs is not None else None,
         )
 
     def locked(self, folder, report) -> None:
@@ -244,6 +244,115 @@ class Results:
             files=[{"path": one.path, "changed": one.changed, "by_hand": list(one.by_hand)} for one in plan.files],
             undecided_notebooks=[{"path": path, "name": name} for path, name in undecided],
         )
+
+
+    # --- This machine: what is trusted, a new project, what is installed for an agent ---
+
+    def trusted(self, path, everything: bool, ci_folder, pipelines: list, repositories: list) -> None:
+        """``trust --list``."""
+        self.give(
+            path=path, everything=everything, ci_folder=ci_folder,
+            folders=[{key: one[key] or None for key in ("path", "level", "id", "repository", "since")} for one in pipelines],
+            repositories=[{"repository": one["url"], "level": one["level"], "since": one["since"] or None} for one in repositories],
+        )
+
+    # --- Stores ---
+
+    def stores_info(self, entry, **found) -> dict:
+        """A line of ``store info``, which the command fills as it reads the store. What is not known of it is null."""
+        owner = owner_of(entry.store)
+        about = {
+            "store": entry.name, "url": str(entry.store), "read_only": bool(entry.read_only), "reachable": bool(entry.reachable), "message": None,
+            "owner": owner, "yours": is_you(owner), "holds": None, "routed": list(entry.pipelines or ()), "newest": None, "unreadable_count": None,
+            "clearable": None, "trash": None, **found,
+        }
+        self.add(stores=about)
+        return about
+
+    def held(self, about: dict, snapshots: list, unreadable: list) -> None:
+        """What a store holds, for its line in ``store info``."""
+        counts: dict = {}
+        for taken in snapshots:
+            counts[taken.pipeline] = counts.get(taken.pipeline, 0) + 1
+        about.update(
+            holds=[{"pipeline": pipeline, "snapshot_count": count} for pipeline, count in sorted(counts.items())],
+            newest=max((taken.made_at for taken in snapshots), default=None), unreadable_count=len(unreadable),
+        )
+
+    def copied(self, done, **found) -> None:
+        """``store export`` and ``store import``: what was copied, what was there already and what was refused."""
+        def line(one: tuple) -> dict:
+            return dict(zip(("pipeline", "commit", "made_at"), one))
+
+        self.give(
+            **found, copied=[line(one) for one in done.copied], already_there=[line(one) for one in done.there],
+            refused=[{"name": str(what), "message": str(why)} for what, why in done.refused], size_bytes=done.size_bytes,
+        )
+
+    def verified(self, the_store, total: int, problems: list) -> None:
+        """``store verify``, of one store: the command puts the stores together."""
+        self.give(object_count=total, problems=[{
+            "content_hash": one.content_hash or None, "path": one.path, "message": one.message,
+            "status": "unreadable_record" if getattr(one, "of_record", False) else "no_record" if getattr(one, "no_record", False) else "wrong_file",
+            "kept_by": list(getattr(one, "kept_by", ())),
+        } for one in problems])
+
+    def verified_store(self, entry, *, skipped: Optional[str] = None) -> dict:
+        """What was found in one of the stores, taken for the list of them; ``skipped`` says why nothing was."""
+        found, error = self.taken(), self.error() if skipped is None else (skipped, None)
+        problems = (found or {}).get("problems")
+        return {
+            "store": entry.name, "url": str(entry.store), "passed": problems == [], "message": None if found is not None else error[0],
+            "object_count": (found or {}).get("object_count"), "problems": problems or [],
+        }
+
+    def migrated(self, the_store, *, needed: bool, moved: bool, pipeline_count=None, snapshot_count=None, missing=(), kept=None) -> None:
+        """``store migrate``: whether the store is laid out as an earlier version did, and whether it was moved."""
+        self.give(
+            store=None, url=str(the_store) if the_store is not None else None, needed=needed, moved=moved, pipeline_count=pipeline_count,
+            snapshot_count=snapshot_count, missing_count=len(missing), old_folder=kept and Path(kept),
+        )
+
+    def cleared(self, rows: list, entries: list, plans: list, own_size, **found) -> None:
+        """``store gc``: what every snapshot is kept for, and what can go."""
+        names = {entry.name: entry for entry in entries}
+
+        def line(one, taken, size: int, why: str) -> dict:
+            return {**snapshot_line(taken, one.entry.name), "size_bytes": size, "message": why}
+
+        self.give(
+            stores=[{"store": name, "url": str(names[name].store) if name in names else None, "yours": yours, "message": said} for name, said, yours in rows],
+            kept=[line(one, taken, own_size(taken), why) for one in plans for taken, why in one.kept],
+            going=[line(one, taken, one.sizes[str(taken.path)], why) for one in plans for taken, why in one.going],
+            left_alone=[
+                {"store": one.entry.name, "pipeline": pipeline, "path": record.parent.parent, "file": str(file), "missing_count": count}
+                for one in plans for pipeline, (record, file, count) in sorted(one.plan.held_back.items())
+            ],
+            left_over=[{"store": one.entry.name, "size_bytes": one.left_over} for one in plans if one.left_over],
+            freed_bytes=sum(one.plan.freed_bytes for one in plans), **found,
+        )
+
+
+def owner_of(the_store) -> Optional[str]:
+    """Whose a store is; None where it says nobody's, or cannot be read."""
+    try:
+        return the_store.owner() or None
+    except Exception:  # noqa: BLE001 - a store that cannot be read is said as such by the command
+        return None
+
+
+def is_you(owner: Optional[str]) -> bool:
+    from chartbook.config import get_person, same_person
+
+    return bool(owner) and same_person(owner, get_person())
+
+
+def kept_line(record, store: Optional[str], own_bytes: int, elsewhere: int, lacking) -> dict:
+    """A line of ``store ls``: a snapshot, and what its folder holds of it."""
+    return {
+        **snapshot_line(record, store), "path": record.folder, "complete": not record.increment and not elsewhere, "made_by": record.made_by,
+        "added_bytes": own_bytes, "elsewhere_count": elsewhere, "builds_on": record.builds_on or None, "missing_count": lacking[0] if lacking else 0,
+    }
 
 
 def pipeline_of(folder) -> str:
@@ -312,10 +421,10 @@ def made_snapshot(report) -> dict:
         return [{"id": asset_id(asset, taken.pipeline), key: str(why)} for asset, why in found]
 
     return {
-        "pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "made": report.made, "stores": list(report.stores),
+        "pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "made": report.made, "store_names": list(report.stores),
         "path": taken.path.parent.parent, "complete": None if kept is None else not kept.increment, "file_count": None if kept is None else kept.files,
         "size_bytes": None if kept is None else kept.size_bytes, "added_bytes": None if kept is None else kept.own_bytes,
-        "assets": [asset_id(one, taken.pipeline) for one, record in taken.assets.items() if record.get("content_hash")],
+        "asset_ids": [asset_id(one, taken.pipeline) for one, record in taken.assets.items() if record.get("content_hash")],
         "not_built": left(report.not_built, "declared_path"), "new_versions": left(report.new_versions, "version"),
         "rows_not_hashed": left([*report.not_hashed, *report.not_hashed_now]),
         "documents_skipped": [{"name": name, "message": why} for name, why in report.documents_skipped],

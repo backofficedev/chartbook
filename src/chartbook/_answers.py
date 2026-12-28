@@ -34,7 +34,7 @@ SCHEMA = "chartbook/cli/v1"
 FLAG = "--json"
 
 #: The options that answer a command's question, as a refusal to ask it names them
-_ANSWERS_A_QUESTION = ("--yes", "--force", "--force-write", "--update", "--no-input")
+_ANSWERS_A_QUESTION = ("--yes", "--force", "--force-write", "--update", "--catalog")
 
 
 def asked(arguments: list) -> bool:
@@ -137,6 +137,11 @@ class Answer(Results):
         """Say what the command found, by the keys of its ``result``. A second call adds to the first."""
         self.result = {**(self.result or {}), **found}
         self._before = len(self._said)
+
+    def add(self, **found) -> None:
+        """Put one more in a list that was given before, as a command that goes through several stores does."""
+        for key, one in found.items():
+            self.result[key].append(one)
 
     def fail(self, *lines: str) -> None:
         """Say what stopped the command, where it is told in several lines and none begins with ``Error:``. No error said later takes its place."""

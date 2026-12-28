@@ -6453,12 +6453,16 @@ def store_ls(pipeline, store_name):
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     shown = unreachable = unread = failed = 0
+    if _answer:
+        _answer.give(pipeline=pipeline, stores=[], snapshots=[], not_listed=[])
     said_complete = said_shared = said_lacking = False
     for name, the_store, reachable in stores:
         records = getattr(the_store, "records", None)
         if records is None:
             continue  # a store of a kind that keeps no folders to list
         label = f"Store {name}: {the_store}" if name else f"Store: {the_store}"
+        if _answer:
+            _answer.add(stores=(about := {"store": name or "default", "url": str(the_store), "reachable": bool(reachable), "message": None}))
         if not reachable:
             # A folder store that is not there lists nothing, which is not "no snapshots" (a Drive not mounted)
             click.echo(f"{label}: unreachable", err=True)
@@ -6470,10 +6474,14 @@ def store_ls(pipeline, store_name):
         except (StoreUnreachableError, OSError) as error:
             click.echo(f"{label}: unreachable ({_said(error)})", err=True)
             unreachable += 1
+            if _answer:
+                about.update(reachable=False, message=_said(error))
             continue
         except StoreError as error:
             click.echo(f"{label}: not read ({_said(error)})", err=True)
             failed += 1
+            if _answer:
+                about.update(message=_said(error))
             continue
         found.sort(key=lambda r: (r.pipeline, r.made_at))
         if len(stores) > 1 or name:
@@ -6501,6 +6509,8 @@ def store_ls(pipeline, store_name):
                 why = _said(error)
             click.echo(f"  not listed: {why}", err=True)
             unread += 1
+            if _answer:
+                _answer.add(not_listed={"store": name or "default", "path": record.path, "message": why})
         current = None
         asked: dict = {}  # what the disk said of each file of this store: one that several snapshots name is asked about once
         for record in found:
@@ -6525,6 +6535,10 @@ def store_ls(pipeline, store_name):
             made = f"{record.made_at[:10]} {record.made_at[11:16]} UTC"
             click.echo(f"  {record.folder.name}  {made}  {record.commit[:7]}  {kind:<10} {_format_bytes(here)} here{note}")
             shown += 1
+            if _answer:
+                from chartbook._answer_results import kept_line
+
+                _answer.add(snapshots=kept_line(record, name or "default", here, elsewhere, lacking))
     if not shown:
         said = "No snapshots" if pipeline is None else f"No snapshot of {pipeline}"
         if unread:
@@ -6697,8 +6711,13 @@ def store_info(store_name):
             from chartbook.snapshot import code_remembered, readable_snapshots
             entries = [configured.named(store_name)] if store_name else configured.entries
             refused = False
+            if _answer:
+                from chartbook.config import get_cache_path
+
+                _answer.give(catalog=configured.catalog, cache=get_cache_path(), origin="catalog", stores=[])
             with code_remembered():
                 for entry in entries:
+                    about = _answer.stores_info(entry) if _answer else {}
                     status = "read-only" if entry.read_only else "writable"
                     status += ", unreachable" if not entry.reachable else _whose(entry.store)
                     click.echo(f"Store {entry.name}: {entry.store} ({status})")
@@ -6712,9 +6731,11 @@ def store_info(store_name):
                                 found, unreadable = readable_snapshots(entry.store)
                             except (StoreUnreachableError, OSError) as error:
                                 click.echo(f"  Unreachable: {error}")
+                                about.update(reachable=False, message=_said(error))
                                 continue
                             except StoreError as error:  # a layout this version does not read, or two in one folder
                                 click.echo(f"  Not read: {_said(error)}")
+                                about.update(message=_said(error))
                                 refused = True
                                 continue
                             counts = {}
@@ -6726,10 +6747,12 @@ def store_info(store_name):
                                 click.echo(f"  Newest: {found[-1].made_at}")
                             if unreadable:
                                 click.echo(f"  {len(unreadable)} unreadable record(s)")
-                            clearable = _what_gc_would_clear(only=entry.name)
+                            if _answer:
+                                _answer.held(about, found, unreadable)
+                            clearable = _what_gc_would_clear(only=entry.name, found=about)
                             if clearable:
                                 click.echo(f"  {clearable}")
-                            in_trash = _trash_said(entry.store)
+                            in_trash = _trash_said(entry.store, found=about)
                             if in_trash:
                                 click.echo(f"  {in_trash}")
                     if entry.pipelines:
@@ -6782,6 +6805,8 @@ def store_info(store_name):
     if folder is not None and not folder.exists():
         said_by += "; nothing is there yet"
     what = {"folder": "a folder", "s3": "an S3 bucket"}.get(kind, f"a {kind}:// store")
+    if _answer:
+        _answer.give(catalog=None, cache=cache, origin=origin, stores=[])
     click.echo(f"Store: {shown}")
     click.echo(f"  {what}, {said_by}")
     if not_usable is not None:
@@ -6790,6 +6815,12 @@ def store_info(store_name):
     click.echo(f"Cache: {shown_store_url(str(cache))}")
     click.echo("  where what is read from a remote store is kept on this machine")
     _say_how_long_paths_are(folder)
+    if _answer:
+        from chartbook.multi_store import NamedStore
+
+        about = _answer.stores_info(NamedStore("default", url, store_for_url(url)), url=shown, reachable=folder is None or folder.exists())
+    else:
+        about = {}
     if folder is None or folder.exists():
         from chartbook.store import StoreError
 
@@ -6798,11 +6829,15 @@ def store_info(store_name):
             if folder is not None:
                 # Asked which layout it has: one this version does not read, or two in one folder, is said here too
                 the_store.earlier_layout()
+            if _answer:
+                from chartbook.snapshot import readable_snapshots
+
+                _answer.held(about, *readable_snapshots(the_store))
             whose = _whose(the_store)
             if whose:
                 said = whose.lstrip(", ")
                 click.echo(f"Owner: {'you' if said == 'yours' else 'no one' if said == 'no owner' else said[:-2]}")
-            clearable = _what_gc_would_clear()
+            clearable = _what_gc_would_clear(found=about)
         except StoreError as e:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
             raise SystemExit(1)
@@ -6810,7 +6845,7 @@ def store_info(store_name):
             clearable = None
         if clearable:
             click.echo(clearable)
-        in_trash = _trash_said(the_store)
+        in_trash = _trash_said(the_store, found=about)
         if in_trash:
             click.echo(in_trash)
 
@@ -6835,7 +6870,7 @@ def _whose(the_store) -> str:
 _NOT_THE_NEWEST = "it is not the newest"
 
 
-def _what_gc_would_clear(pipeline: "str | None" = None, only: "str | None" = None) -> "str | None":
+def _what_gc_would_clear(pipeline: "str | None" = None, only: "str | None" = None, found: "dict | None" = None) -> "str | None":
     """In a few words, what `chartbook store gc` would move out of this user's stores; None when nothing, or when that cannot be told.
 
     The plan asks nothing of the disk about a snapshot's files
@@ -6875,6 +6910,8 @@ def _what_gc_would_clear(pipeline: "str | None" = None, only: "str | None" = Non
     count = len(going)
     if not count and not size:
         return None
+    if found is not None:  # the same in numbers, for the answer in JSON
+        found["clearable"] = {"snapshot_count": count, "size_bytes": size}
     of = f" of {pipeline}" if pipeline else ""
     what = f"{_counted(count, 'snapshot')}{of}, {_format_bytes(size)}," if count else f"{_format_bytes(size)} of leftover files"
     why = ": no project uses " + ("it" if count == 1 else "them") if count else ""
@@ -6883,7 +6920,7 @@ def _what_gc_would_clear(pipeline: "str | None" = None, only: "str | None" = Non
     return f"`chartbook store gc` would move {what} to the trash for {TRASH_DAYS} days{why}."
 
 
-def _trash_said(the_store) -> "str | None":
+def _trash_said(the_store, found: "dict | None" = None) -> "str | None":
     """In one line, what the store's trash holds, for `store info`; None where it holds nothing, or cannot be read."""
     from chartbook.snapshot import TRASH_DAYS
     from chartbook.store import FolderStore
@@ -6898,6 +6935,8 @@ def _trash_said(the_store) -> "str | None":
         whose = _whose(the_store)
     except OSError:
         return None
+    if found is not None:
+        found["trash"] = {"run_count": len(runs), "size_bytes": size}
     return (
         f"Trash: {len(runs)} run(s) of `chartbook store gc`, {_format_bytes(size)}, kept {TRASH_DAYS} days each; "
         + ("`chartbook store gc --undo` puts the last one back." if whose == ", yours" else "`chartbook store gc --undo` puts the last one back, for its owner.")
@@ -7106,6 +7145,8 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
                 click.echo("Nothing was moved.")
             else:
                 migrate_0_5.run(root, command=command)
+            if _answer:
+                _answer.migrated(the_store, needed=dry_run, moved=not dry_run)
             return
         again = ", ".join(name + "/" for name in migrate_0_5.old_left(root))
         # No journal of this machine says whose move left its signs in a store of 0.5. One made on another machine and
@@ -7160,6 +7201,8 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
                 click.echo(line)
         if dry_run:
             click.echo("Nothing was moved.")
+            if _answer:
+                _answer.migrated(the_store, needed=True, moved=False, pipeline_count=found.pipelines, snapshot_count=found.snapshots, missing=found.missing)
             return
         if not mine:
             click.echo("Nothing else may use the store while this runs, on this machine or another.")
@@ -7208,6 +7251,11 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
     if done.kept:
         click.echo(f"The old folder, with its records, is kept at {done.kept}: it may be removed once the move has been checked.{look_first}")
     click.echo(synced)
+    if _answer:
+        _answer.migrated(
+            the_store, needed=False, moved=True, pipeline_count=done.pipelines, snapshot_count=done.snapshots, missing=done.missing,
+            kept=done.kept and Path(root) / done.kept,
+        )
 
 
 @store.command("migrate")
@@ -7287,6 +7335,8 @@ def store_migrate(dry_run, yes):
             _move_from_0_5(the_store, dry_run, yes)
         else:
             click.echo(f"The store at {the_store} has the layout of this version already: nothing to move.")
+            if _answer:
+                _answer.migrated(the_store, needed=False, moved=False)
         return
     left = len(plan.records) - plan.done
     if plan.layout == "chartbook/store/v2" and not plan.unfinished:
@@ -7312,6 +7362,8 @@ def store_migrate(dry_run, yes):
         click.echo(f"A migrate was cut short after it switched the store at {the_store}; what is left of the old layout is to go.")
     if dry_run:
         click.echo("Nothing was moved (--dry-run).")
+        if _answer:
+            _answer.migrated(the_store, needed=True, moved=False, snapshot_count=len(plan.records))
         return
     if not yes and not click.confirm("Move it now? Every machine that uses this store must have ChartBook 0.3 first", default=False):
         click.echo("Nothing was moved.")
@@ -7324,6 +7376,8 @@ def store_migrate(dry_run, yes):
         raise SystemExit(1)
     click.echo(f"Moved. The store at {the_store} has the layout of ChartBook 0.3; `chartbook store verify` checks it.")
     click.echo(f"Run `{migrate_command(the_store)}` once more to move it on to this version's layout.")
+    if _answer:
+        _answer.migrated(the_store, needed=True, moved=True, snapshot_count=len(plan.records))
 
 
 def _folder_store_or_exit():
@@ -7394,6 +7448,8 @@ def store_export(pipeline, to, latest, snapshots):
     except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
+    if _answer:
+        _answer.copied(done, pipeline=pipeline, path=Path(to).expanduser().resolve())
     _say_copied(done, "Exported")
     sent = Path(to).expanduser().resolve()
     # A snapshot kept as an increment has files in two folders of the export, snapshots/ and increments/: the
@@ -7432,6 +7488,8 @@ def store_import(folder):
     except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
+    if _answer:
+        _answer.copied(done, path=folder and Path(folder))
     _say_copied(done, "Imported")
 
 
@@ -7477,6 +7535,8 @@ def store_verify():
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
 
+    if _answer:
+        _answer.verified(the_store, total, problems)
     # A count for each snapshot first: the lines for each file run to thousands where a store has lost many,
     # and what they add up to was only to be had by counting them
     for line in _wrong_by_snapshot(the_store, problems):
@@ -8095,6 +8155,12 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
         click.echo("Nothing was moved.", err=True)
         raise SystemExit(1)
 
+    def found(**did) -> None:
+        if _answer:
+            _answer.cleared(rows, entries + notes_only, plans, _own_size, **{
+                "dry_run": dry_run, "keep_days": days, "emptied_bytes": 0, "moved": False, "moved_count": 0, "moved_bytes": 0, "kept_after_all": [], **did,
+            })
+
     click.echo("Stores")
     for line, (_, _, yours) in zip(_table([row[:2] for row in rows]), rows):
         click.echo(line if yours else click.style(line, dim=True))
@@ -8102,6 +8168,7 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
         click.echo("\nNone of these stores is yours, so there is nothing to do.")
         if any(said.endswith("'s: skipped") for _, said, _ in rows):
             click.echo(f"You are {_printable(person)}. If one is yours under another email: chartbook store own NAME")
+        found()
         return
     _say_plans(plans, days, verbose)
     _say_unused(mine, there, plans, how)
@@ -8113,9 +8180,11 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
     if dry_run:
         if anything:
             click.echo("\nDry run: nothing was moved.")
+        found(emptied_bytes=emptied)
         return
     if not anything:
         _say_emptied(_empty_trash(mine, dry_run=False))
+        found(emptied_bytes=emptied)
         return
     what = "the leftover files" if not going else "this snapshot" if going == 1 else f"these {going} snapshots"
     click.echo("")
@@ -8124,6 +8193,7 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
         return
     _reach(entries, notes_only)  # again: a drive may have gone while the question waited
     _say_emptied(_empty_trash(mine, dry_run=False))
+    found(emptied_bytes=emptied)  # before anything moves: what is kept is asked of the folders as they are
     _carry_out(plans, command, uuid.uuid4().hex)
 
 
@@ -8134,6 +8204,7 @@ def _carry_out(plans: list, command: str, gc: str) -> None:
 
     count = size = 0
     failed = moved = False
+    after_all = []
     for one in plans:
         if not one.going and not one.left_over:
             continue
@@ -8145,6 +8216,7 @@ def _carry_out(plans: list, command: str, gc: str) -> None:
             size += done.freed_bytes
             for taken, why in done.kept_after_all:
                 click.echo(f"Kept after all: {_printable(taken.pipeline)} at {taken.commit[:7]} in {one.entry.name}: {why}")
+                after_all.append({"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": one.entry.name, "message": why})
         except lock.GcError as error:
             # Everything else went: each thing that stayed, and what to do
             failed = True
@@ -8171,12 +8243,16 @@ def _carry_out(plans: list, command: str, gc: str) -> None:
                 stuck.append((one.entry.name, _said(error)))
         began = f"A project began to use {_printable(taken_up[0].pipeline)} at {taken_up[0].commit[:7]} while this ran"
         if not stuck:
-            click.echo(f"{began}, so everything is put back. Run `chartbook store gc` again.")
+            click.echo(f"{began}, so everything is put back. Run `chartbook store gc` again.", err=True)
+            if _answer:
+                _answer.fail(f"{began}, so everything is put back.", "Run `chartbook store gc` again.")
             raise SystemExit(1)
         click.echo(f"{began}, and what was moved could not all be put back:", err=True)
         for name, why in stuck:
             click.echo(f"  {name}: {why}", err=True)
         click.echo("To put the rest back: chartbook store gc --undo", err=True)
+        if _answer:
+            _answer.fail(f"{began}, and what was moved could not all be put back.", *(f"{name}: {why}" for name, why in stuck), "To put the rest back: chartbook store gc --undo")
         raise SystemExit(1)
     if moved:
         what = f"{_counted(count, 'snapshot')}, {_format_bytes(size)}" if count else f"{_format_bytes(size)} of leftover files"
@@ -8185,6 +8261,8 @@ def _carry_out(plans: list, command: str, gc: str) -> None:
         click.echo("Nothing was moved.")
     if failed:
         raise SystemExit(1)
+    if _answer:
+        _answer.give(moved=moved, moved_count=count, moved_bytes=size, kept_after_all=after_all)
 
 
 def _taken_up_meanwhile(plans: list) -> list:
@@ -8273,6 +8351,8 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
                     else f"is {_printable(owner)}'s: only its owner puts it back." if owner
                     else f"no owner. To put it back: chartbook store own {_quoted(entry.name)}, then chartbook store gc --undo"
                 ))
+    if _answer and not passed_over:  # what is put back is said over this, below
+        _answer.give(dry_run=dry_run, store_names=[], ran_at=None, snapshot_count=0, size_bytes=0, earlier_count=0)
     if in_theirs:
         click.echo("Nothing was put back.")
         raise SystemExit(1 if passed_over else 0)
@@ -8312,7 +8392,8 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
     for entry, pipeline in lacking:
         failed = True
         click.echo(
-            f"{entry.name} {'would lack' if dry_run else 'lacks'} some files of {_printable(pipeline)}: they are in a snapshot that is not in "
+            click.style("Error: ", fg="red", bold=True)
+            + f"{entry.name} {'would lack' if dry_run else 'lacks'} some files of {_printable(pipeline)}: they are in a snapshot that is not in "
             f"{entry.name} now. If it was moved to another store, `chartbook store move {_quoted(pipeline)} --to {_quoted(entry.name)}` brings it back.",
             err=True,
         )
@@ -8322,6 +8403,13 @@ def _undo_gc(person: str, entries: list, dry_run: bool, passed_over: bool = Fals
                 click.echo(f"What it moved from {entry.name} stays in the trash there: the store is not yours now.")
     if failed:
         raise SystemExit(1)
+    if _answer:
+        from datetime import datetime, timezone
+
+        _answer.give(
+            dry_run=dry_run, store_names=done, ran_at=datetime.fromtimestamp(run.ran_at, timezone.utc) if done else None, snapshot_count=snapshots,
+            size_bytes=size, earlier_count=before,
+        )
 
 
 def _plans_by_notes(person: str, entries: list) -> list:
@@ -8397,6 +8485,10 @@ def store_own(name):
         else:
             entry.store.set_owner(person)
             click.echo(f"{entry.name} is yours now ({_printable(person)}). It {f'was {_printable(before)}' + chr(39) + 's' if before else 'had no owner'}.")
+        if _answer:
+            _answer.give(
+                store=entry.name, url=str(entry.store), owner=entry.store.owner(), changed=not same_person(before, person), converted_count=0, old_notes=[],
+            )
         if isinstance(entry.store, FolderStore):
             _convert_old_notes(entry, person)
     except (StoreError, ValueError, OSError) as error:
@@ -8458,6 +8550,9 @@ def _convert_old_notes(entry, person: str) -> None:
                 the_store.remove_note(name)
     plans = _plans_by_notes(person, _reached(_all_stores()[0])) if unread or gone or left else []
     converted = sum(len(were) for _, were in changed.values())
+    if _answer:
+        old_notes = [(root, status) for some, status in ((unread, "unreadable"), (gone, "gone"), (left, "elsewhere")) for root in some]
+        _answer.give(converted_count=converted, old_notes=[{"lockfile": root.lockfile, "host": root.host or None, "status": status} for root, status in old_notes])
     if converted:
         click.echo(f"{_counted(converted, 'old note')} now {'names' if converted == 1 else 'name'} you and your project.")
     if unread:
@@ -8487,6 +8582,8 @@ def _offer_to_remove(the_store, left: list, plans: list, why: tuple[str, str], i
     ]):
         click.echo(line)
     click.echo(in_use)
+    if _answer:
+        return  # they stay, as with a no: the answer lists them
     try:
         yes = click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False)
     except click.Abort:
@@ -8505,7 +8602,8 @@ def _offer_to_remove(the_store, left: list, plans: list, why: tuple[str, str], i
 @store.command("forget")
 @click.argument("email")
 @click.argument("project", required=False)
-def store_forget(email, project):
+@click.option("--yes", "-y", is_flag=True, help="Do not ask")
+def store_forget(email, project, yes):
     """Take a person's notes out of your stores, when they have moved on.
 
     A note keeps the snapshots that a person's project uses. Without it,
@@ -8533,7 +8631,7 @@ def store_forget(email, project):
         if not found:
             of = f"{email} in {project}" if project else email
             people = sorted({root.person for _, root in noted}, key=str.casefold)
-            click.echo(f"No note of {of} in your stores.", err=True)
+            click.echo(click.style("Error: ", fg="red", bold=True) + f"No note of {of} in your stores.", err=True)
             if people:
                 click.echo(f"Your stores have notes of: {', '.join(_printable(one) for one in people)}", err=True)
             raise SystemExit(1)
@@ -8544,7 +8642,7 @@ def store_forget(email, project):
         ], indent=""):
             click.echo(line)
         one = len(found) == 1
-        if not click.confirm(f"Forget {'this note' if one else f'these {len(found)} notes'}? No snapshot is moved now.", default=False):
+        if not yes and not click.confirm(f"Forget {'this note' if one else f'these {len(found)} notes'}? No snapshot is moved now.", default=False):
             click.echo("Nothing was forgotten.")
             return
         stuck = []
@@ -8553,13 +8651,21 @@ def store_forget(email, project):
                 for root in roots:
                     entry.store.remove_note(root.note)
             except (StoreError, OSError) as error:
-                stuck.append(f"{name}, {_printable(of)}: {_said(error)}")
+                stuck.append((name, of, _said(error)))
     except (StoreError, ValueError, OSError) as error:
         raise click.ClickException(_said(error)) from None
+    if _answer:
+        _answer.give(
+            notes=[
+                {"store": name, "person": roots[0].person, "project": of, "last_used": max(root.last_used for root in roots) or None}
+                for (name, of), (_, roots) in sorted(found.items())
+            ],
+            not_forgotten=[{"store": name, "project": of, "message": why} for name, of, why in stuck],
+        )
     if stuck:
         click.echo(f"{_counted(len(found) - len(stuck), 'note')} forgotten. {'This one' if len(stuck) == 1 else 'These'} could not be:", err=True)
-        for line in stuck:
-            click.echo(f"  {line}", err=True)
+        for name, of, why in stuck:
+            click.echo(f"  {name}, {_printable(of)}: {why}", err=True)
         raise SystemExit(1)
     click.echo("Forgotten. `chartbook store gc` shows what can go.")
 
@@ -8586,7 +8692,8 @@ def store_forget(email, project):
     default=None,
     help="Visibility of the repository --github creates (default: private)",
 )
-def init(use_git, use_github, public):
+@click.option("--name", help="The project's name: nothing is asked then, and every other question has its own answer")
+def init(use_git, use_github, public, name):
     """Initialize a new chartbook project from the cookiecutter template.
 
     The template is the one that came with this ChartBook (the `template/`
@@ -8631,6 +8738,10 @@ def init(use_git, use_github, public):
 
     if public is not None and not use_github:
         raise click.UsageError("--public/--private only applies with --github.")
+    if name is not None and not name.strip():
+        raise click.UsageError("--name takes the project's name, and it is empty.")
+    if _answer and name is None:
+        raise click.ClickException("`chartbook init` asks for the project's name, and with --json nothing is asked.\nGive it with --name.")
     use_git = use_git or use_github
     cwd = Path.cwd()
 
@@ -8657,7 +8768,7 @@ def init(use_git, use_github, public):
     from cookiecutter.exceptions import CookiecutterException
 
     try:
-        rendered = scaffold.render(cwd)
+        rendered = scaffold.render(cwd) if name is None else scaffold.render(cwd, no_input=True, answers={"project_name": name})
     except KeyboardInterrupt:
         raise SystemExit(130)
     except scaffold.ScaffoldError as e:
@@ -8681,8 +8792,19 @@ def init(use_git, use_github, public):
         raise SystemExit(1)
     project_dir = rendered.project_dir
     # You made it: a build of it runs as your own, as `chartbook trust` would say
-    if _trust_new_project(project_dir):
+    trusted = _trust_new_project(project_dir)
+    if trusted:
         click.echo("  Trusted: this folder (chartbook trust --list)")
+
+    def made(git: bool, repository=None) -> None:
+        if _answer:
+            from chartbook.identity import derive_pipeline_id
+
+            _answer.give(
+                path=project_dir, pipeline=derive_pipeline_id(_project_table(project_dir), project_dir), trusted=trusted, git=git, repository=repository,
+                template_commit=rendered.commit,
+            )
+
     if rendered.commit is None:
         # A .cruft.json naming no commit is one cruft takes for up to date, and never updates
         click.echo(
@@ -8704,8 +8826,10 @@ def init(use_git, use_github, public):
         )
 
     if not use_git:
+        made(git=False)
         return
 
+    created = None
     try:
         scaffold.git_init_and_commit(project_dir)
         click.echo(f"Initialized a git repository in {project_dir} with one commit.")
@@ -8725,6 +8849,7 @@ def init(use_git, use_github, public):
         click.echo(f"Pipeline ID: {derive_pipeline_id(_project_table(project_dir), project_dir)}")
         # ...and so does the trust record's note of it, and of its repository
         _trust_new_project(project_dir, repository=repository_key(get_git_remote_url(project_dir)) or None)
+    made(git=True, repository=created)
 
 
 def _project_table(project_dir) -> dict:
@@ -8880,6 +9005,8 @@ def trust(path, render_only, repository, list_, forget):
             click.echo(f"CI is set: {config._ci_checkout()} and the folders inside it are trusted to run.")
         pipelines = [entry for entry in entries if entry["kind"] == "pipeline"]
         repositories = [entry for entry in entries if entry["kind"] == "repository"]
+        if _answer:
+            _answer.trusted(config.get_trust_path(), mode == "all", config._ci_checkout() if config.in_ci() else None, pipelines, repositories)
         if not pipelines and not repositories:
             click.echo(
                 f"Nothing is recorded in {config.get_trust_path()}. `chartbook trust` in a pipeline's folder "
@@ -8933,6 +9060,8 @@ def trust(path, render_only, repository, list_, forget):
             click.echo(f"No longer trusted: {named} ({removed} entr{'y' if removed == 1 else 'ies'} removed).")
         else:
             click.echo(f"Nothing was recorded for {named}; `chartbook trust --list` shows what is.")
+        if _answer:
+            _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder))
         _say_what_still_trusts(folder, None)
         return
 
@@ -8948,6 +9077,8 @@ def trust(path, render_only, repository, list_, forget):
         except (ValueError, OSError) as error:
             fail(error)
         click.echo(f"{verb[level]}: {remote} (every clone whose origin remote is it; this one is {folder})")
+        if _answer:
+            _answer.give(path=folder, id=None, repository=remote, level=level)
         return
 
 
@@ -8965,11 +9096,23 @@ def trust(path, render_only, repository, list_, forget):
         fail(error)
     notes = ", ".join(note for note in (pipeline_id, remote) if note)
     click.echo(f"{verb[level]}: {folder}" + (f" ({notes})" if notes else ""))
+    if _answer:
+        _answer.give(path=folder, id=pipeline_id, repository=remote, level=level)
     _say_what_still_trusts(folder, level)
     if not manifest_path.is_file():
         click.echo(
             f"There is no chartbook.toml in {folder}, so this trusts every pipeline in the folders inside it."
         )
+
+
+def _trusted_to(folder: Path) -> "str | None":
+    """What a folder is trusted to do now, by its own entry or by another; None for nothing."""
+    from chartbook import config
+
+    with contextlib.suppress(ValueError, OSError), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return config.trust_of(folder)
+    return None
 
 
 def _say_what_still_trusts(folder: Path, meant) -> None:
@@ -9020,7 +9163,8 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
 
 
 @main.command()
-def config():
+@click.option("--catalog", "catalog_path", type=click.Path(), help="The catalog.toml, or its folder: set without a question")
+def config(catalog_path):
     """Configure the default catalog path for data loading.
 
     Sets the path to a catalog's `catalog.toml` in
@@ -9032,11 +9176,11 @@ def config():
     )
 
     current = _default_catalog_path()
-    if current is not None:
+    if current is not None and catalog_path is None:
         click.echo(f"Current catalog path: {current}")
         click.echo("")
 
-    raw_path = click.prompt(
+    raw_path = catalog_path if catalog_path is not None else click.prompt(
         "Path to catalog.toml (or its parent directory)",
         type=str,
     )
@@ -9050,6 +9194,8 @@ def config():
 
     resolved = _default_catalog_path()
     click.echo(f"Catalog path set to: {resolved}")
+    if _answer:
+        _answer.give(catalog=resolved, catalog_before=current)
     click.echo("")
     click.echo("You can now load data with:")
     click.echo('  from chartbook import data')
@@ -9118,6 +9264,11 @@ def install_claude_skill(force, project):
 
     old_stamp = target_dir / claude_skill.OLD_STAMP
     shown = claude_skill.shown(target_dir)
+
+    def found(changed: bool) -> None:
+        if _answer:
+            _answer.give(path=target_dir, files=sorted(expected_names), changed=changed, version=__version__, version_before=before)
+
     try:
         existed = target_dir.is_dir() and (any(_visible_files()) or old_stamp.is_file())
         before = claude_skill._shown_version(target_dir) if existed else None
@@ -9132,6 +9283,7 @@ def install_claude_skill(force, project):
             ):
                 old_stamp.unlink(missing_ok=True)
                 click.echo(f"Skill already up to date in {shown} (ChartBook {__version__})")
+                found(changed=False)
                 return
     except OSError as e:
         click.echo(
@@ -9181,6 +9333,7 @@ def install_claude_skill(force, project):
         click.echo(f"\nUpdated the skill in {shown} from ChartBook {before} to {__version__}")
     else:
         click.echo(f"\nInstalled {len(skill_files)} skill file(s) to {shown} (ChartBook {__version__})")
+    found(changed=True)
 
 
 
@@ -9229,6 +9382,12 @@ def install_agents(ctx, force):
     from chartbook import claude_skill
 
     failed = False
+    skill = None
+
+    def done(path=None, **found) -> None:
+        if _answer and not failed:
+            _answer.give(skill=skill, agents=None if path is None else {"path": path, "version": __version__, **found})
+
     yours = claude_skill.user_dir()
     try:
         newer = claude_skill.version_of(yours) if claude_skill.relation(yours) == "newer" else None
@@ -9240,9 +9399,11 @@ def install_agents(ctx, force):
             f"The skill in {claude_skill.shown(yours)} is for ChartBook {newer}, newer than this one, {__version__}. "
             "Left as it is (--force installs this version's)."
         )
+        skill = {"path": yours, "files": None, "changed": False, "version": newer, "version_before": newer}
     else:
         try:
             ctx.invoke(install_claude_skill, force=force, project=False)
+            skill = _answer.taken() if _answer else None
         except SystemExit as stopped:  # declined at its question, or no skill in the package: the other half is still done
             failed = bool(stopped.code)
         except click.Abort:
@@ -9262,6 +9423,7 @@ def install_agents(ctx, force):
             "No chartbook.toml here, or above in this repository: the AGENTS.md half is for a project. Run "
             "`chartbook install agents` in a pipeline's folder to write it."
         )
+        done()
         raise SystemExit(1 if failed else 0)
     try:
         tomlfile.read(project / "chartbook.toml")
@@ -9296,6 +9458,7 @@ def install_agents(ctx, force):
     standing = agents.standing(found)
     if standing == "current":
         click.echo(f"{shown}: its ChartBook section is up to date (ChartBook {__version__}).")
+        done(file, changed=False, version_before=found.version)
         raise SystemExit(1 if failed else 0)
     if standing == "newer" and not force:
         # As for the skill: two environments on two versions do not take turns at one committed file
@@ -9303,6 +9466,7 @@ def install_agents(ctx, force):
             f"{shown}: its ChartBook section is for ChartBook {found.version}, newer than this one, {__version__}. "
             "Left as it is (--force writes this version's)."
         )
+        done(file, changed=False, version=found.version, version_before=found.version)
         raise SystemExit(1 if failed else 0)
     if standing == "by hand" and not force:
         # Which lines, and how many would go: a yes is given knowing what it is to
@@ -9333,6 +9497,7 @@ def install_agents(ctx, force):
         stop(f"{shown} was not written: {e}.")
     except OSError as e:
         stop(f"{shown} could not be written, and is as it was: {_explain_os_error(e)}")
+    done(file, changed=True, version_before=found.version or None)
     if not existed:
         click.echo(f"Wrote {shown}: a ChartBook section, for the agents that read that file (ChartBook {__version__}).")
     elif standing == "none":
@@ -10432,6 +10597,12 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         click.echo("CHARTBOOK_STORE is set, so commands here use that store alone, and not the catalog's: unset it to use this one.", err=True)
     for pipeline in sorted({t.pipeline for t in found}):
         click.echo(pipeline)
+    if _answer:
+        _answer.warn(said)
+        _answer.give(
+            store=name, url=str(candidate), read_only=read_only, catalog=path, routed=list(pipelines), pipeline_ids=sorted({t.pipeline for t in found}),
+            in_use=not alone or in_use,
+        )
 
 
 @store.command("remove")
@@ -10451,6 +10622,8 @@ def store_remove(name, catalog_path):
     click.echo(f"Removed {name}; its files are untouched.")
     if left and said:  # it was the first: added again, it is the last
         click.echo(f"New snapshots go to store {left[0]} now, the first that the catalog lists: put the stores in the order you want in {path}.")
+    if _answer:
+        _answer.give(store=name, catalog=path, store_names=left)
 
 
 def _entries_holding(entries, pipeline):
@@ -10515,6 +10688,8 @@ def _say_which_stores_to_move(entries) -> bool:
             to_move.append(f"  {entry.name}  {the_store}\n      {migrate_command(the_store)}")
     names = ", ".join(entry.name for entry in entries)
     if not to_move:
+        if _answer:
+            _answer.migrated(None, needed=False, moved=False)
         click.echo(f"The catalog names {len(entries)} stores ({names}), and none of them has anything to move: each that is there has the layout of this version already.")
         for line in passed:
             click.echo(line)
@@ -10581,21 +10756,23 @@ def _store_selection(command, all_stores=False):
                 raise click.ClickException(f"Select a store with --store NAME: {', '.join(entry.name for entry in configured.entries)}")
         else:
             entries = configured.entries
-        failures, away = [], []
+        failures, away, checked = [], [], []  # checked: what `store verify` found in each, for the answer in JSON
         for entry in entries:
             if all_stores and not scoped and entry.reachable:
                 from chartbook.store import StoreError, StoreUnreachableError
                 try:
                     entry.store.all_snapshot_files()
                 except (StoreUnreachableError, OSError) as error:
-                    click.echo(f"Skipping store {entry.name}: unreachable ({error})")
+                    click.echo(f"Skipping store {entry.name}: unreachable ({error})", err=True)
                     away.append(entry.name)
+                    if _answer:
+                        checked.append(_answer.verified_store(entry, skipped=_said(error)))
                     continue
                 except StoreError:
                     pass  # the command reports a layout or integrity error below
             if command.name not in ("verify", "info", "export") and entry.read_only:
                 if all_stores and not scoped:
-                    click.echo(f"Skipping store {entry.name}: read-only")
+                    click.echo(f"Skipping store {entry.name}: read-only", err=True)
                     continue
                 raise click.ClickException(f"Store {entry.name!r} is read-only")
             if entry.gone_from_here:
@@ -10605,8 +10782,10 @@ def _store_selection(command, all_stores=False):
                 from chartbook.multi_store import away_said
 
                 if all_stores and not scoped:
-                    click.echo(f"Skipping store {entry.name}: unreachable" + ("" if not entry.reachable else f" ({entry.store} is not there)"))
+                    click.echo(f"Skipping store {entry.name}: unreachable" + ("" if not entry.reachable else f" ({entry.store} is not there)"), err=True)
                     away.append(entry.name)
+                    if _answer:
+                        checked.append(_answer.verified_store(entry, skipped=away_said(entry)))
                     continue
                 raise click.ClickException(away_said(entry))
             if len(configured.entries) > 1:
@@ -10620,11 +10799,18 @@ def _store_selection(command, all_stores=False):
                 failures.append(entry.name)
                 click.echo(f"Store {entry.name}: {error.format_message()}", err=True)
             except SystemExit as exit_:
-                if not exit_.code or not all_stores or scoped or len(configured.entries) == 1:
+                if not exit_.code or not all_stores or (scoped or len(configured.entries) == 1) and not (_answer and _answer.result):
                     raise
                 failures.append(entry.name)
             finally:
                 selected_store.reset(token)
+                if _answer and _answer.result is not None and not all_stores:
+                    _answer.give(store=entry.name)
+            if _answer and all_stores:
+                checked.append(_answer.verified_store(entry))
+        if _answer and all_stores:
+            _answer.give(passed=all(one["passed"] for one in checked), stores=checked)
+            raise SystemExit(0 if _answer.result["passed"] else 1)
         if failures:
             raise click.ClickException("Maintenance failed in stores: " + ", ".join(failures))
         if away and command.name == "verify":
@@ -10685,8 +10871,13 @@ def store_move(pipeline, to, keep, dry_run, no_route):
         raise click.ClickException(str(error)) from None
     if readers and count and not keep:
         click.echo(f"Used by {'; '.join(readers)}. {'They need' if len(readers) > 1 else 'That project needs'} {to} in the catalog too, or --keep leaves a copy where it is.")
+    rerouted = bool(not no_route and stores.catalog and sent_to != [to])
+    if _answer:
+        _answer.give(
+            pipeline=pipeline, store=to, dry_run=dry_run, moved=bool(count) and not dry_run and not keep, copied=bool(count) and not dry_run,
+            snapshot_count=count, size_bytes=size, rerouted=rerouted, used_by=readers if count else [],
+        )
     if count == 0:
-        rerouted = not no_route and stores.catalog and sent_to != [to]
         click.echo(
             f"Every snapshot of {pipeline} is in {to} already: nothing to move."
             + (f" The catalog {'would send' if dry_run else 'now sends'} its next snapshots there." if rerouted else "")
