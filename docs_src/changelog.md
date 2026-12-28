@@ -57,6 +57,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook publish` leaves the `docs/CNAME` of the folder it staged into before.
 - `chartbook get-docs` gives the units and descriptions of a dataframe's columns.
 - The page of a pipeline with no `build` script no longer says to run it. In a merge's conflict, `chartbook snapshot` no longer says that the build rewrote the file. With the store away, `chartbook lock inputs` no longer says that a lockfile it left as it was has been written.
+- **The way back to ChartBook 0.8 for one project no longer changes the tool.** Where `requires_chartbook` admits none from 0.9 on, the message said `pip install "chartbook<0.9"`. Typed as it is where the tool is in conda's base, that put 0.8 in the tool's place, for every project. It says to activate the project's environment first.
+- A parquet or Arrow file that your polars is too old for says so, and how to upgrade polars. It was said to be a table of another format.
 - **`chartbook publish` keeps the dates of the data.** A published site gave each dataset the time of publishing as "Updated". `publish` also names the links to files that are not staged, and leaves out a review of an unpublished asset that names it by its whole ID.
 - **`lock outputs` and `snapshot` say when a `keep = true` output did not change and what it is made from did.** Nothing said that such an output was still made from the earlier data.
 - `chartbook audit` calls a value review stale where the claim has changed since. It said that the claim was never reviewed.

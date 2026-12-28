@@ -24,7 +24,7 @@ chartbook --version
 ```
 
 - **It says 0.8.0:** another environment, often conda's base, has an old one that comes first on your `PATH`. In that environment, type `pip uninstall chartbook`, or `pip install -U chartbook` if something there uses it.
-- **The command is not found:** type `uv tool update-shell` (with pipx, `pipx ensurepath`), and open a new terminal. If you uninstalled the old one last, it took the new one's command with it: `uv tool install --force chartbook-cli` puts it back.
+- **The command is not found:** type `uv tool update-shell` (with pipx, `pipx ensurepath`), and open a new terminal. If you uninstalled the old one last, it took the new one's command with it: `uv tool install --force chartbook-cli` puts it back (with pipx, `pipx reinstall chartbook-cli`).
 
 Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a newer one.
 
@@ -60,7 +60,7 @@ If you miss one, the build stops with a message such as `No module named 'pandas
 uv add "chartbook>=0.9.0"
 uv sync
 chartbook run
-git add chartbook.lock pyproject.toml uv.lock
+git add -A
 git commit -m "Move to ChartBook 0.9"
 ```
 :::
@@ -73,14 +73,14 @@ Write `chartbook>=0.9.0` in `requirements.txt`, in place of the line for `chartb
 source .venv/bin/activate
 pip install -r requirements.txt
 chartbook run
-git add chartbook.lock requirements.txt
+git add -A
 git commit -m "Move to ChartBook 0.9"
 ```
 :::
 
 ::::
 
-If you call `data.sql()`, keep the extra in that line: `chartbook[sql]>=0.9.0`. `chartbook.lock` may not have changed. A project with no dataframes and no dependencies has none: leave that name out of `git add`.
+If you call `data.sql()`, keep the extra in that line: `chartbook[sql]>=0.9.0`. `chartbook.lock` may not have changed, and a project with no dataframes and no dependencies has none.
 
 With conda, the line for `chartbook` is in `environment.yml` or `requirements.txt`; with pixi, in `pixi.toml`. Change it there, bring the environment up to date as you do for any package, and build with it active.
 
@@ -90,7 +90,7 @@ With conda, the line for `chartbook` is in `environment.yml` or `requirements.tx
 chartbook install claude-skill --project
 ```
 
-If you ran `chartbook install agents` there, run that again too.
+If you ran `chartbook install agents` there, run that again too. Then commit, and type `chartbook run` before the next `chartbook snapshot`, which asks for a build of the commit it is made from.
 
 If the project reads a folder or a table from another pipeline, `chartbook run` writes `chartbook.lock` once more in a new form and says so. A folder has one hash in place of a list of its files, so git may show many deleted lines. No pin has moved.
 
