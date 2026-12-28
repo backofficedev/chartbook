@@ -56,7 +56,7 @@ pixi install
 ```bash
 uv tool install chartbook-cli
 ```
-Without uv: `pipx install chartbook-cli`.
+Without uv: `pipx install chartbook-cli`{% if cookiecutter.environment_manager == "conda" %}, or `pip install chartbook-cli` in the conda environment{% endif %}.
 
 {% endif %}Finally, run the project tasks:
 ```bash

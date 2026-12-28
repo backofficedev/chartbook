@@ -18,7 +18,7 @@ Read the four component specifications alongside this plan:
    `[policy]` review gates, and the `chartbook.auditors` plugin seam.
 
 *(The exploratory Factor Graph / Subjective Logic epistemic plugin design is deliberately deferred
-out of `0.7.0` and preserved on branch `design/epistemic-plugin`.)*
+out of `0.7.0`.)*
 ```
 
 ## 1. What 0.7.0 delivers, in one picture

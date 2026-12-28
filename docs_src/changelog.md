@@ -34,6 +34,14 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **In a catalog's site,** the `+4→` buttons of the lineage graph can be clicked with a mouse, a dataframe in a notebook is readable in dark mode, the filter of a list looks at tags too, and `site.js` no longer holds the folders of your stores.
 - `data.load()` in a plain script says which store could not be reached, where that may be why the data is not found.
 - **What a pipeline no longer has leaves the lists of a catalog's site.** A chart or dataframe taken out of `chartbook.toml`, or renamed, stayed among the current ones, in their counts and in the search. Its page can still be opened by its address, and says which snapshot had it last.
+- **A snapshot keeps a notebook's picture that git ignores where git tracks the same picture elsewhere**, as when a build copies `assets/` beside the notebook. It was a broken picture in a catalog. Snapshot again to have it there.
+- **An empty folder where a store was is taken for a drive that is not mounted.** `store move` copied snapshots into the empty mount point and removed them from the other store, and `snapshot` and `store import` made a new store there. They stop now, as they did where the folder was missing. To start a store again from nothing at the same place: `chartbook store remove`, then `chartbook store add`.
+- `chartbook store remove` says which store takes new snapshots, where the one removed did.
+- **While a store is away, no older version is given for the newest.** `chartbook restore` put back an older version than `chartbook.lock` has, and `store export --latest` sent an older snapshot. Both name the store that is away.
+- **`chartbook run` stops where a `keep = true` output is missing and its snapshot's files are not all in the store,** as while a sync is still bringing them. It made the output again without a word. `--remake` still does.
+- `store gc --undo` that is stopped half-way leaves no snapshot without its files, and can be typed again at once.
+- A command that was killed, or met a full disk, no longer gets in the way of the next: `snapshot` and `lock outputs --update` pass by what it left beside `chartbook.lock`, `chartbook init` leaves no half-made folder, and `chartbook add` says which line to delete.
+- In a conda environment with no tool, `chartbook run` also names `pip install chartbook-cli`, which needs neither uv nor pipx.
 - The Versions tab names the columns that a snapshot added or took away.
 - **A Plotly chart that a notebook holds as HTML is drawn.** On a React site, one shown with `fig.show()` in a classic notebook, or written with `include_plotlyjs=False`, was an empty box, and in a catalog so was one written with `include_plotlyjs="cdn"`. A notebook's figure is as tall as you made it, too: each was 380 pixels.
 - Stacked bars and histograms that plotly.py 5 made are drawn stacked in a notebook's page. They were set side by side.
@@ -188,6 +196,19 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **Smaller things on the sites:** an asset's page reads well at 1024 pixels; years under a dataset's coverage are at their dates; `\cmidrule(lr){3-5}` and `\cline{2-3}` are drawn; a table has the same numbers and sides in a note as on its page; a tag leads to what has it; the Files, Models, Tables and Notes of a catalog name their pipelines and can be filtered by them; an asset of another pipeline is called by its name; Diagnostics fits a phone; an empty list says that it is empty.
 - `tables.path()` says so where the snapshot that a 0.8.0 lockfile pins is gone and the file is from another build of the same commit.
 - `chartbook docs build` says that `chartbook.toml` does not parse before it asks anything, and `claims.write` refuses a missing date (`NaT`), which broke the file.
+- **A dataset with a column named `constructor` has its Columns tab.** Formula 1 data has one, and the whole site became "Something went wrong!", as it did for `toString` and `valueOf`. An error in one page now leaves the menu, the search and the other pages.
+- **A catalog's page of a table shows its picture, HTML page, Markdown or PDF**, where the table is such a file alone. It said "Nothing of this table was recorded to show", though the snapshot has the file. A Sphinx or MkDocs catalog shows the picture and the page too.
+- `chartbook docs build --incremental` with nothing changed writes nothing. It gave `.nojekyll` a new time at each build.
+- **A Plotly chart written with `include_plotlyjs="directory"` is drawn in every site.** It was an empty box, since `plotly.min.js` stayed behind; so was any `.html` chart or table with a script in its own folder. `chartbook run --check` warns of one that loads a script which is not there.
+- **No backslash is shown before a dollar in code.** On a React site, `export A=$HOME` in code by its indent, or in a fence deep in a list, had one, and so did a price in an HTML table of a README.
+- On a React site, a link to a folder or to a file that is not there is its words, where it left the site for an error, and a link to a heading (`#costs`, `other.md#costs`) opens at it. A link that begins with `/` is read from the pipeline's folder, as GitHub reads it.
+- A table's merged cells (`colspan`, `rowspan`) are drawn merged on a React site, and a `mermaid` drawing shows as code, where it was an unknown block.
+- A long word in a name, a tag or a text breaks on a React site, where it pushed the whole page to the side on a phone.
+- A progress bar in a notebook shows once, as it ended, as Jupyter shows it: a site drew every step of it, one after another.
+- The front matter of a README, a note, a write-up or a model card (`title: ...` between two lines of `---`) is no longer shown as its first lines.
+- On a Sphinx site, a README's own list of contents (`[Costs](#the-costs)`) goes to its headings, and the words between two prices are no formula. A formula has no space just inside its dollars, as on a React site and on GitHub: `$x$`, not `$ x $`.
+- A picture in a block of HTML (`<p align="center"><img src="figures/a.png"></p>`), as many a README begins, shows on a Sphinx site, where it was a broken picture.
+- A picture pasted into a notebook's cell shows on a Sphinx site, and one whose name has a space shows on every site.
 
 ## [0.8.0] - 2026-12-24
 

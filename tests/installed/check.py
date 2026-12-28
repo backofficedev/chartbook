@@ -81,6 +81,15 @@ depends_on = ["rates:dataframe/yields"]
 docs = "The sum of the rates."
 """
 
+#: What someone reads the first project with, whichever ChartBook they have.
+READ_RATES = """\
+from chartbook import data
+print("total", data.load("rates:yields").collect()["rate"].sum(), "rows", data.load("rates:yields_csv").collect().height)
+"""
+
+#: The newest release, which a new project asks for (`_chartbook_version`): a coworker, or another project, still has it.
+LAST_RELEASE = json.loads((Path(__file__).resolve().parents[2] / "template" / "cookiecutter.json").read_text(encoding="utf-8"))["_chartbook_version"]
+
 #: All that a project gets with ChartBook. polars is in two packages since 1.35, and click has colorama on Windows.
 SMALL = {
     "chartbook", "click", "colorama", "packaging", "polars", "polars-runtime-32", "python-decouple", "tomli", "tomli-w", "tomlkit",
@@ -212,6 +221,23 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
         'uv add "chartbook[sql]"')
     if (report / "chartbook.lock").read_bytes() != lockfile:
         raise Failed("Reading changed chartbook.lock")
+
+    print(f"\n--- A coworker still on ChartBook {LAST_RELEASE}, with the same store and lockfiles")
+    run("uv", "venv", "-q", str(root / "last"))
+    its = {name: root / "last" / (f"Scripts/{name}.exe" if os.name == "nt" else f"bin/{name}") for name in ("python", "chartbook")}
+    run("uv", "pip", "install", "-q", "--python", its["python"], f"chartbook=={LAST_RELEASE}" if LAST_RELEASE == "0.8.0" else f"chartbook-cli=={LAST_RELEASE}")  # 0.8.0 was one package
+    has(run(its["python"], "-c", READ_RATES, folder=report), "total 12.75 rows 3")  # what this version pinned
+    run(its["chartbook"], "lock", "--check", folder=report)
+    (rates / "src" / "build.py").write_text(RATES.replace("4.0]", "3.0]"), encoding="utf-8")
+    run(its["chartbook"], "run", folder=rates)
+    run(its["chartbook"], "lock", "outputs", "--update", folder=rates)
+    run("git", "commit", "-qam", "Made by the last release", folder=rates)
+    run(its["chartbook"], "snapshot", folder=rates)
+    if (report / "chartbook.lock").read_bytes() != lockfile:
+        raise Failed(f"Reading with {LAST_RELEASE} changed chartbook.lock")
+    run("chartbook", "lock", "inputs", "--update", folder=report)  # and this version reads what that one made
+    has(run("uv", "run", "python", "-c", READ_RATES, folder=report), "total 11.75 rows 3")
+    has(run(its["python"], "-c", READ_RATES, folder=report), "total 11.75 rows 3")
 
     print("\n--- The tool builds a site")
     run("chartbook", "docs", "build", "-f", folder=report)

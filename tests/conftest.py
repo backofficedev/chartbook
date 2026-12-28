@@ -122,6 +122,46 @@ def _a_page_names_only_files_its_site_has():
         yield
 
 
+@pytest.fixture(scope="session")
+def _a_shell_that_stands_in(tmp_path_factory):
+    """A React shell of the right files, with nothing in them."""
+    from chartbook.writers import react
+
+    folder = tmp_path_factory.mktemp("shell") / react.SHELL_DIR
+    for name in (*react.SHELL_FILES, "assets/app.js"):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(f"/* {name} */\n", encoding="utf-8", newline="\n")
+    return folder
+
+
+@pytest.fixture(autouse=True)
+def _no_test_depends_on_a_built_shell(request, _a_shell_that_stands_in):
+    """Every test builds React sites with a stand-in for the shell, whether or not this checkout has built the real one.
+
+    Git ignores the built shell, and the jobs of CI that run the tests build none: a test that needed it passed where it
+    was written and failed in CI, again and again. A module that opens its sites in a browser says
+    ``USES_THE_BUILT_SHELL = True``.
+    """
+    from chartbook.writers import react
+
+    with pytest.MonkeyPatch.context() as here:  # its own, which a test's monkeypatch.undo() leaves alone
+        if not getattr(request.module, "USES_THE_BUILT_SHELL", False):
+            here.setattr(react, "shell_path", lambda: _a_shell_that_stands_in)
+        yield
+
+
+@pytest.fixture
+def shell_in_other_processes(tmp_path_factory, monkeypatch, _a_shell_that_stands_in):
+    """The stand-in for the programs a test starts too: a catalog builds the site of each snapshot in a process of its own."""
+    import os
+
+    from tests.test_every_command_is_fast import STAND_IN
+
+    folder = tmp_path_factory.mktemp("stand-in")
+    (folder / "sitecustomize.py").write_text(STAND_IN.format(shell=str(_a_shell_that_stands_in.parent)), encoding="utf-8", newline="\n")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(folder), os.environ.get("PYTHONPATH")])))
+
+
 @pytest.fixture(autouse=True)
 def _keep_out_of_the_real_store(tmp_path_factory):
     """Point the store, the caches and the settings at scratch folders of its own, for every test.

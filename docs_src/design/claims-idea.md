@@ -7,7 +7,6 @@
 > - [`cross-links.md`](cross-links.md) — universal `cb:<ref>` cross-linking & backlinks
 > - [`claims.md`](claims.md) — first-class `[claims.*]`, TOML + keyed CSV, `chartbook.claims`, `\cbcheck`, `mode = "claims"`
 > - [`reviews-and-audit.md`](reviews-and-audit.md) — append-only free-form `[[review]]` logs, `verified_by`, Layer 1 pedigree audit, and `chartbook.auditors` seam
-> - **Post-0.7.0 epistemic plugin (Layers 2–3 / Factor Graph / Subjective Logic):** deliberately deferred out of `0.7.0` and archived in `docs_src/design/epistemic-plugin.md` on branch `design/epistemic-plugin`.
 >
 > Sections 1–2 and 8 below preserve the motivation narrative and real-world FINM 32800 / Empirical PaperLib examples for eventual reuse in the README and documentation website. See [`claims-open-questions.md`](claims-open-questions.md) for the complete log of settled design decisions.
 
@@ -389,7 +388,7 @@ probabilistic/epistemic scoring engine—paired with a clean `chartbook.auditors
 - **ChartBook Core (`0.7.0`):**
   - `[claims.*]` in `chartbook.toml` (and multi-file `[project] claims` globs), plain-text git-committed TOML & keyed CSV claim payloads, dimensional units & bounds, `cb:` cross-linking & backlinks, `chartbook.claims` Python/CLI front door, `\cbcheck` LaTeX checking, `chartbook.lock` claim pinning, `mode = "claims"` git dependencies, append-only free-form `[[review]]` logs generalized across all asset kinds, `verified_by` verifier hooks, catalog version diffs, and Layer 1 deterministic pedigree auditing (`chartbook claims audit`).
   - Exposes the read-only `chartbook.auditors` plugin seam over `index.json`.
-- **Optional Epistemic / Uncertainty Plugins (post-`0.7.0`, archived on branch `design/epistemic-plugin`):**
+- **Optional Epistemic / Uncertainty Plugins (post-`0.7.0`):**
   - Any future Factor Graph / Subjective Logic / Bayesian meta-analysis / LLM argument-critique engine installs cleanly behind `chartbook.auditors` as an **opt-in** extension reading `index.json` + optional repo/personal belief lenses—never mutating manifests, claims, or lockfile hashes, and freely swappable over time.
 
 ---

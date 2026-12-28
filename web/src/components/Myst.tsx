@@ -1,3 +1,4 @@
+import { own } from "../own";
 import { crossHref, safeDecode } from "../text";
 import "katex/dist/katex.min.css";
 import { AlertTriangle, Info, Lightbulb, OctagonAlert } from "lucide-react";
@@ -10,6 +11,7 @@ import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, pl
 import { CodeBlock, cx } from "./ui";
 import { ScriptedHtml } from "./Frame";
 import { MathBox } from "./MathBox";
+import { sectionOf, writeUps } from "../sections";
 import { boxedMath, site, type CbEmbed, type CbLink } from "../data";
 import { CbEmbedView } from "./Embeds";
 import { drawnEmbeds, embedKey } from "../embedBudget";
@@ -23,7 +25,7 @@ function Anchor({ id, className, children, title }: { id?: string; className?: s
       className={className}
       onClick={(e) => {
         e.preventDefault();
-        if (id) document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (id) (document.getElementById(id) ?? sectionOf(id, writeUps()))?.scrollIntoView({ behavior: "smooth", block: "center" });
       }}
     >
       {children}
@@ -34,7 +36,8 @@ function Anchor({ id, className, children, title }: { id?: string; className?: s
 /**
  * What a write-up's relative links become in this site, by the link as written (the writer's
  * _linked_files): a copied file's path in the site, or "page:<path>" for one of the pipeline's
- * own site pages, opened as its tab on the pipeline's page.
+ * own site pages, opened as its tab on the pipeline's page, or "asset:<kind>/<name>" for a note's or notebook's own
+ * page; either with the "#section" to open it at. A bare "asset:" is a link that the site has nothing for.
  */
 export interface WriteUpLinks {
   links?: Record<string, string>;
@@ -59,13 +62,6 @@ export interface WriteUpLinks {
 }
 export const LinksContext = createContext<WriteUpLinks>({});
 
-/** What a map of links gives a name, by its own keys alone: `toString` or `constructor` is no copied file. */
-function own(links: Record<string, string> | undefined, key: string): string | undefined {
-  if (!links || !Object.prototype.hasOwnProperty.call(links, key)) return undefined;
-  const to = links[key];
-  return typeof to === "string" ? to : undefined;
-}
-
 /** Whether the writer made a link one to a page of this site, and not to a file of it. */
 const isPage = (to: string) => to.startsWith("page:") || to.startsWith("asset:");
 
@@ -84,8 +80,14 @@ function linked(url: string | undefined, n: MystNode, links?: Record<string, str
   return undefined;
 }
 
+/** What a link into this site goes to and the section to open it at: "page:a.md#costs" is "a.md", "costs". */
+function inSite(to: string): [string, string | undefined] {
+  const [what, at] = to.slice(to.indexOf(":") + 1).split("#");
+  return [what.replaceAll("%23", "#"), at ? safeDecode(at) : undefined];
+}
+
 /** A link to one of the pipeline's own site pages: its tab on the pipeline's page. */
-function PageLink({ page, pipe, title, children }: { page: string; pipe?: string; title?: string; children: ReactNode }) {
+function PageLink({ page, at, pipe, title, children }: { page: string; at?: string; pipe?: string; title?: string; children: ReactNode }) {
   const navigate = useNavigate();
   return (
     <a
@@ -93,7 +95,7 @@ function PageLink({ page, pipe, title, children }: { page: string; pipe?: string
       title={title}
       onClick={(e) => {
         e.preventDefault();
-        if (pipe) navigate({ to: "/p/$pipe", params: { pipe }, search: { tab: `page:${page}` } as any });
+        if (pipe) navigate({ to: "/p/$pipe", params: { pipe }, search: { tab: `page:${page}`, at } as any });
       }}
     >
       {children}
@@ -102,7 +104,7 @@ function PageLink({ page, pipe, title, children }: { page: string; pipe?: string
 }
 
 /** Raw HTML of a write-up, made safe, with each src and href it names that the writer copied pointed at the copy. */
-function htmlWithLinks(raw: string, links?: Record<string, string>, untrusted?: boolean) {
+function htmlWithLinks(raw: string, links?: Record<string, string>, untrusted?: boolean, pipe?: string) {
   const clean = sanitizeHtml(raw, Boolean(site.untrusted || untrusted));
   if (!links || !/\b(src|href)=/i.test(clean)) return clean;
   const doc = new DOMParser().parseFromString(`<body>${clean}</body>`, "text/html");
@@ -110,7 +112,15 @@ function htmlWithLinks(raw: string, links?: Record<string, string>, untrusted?: 
     for (const attr of ["src", "href"]) {
       const v = el.getAttribute(attr);
       const to = v != null ? own(links, v) : undefined;
-      if (to !== undefined && !isPage(to)) el.setAttribute(attr, to);
+      if (to === undefined) continue;
+      const [what, at] = inSite(to);
+      if (!isPage(to)) el.setAttribute(attr, to);
+      else if (attr === "src") continue;
+      else if (!what || !pipe) el.removeAttribute(attr);
+      else {
+        const query = new URLSearchParams({ ...(to.startsWith("page:") && { tab: `page:${what}` }), ...(at && { at }) });
+        el.setAttribute(attr, `#/p/${encodeURIComponent(pipe)}${to.startsWith("page:") ? "" : `/${what}`}${query.size ? `?${query}` : ""}`);
+      }
     }
   }
   return doc.body.innerHTML;
@@ -157,10 +167,14 @@ function NotebookLink({ id, children }: { id: string; children: ReactNode }) {
 /** A toctree: its caption, and a link to each page it names; a page's own toctrees' pages under it unless :maxdepth: is 1. */
 function Toctree({ t }: { t: { entries: { title?: string; target: string }[]; caption?: string; glob?: boolean; maxdepth?: number } }) {
   const { pipe, page, pages, tocChildren, notebooks } = useContext(LinksContext);
-  const keys = [...Object.keys(pages ?? {}), ...Object.keys(notebooks ?? {}).filter((n) => !pages?.[n])];
-  const title = (p: string) => (pages?.[p] === undefined && notebooks?.[p] ? notebooks[p].title : pageTitle(p, pages?.[p]));
-  const child = (c: string, label: ReactNode) =>
-    pages?.[c] === undefined && notebooks?.[c] ? <NotebookLink id={notebooks[c].id}>{label}</NotebookLink> : <PageLink page={c} pipe={pipe}>{label}</PageLink>;
+  const keys = [...Object.keys(pages ?? {}), ...Object.keys(notebooks ?? {}).filter((n) => !own(pages, n))];
+  // a page's name first; a notebook's where no page has it
+  const notebook = (n: string) => (own(pages, n) === undefined ? own(notebooks, n) : undefined);
+  const title = (p: string) => notebook(p)?.title ?? pageTitle(p, own(pages, p));
+  const child = (c: string, label: ReactNode) => {
+    const to = notebook(c);
+    return to ? <NotebookLink id={to.id}>{label}</NotebookLink> : <PageLink page={c} pipe={pipe}>{label}</PageLink>;
+  };
   const items: TocItem[] = (page !== undefined ? toctreeEntries(t.entries, page, keys, t.glob) : t.entries.map((e) => ({ ...e, found: [] as string[], pattern: !!t.glob && !e.title && /[*?[]/.test(e.target) }))).flatMap((e): TocItem[] => {
     if (isWebEntry(e.target)) return [{ url: e.target, title: e.title ?? e.target }];
     const found = e.found;
@@ -182,9 +196,9 @@ function Toctree({ t }: { t: { entries: { title?: string; target: string }[]; ca
             ) : (
               <span className="text-ink-3" title="No site page of this pipeline has this name">{it.title}</span>
             )}
-            {deep && it.page && (tocChildren?.[it.page]?.length ?? 0) > 0 && (
+            {deep && it.page && (own(tocChildren, it.page)?.length ?? 0) > 0 && (
               <ul className="!my-0.5 !pl-4 text-[0.95em]">
-                {tocChildren![it.page].map((c) => (
+                {own(tocChildren, it.page)!.map((c) => (
                   <li key={c} className="!my-0.5">
                     {child(c, title(c))}
                   </li>
@@ -273,9 +287,8 @@ const EmbedsBeforeContext = createContext(0);
 
 /** The embed a picture names, by its URL as written (only the map's own keys), drawn when the page's pass drew it. */
 function embedOf(n: MystNode, embeds: Record<string, CbEmbed> | undefined, drawn: WeakSet<MystNode> | undefined): CbEmbed | undefined {
-  const key = embedKey(n, embeds);
-  if (key === undefined) return undefined;
-  return { ...embeds![key], block: drawn?.has(n) === true };
+  const embed = own(embeds, embedKey(n, embeds));
+  return embed && { ...embed, block: drawn?.has(n) === true };
 }
 
 /** Whether a node is inside a paragraph, heading, table cell or link: a cb: picture there is a link, never drawn. */
@@ -341,6 +354,8 @@ function Node({ n }: { n: MystNode }): ReactNode {
       return <code><InlineKids n={n} /></code>;
     case "inlineCode":
       return <code>{n.value}</code>;
+    case "mermaid": // a drawing in a language that nothing here draws: its text, as written
+      return <CodeBlock code={n.value ?? ""} lang="mermaid" className="my-4" />;
     case "code":
       return <CodeBlock code={n.value ?? ""} lang={n.lang ?? "text"} className="my-4" />;
     case "blockquote":
@@ -348,11 +363,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
     case "link":
       // Resolved cb: (or claim-local #key) cross-link via site.js lookup table: never intercepted by Anchor scroll
       if (cbLinks && typeof n.url === "string") {
-        const cbTarget = Object.prototype.hasOwnProperty.call(cbLinks, n.url)
-          ? cbLinks[n.url]
-          : typeof n.urlSource === "string" && Object.prototype.hasOwnProperty.call(cbLinks, n.urlSource)
-            ? cbLinks[n.urlSource]
-            : undefined;
+        const cbTarget = own(cbLinks, n.url) ?? own(cbLinks, n.urlSource);
         if (cbTarget) {
           if (crossHref(cbTarget.href))
             return (
@@ -381,24 +392,26 @@ function Node({ n }: { n: MystNode }): ReactNode {
         );
       {
         const to = linked(n.url, n, links);
-        if (to?.startsWith("page:"))
+        if (to?.startsWith("page:")) {
+          const [page, at] = inSite(to);
           return (
-            <PageLink page={to.slice(5)} pipe={pipe} title={n.title}>
-              {n.children?.length ? <Kids n={n} /> : pages?.[to.slice(5)] !== undefined ? pageTitle(to.slice(5), pages[to.slice(5)]) : n.url}
+            <PageLink page={page} at={at} pipe={pipe} title={n.title}>
+              {n.children?.length ? <Kids n={n} /> : own(pages, page) !== undefined ? pageTitle(page, own(pages, page)) : n.url}
             </PageLink>
           );
-        if (to?.startsWith("asset:")) {
-          // the file of a notebook or a note has a page here; another Markdown file has none
-          const [kind, name] = to.slice(6).split("/");
+        }
+        if (to?.startsWith("asset:") && to !== "asset:") {
+          const [what, at] = inSite(to);
+          const [kind, name] = what.split("/");
           return kind && name && pipe ? (
-            <Link to={`/p/$pipe/${kind}/$name` as any} params={{ pipe, name } as any} title={n.title}>
+            <Link to={`/p/$pipe/${kind}/$name` as any} params={{ pipe, name } as any} search={{ at } as any} title={n.title}>
               <LinkText n={n} />
             </Link>
           ) : (
             <LinkText n={n} />
           );
         }
-        if (to !== undefined)
+        if (to !== undefined && to !== "asset:")
           return (
             <a href={to} title={n.title} target="_blank" rel="noreferrer">
               <LinkText n={n} />
@@ -407,16 +420,18 @@ function Node({ n }: { n: MystNode }): ReactNode {
         // a {doc} role, or a link to a page by its name without ".md": one of the pipeline's site pages
         const named =
           page !== undefined && pages && typeof n.url === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(n.url)
-            ? resolveEntry(n.url.split("#")[0], page, [...Object.keys(pages), ...Object.keys(notebooks ?? {}).filter((k) => pages[k] === undefined)])[0]
+            ? resolveEntry(n.url.split("#")[0], page, [...Object.keys(pages), ...Object.keys(notebooks ?? {}).filter((k) => own(pages, k) === undefined)])[0]
             : undefined;
-        if (named && pages![named] === undefined && notebooks?.[named])
-          return <NotebookLink id={notebooks[named].id}>{n.children?.length ? <Kids n={n} /> : notebooks[named].title}</NotebookLink>;
+        const notebook = named && own(pages, named) === undefined ? own(notebooks, named) : undefined;
+        if (notebook) return <NotebookLink id={notebook.id}>{n.children?.length ? <Kids n={n} /> : notebook.title}</NotebookLink>;
         if (named)
           return (
-            <PageLink page={named} pipe={pipe} title={n.title}>
-              {n.children?.length ? <Kids n={n} /> : pageTitle(named, pages![named])}
+            <PageLink page={named} at={n.url.split("#")[1]} pipe={pipe} title={n.title}>
+              {n.children?.length ? <Kids n={n} /> : pageTitle(named, own(pages, named))}
             </PageLink>
           );
+        // a folder, or a file that is not there or not copied: this site has nothing to open, so its words alone
+        if (to === "asset:") return <LinkText n={n} />;
       }
       return (
         <a href={safeUrl(n.url)} title={n.title} target={/^https?:/.test(n.url ?? "") ? "_blank" : undefined} rel="noreferrer">
@@ -445,7 +460,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
     case "tableRow":
       return <tr><Kids n={n} /></tr>;
     case "tableCell":
-      return createElement(n.header ? "th" : "td", { style: n.align ? { textAlign: n.align } : undefined }, <InlineKids n={n} />);
+      return createElement(n.header ? "th" : "td", { style: n.align ? { textAlign: n.align } : undefined, colSpan: n.colspan, rowSpan: n.rowspan }, <InlineKids n={n} />);
     case "image":
       {
         // a cb: picture anywhere else (in a sentence, a table, past the page's limit): a link to the asset, its alt the words
@@ -454,8 +469,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
         if (embed) return <CbEmbedView embed={embed} alt={n.alt ?? ""} inline={inline} />;
         if (typeof n.url === "string" && /^cb:/i.test(n.url)) {
           // one the writer has no record to draw of: a link to it when the site has it, else its words
-          const key = embedKey(n, cbLinks);
-          const to = key !== undefined ? cbLinks![key] : undefined;
+          const to = own(cbLinks, embedKey(n, cbLinks));
           if (to) {
             if (crossHref(to.href))
               return (
@@ -583,7 +597,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
         </span>
       );
     case "html":
-      return <span dangerouslySetInnerHTML={{ __html: htmlWithLinks(n.value ?? "", links, isUntrusted) }} />;
+      return <span dangerouslySetInnerHTML={{ __html: htmlWithLinks(n.value ?? "", links, isUntrusted, pipe) }} />;
     case "comment":
     case "mystTarget":
     case "mystComment":

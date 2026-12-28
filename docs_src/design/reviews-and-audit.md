@@ -415,8 +415,7 @@ class ClaimAuditor(Protocol):
   a warning on untrusted folders (`trust_of(project_dir) is None` or `untrusted_source()`), and
   `audit()` always receives a deep copy of the index plus `trusted: bool`.
 - **Read-only guarantee:** Auditors never mutate manifests, claim data, lockfiles, or asset hashes.
-- **Future pluggability:** Any future epistemic scoring plugin (such as the Factor Graph /
-  Subjective Logic design archived on branch `design/epistemic-plugin`), Bayesian meta-analysis
+- **Future pluggability:** Any future epistemic scoring plugin (Factor Graph / Subjective Logic), Bayesian meta-analysis
   runner, or LLM argument-critique agent drops straight into this seam—and can be replaced or
   removed at any time without touching Core.
 

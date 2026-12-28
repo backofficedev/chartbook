@@ -162,7 +162,8 @@ asks the store (ChartBook logic in dodo.py, for one build tool).*
 `--frozen` stops the same way: the stop is about the folder, not the store. The stop and `restore`
 agree on which snapshot an asset comes from (`snapshot.version_to_restore`). Where the asset is not
 locked, a newest version whose bytes are gone is refused, never quietly replaced by an older one,
-and then there is nothing to stop for either. A
+and a build stops for that too: the bytes may be on their way, in a sync, and `--remake` is the way
+on where they are not. (*Until 2026-12-27 it did not stop, and made the output again without a word.*) A
 snapshot dated after now is no holder, as it is not "the newest" elsewhere in gc. Snapshots are
 found through the commits the clone has, so a shallow clone sees none.
 

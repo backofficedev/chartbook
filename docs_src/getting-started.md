@@ -23,7 +23,7 @@ Install the `chartbook` command once. Every project on your computer uses it:
 uv tool install chartbook-cli
 ```
 
-Without uv: `pipx install chartbook-cli`.
+Without uv: `pipx install chartbook-cli`, or `pip install chartbook-cli` in the conda environment you work in.
 
 Then make a folder with its own environment:
 

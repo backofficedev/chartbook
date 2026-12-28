@@ -9,7 +9,7 @@
 
 ## 1. Conceptual Model & Layer 0 Substrate
 
-ChartBook Core (`0.7.0`) is deterministic Layer 0/1 infrastructure for empirical research (inspired by Google DeepMind’s **PaperLib / Formal Papers**, leaving optional epistemic/belief plugins behind `chartbook.auditors` on `design/epistemic-plugin`).
+ChartBook Core (`0.7.0`) is deterministic Layer 0/1 infrastructure for empirical research (inspired by Google DeepMind’s **PaperLib / Formal Papers**, leaving optional epistemic/belief plugins behind `chartbook.auditors`).
 
 - **Universal Layer 0 substrate (`Asset`):** Every declared object is a peer `Asset` in one free, acyclic dependency graph (DAG) across **8 asset kinds**:
   1. **Data & Compute:** `dataframe`, `model`, `file`, `notebook`

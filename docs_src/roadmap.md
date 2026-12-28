@@ -129,16 +129,6 @@ decided or found out first. They are roughly in order of how soon they could sta
   packages differ from yours (easy when it brings its own environment, as `uv run doit` does;
   hard when it assumes yours). Design: {design}`one-command`, "Later".
 
-### Keep the pictures of a notebook that git ignores
-
-- **Today:** a snapshot keeps a picture that a notebook's text shows only where git tracks that file.
-  A build that copies `src/assets/` to `_output/assets/`, which git ignores, and shows
-  `./assets/picture.png` from the notebook, leaves a broken picture in the catalog.
-- **The idea:** keep such a picture where a file that git tracks has the same bytes, or keep any
-  picture beside a built notebook.
-- **The open question:** which. A snapshot takes nothing that git ignores, so that a private file is
-  never shared by accident; the first keeps that promise, and the second is easier to explain.
-
 ### Share snapshots with a shorter command
 
 - **Today:** a snapshot goes into your own store, where no one else sees it. To put a pipeline's
@@ -220,9 +210,16 @@ checks that are made already.
   The kinds that found bugs before ("possibly unbound") could be held at none once the 51 there are written plainly.
 - A test that runs commands in a random order against a store, and compares it with a simple model of what it should hold.
 - Names and texts chosen to break a page (`<`, `|`, `$`, `[[`), through every writer.
-- A browser that opens each kind of page and reads the console.
+- A browser that opens the pages of a Sphinx and of an MkDocs site too: `tests/test_sites_in_a_browser.py` opens a React site's.
 
 ## Smaller things, noted so they are not lost
+
+Found by opening the pages of sites in a browser, on 2026-12-27:
+
+- On a Sphinx or an MkDocs site, a README's link to a file of the repository (`[licence](LICENSE)`) goes nowhere. A React
+  site has the file. Such a link could go to the file's page on GitHub, at the commit the site was built from, in every writer.
+- A catalog built with Sphinx or MkDocs does not show a table that is a Markdown file; a React one does.
+- An MkDocs site shows a formula as it is written, `$a_1$`: it draws none.
 
 Found by a review of 0.8.0:
 

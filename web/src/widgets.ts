@@ -14,6 +14,7 @@
  * every later change (widgetSanitize.ts); and the frame takes out anything that
  * could still send it elsewhere, and stops every click on a link.
  */
+import { own } from "./own";
 import * as base from "@jupyter-widgets/base";
 import { ManagerBase } from "@jupyter-widgets/base-manager";
 import * as controls from "@jupyter-widgets/controls";
@@ -58,9 +59,9 @@ class BuiltinManager extends ManagerBase {
   }
 
   protected loadClass(className: string, moduleName: string, moduleVersion: string): Promise<any> {
-    const module = drawable(moduleName, moduleVersion) ? MODULES[moduleName] : undefined;
-    // own properties only: a class named "constructor" is not Object
-    if (module && Object.hasOwn(module, className)) return Promise.resolve(module[className]);
+    const module = drawable(moduleName, moduleVersion) ? own(MODULES, moduleName) : undefined;
+    const found = own<any>(module as any, className);
+    if (found !== undefined) return Promise.resolve(found);
     return Promise.reject(new Error(NOT_DRAWN));
   }
 

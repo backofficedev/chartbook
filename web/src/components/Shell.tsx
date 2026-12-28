@@ -1,5 +1,6 @@
-import { safeDecode } from "../text";
-import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { paramText, safeDecode } from "../text";
+import { sectionOf, writeUps } from "../sections";
+import { Link, Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Layers, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, charts, claims, dataframes, fileAssets, notes, tables, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName } from "../data";
@@ -305,6 +306,29 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
+/** Brings the section that a link to another write-up names (`other.md#costs`, `?at=` here) into view, once it is drawn. */
+function useSection() {
+  const router = useRouter();
+  const href = useRouterState({ select: (s) => s.location.href });
+  const at = paramText(useRouterState({ select: (s) => (s.location.search as Record<string, unknown>).at }));
+  useEffect(() => {
+    if (!at) return;
+    let left = 100; // the parser is a file of its own, and a notebook another: 5 seconds
+    const look = () => {
+      const section = sectionOf(at, writeUps());
+      if (section) section.scrollIntoView({ block: "start" });
+      return Boolean(section);
+    };
+    const timer = setInterval(() => (look() || --left <= 0) && clearInterval(timer), 50);
+    // the router takes a page it has drawn back to the top, now and then after that
+    const off = router.subscribe("onRendered", look);
+    return () => {
+      clearInterval(timer);
+      off();
+    };
+  }, [router, href, at]);
+}
+
 export function Shell({ children }: { children?: ReactNode }) {
   const [search, setSearch] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -332,10 +356,11 @@ export function Shell({ children }: { children?: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => {
-    // a link to a part (?part=) is scrolled to by its page: not snapped back to the top
-    if (/[?&]part=/.test(window.location.hash)) return;
+    // a link to a part (?part=) is scrolled to by its page, one to a section (?at=) below: not snapped back to the top
+    if (/[?&](part|at)=/.test(window.location.hash)) return;
     window.scrollTo({ top: 0 });
   }, [path]);
+  useSection();
   useEffect(() => setMenu(false), [href]);
 
   return (

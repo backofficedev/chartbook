@@ -77,6 +77,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 import warnings
 from dataclasses import dataclass, field
@@ -1110,6 +1111,28 @@ def cannot_be_raised(manifest_file: Union[str, Path], text: str, now: str) -> st
     return ""
 
 
+#: A file that a write of the manifest or of a lockfile makes beside it, then moves over it
+_BESIDE = re.compile(r"chartbook(?:\.links)?\.(?:lock|toml)\.[0-9a-f]{32}\.tmp")
+
+#: How old such a file is before it is no write's own any more
+_LEFT_AFTER_SECONDS = 3600
+
+
+def left_by_a_write(path: Union[str, Path]) -> bool:
+    """Whether a file is what a write of ``chartbook.toml``, ``chartbook.links.toml`` or ``chartbook.lock`` makes beside it, which a killed one leaves."""
+    return _BESIDE.fullmatch(os.path.basename(path)) is not None
+
+
+def _clear_what_writes_left(folder: Path) -> None:
+    """Remove what killed writes left in a folder (:func:`left_by_a_write`); one of the last hour may be another process's, still at work."""
+    with contextlib.suppress(OSError):
+        for name in os.listdir(folder):
+            if left_by_a_write(name):
+                with contextlib.suppress(OSError):
+                    if time.time() - os.stat(folder / name).st_mtime > _LEFT_AFTER_SECONDS:
+                        os.unlink(folder / name)
+
+
 def _write_in_its_place(path: Path, text: str) -> None:
     """Write a file's new text so that it is whole or as it was: to a file beside it, moved over it.
 
@@ -1129,6 +1152,7 @@ def _write_in_its_place(path: Path, text: str) -> None:
         with open(target, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         return
+    _clear_what_writes_left(target.parent)
     temporary = target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
     try:
         with open(temporary, "w", encoding="utf-8", newline="") as f:  # the text has its own line endings
@@ -1406,6 +1430,7 @@ def write_lock(lock: Lock, path: Union[str, Path]) -> bool:
         pass
     # A name of its own, so that two pins at once do not write over each
     # other's half-written file and then rename it away
+    _clear_what_writes_left(path.parent)
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         temporary.write_text(text, encoding="utf-8", newline="\n")

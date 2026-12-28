@@ -583,7 +583,7 @@ class TestAfterReview:
         assert "acme/owner:model/m@champion" in pinned.assets
         assert all("keep" not in record for record in pinned.assets.values())
 
-    def test_a_newer_version_whose_bytes_are_gone_is_refused_and_stops_nothing(self, costly):
+    def test_a_newer_version_whose_bytes_are_gone_is_refused_and_stops_the_build(self, costly):
         snapshot.make(costly, made_at=OLDER)
         _write(costly, "embeddings", b"emb-2")
         newer = snapshot.make(costly).snapshot
@@ -592,8 +592,10 @@ class TestAfterReview:
         report = snapshot.restore(costly)
         assert report.put_back == []
         assert report.left == [("embeddings", f"the newest snapshot holding it, at {newer.commit[:7]}, names bytes the store does not have")]
-        assert run.kept_missing(costly) == []
-        assert run.run(costly, echo=lambda line: None).failed is None  # the build runs: nothing could be put back
+        # They may be on their way, in a sync: the costly output is not made again without a word
+        with pytest.raises(run.RunError, match="If a sync is still bringing its files, wait.*\n?.*--remake.*runs the build all the same"):
+            run.run(costly, echo=lambda line: None)
+        assert run.run(costly, remake=True, echo=lambda line: None).failed is None
 
     def test_a_folder_is_not_laid_out_at_a_path_that_changed(self, costly, work):
         import shutil
@@ -634,7 +636,8 @@ class TestAfterReview:
         (costly / "_data" / "embeddings.parquet").unlink()
         ((name, why),) = snapshot.restore(costly).left
         assert name == "embeddings" and why.startswith(f"the newest snapshot holding it, at {taken.commit[:7]}, names an object that is not one")
-        assert run.kept_missing(costly) == []
+        with pytest.raises(snapshot.SnapshotError, match="names an object that is not one"):
+            run.kept_missing(costly)
 
     def test_restore_with_no_names_exits_zero_on_a_first_build_and_passes_a_table_by(self, costly, work, monkeypatch):
         table = {

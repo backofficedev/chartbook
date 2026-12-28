@@ -603,7 +603,9 @@ def test_a_notebooks_pictures_show_on_the_catalogs_own_page_of_it(tmp_path, monk
     ReactWriter(built, theme="catalog")._notebook(record, view, site, {})
     assert view["docs_links"] == {
         "../assets/a b.png": "_files/acme--upstream/72c812f6913f/assets/a%20b.png",
-    }  # no SVG from a store, and what the snapshot does not hold is left as written
+        # no SVG from a store, and nothing the snapshot does not hold: a link to one is its words
+        "../assets/drawn.svg": "asset:", "../assets/gone.png": "asset:", "../../secret.png": "asset:",
+    }
     assert (site / "_files" / "acme--upstream" / "72c812f6913f" / "assets" / "a b.png").read_bytes() == b"\x89PNG a picture"
     assert "_notebook_pictures" not in json.dumps(index.published(built))
 

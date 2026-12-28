@@ -52,7 +52,7 @@ def test_a_snapshot_keeps_the_pictures_write_ups_notes_and_the_readme_show(tmp_p
 
 def test_an_untracked_picture_a_write_up_shows_is_not_kept(tmp_path):
     work = _pipeline(tmp_path.resolve() / "p7")
-    (work / "docs_src" / "fig" / "new.png").write_bytes(PNG)
+    (work / "docs_src" / "fig" / "new.png").write_bytes(PNG + b"new")
     (work / "docs_src" / "d.md").write_text("![n](fig/new.png) ![out](../../elsewhere.png)\n", encoding="utf-8", newline="\n")
     kept, _ = snapshot.document_paths(work)
     assert "docs_src/fig/new.png" not in kept and not any("elsewhere" in k for k in kept)

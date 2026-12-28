@@ -5052,6 +5052,16 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
             return False
 
     def put_back(after_error=False):
+        try:
+            put_back_or_raise(after_error)
+        except OSError as error:  # a full disk: said, and what is left to do by hand
+            click.echo(
+                f"{pipeline} was not pinned, and its line could not be taken out of {manifest_file} again: {_explain_os_error(error)}. "
+                f"Delete it there yourself: {dependency_line(key, entry)}",
+                err=True,
+            )
+
+    def put_back_or_raise(after_error):
         # A dependency whose pin would close a cycle, or lead into one, or that has no pin, is not added either.
         # The lockfile goes back with the manifest, so that the two agree (a pin with problems writes it, and may
         # raise requires_chartbook); a pin that failed after its lockfile was written leaves the add standing
@@ -10337,6 +10347,10 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             spec["read_only"] = True
         said: list = []
         path = edit_store(name, spec, catalog_path, said=said)
+        if isinstance(candidate, FolderStore) and candidate.root.is_dir():
+            from chartbook.multi_store import forget_seen
+
+            forget_seen(candidate.root)  # an empty folder that is added is a store to be made, whatever was there before
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Added {name} to {path}")
@@ -10358,12 +10372,18 @@ def store_add(name, url, pipelines, read_only, catalog_path):
 @click.option("--catalog", "catalog_path", type=click.Path())
 def store_remove(name, catalog_path):
     """Remove a store from the catalog; its files are untouched."""
+    from chartbook import tomlfile
     from chartbook.catalog_config import edit_store
+
+    said: list = []
     try:
-        edit_store(name, catalog=catalog_path)
+        path = edit_store(name, catalog=catalog_path, said=said)
+        left = list(tomlfile.read(path).get("stores") or {})
     except (ValueError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Removed {name}; its files are untouched.")
+    if left and said:  # it was the first: added again, it is the last
+        click.echo(f"New snapshots go to store {left[0]} now, the first that the catalog lists: put the stores in the order you want in {path}.")
 
 
 def _entries_holding(entries, pipeline):
@@ -10466,7 +10486,14 @@ def _store_selection(command, all_stores=False):
             # A command about one pipeline (export) works in the store that holds it
             pipeline = kwargs.get("pipeline")
             holding, unreadable = _entries_holding(configured.entries, pipeline)
-            if len(holding) == 1:
+            if len(holding) == 1 and unreadable:
+                # One that is away may hold its newest: what is there would be sent as the whole, or as the latest
+                raise click.ClickException(
+                    f"{pipeline} has snapshots in store {holding[0].name}, and may have others in "
+                    + "; ".join(f"{name}, which could not be read: {_said(error)}" for name, error in unreadable)
+                    + f". Try again once it can be, or take what {holding[0].name} has with --store {holding[0].name}."
+                )
+            elif len(holding) == 1:
                 entries = holding
             elif len(holding) > 1:
                 names = ", ".join(entry.name for entry in holding)

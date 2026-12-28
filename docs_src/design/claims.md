@@ -529,7 +529,7 @@ Updating the by-kind table in {doc}`pins-and-rebuilds`:
 - **No built-in LaTeX `tabular` layout engine.** User scripts format tables via `claims.load()`.
 - **No subjective epistemic link keywords (`supports`, `contradicts`, `equivalent`) in `[claims.*]`.**
   Construction lineage (`derived_from`) stays purely objective; epistemic scoring lives in future
-  opt-in plugins behind `chartbook.auditors` (archived on branch `design/epistemic-plugin`).
+  opt-in plugins behind `chartbook.auditors`.
 - **No special Core replication schema** for Published / Replicated / Extended tables — ordinary
   linked claims with keyed CSVs already model Empirical PaperLib cleanly.
 - **No binary data in claims.** Large or binary tables belong in `[dataframes.*]`.

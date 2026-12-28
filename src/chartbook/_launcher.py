@@ -69,6 +69,13 @@ Without uv:
     pipx install {TOOL_PACKAGE}
 """
 
+#: And in a conda environment, whose owner may have neither: the tool works there, and brings the client at its own version.
+INSTALL_IT_WITH_CONDA = f"""{INSTALL_IT}
+With neither, in this conda environment:
+
+    pip install {TOOL_PACKAGE}
+"""
+
 
 class NoToolError(Exception):
     """Raised when there is no tool on this computer."""
@@ -168,9 +175,9 @@ def _python_of(command: str) -> Optional[str]:
         return None
     named = first[2:].decode("utf-8", errors="replace").strip() if first.startswith(b"#!") else ""
     if named == "/bin/sh":
-        # A path with a space in it, or a long one, cannot be in the first line: `'''exec' "/a path/python" "$0" "$@"`
-        quoted = re.match(r"""'''exec' (?:"([^"]+)"|(\S+))""", second.decode("utf-8", errors="replace"))
-        named = (quoted[1] or quoted[2]) if quoted else ""
+        # A path with a space in it, or a long one, cannot be in the first line: `'''exec' "/a path/python" "$0" "$@"`, and uv's '/a path/python'
+        quoted = re.match(r"""'''exec' (?:"([^"]+)"|'([^']+)'|(\S+))""", second.decode("utf-8", errors="replace"))
+        named = (quoted[1] or quoted[2] or quoted[3]) if quoted else ""
     return named if os.path.isabs(named) and os.path.basename(named).startswith("python") else None
 
 
@@ -424,7 +431,7 @@ def _how_to_install() -> str:
     if not is_a_tool():
         older = _an_older_tool(os.environ, os.path.expanduser("~"))
         if not older:
-            return INSTALL_IT
+            return INSTALL_IT_WITH_CONDA if os.path.isdir(os.path.join(sys.prefix, "conda-meta")) else INSTALL_IT
         # Its command has the name of the new one, which uv then does not install, and pipx leaves in its place
         lines = "\n".join(f"    {line}" for line in lines_to_the_tool(older))
         return f"The one installed at {_shown(older)} is from before 0.9, and this project needs a newer one. Put it in its place:\n\n{lines}\n"

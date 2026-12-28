@@ -11,8 +11,11 @@ the index says what the site has.
 
 from __future__ import annotations
 
+import base64
+import html
 import json
 import math
+import os
 import re
 import shutil
 import warnings
@@ -242,20 +245,131 @@ def download_link(record: dict) -> dict:
     }
 
 
-def copy_files(plan: Iterable[tuple[Path, Path]]) -> None:
+def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) -> None:
     """Copy each file to where the plan says, making the folders on the way.
 
     An ``.html`` chart or table in a site laid out from a store is copied with
-    the frame policy first in it (:mod:`chartbook.framepolicy`).
+    the frame policy first in it (:mod:`chartbook.framepolicy`); in the
+    pipeline's own site, with the scripts it loads from files beside it.
+
+    :param folders: The folders of the pipelines, which a script is taken from (:func:`scripts_beside`).
     """
     from chartbook import framepolicy
 
+    folders = list(folders)
     for source, destination in plan:
         destination.parent.mkdir(parents=True, exist_ok=True)
         if framepolicy.needs_policy(destination):
             framepolicy.copy_with_policy(source, destination)
+        elif destination.suffix.lower() in (".html", ".htm") and (
+            scripts := scripts_beside(source, next((folder for folder in folders if Path(source).is_relative_to(folder)), None))[0]
+        ):
+            # In the file: a page frames it, and Sphinx gives it alone as a download
+            copy_with_scripts(source, destination, scripts, inside=True)
         else:
             shutil.copyfile(source, destination)
+
+
+#: How much of an HTML file is read for the scripts it loads: they are named before the figure they draw
+_SCRIPTS_WITHIN = 512 * 1024
+_SCRIPT_SRC = re.compile(r"""(?<![\w-])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
+#: What a ``<script src>`` tag says where its script runs once the page is read, or is a module
+_WAITS = re.compile(rb"""\s(?:defer(?=[\s=>/])|type\s*=\s*["']?module\b)""", re.IGNORECASE)
+#: Where the scripts of a site's charts are kept, beside the charts, each in a folder named by its hash
+SCRIPTS_DIR = "scripts"
+
+
+def scripts_named(html_file: Path) -> list:
+    """The scripts an HTML file loads from files, each ``src`` as written: none of the web's, and none that is in the file itself.
+
+    ``write_html(include_plotlyjs="directory")`` makes a chart that loads
+    ``plotly.min.js`` from its own folder.
+    """
+    from chartbook.writers.react import _scripts_of
+
+    try:
+        with open(html_file, "rb") as file:
+            head = file.read(_SCRIPTS_WITHIN).decode("utf-8", "replace")
+    except OSError:
+        return []
+    named = []
+    for tag in _scripts_of(head)[0]:
+        src = _SCRIPT_SRC.search(tag)
+        written = next((part for part in src.groups() if part is not None), "") if src else ""
+        if written.strip() and not re.match(r"\s*(?://|[a-z][a-z0-9+.-]*:)", written, re.IGNORECASE) and written not in named:
+            named.append(written)
+    return named
+
+
+def scripts_beside(html_file: Path, root: Optional[Path] = None, named: Optional[list] = None) -> tuple[dict, list]:
+    """The files of the scripts an HTML file loads (:func:`scripts_named`), by each as written, and those that are not there.
+
+    One is taken from the pipeline's folder, *root*, or from the file's own
+    (which may be on another disk, by a link), and by where it really is: a
+    ``../../elsewhere/x.js``, or a link to one, would put a file in the site
+    that the pipeline does not have. It is as one that is not there.
+    """
+    import html
+    from urllib.parse import unquote
+
+    inside = [os.path.realpath(folder) for folder in (Path(html_file).parent, root) if folder is not None]
+    found, missing = {}, []
+    for written in scripts_named(html_file) if named is None else named:
+        plain = unquote(re.split(r"[?#]", html.unescape(written).strip())[0])
+        path = Path(html_file).parent / plain
+        try:
+            there = Path(plain).suffix.lower() in (".js", ".mjs", ".cjs") and not plain.startswith(("/", "\\")) and path.is_file()
+            there = there and any(Path(os.path.realpath(path)).is_relative_to(folder) for folder in inside)
+        except (OSError, ValueError):
+            there = False
+        if there:
+            found[written] = path
+        else:
+            missing.append(written)
+    return found, missing
+
+
+def script_copy(script: Path) -> str:
+    """Where a script goes, beside the charts of a site that load it: two charts with one script share the copy."""
+    import hashlib
+
+    return f"{SCRIPTS_DIR}/{hashlib.sha256(Path(script).read_bytes()).hexdigest()[:12]}/{_plain_path(Path(script).name)}"
+
+
+def copy_with_scripts(source: Path, destination: Path, scripts: dict, copies: Optional[dict] = None, inside: bool = False) -> None:
+    """Copy an HTML file with the *scripts* it loads from files beside it (:func:`scripts_beside`), which the copy names where they went.
+
+    :param copies: Where each goes (:func:`script_copy`), when the caller knows.
+    :param inside: Put each in the copy itself: where a site is opened from the disk, a sandboxed frame loads no file. As
+        the text of its element; one that waits for the page (``defer``), or is a module, as an address that holds it, since a
+        browser runs the text of an element at once, and as no module.
+    """
+    data = Path(source).read_bytes()
+    head, rest = data[:_SCRIPTS_WITHIN], data[_SCRIPTS_WITHIN:]
+    for written, script in scripts.items():
+        if inside:
+            tag = re.compile(rb"<script\b[^>]*?(?<![\w-])src\s*=\s*([\"']?)" + re.escape(written.encode("utf-8")) + rb"(?=[\"'\s>])\1[^>]*>", re.IGNORECASE)
+            content = Path(script).read_bytes()
+
+            def put(found, content=content, address=written.encode("utf-8")):
+                if _WAITS.search(found[0].replace(address, b"")):
+                    return re.sub(
+                        rb"""(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)""",
+                        lambda src: src[1] + b'"data:text/javascript;base64,' + base64.b64encode(content) + b'"', found[0], count=1, flags=re.IGNORECASE,
+                    )
+                # no text of a script ends its element: `<\/script` is the same string in JavaScript
+                return b"<script>" + re.sub(rb"</(script)", rb"<\\/\1", content, flags=re.IGNORECASE)
+
+            head = tag.sub(put, head)
+            continue
+        copy = copies[written] if copies is not None else script_copy(script)
+        target = Path(destination).parent / copy
+        if not target.is_file() or target.stat().st_size != Path(script).stat().st_size:  # part of one: a build was stopped
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(script, target)
+        named = re.compile(rb"(<script\b[^>]*?(?<![\w-])src\s*=\s*[\"']?)" + re.escape(written.encode("utf-8")) + rb"(?=[\"'\s>])", re.IGNORECASE)
+        head = named.sub(lambda found, copy=copy: found[1] + copy.encode("ascii"), head)
+    Path(destination).write_bytes(head + rest)
 
 
 #: What a chart, notebook or dataframe that is not built yet shows in its
@@ -567,6 +681,58 @@ def edge_rules_as_html(notebook: dict) -> int:
     return written
 
 
+def _settled(text: str) -> str:
+    """Text printed to a terminal as it stands there at the end: a carriage return goes back to the start of its line,
+    and what is printed after it is over what was there."""
+    if "\r" not in text:
+        return text
+    lines = []
+    for line in re.sub(r"\r+\n", "\n", text).split("\n"):
+        shown = ""
+        for part in reversed(line.split("\r")):  # from the last, each earlier one only where it reaches further
+            shown += part[len(shown):]
+        lines.append(shown)
+    return "\n".join(lines)
+
+
+def settled_streams(outputs: list) -> list:
+    """A cell's outputs with its printed text as Jupyter shows it: each progress bar once, as it ended.
+
+    A bar is drawn by a carriage return and the whole line again, in one output or in one for each step, so streams
+    of one name that follow each other are one. A page showed every step of it, one after another.
+    """
+    shown: list = []
+    for output in outputs:
+        if isinstance(output, dict) and output.get("output_type") == "stream":
+            text = output.get("text", "")
+            text = "".join(str(part) for part in text) if isinstance(text, list) else str(text)
+            before = shown[-1] if shown else None
+            if isinstance(before, dict) and before.get("output_type") == "stream" and before.get("name") == output.get("name"):
+                before["text"].append(text)
+                continue
+            output = {**output, "text": [text]}
+        shown.append(output)
+    for output in shown:
+        if isinstance(output, dict) and output.get("output_type") == "stream":
+            output["text"] = _settled("".join(output["text"]))
+    return shown
+
+
+def settle_progress_bars(notebook: dict) -> int:
+    """Give each cell of a notebook that printed over its own lines the text as it ended (:func:`settled_streams`); how many cells were changed."""
+    changed = 0
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for cell in cells if isinstance(cells, list) else []:
+        outputs = cell.get("outputs") if isinstance(cell, dict) else None
+        if not isinstance(outputs, list):
+            continue
+        printed = [o.get("text") for o in outputs if isinstance(o, dict) and o.get("output_type") == "stream"]
+        if any("\r" in str(part) for text in printed for part in (text if isinstance(text, list) else [text])):
+            cell["outputs"] = settled_streams(outputs)
+            changed += 1
+    return changed
+
+
 #: What a notebook's markdown may show as a picture from the pipeline's folder; an SVG, which can
 #: hold a script, not in a site laid out from a store
 PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"})
@@ -604,7 +770,6 @@ def notebook_pictures(notebook: dict, notebook_path: Path, root: Path, untrusted
 
 def markdown_pictures(texts: Iterable[str], path: Path, root: Path, untrusted: bool = False) -> dict:
     """The pictures markdown read from *path* names by a path relative to it, inside *root*: :func:`notebook_pictures`, for any markdown."""
-    import os
 
     from chartbook.writers.react import as_the_page_reads, link_targets, relative_target
 
@@ -834,9 +999,103 @@ def copy_notebook_pictures(notebook: dict, source: Path, copied: Path, root: Pat
     return changed
 
 
+#: What a picture pasted into a notebook's cell is saved as, by its MIME type
+_PASTED = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg"}
+
+
+def write_pasted_pictures(notebook: dict, copied: Path) -> int:
+    """Write the pictures pasted into a notebook's markdown (``![](attachment:image.png)``) beside its copy, and point its links there.
+
+    Jupyter keeps such a picture in the cell. Sphinx reads ``attachment:`` as
+    any other address, and showed a broken picture. Each goes to
+    ``_files/+pasted/<the notebook>/<the cell>/<its name>``; how many links were changed.
+    """
+    from urllib.parse import unquote
+
+    from chartbook.writers.react import as_the_page_reads, link_targets
+
+    changed = 0
+    for number, text in markdown_cells(notebook):
+        attached = notebook["cells"][number].get("attachments")
+        moved: dict = {}
+        used: dict = {}  # the name each picture of the cell has here: image.png and image.jpg may both be PNGs
+        for written in link_targets(text) if isinstance(attached, dict) else []:
+            target = as_the_page_reads(written)
+            name = target[len("attachment:"):]
+            bundle = attached.get(name, attached.get(unquote(name))) if target.startswith("attachment:") else None
+            kinds = [kind for kind in _PASTED if kind in bundle] if isinstance(bundle, dict) else []
+            if not kinds or (untrusted_source() and kinds[0] == "image/svg+xml"):
+                continue
+            data = bundle[kinds[0]]
+            try:
+                content = base64.b64decode("".join(data) if isinstance(data, list) else data)
+            except (TypeError, ValueError):
+                continue
+            named = Path(_plain_path(unquote(name).replace("\\", "/").replace("/", "_"))).stem.lstrip(".")[:80] or "picture"
+            plainly, again = named, 1
+            while used.setdefault(f"{named}{_PASTED[kinds[0]]}".casefold(), content) != content:
+                again += 1
+                named = f"{plainly}-{again}"
+            plain = f"{NOTEBOOK_FILES_DIR}/+pasted/{_plain_path(copied.stem)}/{number}/{named}{_PASTED[kinds[0]]}"
+            target_file = copied.parent / plain
+            target_file.parent.mkdir(parents=True, exist_ok=True)
+            target_file.write_bytes(content)
+            moved[written] = plain
+        if moved:
+            notebook["cells"][number]["source"] = _rewritten(text, moved)
+            changed += len(moved)
+    return changed
+
+
+#: A picture written as HTML, and the address it names
+_PICTURE_IN_HTML = re.compile(r"""<(?:img|source)\b[^<>]{0,2000}?\ssrc\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)'|([^\s"'<>]+))""", re.IGNORECASE)
+
+
+def copy_pictures_in_html(docs_dir: Path, html_dir: Path) -> None:
+    """Copy into a built Sphinx site each picture that its pages name in HTML of their own (``<p><img src="_files/a.png"></p>``).
+
+    Sphinx copies the pictures of its own nodes alone, and leaves a block of
+    HTML as it is: the picture was in the sources of the site, and the page
+    showed none. One that no page names since, or that is gone, is taken away.
+    """
+    from urllib.parse import unquote
+
+    from chartbook.versions import VERSIONS_DIR
+
+    said = Path(html_dir).parent / "pictures_in_html.json"  # what the build before this one copied
+    try:
+        before = [str(name) for name in json.loads(said.read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):
+        before = []
+    for name in before:
+        (Path(html_dir) / name).unlink(missing_ok=True)
+    allowed = PICTURES - {".svg"} if untrusted_source() else PICTURES
+    copied: list = []
+    for page in sorted(Path(html_dir).rglob("*.html")):
+        folder = page.relative_to(html_dir).parent
+        if folder.parts[:1] in ((VERSIONS_DIR,), ("_static",)):
+            continue  # each version's site is built on its own, and a chart's own file, often of megabytes, is no page
+        for found in _PICTURE_IN_HTML.finditer(page.read_text(encoding="utf-8", errors="replace")):
+            split = html.unescape(next(group for group in found.groups() if group is not None)).split("#")[0].split("?")[0]
+            name = os.path.normpath(folder / unquote(split)) if split and ":" not in split and "\x00" not in split else ".."
+            relative = Path(name)
+            if relative.is_absolute() or relative.parts[:1] in ((), ("..",)) or relative.suffix.lower() not in allowed:
+                continue
+            source, target = Path(docs_dir) / relative, Path(html_dir) / relative
+            if os.path.exists(target) or not os.path.isfile(source):  # which say no for a name no disk takes, and a Path raises
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            copied.append(relative.as_posix())
+    if copied or before:
+        said.write_text(json.dumps(copied), encoding="utf-8", newline="\n")
+
+
 def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
     """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
-    each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), and the pictures its
+    each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), each progress bar as it
+    ended (:func:`settle_progress_bars`), the pictures pasted into it as files
+    (:func:`write_pasted_pictures`), and the pictures its
     markdown names from the pipeline's folder copied beside it (:func:`copy_notebook_pictures`).
 
     The copy in the build tree is changed, never the pipeline's notebook.
@@ -859,7 +1118,7 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
             continue
         notebook = _read_notebook(copied, record)
         # Both, every time: `or` would skip the second once the first changed something
-        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook)]
+        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook), settle_progress_bars(notebook), write_pasted_pictures(notebook, copied)]
         source = location.get("resolved_path")
         if source and record.get("pipeline") in folders:
             changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))
@@ -1041,8 +1300,6 @@ def _plain_site_pictures(source: Path, copied: Path, site_folder: Path, pipeline
     the pages. Each goes to ``_files/+site/<its path in the pipeline's folder>``
     beside the copy (the front page has ``_files/<pipeline>/``); the rest are left as written.
     """
-    import os
-
     try:
         text = copied.read_text(encoding="utf-8")
         site = Path(os.path.relpath(site_folder, pipeline_folder)).as_posix()
@@ -1206,7 +1463,8 @@ def write_site(
             skip=set(skip_pipelines or ()),
             reused=set(reuse_pipelines or ()),
             with_notes=pipeline_theme == "pipeline",
-        )
+        ),
+        folders.values(),
     )
     if pipeline_theme == "pipeline":
         # Notes are copied again on every build, so their pictures are too
