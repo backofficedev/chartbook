@@ -8,6 +8,7 @@ from click.testing import CliRunner
 
 from chartbook import tomlfile
 from chartbook.cli import main
+from tests.fixtures import symlinks_work
 
 
 def _say(*arguments, code: int = 0) -> str:
@@ -134,3 +135,18 @@ def test_no_test_has_the_real_home_folder():
     from pathlib import Path
 
     assert Path.home() != Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+@pytest.mark.parametrize("line", ["ls", "search rates", "catalog build", "catalog open"])
+def test_a_catalog_that_is_a_link_to_nothing_is_said_to_be_one(line, tmp_path):
+    """`ls` said that the file was not found, and `catalog open` to type `catalog init`, which said that it is there already."""
+    from chartbook.config import get_global_catalog_path
+
+    catalog = get_global_catalog_path()
+    catalog.parent.mkdir(parents=True, exist_ok=True)
+    if not symlinks_work():
+        pytest.skip("this user may not make a symlink here (Windows without Developer Mode)")
+    catalog.symlink_to(tmp_path / "away" / "catalog.toml")
+    result = CliRunner().invoke(main, line.split())
+    assert result.exit_code == 1, result.output
+    assert "is a link to" in result.output and "mount it" in result.output, result.output

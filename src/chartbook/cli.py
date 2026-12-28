@@ -2925,8 +2925,15 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
         would show.
     :returns: The catalog's path; None when it was declined and not required.
     """
+    import os
+
     path = _default_catalog_path()
     if path is not None:
+        if required and path.is_symlink() and not os.path.exists(path):
+            from chartbook.multi_store import a_link_to_no_catalog
+
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(a_link_to_no_catalog(path)), err=True)
+            raise SystemExit(1)
         return path
     from chartbook.config import get_store_url, make_default_catalog, shown_store_url
 
