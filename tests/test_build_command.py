@@ -256,7 +256,7 @@ def test_docs_with_no_manifest_is_a_clean_error(tmp_path, monkeypatch):
     elsewhere.mkdir()
     result = CliRunner().invoke(main, ["docs", "build", str(tmp_path / "site"), "--project-dir", str(elsewhere), "-f"])
     assert result.exit_code == 1
-    assert f"Error: No chartbook.toml in {elsewhere.resolve()}." in result.output
+    assert f"Error: No chartbook.toml in {elsewhere.name}." in result.output
 
 
 

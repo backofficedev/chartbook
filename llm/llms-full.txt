@@ -369,21 +369,20 @@ chartbook ls [OPTIONS] [COMMAND]
 **Examples:**
 ```bash
 $ chartbook ls
-Catalog: /data/my-catalog/catalog.toml
+acme/marketing   Marketing
+  dataframe/campaigns   Campaign Data
 
-[pipeline] acme/marketing: (stored snapshots)
-  [dataframe] acme/marketing:dataframe/campaigns: Campaign Data
-[pipeline] acme/sales: (stored snapshots)
-  [dataframe] acme/sales:dataframe/transactions: Sales Transactions
-  [chart] acme/sales:chart/monthly_revenue: Monthly Revenue
+acme/sales   Sales
+  dataframe/transactions   Sales Transactions
+  chart/monthly_revenue    Monthly Revenue
 
 $ chartbook ls pipelines
-acme/marketing: (stored snapshots)
-acme/sales: (stored snapshots)
+acme/marketing
+acme/sales
 
 $ chartbook ls dataframes
-acme/marketing:dataframe/campaigns: Campaign Data
-acme/sales:dataframe/transactions: Sales Transactions
+acme/marketing:dataframe/campaigns   Campaign Data
+acme/sales:dataframe/transactions    Sales Transactions
 
 $ chartbook ls --catalog /path/to/other/catalog
 ```

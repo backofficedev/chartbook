@@ -2535,10 +2535,15 @@ def ls_pipelines(ctx):
     if _answer:
         _answer.listed(catalog_path, _ls_records(manifest, ("pipeline",)), "pipeline")
         return
-    listed = _listed(manifest, ())
+    from chartbook.identity import plain_line
+
+    own = manifest["pipelines"] if manifest["project"]["type"] == "catalog" else {manifest["project"]["id"]: manifest}
+    # One the store alone has is listed by its ID: its name is in its snapshot, which `chartbook ls` opens and this does not
+    listed = {pipeline_id: "" for pipeline_id in manifest.get("store_pipelines") or ()}
+    listed.update((pipeline_id, plain_line(one.get("project", {}).get("name"), 200)) for pipeline_id, one in own.items())
     if not listed:
         _say_nothing_listed(manifest, "pipelines")
-    for line in _table([(_printable(pipeline_id), name) for pipeline_id, (name, _, _) in listed.items()], indent=0, titles=1):
+    for line in _table([(_printable(pipeline_id), name) for pipeline_id, name in sorted(listed.items())], indent=0, titles=1):
         click.echo(line)
 
 
@@ -4413,6 +4418,8 @@ def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: boo
     not_locked = sorted({*report.unlocked, *report.optional_unlocked} - set(req_unlocked)) if asked else []
     # Not a failure here, and one of `chartbook run --frozen`
     lacking = sorted({name for _, name in report.unlocked}) if not req_unlocked and not not_locked else []
+    from chartbook.missing import _quoted
+
     for line in lock.outputs_said(report, report.checks, req_unlocked):
         click.echo(line)
     for kind, name in not_locked:
