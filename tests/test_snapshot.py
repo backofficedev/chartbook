@@ -1265,7 +1265,7 @@ class TestClearingOldSnapshots:
     def test_a_record_that_cannot_be_read_stops_the_clearing(self, maker):
         taken = snapshot.make(maker).snapshot
         taken.path.write_text("not json", encoding="utf-8", newline="\n")
-        with pytest.raises(lock.LockError, match="was written by a later ChartBook than this one"):
+        with pytest.raises(lock.LockError, match="Cannot read the snapshot"):
             lock.plan_gc(default_store())
 
 

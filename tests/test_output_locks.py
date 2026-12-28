@@ -106,7 +106,7 @@ df.write_parquet("_data/daily.parquet", compression="zstd")
     cli = CliRunner()
     res = cli.invoke(main, ["run", "--project-dir", str(repo)])
     assert res.exit_code == 0, res.output
-    assert "Locked 1 output(s) in chartbook.lock:" in res.output
+    assert "Locked 1 output in chartbook.lock:" in res.output
 
     lock_path = repo / "chartbook.lock"
     doc = json.loads(lock_path.read_text(encoding="utf-8"))
@@ -131,7 +131,7 @@ df.write_parquet("_data/daily.parquet", compression="zstd")
     # Exact match on second run
     res2 = cli.invoke(main, ["run", "--project-dir", str(repo)])
     assert res2.exit_code == 0, res2.output
-    assert "exact match" in res2.output
+    assert "1 output matches chartbook.lock." in res2.output
 
     # Same rows, different compression/order -> MATCH
     pl.DataFrame({
@@ -403,7 +403,7 @@ pl.DataFrame({"total_mean": [1.5]}).write_parquet("_data/summary_stats.parquet")
     assert by_name["summary_stats"].drift_source == "raw_crsp"
     assert by_name["summary_stats"].drift_newer == 1
     msg = lock.format_output_check(by_name["summary_stats"])
-    assert "depends on raw_crsp" in msg
+    assert "as raw_crsp, which it reads" in msg
     assert "after 2024-12-31" in msg
 
 
@@ -470,7 +470,7 @@ path = "./_data/c.parquet"
     lk = lock.read_lock(repo)
     assert ("dataframe", "c") in lk.outputs
     assert "date_col" not in lk.outputs[("dataframe", "a")]
-    assert "Existing output locks were kept" in res_new.output
+    assert "They stay locked as they were." in res_new.output
 
     # With --update/-y: date_col upgrade on a and new rows on b are applied
     res_upd = cli.invoke(main, ["lock", "outputs", "-y", "--as-is", "--project-dir", str(repo)])
@@ -624,7 +624,7 @@ pl.DataFrame({"b": [3, 4]}).write_parquet("_data/opt.parquet")
     from chartbook.run import in_its_folder
 
     there = in_its_folder(repo)
-    assert f"Run `chartbook run{there}`, and commit chartbook.lock first" in res_froz_pre.output
+    assert f"To put it right, and then commit chartbook.lock:\n  chartbook run{there}\n" in res_froz_pre.output
 
     # --snapshot skips auto-locking
     res_snap = cli.invoke(main, ["run", "--snapshot", "--project-dir", str(repo)])
@@ -643,7 +643,7 @@ pl.DataFrame({"b": [3, 4]}).write_parquet("_data/opt.parquet")
     _commit_all(repo, "d is gone")
     orphan = cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)])
     assert orphan.exit_code == 1
-    assert f"Run `chartbook run{there}`, then `chartbook lock outputs --update{there}`" in orphan.output, orphan.output
+    assert f":\n  chartbook run{there}\n  chartbook lock outputs --update{there}\n" in orphan.output, orphan.output
     assert cli.invoke(main, ["run", "--project-dir", str(repo)]).exit_code == 0
     updated = cli.invoke(main, ["lock", "outputs", "--update", "--project-dir", str(repo)], input="y\n")
     assert updated.exit_code == 0, updated.output
@@ -1100,9 +1100,9 @@ class TestFoundBeforeTheRelease:
         """It was "not built yet", changed or not, and every gate let a changed one through."""
         repo = self._pipeline(tmp_path, '[models.m]\npath = "./_data/m.pkl"\nlock_output = true', "Path('_data/m.pkl').write_bytes(b'one')\n")
         monkeypatch.chdir(repo)
-        assert "Locked 1 output(s)" in self._say("run")
+        assert "Locked 1 output" in self._say("run")
         _commit_all(repo, "locked")
-        assert "✓ m: exact match" in self._say("lock", "outputs", "--check") and "✓ m" in self._say("run")
+        assert "1 output matches chartbook.lock." in self._say("lock", "outputs", "--check") and "1 output matches" in self._say("run")
         (repo / "_data" / "m.pkl").write_bytes(b"two")
         for command in (["lock", "--check"], ["lock", "outputs", "--check"], ["run", "--check"]):
             assert "✗ m: a model is verified by exact bytes only, and the file bytes differ" in self._say(*command, code=1)
@@ -1116,7 +1116,7 @@ class TestFoundBeforeTheRelease:
         monkeypatch.chdir(repo)
         for _ in range(2):
             assert "differ" not in self._say("run")
-        assert "no locked outputs" in self._say("lock", "outputs", "--check")
+        assert "No outputs are locked" in self._say("lock", "outputs", "--check")
         assert "Nothing to lock. " in self._say("lock", "outputs")
         said = self._say("lock", "outputs", "c", code=1)
         assert "is not locked, as its entry in chartbook.toml does not ask for it" in said and "lock_output = true" in said
@@ -1182,7 +1182,7 @@ class TestFoundBeforeTheRelease:
         repo = self._pipeline(tmp_path, '[dataframes.x]\npath = "./_data/x.xlsx"', "Path('_data/x.xlsx').write_bytes(b'PK not a table')\n")
         monkeypatch.chdir(repo)
         self._say("run")
-        assert "are up to date" in self._say("lock", "outputs") and "✓ x: exact match" in self._say("lock", "outputs", "--check")
+        assert "are up to date" in self._say("lock", "outputs") and "1 output matches chartbook.lock." in self._say("lock", "outputs", "--check")
 
     def test_how_it_is_read_is_compared_and_not_how_that_is_written(self, tmp_path, monkeypatch):
         repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "for e in ('csv', 'tsv'):\n    Path(f'_data/d.{e}').write_text('a,b\\n1,2\\n')\n")
@@ -1191,7 +1191,7 @@ class TestFoundBeforeTheRelease:
         manifest = repo / "chartbook.toml"
         text = manifest.read_text(encoding="utf-8")
         manifest.write_text(text + 'format = "csv"\nread_options = { separator = "," }\n', encoding="utf-8")
-        assert "✓ d: exact match" in self._say("lock", "outputs", "--check")
+        assert "1 output matches chartbook.lock." in self._say("lock", "outputs", "--check")
         manifest.write_text(text.replace("d.csv", "d.tsv"), encoding="utf-8")
         assert "its format or read_options" in self._say("lock", "outputs", "--check", code=1)
 
@@ -1369,7 +1369,7 @@ class TestFoundBeforeTheRelease:
         repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.csv"', "Path('_data/d.csv').write_text('a\\n1\\n')\n")
         monkeypatch.chdir(repo)
         self._say("run", "--no-output-lock")
-        assert "not locked: d. `chartbook run` locks what it builds" in self._say("lock", "--check")
+        assert "Not locked yet: d." in self._say("lock", "--check")
         self._say("run", "--frozen", code=1)
 
     def test_clear_takes_a_bare_name_for_what_is_locked(self, tmp_path, monkeypatch):
@@ -1389,7 +1389,7 @@ class TestFoundBeforeTheRelease:
             '[project]\nid = "acme/new"\nname = "New"\n\n[scripts]\nbuild = "echo a > m.bin"\n\n[models.m]\npath = "./m.bin"\n', encoding="utf-8",
         )
         monkeypatch.chdir(folder)
-        assert "put this folder in git, commit, `chartbook run` once more, then `chartbook snapshot`" in self._say("run")
+        assert "put this folder in git, commit, then:\n  chartbook run\n  chartbook snapshot\n" in self._say("run")
 
     def test_lock_outputs_with_nothing_built_fails(self, tmp_path, monkeypatch):
         (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/n"\nname = "N"\n\n[dataframes.d]\npath = "./d.csv"\n', encoding="utf-8")
@@ -1478,7 +1478,7 @@ class TestFoundBeforeTheRelease:
         repo = self._pipeline(tmp_path, '[models.m]\npath = "./_data/m.bin"\nlock_output = true', "Path('_data/m.bin').write_bytes(b'one')\n")
         monkeypatch.chdir(repo)
         monkeypatch.setattr(built, "_write", refuse)
-        assert "Locked 1 output(s)" in self._say("run")
+        assert "Locked 1 output" in self._say("run")
 
     def test_outputs_are_not_locked_where_another_run_began(self, tmp_path, monkeypatch):
         from chartbook import built
@@ -1527,7 +1527,7 @@ class TestFoundBeforeTheRelease:
         monkeypatch.setattr("chartbook.config.get_default_catalog_path", lambda: catalog)
         for command in (["lock", "--check"], ["lock", "outputs", "--check"], ["snapshot"], ["run", "--frozen"], ["run", "--check"]):
             assert "locked" in self._say(*command, code=1)
-        assert "Locked 1 output(s)" in self._say("run")
+        assert "Locked 1 output" in self._say("run")
 
     @pytest.mark.parametrize("folder", ["", "mono/a pipe"])
     def test_a_uv_lock_is_to_be_committed_wherever_the_pipeline_is(self, tmp_path, monkeypatch, folder):
@@ -1573,7 +1573,7 @@ class TestFoundBeforeTheRelease:
         repo = self._pipeline(tmp_path, '[dataframes.d]\npath = "./_data/d.parquet"', "")
         (repo / "chartbook.lock").write_text(text, encoding="utf-8", newline="\n")
         monkeypatch.chdir(repo)
-        assert "problems found" in self._say("run", "--check", code=1)
+        assert "1 problem in chartbook.toml" in self._say("run", "--check", code=1)
         # And is what `lock outputs` says is wrong, before it asks whether the build is current
         assert "Run `chartbook run` first" not in self._say("lock", "outputs", code=1)
 
@@ -1585,7 +1585,7 @@ class TestFoundBeforeTheRelease:
         monkeypatch.chdir(repo)
         self._say("run")
         (repo / "chartbook.toml").write_text((repo / "chartbook.toml").read_text(encoding="utf-8").replace("lock_output = false", ""), encoding="utf-8")
-        assert "b (dataframe): not locked in chartbook.lock; `chartbook lock outputs b` locks it" in self._say("lock", "outputs", "--check", "b", code=1)
+        assert "✗ b (dataframe): not locked\nTo lock what was built:\n  chartbook lock outputs b\n" in self._say("lock", "outputs", "--check", "b", code=1)
         assert "not locked" in self._say("lock", "outputs", "--check", "a", "b", code=1)
         self._say("lock", "outputs", "--check", "a")
 

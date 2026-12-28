@@ -245,7 +245,7 @@ class TestWhatTheReviewFound:
         from chartbook import index
         from chartbook.manifest import load_manifest
 
-        with pytest.warns(UserWarning, match="4 snapshot record\\(s\\) in the store cannot be read and are not shown"):
+        with pytest.warns(UserWarning, match="4 snapshot records in the store cannot be read and are not shown"):
             index.build_index(load_manifest(root))
         _build(root, monkeypatch)
         # The two real ones are there all the same, and nothing was written anywhere else
@@ -1065,7 +1065,7 @@ class TestWhatTheStoreOnlyReviewFound:
             assert "D ‹script›alert(8)‹/script›" in html.unescape(page.read_text(encoding="utf-8")), page
             assert "\x1b" not in page.read_text(encoding="utf-8")
         listed = CliRunner().invoke(main, ["ls", "--catalog", str(root)]).output
-        assert re.search(r"^  dataframe/dataframe_0 +D <script>alert\(8\)</script>$", listed, re.M) and "\x1b" not in listed
+        assert re.search(r"^  dataframe/dataframe_0 +D <script>alert\(8\)</script>", listed, re.M) and "\x1b" not in listed
 
     def test_a_web_address_is_a_link(self, catalog, tmp_path, monkeypatch):
         root, first, second = catalog

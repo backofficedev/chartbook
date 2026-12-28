@@ -902,7 +902,7 @@ def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
         locked = lock.read_lock(pipeline_dir)
     except lock.LockError as error:
         detail = str(error).removeprefix(f"Cannot read {lock_path}: ")
-        warnings.warn(f"{lock_path}: not checked. {detail}", UserWarning, stacklevel=3)
+        warnings.warn(f"{lock_path}: not checked. {detail[:1].upper()}{detail[1:]}", UserWarning, stacklevel=3)
         return None
     if locked is None:
         return set()
