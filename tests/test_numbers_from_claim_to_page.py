@@ -261,3 +261,25 @@ def test_the_workbook_of_a_paper_says_which_value_the_paper_prints_is_old(tmp_pa
     toml.write_text(toml.read_text(encoding="utf-8").replace("value = 4.98", "value = 5.02"), encoding="utf-8")
     code, (peak, same) = rows()
     assert code == 1 and same == big and peak[1] == 5.02 and peak[3] == "FAIL" and "gives 4.98" in peak[4]
+
+
+# Scores --------------------------------------------------------------------------------------
+
+
+def test_a_score_that_is_no_number_is_said():
+    """A model whose training diverged wrote `NaN`, and its page had no such score at all."""
+    from chartbook.hubs import kept_for_a_page
+
+    given = {"rmse": float("nan"), "mae": float("inf"), "n": 12345678901234567890, "r2": -0.031, "ok": True}
+    said = {"rmse": "NaN", "mae": "Infinity", "n": "12345678901234567890", "r2": -0.031, "ok": True}
+    assert _typed({"kind": "Model", "metrics": given})["metrics"] == said
+    assert kept_for_a_page({"metrics": given, "size": float("nan")}) == {"metrics": said, "size": None}
+
+
+def test_the_scores_of_a_catalogs_sphinx_site_have_it_too():
+    from chartbook.hubs import kept_for_a_page
+    from chartbook.writers.sphinx import SphinxWriter
+
+    stored = kept_for_a_page({"metrics": {"rmse": float("nan"), "n": 12345678901234567890, "r2": -0.031, "note": "text"}})
+    page = "\n".join(SphinxWriter({"records": [], "pipelines": []}, theme="catalog")._stored_model_sections({}, stored, "p.md"))
+    assert "| rmse | NaN |" in page and "| n | 12345678901234567890 |" in page and "| r2 | -0.031 |" in page and "note" not in page

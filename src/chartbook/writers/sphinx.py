@@ -3356,7 +3356,12 @@ class SphinxWriter:
         """A model's scores, versions, what it was trained on and its files, from the record its snapshot holds."""
         lines: list = []
         metrics = stored.get("metrics") if isinstance(stored.get("metrics"), dict) else {}
-        scores = [(name, value) for name, value in metrics.items() if isinstance(value, (int, float)) and not isinstance(value, bool)]
+        # A number past what JSON or a browser holds comes as text (chartbook.models.scores_said)
+        scores = [
+            (name, value) for name, value in metrics.items()
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            or isinstance(value, str) and re.fullmatch(r"NaN|-?Infinity|-?\d{1,40}", value)
+        ]
         if scores:
             lines += ["## Scores", "", "| Metric | Value |", "|---|---|"]
             lines += [f"| {_as_text(name)} | {_format_metric(value)} |" for name, value in scores[:100]]

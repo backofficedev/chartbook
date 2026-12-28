@@ -40,6 +40,7 @@ from typing import Optional
 from urllib.parse import quote, unquote
 
 from chartbook import jsonfile
+from chartbook.models import scores_said
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
@@ -1072,7 +1073,7 @@ def _typed(view: dict) -> dict:
     if "metrics" in view:
         value = view["metrics"]
         view["metrics"] = {
-            k: _whole_numbers_kept(v) for k, v in (value.items() if isinstance(value, dict) else ())
+            k: v for k, v in (scores_said(value).items() if isinstance(value, dict) else ())
             if _is_text(k) and _score(v)
         }
     if "series" in view:
@@ -1163,7 +1164,7 @@ def model_versions(record: dict, snapshots: list) -> list:
     aliases = source.get("aliases") if isinstance(source.get("aliases"), dict) else None
 
     def scores(metrics) -> dict:
-        listed = [(k, _whole_numbers_kept(v)) for k, v in (metrics.items() if isinstance(metrics, dict) else ()) if _is_text(k) and _score(v)]
+        listed = [(k, v) for k, v in (scores_said(metrics).items() if isinstance(metrics, dict) else ()) if _is_text(k) and _score(v)]
         return dict(listed[:SCORES_LISTED])
 
     found: dict = {}

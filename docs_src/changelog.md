@@ -208,6 +208,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **`claims write` and `tables write` read `--set peak=.5` as the number 0.5,** and `-.5` and `+5` too, which is how Stata and awk write them. They were kept as text, with no unit, bounds or rounding to check.
 - `claims.write` takes a numpy array and a column of polars or pandas as a list of values. An array stopped it.
 - **The `.xlsx` of `claims check-tex --appendix` has the stored value of each `\cbval`, and FAIL for one that the check fails,** as where the paper's file of macros gives an old value. Such a line said `VALUE`, with no number. A `\cbval` in `\verb` or in a definition is no longer in it, and a whole number of more than 15 digits is written as text, since a spreadsheet does not hold it.
+- **A model's score that is `NaN` or an infinity is on its page, as that word.** It was left out, as if nobody had measured it.
 - **A name with a digit in it can be cited as it is:** `[AR(1)](#model)` where the stored value is `"AR(1)"`. It was refused for mixing digits and words.
 - **An interactive chart that a site draws says what its author's figure says.**
   - A size or colour given for each point or bar stays. With current plotly.py, every bubble was one size and a colour scale one colour.

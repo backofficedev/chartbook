@@ -40,6 +40,8 @@ def kept_for_a_page(value, depth: int = 0):
     """A stored value as plain JSON of bounded size and depth: text, numbers, lists and tables of them; anything else is None."""
     import math
 
+    from chartbook.models import scores_said
+
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
@@ -54,7 +56,7 @@ def kept_for_a_page(value, depth: int = 0):
         return [kept_for_a_page(item, depth + 1) for item in value[:STORED_ITEMS]]
     if isinstance(value, dict):
         return {
-            key[:200]: kept_for_a_page(item, depth + 1)
+            key[:200]: kept_for_a_page(scores_said(item) if key == "metrics" and isinstance(item, dict) else item, depth + 1)
             for key, item in list(value.items())[:STORED_ITEMS]
             if isinstance(key, str)
         }
