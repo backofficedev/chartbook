@@ -118,7 +118,7 @@ The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`,
 
 ## If you work with others
 
-Upgrade together. ChartBook 0.8.0 reads the new lockfile, but its `chartbook lock inputs --update` writes the long lists back and takes out the hashes of display files.
+Upgrade together. ChartBook 0.8.0 reads the new lockfile, but its `chartbook lock inputs --update` writes the long lists back and takes out the hashes of display files. A site or a catalog that 0.8.0 builds shows the reviews that `show_reviews = false` leaves out, and for a catalog it does not say so.
 
 ## If you use `cruft update`
 
