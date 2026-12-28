@@ -18,7 +18,7 @@ def load_all(data_dir=DATA_DIR, normalize_timing=True):
     # df_bloomberg.index.name = 'DATE'
     df_ofr_api.index.name = "DATE"
 
-    df = pd.concat([df_fred, df_ofr_api], axis=1)
+    df = pd.concat([df_fred, df_ofr_api], axis=1, sort=True)
     if normalize_timing:
         # Normalize end-of-day vs start-of-day difference
         df.loc["2016-12-14", ["DFEDTARU", "DFEDTARL"]] = df.loc[

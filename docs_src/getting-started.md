@@ -138,8 +138,8 @@ chartbook snapshot
 ```text
 my_pipeline at b99c7e7: 2 asset(s) in the store
 Snapshot made: 6 files, 54.3 KB.
-There was no store at /Users/you/.chartbook/store, so a new one was made there.
 A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
+There was no store at /Users/you/.chartbook/store, so a new one was made there.
 No catalog yet, to show it in.
 Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 ```

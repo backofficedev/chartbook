@@ -303,6 +303,20 @@ def test_dependencies_written_as_pyproject_has_them(tmp_path):
         load_manifest(tmp_path)
 
 
+def test_get_docs_of_a_name_the_snapshot_has_not(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    folder = tmp_path / "rates"
+    folder.mkdir()
+    (folder / "chartbook.toml").write_text('[dataframes.yields]\npath = "./yields.csv"\n', encoding="utf-8", newline="\n")
+    (folder / "yields.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    for words in (["init", "-q"], ["add", "-A"], ["-c", "user.name=A", "-c", "user.email=a@example.invalid", "commit", "-qm", "x"]):
+        subprocess.run(["git", *words], cwd=folder, check=True)
+    snapshot.make(folder, FolderStore(tmp_path / "store"), ask=False)
+    said = CliRunner().invoke(main, ["get-docs", "rates:yield"])
+    assert said.exit_code == 1 and "did you mean 'yields'?" in said.output, said.output
+    assert "it has yields" in CliRunner().invoke(main, ["get-docs", "rates:prices"]).output
+
+
 def test_completion_names_the_modules():
     """In a fresh Python: once `chartbook.data` is loaded the module names it anyway."""
     named = subprocess.run([sys.executable, "-c", "import chartbook; print(*dir(chartbook))"], capture_output=True, text=True, check=True).stdout
