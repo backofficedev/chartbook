@@ -608,3 +608,34 @@ def test_a_new_project_names_no_exact_version(name):
 
 def test_the_rule_for_exact_versions_finds_one():
     assert _exact('    "pandas==2.2.3",\nwrds == 3.1.6\n"polars>=1.33",\n# numpy==1\n{% if a == "b" %}\n') == ["pandas==2.2.3", "wrds == 3.1.6"]
+
+
+#: Where a test keeps what a command printed
+_PRINTED = {"output", "stdout", "stderr", "said", "out", "err"}
+
+
+def _expects_a_slash_of_a_persons_folder(tree) -> list:
+    """The comparisons of what was printed with a path from ``~`` written with ``/``: on Windows it is printed with ``\\``."""
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Compare):
+            continue
+        sides = [node.left, *node.comparators]
+        names = {getattr(one, "attr", getattr(one, "id", None)) for side in sides for one in ast.walk(side)}
+        # In what is worked out on this computer (`Path("~/x")`) the path has the computer's own separator
+        worked_out = {id(inner) for side in sides for call in ast.walk(side) if isinstance(call, ast.Call) for inner in ast.walk(call)}
+        texts = [one for side in sides for one in ast.walk(side) if isinstance(one, ast.Constant) and isinstance(one.value, str)]
+        if names & _PRINTED and any("~/" in one.value and id(one) not in worked_out for one in texts):
+            found.append(node)
+    return found
+
+
+def test_a_test_expects_a_persons_path_as_the_computer_writes_it():
+    """Seen only on Windows, half an hour after the push, time and again: ``"~/.chartbook/store" in result.output``."""
+    wrong = [f"{path.name}:{node.lineno}" for path in sorted((ROOT / "tests").glob("*.py")) for node in _expects_a_slash_of_a_persons_folder(_tree(path))]
+    assert not wrong, f"Write it as f\"{{Path('~/.chartbook/store')}}\", which has the separator of the computer: {wrong}"
+
+
+def test_the_rule_for_a_persons_path_finds_a_wrong_one():
+    assert _expects_a_slash_of_a_persons_folder(ast.parse('assert "Your store: ~/x" in result.output'))
+    assert not _expects_a_slash_of_a_persons_folder(ast.parse("assert f\"Your store: {Path('~/x')}\" in result.output"))
