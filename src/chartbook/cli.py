@@ -4055,7 +4055,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
             if event.status == "relocated":
                 click.echo(f"  [dependencies] now says {event.detail}, and it stays pinned where it was. To follow it:")
-                click.echo(f"    chartbook lock inputs --update {dependency}")
+                click.echo(f"    chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}")
             elif event.status in ("passed_over", "unchecked", "id_changed"):
                 click.echo(f"  {event.detail}.")
 
@@ -5091,7 +5091,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
             entry["id"] = pipeline
         if commit:
             entry["commit"] = commit
-        changed = with_dependency(text, key, entry)
+        changed = with_dependency(text, key, entry, _in_its_folder(manifest_file.parent))
         validate_dependencies(tomlfile.loads(changed).get("dependencies") or {}, project_dir)
         # A bare name left by an older `chartbook add`, which code naming the bare name reads instead
         bare = pipeline.rsplit("/", 1)[-1]

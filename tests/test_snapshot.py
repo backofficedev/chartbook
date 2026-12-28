@@ -617,7 +617,7 @@ class TestPinning:
         assert problem.status == "no_snapshot" and problem.dependency == "acme/maker"
         assert problem.detail == (
             f"it has no snapshot at or before {commit[:7]}, the commit its folder is "
-            f"on. In ../maker: commit, then run `chartbook snapshot`"
+            f"on. In {maker.resolve()}: commit, then run `chartbook snapshot`"
         )
         assert lock.read_lock(user).hashes() == set()
 

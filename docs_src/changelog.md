@@ -295,6 +295,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook ls` and `chartbook search` name the store whose index has not come yet, and say that a sync may be bringing it.
 - A fault in a store's entry in `catalog.toml`, or in the file of `claims write --from-json` and `tables write --from-json`, names the file, and the value in it.
 - `chartbook add` of a pipeline that is in `[dependencies]` already says that `chartbook lock inputs` pins what `chartbook.lock` does not have of it.
+- Typed with `--project-dir` from another folder, `chartbook lock`, `audit`, `lineage`, `add` and `run --frozen` name the project in the `chartbook lock inputs` commands they tell you to type, and the folder of a dependency to build is said as it is from where you stand. `../rates` was said from anywhere.
+- `chartbook store export` that refuses every snapshot leaves no folder. It left one with a `store.json` and nothing to send.
 - `chartbook link`, `chartbook config`, and `chartbook catalog disable` or `enable`, typed again with nothing to change, leave their file as it is.
 - **A site is built in less memory where a small file has many rows.** `chartbook docs build` and `chartbook snapshot` read a dataframe of up to 50 MB whole to preview it, and a well compressed file of 18 MB can hold 20 million rows: building its site took 1.9 GB, and takes 0.4 (about 0.9 where its dates are text).
 - A dataframe with a column that has values only in rows with no date shows its preview. The site left the whole preview out.

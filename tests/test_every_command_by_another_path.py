@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 from typing import NamedTuple, Optional
 
 import pytest
 
-from tests.every_command import LINES, Computer, Line, without_times
-from tests.test_every_command_it_names_works import _command
+from chartbook import missing
+from tests.every_command import LINES, Computer, Line, new_computer, without_times
+from tests.test_every_command_it_names_works import _command, _no_lockfile, _nothing_built, named
 
 #: They ask, or make a site, which takes seconds each time
 LEFT_OUT = ("init", "catalog build", "docs build", "docs open")
@@ -153,11 +155,13 @@ def test_from_a_folder_inside_the_project_it_is_found_or_named(computer):
 AN_ODD_NAME = "Ana's [a-c] 50% of {x} & #2 é"
 
 
-def test_a_folder_with_an_odd_name_is_a_folder_like_any_other(tmp_path_factory, computer, as_plainly_typed):
-    """A project in a folder named ``[a-c]`` was read as a pattern: nothing was found, or one file was taken for many (about 10 past bugs)."""
-    from tests.every_command import new_computer
+@pytest.fixture(scope="module")
+def odd(tmp_path_factory) -> Computer:
+    return new_computer(tmp_path_factory.mktemp("odd").resolve() / AN_ODD_NAME)
 
-    odd = new_computer(tmp_path_factory.mktemp("odd").resolve() / AN_ODD_NAME)
+
+def test_a_folder_with_an_odd_name_is_a_folder_like_any_other(odd, computer, as_plainly_typed):
+    """A project in a folder named ``[a-c]`` was read as a pattern: nothing was found, or one file was taken for many (about 10 past bugs)."""
     wrong = []
     for line in LINES:
         if line.args.startswith(("init", "docs open")):
@@ -171,6 +175,29 @@ def test_a_folder_with_an_odd_name_is_a_folder_like_any_other(tmp_path_factory, 
         if [_unquoted(part) for part in plain] != [_unquoted(part) for part in other]:
             wrong.append(f"`chartbook {line.args}` in {line.where}:\n    in a plain folder: {plain}\n  in {AN_ODD_NAME}: {other}")
     assert not wrong, "the answer is another in a folder with an odd name (glob.escape a folder before a pattern is put after it):\n" + "\n".join(wrong)
+
+
+def test_a_folder_with_an_odd_name_is_one_word_of_a_command_that_is_named(odd):
+    """What the test before takes the quotes out of: each command that a message names is taken by a shell, and names the folder that is there."""
+    found, wrong = 0, []
+    for args, state in (("run", _nothing_built), ("publish", _nothing_built), ("snapshot", _nothing_built), ("audit", _no_lockfile), ("run", lambda _: None)):
+        for where in ("study", "up"):
+            with odd.as_the_person():
+                state(odd)
+                said = odd.run(Line(f"{args} --project-dir ../{where}", where="out")).said
+                odd.put_back()
+            for typed, _ in named(said):
+                if "--project-dir" not in typed or missing.NOT_TEXT in typed:  # (some folder is no text to every shell of Windows)
+                    continue
+                found += 1
+                try:
+                    words = shlex.split(typed)
+                    folder = words[words.index("--project-dir") + 1]
+                except ValueError:
+                    folder = ""
+                if not (folder and os.path.isdir(folder) and _command(words[1:])):
+                    wrong.append(f"`{typed}`, named by `chartbook {args}`")
+    assert (found or os.name == "nt") and not wrong, "a shell reads another folder (missing._quoted):\n" + "\n".join(wrong)
 
 
 def _unquoted(part):

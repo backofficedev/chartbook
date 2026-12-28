@@ -1503,7 +1503,7 @@ def dependency_line(key: str, entry: dict) -> str:
     return f"{json.dumps(key)} = {{ {inner} }}" if inner else f"{json.dumps(key)} = {{}}"
 
 
-def with_dependency(text: str, key: str, entry: dict) -> str:
+def with_dependency(text: str, key: str, entry: dict, there: str = "") -> str:
     """A manifest's text with one dependency added to ``[dependencies]``, all else as it was.
 
     The file is edited as text, not written again from what it parses to,
@@ -1517,13 +1517,14 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
     :param key: The dependency's key.
     :param entry: Its table, of strings: ``{}``, ``{"id": ...}``,
         ``{"commit": ...}``.
+    :param there: What a command named here says the pipeline's folder with (:func:`chartbook.run.in_its_folder`).
     :raises ValueError: If the key is in it already, or no edit gives the
         manifest with the entry added (the message has the line to add).
     """
     raw = tomlfile.loads(text)
     dependencies = raw.get("dependencies")
     if isinstance(dependencies, dict) and key in dependencies:
-        raise ValueError(f"[dependencies] has {key!r} already. `chartbook lock inputs` pins what chartbook.lock does not have of it.")
+        raise ValueError(f"[dependencies] has {key!r} already. `chartbook lock inputs{there}` pins what chartbook.lock does not have of it.")
     line = dependency_line(key, entry)
     newline = "\r\n" if "\r\n" in text else "\n"
     wanted = {**raw, "dependencies": {**(dependencies if isinstance(dependencies, dict) else {}), key: dict(entry)}}

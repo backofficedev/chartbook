@@ -712,6 +712,8 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
 
     def test_a_plain_pin_says_it_too_where_it_offers_the_update(self, tmp_path, monkeypatch):
         """A pin whose bytes the store has lost, with a newer snapshot to move to: the lost line offers the update, and says a store is away."""
+        from chartbook.run import in_its_folder
+
         local, team = tmp_path / "local", tmp_path / "team"
         team.mkdir()
         _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team)}})
@@ -730,7 +732,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         # An update of the other dependency: this one is not moved, and is said as a plain pin says it
         said = " ".join(_run("lock", "inputs", "--update", "acme/other", "--project-dir", str(consumer)).output.split())
         assert (
-            "`chartbook lock inputs --update` moves to the newest one (the store team cannot be reached now: while it cannot, the "
+            f"`chartbook lock inputs --update{in_its_folder(consumer)}` moves to the newest one (the store team cannot be reached now: while it cannot, the "
             "update moves a pin only to a snapshot newer than it, and otherwise leaves it and says the ways on)"
         ) in said
 

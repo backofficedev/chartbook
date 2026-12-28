@@ -1556,7 +1556,8 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
             f"snapshot at {commit[:7]}: {', '.join(same_kind) or 'none'}.\nIf it has one since:\n"
             f"  chartbook lock inputs --update",
         )
-    where = location.get("repository") or (location.get("path") if location.get("kind") == "path" else None) or "its repository"
+    path = location.get("path") if location.get("kind") == "path" else None
+    where = location.get("repository") or (locks.folder_said(path, folder) if path else None) or "its repository"
     # One with no build script commits what it declares: a snapshot is all there is to make
     make = locks.make_said(location, folder)
     build_it = f"in {'its folder, ' if location.get('kind') == 'path' else 'a clone of '}{where}, at {commit[:7]}, `{make}`"

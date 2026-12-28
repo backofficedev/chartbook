@@ -419,8 +419,21 @@ class TestWithNoBuildOfYours:
         )
         told = "\n".join(said[2:])
         assert f"git checkout {commit}" in told and "chartbook snapshot --as-is" in told and "CHARTBOOK_STORE" in told
+        assert str(report.resolve().parent / "rates") in told and in_its_folder(report) in told
         # With no snapshot of it in the store, `chartbook lock inputs --update` has nothing to move to, and is not offered
         assert "chartbook lock inputs --update" not in result.output
+
+    @pytest.mark.parametrize("typed_in", ["report", "report/notes", "."])
+    def test_the_folder_to_build_in_is_said_as_it_is_from_where_the_command_was_typed(self, report, rates, student, work, monkeypatch, typed_in):
+        """``../rates`` is beside the pipeline: from another folder it is another place, or none."""
+        (report / "notes").mkdir(exist_ok=True)
+        monkeypatch.chdir(report if typed_in == "report" else work if typed_in == "." else report / "notes")
+        said = "../rates" if typed_in == "report" else str(rates.resolve())
+        result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
+        assert f"  To build it yourself: in {said}, `git checkout" in result.output
+        with pytest.raises(AssetNotPinnedError) as raised:
+            assets.path("acme/rates:dataframe/treasury", project_dir=report)
+        assert f"yourself, in {said}, `git checkout" in str(raised.value)
 
     def test_pin_says_them_together_and_how_to_build_it(self, report, student):
         commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
@@ -440,7 +453,7 @@ class TestWithNoBuildOfYours:
         with pytest.raises(AssetNotPinnedError) as raised:
             assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "not_in_store"
-        assert f"Or build 'acme/rates' yourself, in ../rates, `git checkout {commit}` and `chartbook snapshot --as-is`" in str(raised.value)
+        assert f"Or build 'acme/rates' yourself, in {report.resolve().parent / 'rates'}, `git checkout {commit}` and `chartbook snapshot --as-is`" in str(raised.value)
 
     def test_the_pinned_snapshot_with_its_file_lost_is_no_build_of_yours(self, report, work):
         """The author's own store, a file gone from it: what is said is that it is not there, not that a build differs."""
@@ -986,6 +999,8 @@ class TestWhatTheSecondReviewFound:
         assert not again.made and again.snapshot.inputs[0]["stood_in"] == first.made_at
 
     def test_pin_offers_update_only_where_it_would_find_a_snapshot(self, report, rates, student, work):
+        from chartbook.run import in_its_folder
+
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 1 and "chartbook lock inputs --update" not in result.output
         # And where the store has the pinned snapshot, with a file lost and no newer one: the snapshot made again
@@ -997,7 +1012,8 @@ class TestWhatTheSecondReviewFound:
         # With a newer one of it in the store, `update` has one to move to
         _rebuild(rates, author, _yields(48))
         (lost,) = lock.pin(report, author).problems
-        assert "Otherwise a snapshot puts it there: `chartbook lock inputs --update` moves to the newest one, or `chartbook snapshot`" in lost.detail
+        update = f"`chartbook lock inputs --update{in_its_folder(report)}`"
+        assert f"Otherwise a snapshot puts it there: {update} moves to the newest one, or `chartbook snapshot`" in lost.detail
 
     def test_update_is_offered_as_update_looks(self, report, rates, student):
         """A snapshot of a later commit than the folder is on is none `chartbook lock inputs --update` takes."""
