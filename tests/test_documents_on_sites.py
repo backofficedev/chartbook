@@ -95,7 +95,7 @@ def test_a_site_copies_a_document_for_its_page_and_no_data(outlook, tmp_path):
     assert (site / paper["href"]).is_file()
 
 
-def test_a_catalog_offers_the_copy_of_its_newest_snapshot(outlook):
+def test_a_catalog_offers_the_copy_of_its_newest_snapshot(outlook, shell_in_other_processes):
     _run(outlook, "run --snapshot")
     built = _run(outlook, "catalog build")
     site = Path.home() / ".chartbook" / "docs"
@@ -126,7 +126,7 @@ def test_a_snapshot_laid_out_without_its_data_has_its_documents(outlook, tmp_pat
     assert sorted(laid.from_index) == ["acme/outlook:file/log", "acme/outlook:file/raw"]
 
 
-def test_a_document_that_the_store_does_not_have_is_shown_from_the_index(outlook, tmp_path):
+def test_a_document_that_the_store_does_not_have_is_shown_from_the_index(outlook, tmp_path, shell_in_other_processes):
     """The data need not be in the store for a version's pages to be built, and a document that is not there stops nothing."""
     _run(outlook, "run --snapshot")
     store = snapshots.default_store()
