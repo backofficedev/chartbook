@@ -2,7 +2,7 @@
 
 `chartbook audit` in text and in JSON, `chartbook review ls`, a `[[policy.reviews]]` rule under
 `chartbook run --check` and `chartbook audit`, `index.json`, the page of the
-site, and the fact-check workbook. One asset of every kind is reviewed,
+site with the badge beside its title, and the fact-check workbook. One asset of every kind is reviewed,
 changed one way at a time, and changed back: each place says the review of
 its numbers lapsed, or its definition's, or neither, and all of them agree.
 """
@@ -249,6 +249,13 @@ def places(folder: Path, tmp_path: Path) -> dict[str, dict[str, tuple[str, str]]
     pages = json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
     said["index.json"] = {ref: _of_records([r for r in records if r["kind"] == "Review" and _same(r["asset"], ref)]) for ref in ASSETS}
     said["its page"] = {ref: _of_records([r for page in pages if _same(page.get("id", ""), ref) for r in page.get("reviews") or []]) for ref in ASSETS}
+    # The badge beside its title and on its row of a list: the page's data says how its reviews stand, and the badge
+    # says only that. Its one word is the mark `chartbook review ls` begins the asset's line with
+    badges = {ref: page["review"] for ref in ASSETS for page in pages if _same(page.get("id", ""), ref)}
+    said["its page's badge"] = {ref: (badge["value"], badge["definition"]) for ref, badge in badges.items()}
+    assert len(badges) == len(ASSETS), "a page with no word of its reviews"
+    marks = {ref: _row(lines, ref).split()[0] for ref in ASSETS}
+    assert {ref: audit.STANDINGS[badge["state"]] for ref, badge in badges.items()} == marks
 
     # The workbook: the claim, the table and what they rest on
     book = tmp_path / "fact-check.xlsx"
@@ -698,6 +705,81 @@ def test_a_rule_that_names_a_verdict_counts_it(paper):
     _write(paper / "one-rule.toml", ONE_RULE + 'match = { verdict = "approved" }\n')
     held = _run(paper, "audit", "--policy", str(paper / "one-rule.toml"))
     assert held.exit_code == 1 and "Not counted" not in held.output, held.output
+
+
+# The badge of a site's page ----------------------------------------------------------------------------
+
+
+def _page(folder: Path, tmp_path: Path, ref: str) -> dict:
+    """The data of the site's page of *ref*: what the badge beside its title and the list of its reviews are drawn from."""
+    site = tmp_path / f"site{len(list(tmp_path.glob('site*')))}"
+    ran = _run(folder, "docs", "build", "-f", str(site))
+    assert ran.exit_code == 0, ran.output
+    pages = json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
+    return next(page for page in pages if _same(page.get("id", ""), ref))
+
+
+def test_the_badge_of_a_page_is_the_mark_of_the_audit(paper, tmp_path):
+    """A claim's page said "Reviewed · current" in green above a review of its numbers that was out of date, which the audit marked `!`.
+
+    The site had a rule of its own, the best of the reviews. There is one rule,
+    the audit's, and the page's data says its word.
+    """
+    def both(ref: str) -> tuple[str, str]:
+        return _row(_run(paper, "review", "ls").output, ref).split()[0], _page(paper, tmp_path, ref)["review"]["state"]
+
+    assert both("table/fit") == ("✓", "reviewed")
+    # A reviewed number changes: the review of the definition still holds, and the table is not "reviewed"
+    _replace(paper / "tables/fit.csv", "23.8", "23.9")
+    assert both("table/fit") == ("!", "out_of_date")
+    page = _page(paper, tmp_path, "table/fit")
+    assert (page["review"]["value"], page["review"]["definition"]) == ("out of date", "current")
+    assert (page["review"]["in_force"], page["review"]["current"]) == (2, 1)
+    # Nobody reviewed it
+    (paper / "reviews" / "fit.toml").unlink()
+    assert both("table/fit") == ("·", "none")
+    # Its one reviewer rejected it
+    assert _run(paper, "review", "add", "table/fit", "--verdict", "rejected", "--set", "reviewer=bob").exit_code == 0
+    assert both("table/fit") == ("!", "not_approved")
+    # And approves it after all: their later word takes the place of the earlier
+    assert _run(paper, "review", "add", "table/fit", "--verdict", "approved", "--set", "reviewer=bob", "--set", "reviewed_at=2099-01-01T00:00:00Z").exit_code == 0
+    assert both("table/fit") == ("✓", "reviewed")
+
+
+def test_a_page_counts_the_reviews_in_force_and_lists_the_earlier_ones_apart(paper, tmp_path):
+    """A claim's page said "2 of 4 current" of two reviewers' reviews and the two earlier ones of theirs that these replaced."""
+    _replace(paper / "tables/fit.csv", "23.8", "23.9")
+    assert _run(paper, "review", "add", "table/fit", "--verdict", "approved", "--set", "reviewer=maya", "--set", "reviewed_at=2099-01-01T00:00:00Z").exit_code == 0
+    page = _page(paper, tmp_path, "table/fit")
+    # The definition did not change, so its review is the one there was: a review said twice is recorded once
+    assert sorted((r["scope"], r["current"], r["in_force"]) for r in page["reviews"]) == [
+        ("definition", True, True), ("value", False, False), ("value", True, True),
+    ]
+    assert (page["review"]["state"], page["review"]["in_force"], page["review"]["current"]) == ("reviewed", 2, 2)
+    # Another reviewer's review of the numbers as they were is nobody's earlier review: it is in force, and out of date
+    _by_hand_too = (paper / "reviews" / "fit.toml").read_text(encoding="utf-8")
+    first = _by_hand_too.split("[[review]]")[1]
+    _write(paper / "reviews" / "fit.toml", _by_hand_too + "\n[[review]]" + first.replace('"maya"', '"wei"'))
+    page = _page(paper, tmp_path, "table/fit")
+    assert sorted((r["fields"]["reviewer"], r["scope"], r["current"]) for r in page["reviews"] if r["in_force"]) == [
+        ("maya", "definition", True), ("maya", "value", True), ("wei", "value", False),
+    ]
+    assert (page["review"]["state"], page["review"]["in_force"], page["review"]["current"]) == ("reviewed", 3, 2)
+    assert "numbers reviewed by maya (approved)" in _row(_run(paper, "review", "ls").output, "table/fit")
+
+
+def test_a_pipeline_that_records_no_review_says_nothing_of_reviews_on_its_pages(paper, tmp_path):
+    """Every claim, table, model, chart and dataframe of a project with no review of anything said "Not reviewed", which read as a reproach."""
+    assert _page(paper, tmp_path, "chart/curve")["review"]["state"] == "reviewed"
+    for file in (paper / "reviews").iterdir():
+        if file.name != "curve.toml":
+            file.unlink()
+    # One review of anything, and every page says how it stands
+    assert _page(paper, tmp_path, "table/fit")["review"]["state"] == "none"
+    (paper / "reviews" / "curve.toml").unlink()
+    for ref in ASSETS:
+        page = _page(paper, tmp_path, ref)
+        assert "review" not in page and "reviews" not in page, ref
 
 
 # `chartbook review ls` ---------------------------------------------------------------------------------

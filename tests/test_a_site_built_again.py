@@ -24,7 +24,7 @@ pytestmark = pytest.mark.usefixtures("shell_in_other_processes")
 
 #: What may differ between two builds of the same thing, and nothing else: when it was built, and the number that Sphinx gives a
 #: style sheet of MyST-NB's, which it has only where an earlier build left the file there
-MAY_DIFFER = re.compile(rb"""(?x) "generated_at":\ ?"[^"]*" | Last\ updated:\ [^<\n"]* | "docbuild:last-update"\ content="[^"]*" | (?<=\.css)\?v=[0-9a-f]+ """)
+MAY_DIFFER = re.compile(rb"""(?x) "generated_at":\ ?"[^"]*" | (?<=__cb_built\()"[^"]*" | Last\ updated:\ [^<\n"]* | "docbuild:last-update"\ content="[^"]*" | (?<=\.css)\?v=[0-9a-f]+ """)
 #: Files that are of a build and not of the site
 OF_THE_BUILD = {".chartbook-built", ".chartbook-files"}
 

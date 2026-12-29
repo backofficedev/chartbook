@@ -279,13 +279,13 @@ FOUND = {
     "what is made from a table": ("catalog", "/p/acme--found/table/summary", _used_by("/chart/pie")),
     "what is made from a model": ("own", "/p/acme--found/model/fit", _used_by("/table/summary")),
     # whether a thing was reviewed was said only far down its page
-    "a claim's review beside its title": ("own", "/p/acme--found/claim/forecast_band", _reviewed("current", "main header")),
+    "a claim's review beside its title": ("own", "/p/acme--found/claim/forecast_band", _reviewed("reviewed", "main header")),
     "a table with no review beside its title": ("catalog", "/p/acme--found/table/summary", _reviewed("none", "main header")),
     "a model with no review beside its title": ("own", "/p/acme--found/model/fit", _reviewed("none", "main header")),
     "a chart with no review beside its title": ("own", "/p/acme--found/chart/pie", _reviewed("none", "main header")),
     "a dataframe with no review beside its title": ("own", "/p/acme--found/data/races", _reviewed("none", "main header")),
     "a note has no badge of reviews": ("own", "/p/acme--found/note/front", "() => !document.querySelector('main [data-review]')"),
-    "a claim's review in the list of claims": ("catalog", "/claims", _reviewed("current", "main a")),
+    "a claim's review in the list of claims": ("catalog", "/claims", _reviewed("reviewed", "main a")),
     "a table's review in the list of tables": ("own", "/tables", "() => document.querySelectorAll('main a [data-review=none]').length === 2"),
     # a description beside statistics was past the window's edge, and its row five lines tall
     "a column's description beside its statistics": ("own", "/p/acme--found/data/weekly?tab=columns", f"""() => {{
@@ -463,7 +463,7 @@ def test_a_badge_of_reviews_goes_to_them_and_is_not_there_where_none_are_shown(f
     try:
         reader.open(found["catalog"], "/p/acme--found/claim/forecast_band")
         assert not page.evaluate(in_view)
-        page.locator("main header button[data-review=current]").click()
+        page.locator("main header button[data-review=reviewed]").click()
         page.wait_for_function(in_view, timeout=5_000)
         for which, hides in (("own", lambda said: said.update(reviews_shown=False)), ("catalog", lambda said: next(r for r in said["records"] if r["kind"] == "Pipeline").update(show_reviews=False))):
             site = tmp_path / which
@@ -473,6 +473,7 @@ def test_a_badge_of_reviews_goes_to_them_and_is_not_there_where_none_are_shown(f
             hides(told)
             for record in told["records"]:
                 record.pop("reviews", None)  # as the writer leaves them out (tests/test_reviews_shown_and_capitals.py)
+                record.pop("review", None)
             (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(told) + ";", encoding="utf-8")
             for address in ("/p/acme--found/claim/forecast_band", "/p/acme--found/table/summary", "/claims", "/tables"):
                 reader.open(site, address)
@@ -492,7 +493,7 @@ def test_a_catalog_says_what_was_reviewed_and_what_was_not(found, browser, tmp_p
     try:
         reader.open(found["catalog"], "/diagnostics")
         said = page.locator(part).inner_text()
-        for counted in (r"Claims with a current review\s+1 of 1", r"Tables with a current review\s+0 of 2", r"Models with a current review\s+0 of 1"):
+        for counted in (r"Claims reviewed\s+1 of 1", r"Tables reviewed\s+0 of 2", r"Models reviewed\s+0 of 1"):
             assert re.search(counted, said), said
         rows = page.locator(f"{part} li")
         assert sorted(row.locator("a").get_attribute("href").rpartition("/p/")[2] for row in rows.all()) == ["acme--found/model/fit", "acme--found/table/picture", "acme--found/table/summary"]
@@ -508,7 +509,469 @@ def test_a_catalog_says_what_was_reviewed_and_what_was_not(found, browser, tmp_p
         told["reviews_shown"] = False
         (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(told) + ";", encoding="utf-8")
         reader.open(site, "/diagnostics")
-        assert "Missing a field" in page.locator("main").inner_text() and not page.locator(part).count()
+        assert "Could say more" in page.locator("main").inner_text() and not page.locator(part).count()
         assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+# --- what a reader of a final document asks: where a number came from, and whether anyone checked it ----
+
+
+def _pdf(words="Economic outlook"):
+    """A small PDF of one page."""
+    drawn = f"BT /F1 20 Tf 40 120 Td ({words}) Tj ET".encode()
+    parts = [
+        b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(drawn) + drawn + b"\nendstream", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, at = b"%PDF-1.4\n", []
+    for number, part in enumerate(parts, 1):
+        at.append(len(out))
+        out += b"%d 0 obj\n" % number + part + b"\nendobj\n"
+    table = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(parts) + 1) + b"".join(b"%010d 00000 n \n" % place for place in at)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(parts) + 1, table)
+
+
+OUTLOOK = """\
+[project]
+id = "acme/outlook"
+name = "Economic outlook"
+[scripts]
+build = "echo built"
+[dataframes.rates]
+path = "./rates.parquet"
+date_col = "date"
+[claims.headline]
+name = "The policy rate at the end of the year"
+body = "The policy rate ends the year at [4.2%](#rate)."
+data_path = "./claims/headline.toml"
+depends_on = ["dataframe/rates"]
+[claims.band]
+name = "The band around the forecast"
+body = "Between [3.6%](#low) and [4.8%](#high)."
+data_path = "./claims/band.toml"
+[claims.slope]
+name = "How much the curve steepens"
+body = "The curve steepens by [0.5](#slope) points."
+data_path = "./claims/slope.toml"
+[claims.growth]
+name = "Growth this year"
+body = "Growth holds at [2.1%](#growth)."
+data_path = "./claims/growth.toml"
+[tables.errors]
+name = "Forecast errors by horizon"
+path = "./tables/errors.csv"
+key_cols = ["horizon"]
+[tables.unchecked]
+name = "Absolute errors by horizon"
+path = "./tables/unchecked.csv"
+key_cols = ["horizon"]
+[notes.outlook]
+name = "Economic outlook, March 2026"
+path = "./notes/outlook.md"
+[files.outlook]
+name = "The outlook as published"
+path = "./paper/outlook.pdf"
+[files.backup]
+name = "Backup workbook"
+path = "./paper/backup.docx"
+[files.filings]
+name = "Filings"
+path = "./filings"
+"""
+NOTE = """\
+# Economic outlook
+
+The policy rate ends the year at [4.2%](cb:claim/headline#rate), inside a band from
+[3.6%](cb:claim/band#low) to [4.8%](cb:claim/band#high). The curve steepens by
+[0.5](cb:claim/slope#slope) points and growth holds at [2.1%](cb:claim/growth#growth).
+
+At twelve months the forecast misses by [0.31](cb:table/errors#12/rmse) on average
+([0.25](cb:table/unchecked#12/mae) in absolute terms).
+"""
+QUICK = """\
+[project]
+id = "acme/quick"
+name = "Quickstart"
+[scripts]
+build = "echo built"
+[dataframes.cpi]
+path = "./cpi.parquet"
+date_col = "date"
+[claims.last]
+name = "The last reading"
+body = "The index last read [314](#last)."
+data_path = "./last.toml"
+[tables.t]
+path = "./t.csv"
+key_cols = ["m"]
+"""
+
+
+@pytest.fixture(scope="module")
+def desk(tmp_path_factory):
+    """An outlook whose claims' reviews stand each way, with a note that cites them and the paper as a PDF, and a pipeline that records no review.
+
+    Each as its own site, and both in one catalog. ``claim/headline``: its
+    definition approved and current, its numbers approved and since moved.
+    ``claim/band``: two reviewers, each of whom reviewed it again after it
+    changed. ``claim/slope``: rejected. ``claim/growth``: nobody's.
+    """
+    import polars as pl
+    from pathlib import Path
+
+    from tests.fixtures import kept_out_of_home
+
+    def put(folder, files):
+        for name, content in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+    def frame(path, column):
+        pl.DataFrame({"date": ["2026-01-01", "2026-02-01"], column: [4.0, 4.2]}).with_columns(pl.col("date").str.to_date()).write_parquet(path)
+
+    root = tmp_path_factory.mktemp("desk")
+    with kept_out_of_home(root / "home"):
+        outlook, quick = root / "outlook", root / "quick"
+        put(outlook, {
+            "chartbook.toml": OUTLOOK, "README.md": "# Outlook\n", ".gitignore": "docs/\n_docs*/\n", "notes/outlook.md": NOTE,
+            "claims/headline.toml": 'rate = { value = 4.2, unit = "pct" }\n', "claims/band.toml": 'low = { value = 3.6, unit = "pct" }\nhigh = { value = 4.8, unit = "pct" }\n',
+            "claims/slope.toml": 'slope = { value = 0.5, unit = "pct" }\n', "claims/growth.toml": 'growth = { value = 2.1, unit = "pct" }\n',
+            "tables/errors.csv": "horizon,rmse\n3,0.12\n12,0.31\n", "tables/unchecked.csv": "horizon,mae\n3,0.10\n12,0.25\n",
+            "paper/outlook.pdf": _pdf(), "paper/backup.docx": b"PK\x03\x04 a document", "filings/a.txt": "one\n", "filings/b.txt": "two\n",
+        })
+        frame(outlook / "rates.parquet", "rate")
+        subprocess.run(["git", "init", "-q"], cwd=outlook, check=True)
+        _commit(outlook, "first")
+        for line in (
+            "claim/headline --scope definition --verdict approved --set reviewer=ann",
+            "claim/headline --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/band --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/band --scope definition --verdict approved --set reviewer=ann --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/slope --verdict rejected --set reviewer=ben",
+            "table/errors --verdict approved --set reviewer=ben",
+        ):
+            _chartbook(outlook, f"review add {line}")
+        # The data moves, and the band is reviewed again by both
+        for name in ("claims/headline.toml", "claims/band.toml", "chartbook.toml", "notes/outlook.md"):
+            text = (outlook / name).read_text(encoding="utf-8")
+            (outlook / name).write_text(text.replace("4.2", "4.3").replace("3.6", "3.5").replace("Between", "It lies between"), encoding="utf-8")
+        for scope, who in (("value", "ben"), ("definition", "ann")):
+            _chartbook(outlook, f"review add claim/band --scope {scope} --verdict approved --set reviewer={who} --set reviewed_at=2026-03-20T10:00:00Z")
+        _commit(outlook, "reviewed, moved, and the band reviewed again")
+        put(quick, {"chartbook.toml": QUICK, "README.md": "# Quick\n", ".gitignore": "docs/\n_docs*/\n", "last.toml": 'last = { value = 314, unit = "index" }\n', "t.csv": "m,v\na,1\n"})
+        frame(quick / "cpi.parquet", "cpi")
+        subprocess.run(["git", "init", "-q"], cwd=quick, check=True)
+        _commit(quick, "first")
+        for folder in (outlook, quick):
+            _chartbook(folder, "docs build")
+            _chartbook(folder, "run --snapshot")
+        _chartbook(outlook, "catalog build")
+        yield {"outlook": outlook / "docs", "quick": quick / "docs", "catalog": Path.home() / ".chartbook" / "docs", "home": Path.home()}
+
+
+#: What the badge of each claim says, which is what `chartbook audit` marks it: ! ✓ ! ·
+STANDS = {"headline": ("out_of_date", "Review out of date"), "band": ("reviewed", "Reviewed"), "slope": ("not_approved", "Not approved"), "growth": ("none", "Not reviewed")}
+
+
+@pytest.mark.parametrize("which", ["outlook", "catalog"])
+def test_a_badge_says_of_the_reviews_what_the_audit_says(desk, browser, which):
+    """Green "Reviewed · current" stood above a review of the numbers that the same page listed as stale, and that the audit marks `!`."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    try:
+        for name, (state, words) in STANDS.items():
+            reader.open(desk[which], f"/p/acme--outlook/claim/{name}")
+            badge = page.locator("main header [data-review]")
+            assert (badge.count(), badge.get_attribute("data-review"), badge.inner_text().strip()) == (1, state, words), name
+            assert not reader.look()
+        # The list of claims says the same of each, in the same words
+        reader.open(desk[which], "/claims")
+        for name, (state, words) in STANDS.items():
+            row = page.locator(f"main a[href$='/p/acme--outlook/claim/{name}'] [data-review]")
+            assert (row.get_attribute("data-review"), row.inner_text().strip()) == (state, words), name
+    finally:
+        reader.context.close()
+
+
+def test_a_review_that_a_later_one_replaced_is_not_counted_and_is_folded_away(desk, browser):
+    """A page said "2 of 4 current" of two reviewers' reviews and the two earlier ones of theirs, each marked stale as if it were to be mended."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    try:
+        reader.open(desk["catalog"], "/p/acme--outlook/claim/band")
+        reviews = page.locator("#reviews")
+        assert "2 of 2 current" in reviews.inner_text() and "stale" not in reviews.inner_text()
+        assert reviews.locator("tr[data-review-row]:visible").count() == 2
+        folded = reviews.locator("details[data-earlier-reviews]")
+        assert "Earlier: 2 reviews" in folded.locator("summary").inner_text()
+        folded.locator("summary").click()
+        assert folded.locator("tr[data-review-row=earlier]:visible").count() == 2
+        assert not reader.look()
+        # One that nobody replaced is in force, and out of date: it is counted, and said
+        reader.open(desk["catalog"], "/p/acme--outlook/claim/headline")
+        reviews = page.locator("#reviews")
+        assert "1 of 2 current" in reviews.inner_text() and not reviews.locator("details").count()
+        assert reviews.locator("tr[data-review-row='out of date']").count() == 1
+    finally:
+        reader.context.close()
+
+
+def test_a_review_that_is_out_of_date_says_why_in_its_row(desk, browser, tmp_path):
+    """Why a review is out of date, which the writer says where there is more to say (which scores of a model changed), is read in its row."""
+    why = "its scores changed since: rmse was 0.214 and is 0.198"
+
+    def told(site):
+        headline = next(record for record in site["records"] if record["id"] == "acme/outlook:claim/headline")
+        next(review for review in headline["reviews"] if not review["current"])["why"] = why
+
+    reader = _Reader(browser, 390, "light")
+    try:
+        reader.open(_with(desk["outlook"], tmp_path / "why", told), "/p/acme--outlook/claim/headline")
+        row = reader.page.locator("#reviews tr[data-review-row='out of date']")
+        assert "Its scores changed since: rmse was 0.214 and is 0.198." in row.inner_text()
+        assert why.capitalize() not in reader.page.locator("#reviews tr[data-review-row=current]").inner_text()
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_a_pipeline_that_records_no_review_has_no_badge_of_reviews(desk, browser):
+    """"Not reviewed" on every claim, table and dataframe of a project that never set out to be reviewed read as a reproach."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    try:
+        for which in ("quick", "catalog"):
+            for address in ("/p/acme--quick/claim/last", "/p/acme--quick/table/t", "/p/acme--quick/data/cpi"):
+                reader.open(desk[which], address)
+                assert not page.locator("main [data-review]").count(), f"{which} {address}"
+        reader.open(desk["quick"], "/claims")
+        assert not page.locator("main [data-review]").count()
+        # In a catalog each pipeline is its own: the outlook's rows say how they stand, the quickstart's say nothing
+        reader.open(desk["catalog"], "/claims")
+        assert page.locator("main a[href*='/p/acme--outlook/'] [data-review]").count() == 4
+        assert not page.locator("main a[href*='/p/acme--quick/'] [data-review]").count()
+        reader.open(desk["catalog"], "/tables")
+        assert page.locator("main a[href*='/p/acme--outlook/'] [data-review]").count() == 2
+        assert not page.locator("main a[href*='/p/acme--quick/'] [data-review]").count()
+        # And the catalog's count is of the pipelines that record reviews, and names the one that does not
+        reader.open(desk["catalog"], "/diagnostics")
+        said = page.locator("main [data-reviews-of-the-catalog]").inner_text()
+        assert re.search(r"Claims reviewed\s+1 of 4", said) and re.search(r"Tables reviewed\s+1 of 2", said), said
+        assert "Not counted: Quickstart, which records no review of anything." in said
+        assert not page.locator("main [data-reviews-of-the-catalog] a[href*='/p/acme--quick/']").count()
+    finally:
+        reader.context.close()
+
+
+def _with(site, target, change):
+    """A copy of *site* at *target* whose data *change* has altered."""
+    import shutil
+
+    shutil.copytree(site, target)
+    said = (target / "site.js").read_text(encoding="utf-8")
+    told = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+    change(told)
+    (target / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(told) + ";", encoding="utf-8")
+    return target
+
+
+def _built_again(site, at, change=None):
+    """What a build that ran again leaves in *site*: its data with *change* made and the time *at*, and the line beside it that says the time."""
+    said = (site / "site.js").read_text(encoding="utf-8")
+    told = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+    if change:
+        change(told)
+        (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps({**told, "generated_at": at}) + ";", encoding="utf-8")
+    (site / "stamp.js").write_text(f"window.__cb_built&&window.__cb_built({json.dumps(at)});\n", encoding="utf-8")
+
+
+def test_a_page_that_is_open_takes_the_site_that_was_built_again(desk, browser, tmp_path):
+    """After `chartbook catalog build` ran again, a page that was open kept the lists and pages of the build before, until someone loaded it again."""
+    import shutil
+
+    site = shutil.copytree(desk["catalog"], tmp_path / "catalog")
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+
+    def go(name):
+        page.locator(f"aside a[href$='/{name}']").first.click()
+        page.wait_for_function(f"location.hash.endsWith('/{name}')")
+        reader.settle()
+
+    def stayed():
+        """Whether the page is the one that was open: a page loaded again has lost what was put on it."""
+        return page.evaluate("window.KEPT === true")
+
+    def renamed(told):
+        next(record for record in told["records"] if record["id"] == "acme/outlook:claim/headline")["name"] = "Growth, said again"
+
+    try:
+        reader.open(site, "/claims")
+        assert "Growth, said again" not in page.locator("main").inner_text()
+        page.evaluate("window.KEPT = true")
+        # Nothing was built: moving from page to page loads nothing again
+        go("tables")
+        go("claims")
+        assert stayed()
+        # The catalog is built again while the page is open: the next move takes it
+        _built_again(site, "2031-01-01T00:00:00+00:00", renamed)
+        page.locator("aside a[href$='/tables']").first.click()
+        page.wait_for_function("window.KEPT !== true && location.hash.endsWith('/tables') && document.querySelector('main')", timeout=20_000)
+        reader.settle()
+        go("claims")
+        assert "Growth, said again" in page.locator("main").inner_text()
+        # And then it stays: the page has the data of that build
+        page.evaluate("window.KEPT = true")
+        go("tables")
+        go("claims")
+        assert stayed()
+        # A browser that hands the page its old data again: the page loads again once for a build, and does not go round
+        _built_again(site, "2031-02-02T00:00:00+00:00")
+        page.locator("aside a[href$='/tables']").first.click()
+        page.wait_for_function("window.KEPT !== true && location.hash.endsWith('/tables') && document.querySelector('main')", timeout=20_000)
+        reader.settle()
+        page.evaluate("window.KEPT = true")
+        go("claims")
+        go("tables")
+        assert stayed()
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_diagnostics_says_that_nothing_fails_where_nothing_is_required(desk, browser, tmp_path):
+    """"Complete 0 of 7, 0%" over amber fields, with a 7 in the menu, read as a catalog that fails: it counted optional write-ups."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    warns = "() => [...document.querySelectorAll('main li span.font-mono')].filter((chip) => /warn/.test(chip.className)).length"
+    try:
+        reader.open(desk["catalog"], "/diagnostics")
+        said = page.locator("main").inner_text()
+        assert "none of these fields is required" in said and "nothing is required of them" in said and "Could say more" in said
+        assert not re.search(r"Complete|Missing|\d%", said), said
+        assert page.evaluate(warns) == 0
+        assert page.locator("aside a[href$='/diagnostics']").inner_text().strip() == "Diagnostics"  # no count beside it
+        # On a phone the words under a figure are read whole: "nothing is required of t..." was what said that nothing fails
+        page.set_viewport_size({"width": 390, "height": 900})
+        cut = page.evaluate("""() => [...document.querySelectorAll('main div')].filter((one) => !one.children.length
+            && /nothing is required of them|optional fields they leave out/.test(one.textContent) && one.scrollWidth > one.clientWidth).length""")
+        assert cut == 0 and "nothing is required of them" in page.locator("main").inner_text() and not reader.look()
+        page.set_viewport_size({"width": 1280, "height": 900})
+        # What a policy requires and a pipeline lacks is a failure, and is loud
+        required = _with(desk["catalog"], tmp_path / "required", lambda told: told["catalog"].update(policy={"required": {"project": ["maintainer"]}}))
+        reader.open(required, "/diagnostics")
+        said = page.locator("main").inner_text()
+        assert "Missing a required field" in said and re.search(r"Meet the policy\s+0 of \d+\s+0%", said), said
+        assert page.evaluate(warns) > 0
+        assert re.search(r"Diagnostics\s+\d+", page.locator("aside a[href$='/diagnostics']").inner_text())
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+@pytest.mark.parametrize("which", ["outlook", "catalog"])
+def test_a_document_under_files_is_opened_from_its_page(desk, browser, which):
+    """The paper, a PDF declared under ``[files]``, had a page that named it and its size, and no way to read it."""
+    import functools
+    import http.server
+    import threading
+
+    site = desk[which]
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    try:
+        reader.open(site, "/p/acme--outlook/file/outlook")
+        offer = page.locator("main a[data-document]")
+        assert (offer.get_attribute("data-document"), offer.get_attribute("target")) == ("open", "_blank")
+        assert "outlook.pdf" in offer.inner_text() and "Open" in offer.inner_text() and re.search(r"\d+ B\b", offer.inner_text())
+        # The site's own copy, beside its pages: there where the site is read from a disk
+        paper = offer.get_attribute("href")
+        assert not re.match(r"[a-z]+:|/", paper) and (site / paper).read_bytes() == _pdf()
+        assert not reader.look()
+        # Any other document is downloaded, under its own name
+        reader.open(site, "/p/acme--outlook/file/backup")
+        offer = page.locator("main a[data-document]")
+        assert (offer.get_attribute("data-document"), offer.get_attribute("download")) == ("download", "backup.docx")
+        with page.expect_download() as got:
+            offer.click()
+        assert got.value.suggested_filename == "backup.docx"
+        # A folder of files is data: listed, and not copied
+        reader.open(site, "/p/acme--outlook/file/filings")
+        assert "a.txt" in page.locator("main").inner_text() and not page.locator("main a[data-document]").count()
+    finally:
+        reader.context.close()
+    # And where the site is served
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *said):
+            pass
+
+    served = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site)))
+    threading.Thread(target=served.serve_forever, daemon=True).start()
+    context = browser.new_context()
+    try:
+        there = context.new_page()
+        there.goto(f"http://127.0.0.1:{served.server_port}/index.html#/p/acme--outlook/file/outlook")
+        link = there.locator("main a[data-document=open]")
+        link.wait_for(timeout=20_000)
+        answer = there.request.get(there.evaluate("(a) => a.href", link.element_handle()))
+        assert answer.status == 200 and answer.body() == _pdf() and answer.headers["content-type"] == "application/pdf"
+    finally:
+        context.close()
+        served.shutdown()
+        served.server_close()
+
+
+def _standing_line(page):
+    """What the line under a page's title counts, by the state each count is of."""
+    return {part.get_attribute("data-standing"): part.inner_text().strip() for part in page.locator("main header [data-standing-line] [data-standing]").all()}
+
+
+@pytest.mark.parametrize("which", ["outlook", "catalog"])
+def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, browser, which):
+    """Where a reader lands first, the document with the numbers and its pipeline, nothing said whether anyone had checked them."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    page.set_viewport_size({"width": 1280, "height": 500})
+    in_view = "(row) => { const at = row.getBoundingClientRect(); return at.top >= 0 && at.bottom <= innerHeight; }"
+    try:
+        # The note cites seven numbers: two of the band, one each of three claims and two tables
+        reader.open(desk[which], "/p/acme--outlook/note/outlook")
+        assert "Of the 7 numbers it cites from claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
+        assert _standing_line(page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        rows = page.locator("#numbers-cited a")
+        assert rows.count() == 6 and sorted(row.get_attribute("data-review") for row in rows.locator("[data-review]").all()) == ["none", "none", "not_approved", "out_of_date", "reviewed", "reviewed"]
+        assert "2 numbers" in rows.filter(has_text="The band around the forecast").inner_text()
+        # Each count is a link to the list, at the first it counts
+        page.locator("main header [data-standing=not_approved]").click()
+        page.wait_for_function(in_view, arg=page.locator("#numbers-cited [data-review=not_approved]").element_handle(), timeout=5_000)
+        assert not reader.look()
+        rows.filter(has_text="How much the curve steepens").click()
+        page.wait_for_function("location.hash.endsWith('/claim/slope')", timeout=5_000)
+        # The pipeline: its four claims and two tables, and a badge on each of their rows
+        reader.open(desk[which], "/p/acme--outlook")
+        assert "Of its 6 claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
+        assert _standing_line(page) == {"reviewed": "2 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert page.locator("main [data-kind-list=Claim] [data-review]").count() == 4 and page.locator("main [data-kind-list=Table] [data-review]").count() == 2
+        page.locator("main header [data-standing=out_of_date]").click()
+        page.wait_for_function(in_view, arg=page.locator("main [data-kind-list] [data-review=out_of_date]").element_handle(), timeout=5_000)
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_a_pipeline_that_records_no_review_has_no_line_of_reviews(desk, browser):
+    reader = _Reader(browser, 390, "dark")
+    try:
+        for which in ("quick", "catalog"):
+            reader.open(desk[which], "/p/acme--quick")
+            assert not reader.page.locator("main [data-standing-line], main [data-review]").count() and not reader.look()
+        # At a phone's width the outlook's line wraps, and widens nothing
+        for address in ("/p/acme--outlook", "/p/acme--outlook/note/outlook"):
+            reader.open(desk["catalog"], address)
+            assert reader.page.locator("main header [data-standing-line]").count() == 1 and not reader.look()
     finally:
         reader.context.close()
