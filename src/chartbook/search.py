@@ -28,7 +28,7 @@ RANKS = {
     "column_part": 4.5,  # a column's name says it
     "text": 5,  # its write-up, its pipeline's pages or a notebook's markdown say it
     "words": 6,  # each word is somewhere in the record
-    "letters": 7,  # the letters typed, in order, in its name or the last part of its ID
+    "letters": 7,  # the letters typed, in order and close together, in its name or the last part of its ID
 }
 
 _KIND_ALIASES = {
@@ -63,6 +63,7 @@ _ACCENTS_RE = re.compile("[\u0300-\u036f]")
 _PLAIN_LETTERS = str.maketrans({"ł": "l", "ø": "o", "đ": "d", "ß": "ss"})  # not a letter and an accent to Unicode, though a reader types them so
 _OF_ANOTHER_LENGTH_RE = re.compile("[ßİ\u0300-\u036f]")  # what folding makes longer or shorter
 _NOT_IN_A_WORD = r"(?<![^\W_])"
+_A_WORD = re.compile(_NOT_IN_A_WORD + r"[^\W_]")  # its first letter
 _AN_ADDRESS_RE = re.compile(r"\]\([^)\n]{0,300}\)")  # a link's address, which a page does not show; so short that a `(` never closed costs little
 _PLAIN_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _PLAIN_MARKUP_RE = re.compile(r"<[^>]*>|\{[^}]*\}|(?<!&)#|^[ \t]*>", re.MULTILINE)
@@ -129,15 +130,29 @@ def _query_of(typed: str) -> _Query:
     return _Query(q, _Sought(q, re.compile(_NOT_IN_A_WORD + re.escape(q)), q), [_word_sought(word) for word in query_words(q)])
 
 
-def _is_subsequence(needle: str, haystack: str) -> bool:
-    if not needle:
+def _abbreviates(typed: str, text: str) -> bool:
+    """Whether *typed* is *text*, or a piece of it, with letters left out: its letters in order, and close together.
+
+    Close together is each of them the start of a word (``cyc``, Current Yield Curve), or all within a stretch three
+    times as long as what was typed, twice from five letters on. Anywhere in a long name, nearly every word is to be
+    found: ``recession`` was, in "Unemployment Rate by Duration of Unemployment, Educational Attainment ...".
+    ``abbreviates`` in web/src/search.ts is the same rule.
+    """
+    if not typed:
         return False
-    j = 0
-    for ch in haystack:
-        if ch == needle[j]:
-            j += 1
-            if j == len(needle):
-                return True
+    starts = "".join(text[m.start()] for m in _A_WORD.finditer(text))
+    if typed in starts:
+        return True
+    longest = len(typed) * (3 if len(typed) < 5 else 2)
+    for begin, ch in enumerate(text):
+        if ch != typed[0]:
+            continue
+        j = 0
+        for letter in text[begin:begin + longest]:
+            if letter == typed[j]:
+                j += 1
+                if j == len(typed):
+                    return True
     return False
 
 
@@ -362,7 +377,7 @@ def _rank(record: Mapping[str, Any], query: _Query, f: _Fields) -> float:
     if each(f.name, "\n".join(f"#{t}" for t in f.tags), f.description, f.id, "\n".join(f.columns), keyed, words):
         return RANKS["words"]
     compact = "".join(q.split())
-    if len(compact) >= 3 and (_is_subsequence(compact, f.name) or _is_subsequence(compact, f.local)):
+    if len(compact) >= 3 and (_abbreviates(compact, f.name) or _abbreviates(compact, f.local)):
         return RANKS["letters"]
     return -1
 

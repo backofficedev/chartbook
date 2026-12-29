@@ -498,7 +498,7 @@ class TestLinksFollowPins:
         newer = versions.version_name(second.commit, second.made_at)
         # pipeline_a's: pipeline_b, of the same repository, may have a version of the same commit and second
         assert versions.site_path("pipeline_a", newer) not in page
-        assert "as pinned: the snapshot at " + first.commit[:7] in page
+        assert "as trained: the snapshot at " + first.commit[:7] in page
 
     def test_without_the_pinned_version_the_working_version_is_linked(self, trained, monkeypatch):
         root, first, second = trained

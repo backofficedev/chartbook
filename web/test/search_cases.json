@@ -63,7 +63,10 @@
     {"typed": "ZÜRICH RENTS", "found": ["acme/outlook:note/rents"]},
     {"typed": "twenty day band", "found": ["acme/outlook:claim/forecast_band"]},
     {"typed": "forecast-band", "why": "an ID typed with a hyphen", "found": ["acme/outlook:claim/forecast_band"]},
-    {"typed": "cyc", "why": "letters in order, in a name", "found": ["acme/curve:chart/yield_curve_current"]},
+    {"typed": "cyc", "why": "letters in order, each the start of a word of a name", "found": ["acme/curve:chart/yield_curve_current"]},
+    {"typed": "yldcrve", "why": "a name with letters left out, those there close together", "found": ["acme/curve:chart/yield_curve_current", "acme/curve:dataframe/fed_yield_curve", "acme/curve:claim/curve_at_end", "acme/curve"]},
+    {"typed": "trend", "why": "a word that nothing says is not found by its letters scattered over a long name: The yield cuRve at thE eND", "found": []},
+    {"typed": "heat", "why": "nor a short one: tHE yield curve AT", "found": []},
     {"typed": "acme/curve:fed_yield_curve", "why": "a dataset's ID as a site's page writes it, without its kind", "found": ["acme/curve:dataframe/fed_yield_curve"]},
     {"typed": "acme/curve:dataframe/fed_yield_curve", "why": "and as `chartbook search` prints it", "found": ["acme/curve:dataframe/fed_yield_curve"]},
     {"typed": "housing bubble", "found": []}

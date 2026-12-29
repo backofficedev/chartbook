@@ -1990,7 +1990,7 @@ class SphinxWriter:
                     f"(`chartbook run --check` in its folder says what); one in a synced folder may not have arrived yet.",
                 ]
             assets = self.from_the_store_assets(
-                ("dataframe", "chart", "model", "file"), self.pipeline_page_path(pipeline), pipeline["id"]
+                ("dataframe", "chart", "table", "claim", "model", "file"), self.pipeline_page_path(pipeline), pipeline["id"]
             )
             if assets:
                 lines += ["", "What its newest snapshot holds:", ""]
@@ -2099,7 +2099,7 @@ class SphinxWriter:
         are; then one entry with ``more``, how many are not, linked to the
         snapshot's site.
 
-        :param kinds: The kinds to list, as a reference names them: ``dataframe``, ``chart``, ``model``, ``file``.
+        :param kinds: The kinds to list, as a reference names them: ``dataframe``, ``chart``, ``table``, ``claim``, ``model``, ``file``.
         :param pipeline_id: Only this pipeline's; every one's by default.
         :returns: Each as ``{"kind", "id", "title", "pipeline", "link"}``, by pipeline, then kind, then name.
         """
@@ -3366,10 +3366,11 @@ class SphinxWriter:
             lines += ["## Scores", "", "| Metric | Value |", "|---|---|"]
             lines += [f"| {_as_text(name)} | {_format_metric(value)} |" for name, value in scores[:100]]
             lines += [""]
-        kept = [
-            v for v in (stored.get("versions") if isinstance(stored.get("versions"), list) else [])
-            if isinstance(v, dict) and _is_moment(v.get("made_at")) and _is_commit(v.get("commit"))
-        ]
+        from chartbook.writers.react import model_versions
+
+        # The snapshot's own index was made before the snapshot, so lacks the version it was the first to hold
+        snapshots = record.get("snapshots") if isinstance(record.get("snapshots"), list) else []
+        kept = model_versions(record, [entry for entry in snapshots if isinstance(entry, dict)])
         if kept:
             lines += [
                 "## Versions",
@@ -3379,10 +3380,11 @@ class SphinxWriter:
                 "| Version | Made | Commit | Labels |",
                 "|---|---|---|---|",
             ]
-            for version in list(reversed(kept))[:100]:
+            for version in kept[:100]:
                 made = f"{version['made_at'][:10]} {version['made_at'][11:16]} UTC"
                 labels = ", ".join(_texts(version.get("labels")))
-                lines.append(f"| {_code(version.get('version', ''))} | {made} | `{version['commit'][:7]}` | {labels} |")
+                this = " (this page)" if version["current"] else ""
+                lines.append(f"| {_code(version.get('version', ''))}{this} | {made} | `{version['commit'][:7]}` | {labels} |")
             lines += [""]
         lines += ["## Trained On", ""]
         trained = self._trained_on(record, from_path)
