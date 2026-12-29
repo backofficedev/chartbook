@@ -391,9 +391,9 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool, 
     just run. A version laid out from the store is as it was made: nothing
     is to be built or edited there, and the hint says only that.
     """
-    from chartbook.config import untrusted_source
+    from chartbook.config import stored_version_build
 
-    if untrusted_source():
+    if stored_version_build():
         # Its last line is what a catalog's link to the version says
         return ["This version's snapshot does not hold them."]
     if manifest["project"]["type"] != "pipeline":
@@ -436,7 +436,7 @@ def _say_not_built_yet(manifest: dict, missing_files: list, project_dir: Path) -
     """
     import click
 
-    from chartbook.config import untrusted_source
+    from chartbook.config import stored_version_build
 
     root = Path(project_dir).resolve()
 
@@ -447,7 +447,7 @@ def _say_not_built_yet(manifest: dict, missing_files: list, project_dir: Path) -
             return str(path)
 
     listed = _say.first(f"  {missing.file_type}: {shown(missing.file_path)}" for missing in missing_files)
-    if untrusted_source():
+    if stored_version_build():
         click.echo(
             "\n".join(
                 [f"{missing_files[0].pipeline_id}: not built in this version, so the site shows each as not built:"]
@@ -623,7 +623,7 @@ def generate_docs(
     from chartbook.config import stored_version_build, untrusted_source
 
     missing_files = validate_source_files(manifest, project_dir, allow_empty_dirs=True)
-    if untrusted_source():
+    if stored_version_build():
         missing_files = _not_shown_from_the_index(missing_files, project_dir)
     skip_pipelines: set[str] = set()
     if (
@@ -635,7 +635,7 @@ def generate_docs(
             built_nothing(manifest, missing_files)
             # A version laid out from the store holds what it built: the
             # rest was not built in that version, which is no mistake
-            or (untrusted_source() and all(m.file_type in OUTPUT_FILE_TYPES for m in missing_files))
+            or (stored_version_build() and all(m.file_type in OUTPUT_FILE_TYPES for m in missing_files))
         )
     ):
         # Not built yet, as a new project or a fresh clone is: the site is

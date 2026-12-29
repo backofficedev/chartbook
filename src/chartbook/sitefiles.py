@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from chartbook import jsonfile
-from chartbook.config import untrusted_source
+from chartbook.config import stored_version_build, untrusted_source
 from chartbook.incremental import OWN_FILE
 
 #: Files of the theme that are not copied to the root of the Sphinx tree:
@@ -631,7 +631,7 @@ def not_built(record: dict) -> bool:
 
 def not_built_text(path: str, command: str) -> str:
     """What stands in for an output that is not built, with *path* and *command* already marked up."""
-    if untrusted_source():
+    if stored_version_build():  # not any folder that is not trusted: a clone just made is one, and is built with that command
         return NOT_BUILT_IN_VERSION.format(path=path)
     return NOT_BUILT.format(path=path, command=command)
 

@@ -1766,7 +1766,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, UnreadInputs, as_read, display_path, not_built_hint, nothing_is_built, run_checks, shown_file
+    from chartbook.check import Recommended, UnreadInputs, as_read, not_built_hint, nothing_is_built, run_checks, shown_file
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1861,7 +1861,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         else "1 output is not built yet" if len(not_built) == 1
         else f"{len(not_built)} outputs are not built yet"
     )
-    shown = display_path(manifest_path, relative_to=Path.cwd())
+    shown = shown_file(manifest_path, relative_to=Path.cwd())
     from chartbook.run import lfs_pointers
 
     try:
@@ -9755,7 +9755,7 @@ def install_agents(ctx, force):
     import os
 
     from chartbook import agents, tomlfile
-    from chartbook.check import display_path
+    from chartbook.check import shown_file
 
     def stop(said: str) -> NoReturn:
         _say.error(said)
@@ -9812,9 +9812,9 @@ def install_agents(ctx, force):
     except tomlfile.NotUtf8Error as e:
         stop(f"{_said(e)} No AGENTS.md was written beside it.")
     except (OSError, ValueError) as e:
-        stop(f"{display_path(project / 'chartbook.toml', relative_to=Path.cwd())} cannot be read as a manifest ({_said(e)}), so no AGENTS.md was written beside it.")
+        stop(f"{shown_file(project / 'chartbook.toml', relative_to=Path.cwd())} cannot be read as a manifest ({_said(e)}), so no AGENTS.md was written beside it.")
     file = project / agents.FILE
-    shown = display_path(file, relative_to=Path.cwd())
+    shown = shown_file(file, relative_to=Path.cwd())
     # A link is written through only to a file of the project that is there: never to one outside it, or to nothing
     to = ""
     if file.is_symlink():
@@ -9825,7 +9825,7 @@ def install_agents(ctx, force):
             stop(f"{shown} is a link to {real}, which is not there. Nothing was written.")
         if project.resolve() not in real.parents:
             stop(f"{shown} is a link to {real}, outside this project. Nothing was written to it.")
-        to = f" (a link to {display_path(real, relative_to=project.resolve())})"
+        to = f" (a link to {shown_file(real, relative_to=project.resolve())})"
     try:
         existed = file.exists()
         was = file.read_bytes() if existed else None

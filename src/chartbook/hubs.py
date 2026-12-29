@@ -105,18 +105,6 @@ def _facts(record: dict) -> dict:
     return facts
 
 
-_HUB_KINDS = {
-    "Dataframe": "dataframe",
-    "Chart": "chart",
-    "Table": "table",
-    "Model": "model",
-    "File": "file",
-    "Claim": "claim",
-    "Note": "note",
-    "Notebook": "notebook",
-}
-
-
 #: What a link to a value of a claim or table reads of its record (:func:`chartbook.writers.values.part_title`), and an embed draws
 _PINNED_FIELDS = ("values", "table", "body", "content_hash")
 
@@ -174,7 +162,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
         from chartbook import indexdiff
         for taken, listed in indexes:
             for record in listed:
-                if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record.get("kind") not in _HUB_KINDS:
+                if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record.get("kind") not in snapshot.RECORD_KINDS:
                     continue
                 try:
                     ref = parse_asset_ref(record.get("id", ""))
@@ -182,7 +170,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     continue
                 if ref.pipeline_id != pipeline["id"] or ref.rev or ref.part or ref.registry:
                     continue
-                expected = _HUB_KINDS[record["kind"]]
+                expected = snapshot.RECORD_KINDS[record["kind"]]
                 if ref.kind != expected:
                     continue
                 assets.setdefault(record["id"], []).append((taken, record, listed))
@@ -201,7 +189,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)}, snapshots=True)
                 # Its assets, as they are listed: not the pipeline's own record, nor one of a dataframe's columns
                 kinds = [r["kind"] for r in (*found_diff.added, *found_diff.removed)] + [c.kind for c in found_diff.changed]
-                listing["changes"] = sum(kind in _HUB_KINDS for kind in kinds)
+                listing["changes"] = sum(kind in snapshot.RECORD_KINDS for kind in kinds)
                 listing["details"] = "Pipeline" in kinds
             except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                 pass  # not said: a record that cannot be compared is not called unchanged
@@ -211,7 +199,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             # In the newest snapshot by that snapshot's own record, which it has with or without an index
             current = asset_id in newest_records or asset_id in held[0]
             latest = newest_records.get(asset_id) or history[0][1]
-            if not isinstance(latest.get("kind"), str) or latest.get("kind") not in _HUB_KINDS:
+            if not isinstance(latest.get("kind"), str) or latest.get("kind") not in snapshot.RECORD_KINDS:
                 continue
             if latest.get("publish") is False:
                 unpublished_here.add(asset_id)

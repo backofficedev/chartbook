@@ -465,7 +465,7 @@ def _check_publish_crossrefs(
 ) -> None:
     """Refuse live embeds of ``publish = false`` assets (always) and ``cb:`` links to them unless allowed."""
     from chartbook import crosslinks
-    from chartbook.check import display_path
+    from chartbook.check import shown_file
 
     omitted = _omitted_local_assets(manifest)
     if not omitted:
@@ -494,7 +494,7 @@ def _check_publish_crossrefs(
 
     for page in crosslinks.prose_of(manifest, base_dir):
         if page.publish:
-            shown = display_path(page.file, base_dir).as_posix()
+            shown = shown_file(page.file, base_dir)
             if page.file.suffix.lower() == ".toml":
                 shown = f"[{page.table}] {page.field}"
             elif page.field.startswith("cell["):

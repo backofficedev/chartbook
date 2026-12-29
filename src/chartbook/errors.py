@@ -713,13 +713,26 @@ def no_manifest_said(directory) -> str:
     return f"{said} Go to your project's folder, or name it with --project-dir. To begin a project: `chartbook init`"
 
 
-#: For each kind of missing file, the manifest table and key that name it.
-_DECLARED = {
-    "dataframe": ("dataframes", "path"), "dataframe_docs": ("dataframes", "docs_path"),
-    "chart": ("charts", "path"), "chart_docs": ("charts", "docs_path"),
-    "notebook": ("notebooks", "path"), "note": ("notes", "path"),
-    "model": ("models", "path"), "model_metrics": ("models", "metrics_path"), "model_docs": ("models", "docs_path"),
-    "file": ("files", "path"), "file_docs": ("files", "docs_path"),
+
+
+#: For each kind of missing file (``MissingFile.file_type``) of an asset, the manifest table and key that name it.
+DECLARED_FILES = {
+    "dataframe": ("dataframes", "path"),
+    "dataframe_docs": ("dataframes", "docs_path"),
+    "chart": ("charts", "path"),
+    "chart_preview": ("charts", "preview_path"),
+    "chart_docs": ("charts", "docs_path"),
+    "table": ("tables", "path"),
+    "table_data": ("tables", "data_path"),
+    "table_preview": ("tables", "preview_path"),
+    "table_docs": ("tables", "docs_path"),
+    "notebook": ("notebooks", "path"),
+    "note": ("notes", "path"),
+    "model": ("models", "path"),
+    "model_metrics": ("models", "metrics_path"),
+    "model_docs": ("models", "docs_path"),
+    "file": ("files", "path"),
+    "file_docs": ("files", "docs_path"),
 }
 
 
@@ -727,8 +740,6 @@ def _where_declared(mf) -> str:
     """Where chartbook.toml names a missing file: ``charts.c1.docs_path``, ``project.readme``."""
     if mf.file_type in ("readme", "logo", "favicon"):
         return f"project.{mf.file_type}"
-    if mf.file_type not in _DECLARED:
-        return f"{mf.file_type}.{mf.item_id}"
-    table, key = _DECLARED[mf.file_type]
+    table, key = DECLARED_FILES[mf.file_type]
     item = mf.item_id if all(c.isalnum() or c in "_-" for c in str(mf.item_id)) else f'"{mf.item_id}"'
     return f"{table}.{item}.{key}"

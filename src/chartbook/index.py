@@ -50,7 +50,7 @@ from chartbook.manifest import (
     _working_pipeline_ids,
     get_pipeline_manifest,
 )
-from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.refs import KIND_TABLES, KINDS, AssetRef, parse_asset_ref
 from chartbook.resolve import known_as, locate_pipeline
 
 #: The version of the file's envelope.
@@ -67,7 +67,7 @@ SCHEMAS_DIR = Path(__file__).parent / "schemas" / "chartbook"
 
 #: The kinds of asset this module writes records for, in the order a
 #: pipeline's assets are listed.
-ASSET_KINDS = ("dataframe", "chart", "table", "notebook", "note", "model", "file", "claim")
+ASSET_KINDS = KINDS
 
 #: The most files a record of a files asset, or of a dataframe of many
 #: parts, lists; ``file_count`` says how many there are in all.

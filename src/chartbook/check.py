@@ -31,6 +31,7 @@ from typing import Any, Optional, Union
 from chartbook import _say, tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import build_diagnostics
+from chartbook.errors import DECLARED_FILES
 from chartbook.identity import get_git_remote_url, strip_url_credentials
 from chartbook.manifest import (
     _parse_toml_file,
@@ -59,26 +60,6 @@ def _withdrawn(error: BaseException) -> None:
 #: Compared case-insensitively. Anything else must parse as a date.
 NO_EXPIRATION_VALUES = frozenset({"", "n/a", "na", "none", "never"})
 
-# MissingFile.file_type -> (manifest section, field) for per-entity files
-_FILE_TYPE_FIELDS = {
-    "dataframe": ("dataframes", "path"),
-    "dataframe_docs": ("dataframes", "docs_path"),
-    "chart": ("charts", "path"),
-    "chart_preview": ("charts", "preview_path"),
-    "chart_docs": ("charts", "docs_path"),
-    "table": ("tables", "path"),
-    "table_data": ("tables", "data_path"),
-    "table_preview": ("tables", "preview_path"),
-    "table_docs": ("tables", "docs_path"),
-    "notebook": ("notebooks", "path"),
-    "note": ("notes", "path"),
-    "model": ("models", "path"),
-    "model_metrics": ("models", "metrics_path"),
-    "model_docs": ("models", "docs_path"),
-    "file": ("files", "path"),
-    "file_docs": ("files", "docs_path"),
-}
-
 
 #: How :func:`check_paths` begins the message for an output of a pipeline that has built nothing yet
 NOT_BUILT_YET = "not built yet"
@@ -86,7 +67,7 @@ NOT_BUILT_YET = "not built yet"
 
 def _kept(manifest: dict, missing) -> bool:
     """Whether the manifest marks a missing output ``keep = true``."""
-    section = _FILE_TYPE_FIELDS[missing.file_type][0]
+    section = DECLARED_FILES[missing.file_type][0]
     try:
         entries = get_pipeline_manifest(manifest, missing.pipeline_id).get(section) or {}
     except (KeyError, ValueError):
@@ -435,7 +416,7 @@ class Recommended(UserWarning):
 
 
 def display_path(path: Path, relative_to: Optional[Path] = None) -> Path:
-    """Return *path* relative to *relative_to* when it lies beneath it, by that folder's name or by its real one.
+    """For a path that a person types; in a message, :func:`shown_file`. Return *path* relative to *relative_to* when it lies beneath it, by that folder's name or by its real one.
 
     On Windows a person who came to a folder through a link stands in the
     link, by the system's own word, and what ChartBook resolved is not
@@ -552,7 +533,7 @@ def check_required_fields(
     for toml_file, table, field in missing(("required",)):
         problems.append(Problem(toml_file, table, field, f"required by {policy_label}, but missing or empty"))
     for toml_file, table, field in missing(("recommended",)):
-        warnings.warn(Recommended(display_path(toml_file, base_dir), table, field), stacklevel=2)
+        warnings.warn(Recommended(shown_file(toml_file, base_dir), table, field), stacklevel=2)
     return problems
 
 
@@ -599,7 +580,7 @@ def check_paths(
             toml_file = _manifest_file(manifest, missing.pipeline_id, base_dir)
             table, field = "project", "readme"
         else:
-            section, field = _FILE_TYPE_FIELDS[missing.file_type]
+            section, field = DECLARED_FILES[missing.file_type]
             toml_file = _manifest_file(manifest, missing.pipeline_id, base_dir)
             table = f"{section}.{missing.item_id}"
 
@@ -621,7 +602,7 @@ def check_paths(
             message = f"file not found: {shown}"
         if missing.file_type == "readme" and not _declares_a_readme(toml_file):
             message += " (the default: [project] readme names no other)"
-        if field == "path" and missing.file_type in _FILE_TYPE_FIELDS and _kept(manifest, missing):
+        if field == "path" and missing.file_type in DECLARED_FILES and _kept(manifest, missing):
             # A costly output: the store may have it (docs_src/design/keep.md)
             message += "; it is marked keep = true, and `chartbook restore` puts it back where the store has a version of it"
         (not_built if output and gathered else problems).append(Problem(toml_file, table, field, message))
@@ -636,8 +617,8 @@ def check_paths(
 
         noted: dict = {}  # what the last build of each pipeline's folder left
 
-        listed = {(missing.pipeline_id, _FILE_TYPE_FIELDS[missing.file_type][0], missing.item_id)
-                  for missing in missing_files if missing.file_type in _FILE_TYPE_FIELDS}
+        listed = {(missing.pipeline_id, DECLARED_FILES[missing.file_type][0], missing.item_id)
+                  for missing in missing_files if missing.file_type in DECLARED_FILES}
         for pipeline_id in _working_pipeline_ids(manifest):
             pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
             pipeline_dir = Path(pipeline_manifest.get("pipeline_base_dir", base_dir))
@@ -1005,7 +986,7 @@ def check_siblings(manifest: dict, base_dir: Path) -> list[Problem]:
 
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
-        toml_file = display_path(pipeline_dir / "chartbook.toml", base_dir)
+        toml_file = shown_file(pipeline_dir / "chartbook.toml", base_dir)
         for dataframe_id, dataframe in (pipeline_manifest.get("dataframes") or {}).items():
             path = dataframe.get("path")
             if not isinstance(path, str) or not path.strip() or is_glob_pattern(path):
@@ -1701,7 +1682,7 @@ def check_build_tool(manifest: dict, base_dir: Path) -> list[Problem]:
             )
         else:
             warnings.warn(
-                f"{display_path(directory / name, Path.cwd())}, line {number}: `chartbook build` was removed "
+                f"{shown_file(directory / name, Path.cwd())}, line {number}: `chartbook build` was removed "
                 f"in 0.4.0; use `chartbook docs build -f` to render the site",
                 UserWarning,
                 stacklevel=2,
@@ -2307,7 +2288,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
             except (StoreError, OSError, ValueError) as error:  # a store of 0.2, or one that cannot be read
                 _withdrawn(error)
                 warnings.warn(
-                    f"{display_path(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
+                    f"{shown_file(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
                     f"depends_on: not checked. {without_credentials(str(error))}",
                     stacklevel=2,
                 )
@@ -2319,7 +2300,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
                 for key in found.stale
             )
             warnings.warn(
-                f"{display_path(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
+                f"{shown_file(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
                 f"depends_on: out of date: version {found.version} was trained on inputs that "
                 f"have since moved ({moved}). `chartbook run` retrains it; if that gives the same "
                 f"bytes, the version keeps the inputs it was first made with.",
@@ -2446,7 +2427,7 @@ def check_series_bounds(
             if not isinstance(path, str) or not path.strip():
                 if entry.get("source"):
                     warnings.warn(
-                        f"{display_path(toml_file, base_dir)}: [dataframes.{df_name}] is read from a source, so its "
+                        f"{shown_file(toml_file, base_dir)}: [dataframes.{df_name}] is read from a source, so its "
                         f"series' bounds/range were not checked: they are checked on a file.",
                         UserWarning,
                         stacklevel=2,
@@ -2463,7 +2444,7 @@ def check_series_bounds(
                     size = sum(os.path.getsize(file) for file in matched) if matched else resolved.stat().st_size
                     if size > threshold_bytes:
                         warnings.warn(
-                            f"{display_path(toml_file, base_dir)}: [dataframes.{df_name}] "
+                            f"{shown_file(toml_file, base_dir)}: [dataframes.{df_name}] "
                             f"skipping series bounds check (file exceeds {size_threshold_mb:.0f} MB).",
                             UserWarning,
                             stacklevel=2,
@@ -2649,7 +2630,7 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                         for picture in shown
                     )
                     warnings.warn(
-                        f"{display_path(file, base_dir)} shows {', '.join(shown[:3])}{f' and {len(shown) - 3} more' if len(shown) > 3 else ''} as a "
+                        f"{shown_file(file, base_dir)} shows {', '.join(shown[:3])}{f' and {len(shown) - 3} more' if len(shown) > 3 else ''} as a "
                         f"picture file. This project's own site shows it, and a catalog only its caption. For both, write "
                         + "; ".join(ways[:3])
                         + (". A catalog shows no .svg: give that chart a `preview_path` that is a .png" if svg else "")
@@ -2674,7 +2655,7 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                 missing = scripts_beside(file, Path(pipeline_dir))[1]
                 if missing:
                     warnings.warn(
-                        f"[{table}.{name}]: {display_path(file, base_dir)} loads {', '.join(missing[:3])}, which is not there, or is outside "
+                        f"[{table}.{name}]: {shown_file(file, base_dir)} loads {', '.join(missing[:3])}, which is not there, or is outside "
                         f"the pipeline's folder, so it may show an empty box. Have the build write the script beside it, or in it: for Plotly, `write_html(..., include_plotlyjs=True)`.",
                         UserWarning,
                         stacklevel=2,
@@ -2682,15 +2663,15 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                 beside, lacking = files_beside(file, Path(pipeline_dir))
                 if lacking:
                     warnings.warn(
-                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {', '.join(lacking[:3])}{f' and {len(lacking) - 3} more' if len(lacking) > 3 else ''}, "
+                        f"[{table}.{name}]: {shown_file(file, base_dir)} shows {', '.join(lacking[:3])}{f' and {len(lacking) - 3} more' if len(lacking) > 3 else ''}, "
                         f"which is not there, or is outside the pipeline's folder, so a site shows it without its styles or pictures.",
                         UserWarning,
                         stacklevel=2,
                     )
                 if beside:
-                    first = display_path(beside[0], base_dir)
+                    first = shown_file(beside[0], base_dir)
                     warnings.warn(
-                        f"[{table}.{name}]: {display_path(file, base_dir)} shows {_say.count(len(beside), 'file')} beside it, as {first}. This project's own site and `chartbook publish` "
+                        f"[{table}.{name}]: {shown_file(file, base_dir)} shows {_say.count(len(beside), 'file')} beside it, as {first}. This project's own site and `chartbook publish` "
                         f"have them, and a catalog, which has the one file that is declared, shows it without them. For both, write the report as one file: "
                         f"`embed-resources: true` in Quarto, `self_contained: true` in R Markdown.",
                         UserWarning,
@@ -3067,7 +3048,7 @@ def check_claims(
         source_map = pm.get("_source_map") or {}
         for empty_pat in pm.get("_empty_include_patterns") or ():
             warnings.warn(
-                f"{display_path(toml_file, base_dir)}: [project] includes pattern {empty_pat!r} matched 0 files.",
+                f"{shown_file(toml_file, base_dir)}: [project] includes pattern {empty_pat!r} matched 0 files.",
                 UserWarning,
                 stacklevel=2,
             )
