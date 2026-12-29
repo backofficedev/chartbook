@@ -214,7 +214,7 @@ A snapshot made before 0.9.0 did not record this, so nothing is said of it.
 - **What counts as a change** is a dataframe with other rows, or a pin that moved. The same rows written again are no change. A chart of `dataframe/clean` is held against `clean`, and not against the raw data below it.
 - **What counts as written** is the file written again, with other bytes or the same. To open it, or to sync it, does not count. A script that writes its chart only where it differs leaves it older each time the data changes: have it always write. If you looked and the chart is right this once, `touch` it and type `chartbook run`.
 - **What a chart does not use** does not belong in its `depends_on`. A chart of monthly data that names the daily data too is older after each day.
-- **What ChartBook cannot know, it does not say:** the first build in a clone, data that git or `chartbook restore` put there, a build that reads a linked folder.
+- **What ChartBook cannot know, it does not say:** the first build in a clone, data that git or `chartbook restore` put there, a build that reads a linked folder, or a plain `chartbook run` where `chartbook.lock` locks no outputs (`chartbook run --snapshot` does say it there).
 - **An output with `keep = true`** is left on purpose, and is not named ({doc}`keeping-costly-outputs`). So mark a chart that you draw by hand once a month, or a model that you train once a week, of data that is pulled each day.
 - **The source of a paper** (`.tex`, `.qmd`, `.md` and the like, under `[files]` and in git) is prose, as a note is, and is not named. The PDF made from it is.
 
