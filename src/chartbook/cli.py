@@ -10421,7 +10421,8 @@ def claims_unlinked(paths, every, project_dir):
             said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
             if cited.line is not None:
                 linked = "" if cited.file == one.file else f" of {display_path(cited.file, here).as_posix()}"
-                said += f" (linked on line {cited.line}{linked})"
+                scale = f" with ?scale={cited.query['scale']}" if cited.query and "scale" in cited.query else ""
+                said += f" (linked on line {cited.line}{linked}{scale})"
         click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))
     beside = [one for one in report.numbers if one.beside is not None]
     read = f"({_counted(len(report.files), 'file')} read, {_counted(report.cited, 'cited number')})"

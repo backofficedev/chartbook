@@ -147,7 +147,9 @@ def test_a_number_with_no_unit_is_near_only_one_with_as_many_decimals(project):
 def test_a_citation_with_a_scale_is_near_what_it_writes(project):
     note = "In all [380.8 bps](cb:claim/curve#slope?scale=4), up from 379.5 bps, and 95.3 bps a quarter.\n"
     (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
-    assert _listed("notes/outlook.md") == ["notes/outlook.md:1: 379.5 bps: differs from claim/curve#slope?scale=4"]
+    assert _run("notes/outlook.md").output.splitlines()[:2] == [
+        "notes/outlook.md:1: 379.5 bps: differs from claim/curve#slope, now 95.19 bps (linked on line 1 with ?scale=4)", "",
+    ]
 
 
 def test_a_file_that_the_build_or_an_export_writes_is_not_listed(project):
