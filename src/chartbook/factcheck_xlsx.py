@@ -72,15 +72,13 @@ def _format_reviews(summary: Optional[dict[str, Any]]) -> str:
     """
     if not summary:
         return ""
-    from types import SimpleNamespace
+    from chartbook.audit import AssetReviewSummary, _reviews_said, _stale_pipeline_said
 
-    from chartbook.audit import _reviews_said, _stale_pipeline_said
-
-    lists = ("current_definition", "current_value", "stale_definition", "stale_value", "stale_pipeline")
-    of = SimpleNamespace(
-        content_hash=summary.get("content_hash"),
-        **{key: [e for e in summary.get(key) or [] if isinstance(e, dict)] for key in lists},
-    )
+    # The audit's own class, so that a list the audit gains is one the words can be made of here too
+    of = AssetReviewSummary(asset_id=str(summary.get("asset_id") or ""), kind=str(summary.get("kind") or ""), content_hash=summary.get("content_hash"))
+    for name, value in vars(of).items():
+        if isinstance(value, list):
+            value.extend(e for e in summary.get(name) or [] if isinstance(e, dict))
     said = [_reviews_said(of)]
     if not of.current_value and not of.current_definition:
         said += _stale_pipeline_said(of.stale_pipeline)
