@@ -1008,7 +1008,8 @@ class TestWhatTheSecondReviewFound:
         _git(work, "init", "--quiet", "-b", "main")
         snapshot.make(rates, store=store)
         assert snapshot.ignored_by_git(report / "chartbook.lock") and snapshot.ignored_by_git(report / "chartbook.toml")
-        assert RAISED in _run("lock", "inputs").output.splitlines() and _asked_for(report) == ">=0.8.0"
+        # Raised, and nobody is told to commit two files that git ignores
+        assert RAISED.removesuffix(" Commit both files.") in _run("lock", "inputs").output.splitlines() and _asked_for(report) == ">=0.8.0"
 
     @pytest.mark.parametrize("error", [FileNotFoundError("git"), __import__("subprocess").TimeoutExpired("git", 5)])
     def test_with_no_git_to_ask_it_cannot_be_told(self, error, report, monkeypatch):
@@ -1034,7 +1035,10 @@ class TestWhatTheSecondReviewFound:
         snapshot.make(rates, store=store)
         result = _run("lock", "inputs")
         assert result.exit_code == 0, result.output
-        assert (RAISED not in result.output.splitlines()) == left and _asked_for(report) == (">=0.5.0" if left else ">=0.8.0")
+        # A lockfile that git ignores is not one to commit
+        raised = RAISED.removesuffix(" Commit both files.") if of_the_lockfile else RAISED
+        assert raised != RAISED or not of_the_lockfile
+        assert (raised not in result.output.splitlines()) == left and _asked_for(report) == (">=0.5.0" if left else ">=0.8.0")
         # And the check asks the same question, and gets the same answer
         (report / "chartbook.toml").write_text(REPORT, encoding="utf-8", newline="\n")
         assert ("requires_chartbook" not in _run("run", "--check").output) == left
