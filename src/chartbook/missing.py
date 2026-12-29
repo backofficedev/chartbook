@@ -1007,8 +1007,9 @@ NOT_TEXT = "ITS-NAME-HOLDS-A-SIGN-A-SHELL-READS"
 #: The address a line of ``[dependencies]`` is printed with, where it is the reader who knows it
 ADDRESS_TO_FILL_IN = "https://github.com/OWNER/NAME"
 
-#: Said of a repository whose pipeline could not be placed in it, where the command names the repository's top
+#: Why a repository that was fetched gives no commit to build, before the commit
 NOT_IN_ITS_REPOSITORY = "its repository does not have the commit"
+#: Said of a repository whose pipeline could not be placed in it, where the command names the repository's top
 NOT_AT_THE_TOP = "if it is not at the top of its repository, give its folder there to `--project-dir`"
 
 
