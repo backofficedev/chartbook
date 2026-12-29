@@ -130,6 +130,8 @@ chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX c
 # [4.26%](cb:PIPELINE:claim/NAME#KEY) for a dependency's (PIPELINE: its key in [dependencies] or its ID). A link that reads as one and is
 # none (no cb:, no #), or a number linked to a whole claim ([4.26%](cb:claim/NAME), no #KEY), fails `run --check` and `audit`.
 # <a href="cb:claim/NAME#KEY">4.26%</a> is checked as the Markdown link is.
+chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
+                                             # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
 chartbook ls tables          # Every pipeline's tables; this project's own first (`no data`: a file to show, with no value to cite)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows

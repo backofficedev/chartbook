@@ -28,7 +28,7 @@ from tests.fixtures import remove_tree
 #: what only some need goes behind the command's ``--verbose``, or in the docs. The computer has three small projects, so a list is short
 LINES_AT_MOST = {
     "add": 3, "audit": 4, "catalog build": 10, "catalog disable": 1, "catalog enable": 1, "catalog init": 1, "catalog migrate": 1, "catalog open": 3,
-    "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims write": 1, "config": 5, "create-data-glimpses": 1,
+    "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims unlinked": 1, "claims write": 1, "config": 5, "create-data-glimpses": 1,
     "data get-docs": 15, "data get-docs-path": 1, "data get-path": 1, "docs build": 2, "docs open": 1, "export tex": 3, "get-docs": 15, "index diff": 15,
     "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 3, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
     "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls files": 2, "ls models": 1, "ls notebooks": 1, "ls notes": 1, "ls pipelines": 3, "ls stores": 3, "ls tables": 1,

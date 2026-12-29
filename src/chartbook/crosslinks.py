@@ -880,6 +880,37 @@ def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) ->
     return "".join(kept) + markdown[at:]
 
 
+#: A picture, ``![caption](address)`` or ``![caption][id]``
+_PICTURE_RE = re.compile(r"!\[(?P<caption>" + _LABEL + r")\](?:\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)|\[[^\]\n]*\])")
+#: An address written out, a tag of HTML, and a line that sets an option of a directive (``:width: 80%``)
+_ADDRESS_RE = re.compile(r"(?:https?|ftp)://[^\s<>\]]+|\bwww\.[^\s<>\]]+|<[A-Za-z/!][^<>\n]*>")
+_OPTION_LINE_RE = re.compile(r"^[ \t]*:[A-Za-z][\w-]*:[^\n]*$", re.M)
+
+
+def prose_alone(markdown: str) -> str:
+    """*markdown*, as long as it was and with its lines where they were, with all but its words blanked.
+
+    Code, comments and mathematics go, as for every reading of a page
+    (:func:`blank_non_prose`), and with them every link, its text and its
+    address, the address of a picture, the definition of a reference, an
+    address written out, a tag of HTML and a directive's options. What is
+    left is what a person typed as a title, a sentence, a caption or a cell
+    of a table: a number in it is in no link.
+    """
+    text = blank_non_prose(markdown)
+    # An HTML link goes whole, as a Markdown one does; the text keeps its length
+    for anchor in _anchors_in_html(markdown, text):
+        text = text[: anchor.start] + _filled(text[anchor.start : anchor.end], " ") + text[anchor.end :]
+    names = {found.group("id").strip().lower() for found in _REF_DEF_RE.finditer(text) if not found.group("id").startswith("^")}
+    text = _REF_DEF_RE.sub(lambda found: found.group(0) if found.group("id").startswith("^") else _filled(found.group(0), " "), text)
+    text = _PICTURE_RE.sub(lambda found: "  " + found["caption"] + _filled(found.group(0)[2 + len(found["caption"]):], " "), text)
+    for pattern in (_INLINE_LINK_RE, _REF_USE_RE, _ADDRESS_RE, _OPTION_LINE_RE):
+        text = pattern.sub(lambda found: _filled(found.group(0), " "), text)
+    if names:  # [label] alone, whose definition is elsewhere on the page
+        text = _REF_SHORTCUT_RE.sub(lambda found: _filled(found.group(0), " ") if found.group("label").strip().lower() in names else found.group(0), text)
+    return text
+
+
 def _tracked_image(state, silent: bool) -> bool:
     """markdown-it's own image rule, noting on each image token where in its inline text it was written."""
     from markdown_it.rules_inline.image import image
@@ -1457,13 +1488,18 @@ def build_react_cb_embeds(
     return table
 
 
-def extract_notebook_markdown(notebook_path: Path) -> list[tuple[int, str]]:
-    """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``."""
+def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None) -> list[tuple[int, str]]:
+    """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``.
+
+    :param unread: A list to append the notebook to where it cannot be read.
+    """
     from chartbook.utils import current_notebook
 
     try:
         data = current_notebook(jsonfile.loads(notebook_path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
+        if unread is not None:
+            unread.append(notebook_path)
         return []
     cells = data.get("cells") if isinstance(data, dict) else None
     if not isinstance(cells, list):

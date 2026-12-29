@@ -2021,19 +2021,26 @@ class TexInput:
         return self.command not in ("input", "include", "InputIfFileExists")
 
 
-def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
-    """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
+def read_tex(tex_path: Path) -> tuple[str, Optional[str]]:
+    """The text of a LaTeX file, and None; or no text and what the file is, where it is no LaTeX source (:func:`not_latex_source`)."""
     raw = tex_path.read_bytes()
     kind = not_latex_source(tex_path, raw[:8192])
     if kind is not None:
-        return [("not_latex", kind)]
+        return "", kind
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         # A paper in Latin-1 (\usepackage[latin1]{inputenc}): its commands and numbers are ASCII,
         # read alike in either, so it is read, not refused
         text = raw.decode("latin-1")
-    text = text.replace("\r\n", "\n")
+    return text.replace("\r\n", "\n"), None
+
+
+def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
+    """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
+    text, kind = read_tex(tex_path)
+    if kind is not None:
+        return [("not_latex", kind)]
     events: list[tuple[str, Any]] = []
     may_be_absent: set[str] = set()
     nesting = _Nesting()
@@ -2608,11 +2615,43 @@ def _iffalse_end(text: str, start: int) -> int:
     return len(text)
 
 
-def _blank_tex_non_code(text: str) -> str:
+#: Environments that typeset mathematics or draw, and the list of references: no number in them is one of the prose
+_NOT_PROSE_ENVS = frozenset({
+    "math", "displaymath", "equation", "align", "alignat", "flalign", "gather", "multline", "eqnarray",
+    "tikzpicture", "pgfpicture", "thebibliography",
+})
+#: Commands whose arguments name something, set the type or are a checked number, by how many of them are no words of the paper
+_NOT_PROSE_ARGUMENTS = {
+    **dict.fromkeys((
+        "label", "ref", "eqref", "pageref", "autoref", "cref", "Cref", "nameref", "vref", "cite", "citep", "citet", "citealp", "citealt",
+        "citeauthor", "citeyear", "parencite", "textcite", "autocite", "footcite", "includegraphics", "ensuremath", "linespread", "setstretch",
+        "color", "textcolor", "scalebox", "cbtable", "cbchart",
+    ), 1),
+    **dict.fromkeys(("fontsize", "cbcheck", "cbval", "cbvallink"), 2),
+    **dict.fromkeys(("cbchecklink", "definecolor"), 3),
+}
+_TEX_MATH_RE = re.compile(r"\$\$.*?\$\$|\$(?:\\.|[^\\$\n]|\n(?!\s*\n))+\$|\\\(.*?\\\)|\\\[.*?\\\]", re.S)
+
+
+def tex_prose(text: str) -> str:
+    """*text* with all but the words of the paper blanked, newlines kept, so that each character left stands where it does in the file.
+
+    What LaTeX never typesets goes, as for the checks, and with it
+    mathematics, the list of references, the definitions of macros,
+    addresses, labels and references, and every ``\\cbcheck`` and
+    ``\\cbval``, whose number is a checked one. The title of the paper is
+    in its preamble, which stays.
+    """
+    return _blank_tex_non_code(text, prose=True)
+
+
+def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
     """*text* with what LaTeX never typesets blanked, newlines kept: comments, ``\\verb`` spans, verbatim environments, ``\\iffalse`` blocks.
 
     A ``%`` after an even number of backslashes begins a comment (``\\\\%``
     is a line break, then one); after an odd number it is a percent sign.
+
+    :param prose: Whether what is typeset and is no words goes too (:func:`tex_prose`).
     """
     out = list(text)
     nesting = _Nesting()
@@ -2623,6 +2662,18 @@ def _blank_tex_non_code(text: str) -> str:
             if out[k] != "\n":
                 out[k] = " "
 
+    def arguments(at: int, most: int) -> int:
+        """Past the first *most* ``{...}`` that follow a command at *at*, and the ``[...]`` before each."""
+        for _ in range(most):
+            opens = _skip_ws_and_comments(text, at)
+            if text.startswith("[", opens):
+                opens = _skip_ws_and_comments(text, text.find("]", opens) + 1 or n)
+            group, end = _read_brace_group(text, opens)
+            if group is None:
+                break
+            at = end
+        return at
+
     i = 0
     while i < n:
         ch = text[i]
@@ -2631,6 +2682,11 @@ def _blank_tex_non_code(text: str) -> str:
             end = n if nl == -1 else nl
             blank(i, end)
             i = end
+            continue
+        mathematics = _TEX_MATH_RE.match(text, i) if prose and ch in "$\\" else None
+        if mathematics is not None:
+            blank(i, mathematics.end())
+            i = mathematics.end()
             continue
         if ch != "\\":
             nesting.character(ch)
@@ -2654,11 +2710,17 @@ def _blank_tex_non_code(text: str) -> str:
             break
         if cmd != "iffalse":  # its block is passed over whole, below
             nesting.command(text, cmd, cmd_end)
-        if cmd in _NAMES_FOLLOW or cmd in _DEF_MACROS:
-            i = _after_names(text, cmd, cmd_end)
-            continue
-        if cmd in _ADDRESS_MACROS:
-            i = _after_address(text, cmd_end)
+        if cmd in _NAMES_FOLLOW or cmd in _DEF_MACROS or cmd in _ADDRESS_MACROS or (prose and cmd in _NOT_PROSE_ARGUMENTS):
+            if cmd in _ADDRESS_MACROS:
+                end = _after_address(text, cmd_end)
+            elif cmd in _NAMES_FOLLOW or cmd in _DEF_MACROS:
+                end = _after_names(text, cmd, cmd_end)
+                end = arguments(end, 2) if prose and cmd in _DEF_MACROS else end  # what the macro is defined as
+            else:
+                end = arguments(cmd_end, _NOT_PROSE_ARGUMENTS[cmd])
+            if prose:
+                blank(i, end)
+            i = end
             continue
         if cmd == "iffalse":
             end = _iffalse_end(text, cmd_end)
@@ -2668,7 +2730,7 @@ def _blank_tex_non_code(text: str) -> str:
         if cmd == "begin":
             j = _skip_ws_and_comments(text, cmd_end)
             env_name, after = _read_brace_group(text, j)
-            if env_name is not None and env_name.strip() in _VERBATIM_ENVS:
+            if env_name is not None and (env_name.strip() in _VERBATIM_ENVS or (prose and env_name.strip().rstrip("*") in _NOT_PROSE_ENVS)):
                 found = re.compile(r"\\end\s*\{" + re.escape(env_name.strip()) + r"\}").search(text, after)
                 end = n if found is None else found.end()
                 blank(i, end)

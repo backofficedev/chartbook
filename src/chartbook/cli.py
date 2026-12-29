@@ -10454,6 +10454,59 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
         raise SystemExit(1)
 
 
+@claims_group.command("unlinked", short_help="List the numbers typed without a link beside a cited value")
+@click.argument("paths", nargs=-1, type=_Path(exists=True, dir_okay=False))
+@click.option("--all", "every", is_flag=True, default=False, help="List every number typed without a link, beside a cited value or not")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
+def claims_unlinked(paths, every, project_dir):
+    """List the numbers that are typed and not linked, and sit beside a cited value.
+
+    A number is checked only where it is linked. One typed again without
+    its link, in a title or a caption, goes stale unseen. This reads what
+    `chartbook run --check` reads: the claims' text, the notes and pages,
+    and the LaTeX files with what they read in; or only PATHS. It lists
+    each number that a citation in its file writes too, or that has its unit
+    and is within 5% of its value. It is a report, and fails nothing.
+    """
+    from chartbook import unlinked
+    from chartbook.check import Problem, display_path
+    from chartbook.manifest import load_manifest
+
+    base = _enclosing_project(project_dir)
+    try:
+        report = unlinked.find(load_manifest(base_dir=base), base, only=[Path(one) for one in paths], every=every)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    here = Path.cwd()
+    for one in report.unread:
+        _say.warning(f"{display_path(one, here).as_posix()} cannot be read, so its numbers are not listed.")
+    if _answer:
+        _answer.unlinked(report)
+        return
+    for one in report.numbers:
+        said = " ".join(one.typed.split())  # its unit may be on the next line
+        if one.beside is not None:
+            cited = one.beside
+            stored = f"{cited.stored_value} {cited.stored_unit or ''}".strip()
+            said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
+            if cited.line is not None:
+                linked = "" if cited.file == one.file else f" of {display_path(cited.file, here).as_posix()}"
+                scale = f" with ?scale={cited.query['scale']}" if cited.query and "scale" in cited.query else ""
+                said += f" (linked on line {cited.line}{linked}{scale})"
+        click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))
+    beside = [one for one in report.numbers if one.beside is not None]
+    read = f"({_counted(len(report.files), 'file')} read, {_counted(report.cited, 'cited number')})"
+    if not report.numbers:
+        click.echo(f"No number {'is typed without a link' if every else 'typed without a link sits beside a cited value'} {read}.")
+        return
+    click.echo("")
+    differ = sum(1 for one in beside if not one.matches)
+    said = f"{len(beside)} beside a cited value" if every else "beside a cited value"
+    click.echo(f"{_counted(len(report.numbers), 'number')} typed without a link{', ' if every else ' '}{said}: {differ or 'none'} {'differ' if differ > 1 else 'differs'} from it {read}.")
+    if beside:
+        click.echo("Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.")
+
+
 def _audit_command(*arguments):
     """The body of ``chartbook audit`` and ``chartbook claims audit``, read as a check reads: nothing pinned, nothing put in the store."""
     from chartbook.refs import declared_in

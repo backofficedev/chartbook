@@ -82,6 +82,7 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "claims check-tex": (Line("claims check-tex paper.tex"),),
     "claims get": (Line("claims get claim/slope#slope"),),
     "claims show": (Line("claims show claim/slope"),),
+    "claims unlinked": (Line("claims unlinked"), Line("claims unlinked paper.tex --all")),
     "claims write": (Line("claims write claim/slope --set slope=0.43", "project"),),
     "config": (Line("config", "home", typed="{here}/home/user/.chartbook/catalog.toml\n"),),
     "create-data-glimpses": (Line("create-data-glimpses", "project"),),

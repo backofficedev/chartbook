@@ -301,6 +301,7 @@ BUDGETS = [
     Budget("claims show claim/slope", opens=6, stats=(20, 0)),
     Budget("claims get claim/slope#slope", opens=6, stats=(20, 0)),
     Budget("claims check-tex paper.tex", opens=12, stats=(85, 0), git=(1, 0)),
+    Budget("claims unlinked", opens=11, stats=(56, 0), git=(1, 0)),
     Budget("tables show table/fit", opens=6, stats=(20, 0)),
     Budget("tables get table/fit#ols/beta", opens=6, stats=(20, 0)),
     Budget("lock", opens=3, stats=(10, 0)),

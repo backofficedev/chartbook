@@ -96,6 +96,15 @@ notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope
 
 `expected` is the stored value in the unit and to the decimals written, `exact` the same in full where it has more digits, and `stored` the value as it is kept where its unit is another. A stored number is shown without the noise of binary arithmetic: `3.5746`, where a script left `3.5746000000000007`. `chartbook claims get` and `--json` give it with every digit. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
 
+### Numbers with no link
+
+`chartbook claims unlinked [PATHS...]` lists the numbers typed without a link that sit beside a cited value, by file and line, each with the citation, the value stored now, and whether the number matches it. It reads what `chartbook run --check` reads, or only the files you name, and a LaTeX file that is named is read whether or not `tex_files` has it. It exits 0 whatever it finds, and warns of a page it could not read. {doc}`../guide/numbers-in-a-paper` says when to use it.
+
+- **Beside a cited value** is a number that a citation in the same file writes too, to the same decimals and in the same unit; or one in the unit of a citation, within 5% of the value stored for it. With no unit it must have as many decimals as the citation. In a table only the first counts, since the rows of a column are often close to each other. For LaTeX, the citations are those of the whole paper.
+- **`--all`** lists every number typed with a unit, with decimals or with grouped thousands (`1,250`).
+- **Never listed:** years, dates and counts; the number of a table, a figure or a section; what is in code, mathematics, a comment, an address, a label or a reference, a link or a citation; the list of references; a LaTeX length; and a file that the build or `chartbook export tex` writes.
+- **`--json`** gives each with `file`, `line`, `position`, `typed`, and `beside`, with `ref`, `stored_value` and `matches`: {doc}`json`.
+
 ## Tables: display, data, and `.tex` limits
 
 A table can declare a display file (`path = "./_output/t2.tex"`), structured data in git (`path = "./tables/summary.csv"` or `.toml`), or both (`path` + `data_path` or `[tables.t2.data]`).
