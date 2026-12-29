@@ -3939,7 +3939,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None,
 
     directory = Path(directory)
     store = store if store is not None else default_store()
-    checked = verify(directory, store)
+    checked = verify(directory, store, after_a_merge=False)  # what is only said of a merge is no gap
     locked = read_lock(directory / LOCK_FILE)
     gaps, said, stood_in = [], set(), {}
     if displays is not None:

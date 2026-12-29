@@ -35,7 +35,7 @@ import warnings
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Collection, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
+from typing import Any, Callable, Collection, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
 from chartbook import _say, _surroundings
 from chartbook import check as check_mod
@@ -798,7 +798,7 @@ class Elsewhere:
     since: str = ""
 
 
-def _by_another_id(root_id: Optional[str], made_in: tuple, elsewhere: Iterable[Elsewhere]) -> dict[str, set[str]]:
+def _by_another_id(root_id: Optional[str], made_in: Callable[[], tuple], elsewhere: Iterable[Elsewhere]) -> dict[str, set[str]]:
     """The other IDs that each pipeline has had: those of the same repository and folder whose last snapshot is from before its first.
 
     A pipeline's ID follows its repository's name, so one renamed on its
@@ -806,11 +806,11 @@ def _by_another_id(root_id: Optional[str], made_in: tuple, elsewhere: Iterable[E
     (A fork of a project that has stopped looks the same: what is found
     by such an ID is said to be.)
 
-    :param made_in: Where the project's own pipeline was made, for one with no snapshot under its ID yet.
+    :param made_in: Says where the project's own pipeline was made: asked, of git, only of one with no snapshot under its ID yet.
     """
     known = [(one.pipeline, one.made_in, one.since or one.made_at, one.made_at) for one in elsewhere if one.made_in]
-    if root_id is not None and made_in and not any(pipeline == root_id for pipeline, *_ in known):
-        known.append((root_id, made_in, "~", "~"))  # not made yet: after every time there is
+    if known and root_id is not None and not any(pipeline == root_id for pipeline, *_ in known) and (here := made_in()):
+        known.append((root_id, here, "~", "~"))  # not made yet: after every time there is
     found: dict[str, set[str]] = {}
     for pipeline, where, since, _ in known:
         for other, there, _, last in known:
@@ -1818,7 +1818,7 @@ def _audit(
                     if aid in not_pinned or aid.rpartition(":")[0] in not_pinned:
                         reviews_by_asset[aid] = [{**rec, "status": "unbuilt", "current": False} for rec in given]
             try:
-                lreport = lock.verify(base, store, read_results=True)  # a results pin is read from git, nothing written
+                lreport = lock.verify(base, store, read_results=True, after_a_merge=False)  # a results pin is read from git, nothing written
                 for prob in lreport.stops:  # a display file the store cannot give is no part of what is audited
                     where = prob.asset or prob.dependency  # each line names what it is about, as `chartbook lock` says it
                     said = f"{where}: {prob.message}" if where else prob.message
@@ -2565,7 +2565,7 @@ def impact_analysis(
 
     # One pipeline by its several names: what it was called before its repository was renamed, and, of what this
     # project depends on, its key in [dependencies] where that is not its ID
-    others_ids = _by_another_id(root_id, _made_in(base) if is_pipeline and elsewhere else (), elsewhere)
+    others_ids = _by_another_id(root_id, (lambda: _made_in(base)) if is_pipeline else tuple, elsewhere)
     its_id: dict[str, str] = {}
     if is_pipeline:
         with contextlib.suppress(lock.LockError):  # said by the check of the pins

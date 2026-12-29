@@ -2483,7 +2483,7 @@ def _with_the_other_side(project_dir: Path, now: Lock, dependencies: dict) -> tu
     ), events
 
 
-def of_a_merge(project_dir: Union[str, Path], locked: Lock, dependencies: dict) -> tuple[dict, dict]:
+def of_a_merge(project_dir: Union[str, Path], locked: Lock, dependencies: dict, committed: bool = True) -> tuple[dict, dict]:
     """What a merge leaves out of a lockfile, for a check to say: a dict of what fails it and one of what is only said, each by the dependency.
 
     The first: in a merge that is not finished, with one side's file taken
@@ -2495,19 +2495,23 @@ def of_a_merge(project_dir: Union[str, Path], locked: Lock, dependencies: dict) 
     where only one of them had moved it, which git never does by itself. It may
     have been chosen, so it fails nothing, and it is said while that merge
     is the last commit.
+
+    :param committed: Whether to ask git for those two parents. What fails
+        the check does not need them.
     """
     project_dir = Path(project_dir).resolve()
     waiting, said = {}, {}
-    for event in _with_the_other_side(project_dir, locked, dependencies)[1]:
+    joining = _git_is_joining(project_dir)
+    for event in _with_the_other_side(project_dir, locked, dependencies)[1] if joining else ():
         if event.status == "other_side":
             waiting[event.dependency] = f"the other side of the merge alone changed its pin, to {event.detail[:7]}, and that is not in this lockfile yet."
         else:
             kept, _, other = event.detail.removeprefix("kept at ").partition("; ")
             said[event.dependency] = f"both sides of the merge changed its pin. It is at {kept[:7]} here, and at {other.rpartition(' ')[2][:7]} on the other side"
-    if waiting or said:
+    if waiting or said or not committed:
         return waiting, said
     here = {entry["id"]: (entry.get("location") or {}).get("commit") for entry in locked.dependencies}
-    base, *sides = _pins_of_the_parents(project_dir)
+    base, *sides = _pins_of_the_parents(project_dir, joining)
     for key in sorted(set(here) & set(dependencies)):
         was = base.get(key)
         moved = {side.get(key) for side in sides} - {was, None}
@@ -2519,11 +2523,11 @@ def of_a_merge(project_dir: Union[str, Path], locked: Lock, dependencies: dict) 
     return waiting, said
 
 
-def _pins_of_the_parents(project_dir: Path) -> list[dict]:
+def _pins_of_the_parents(project_dir: Path, joining: bool) -> list[dict]:
     """The commit each dependency was pinned to where the two sides of a merge parted, and on each side; empty dicts where the last commit is no merge, or git cannot tell."""
     none: list = [{}, {}, {}]
     try:
-        merging = snapshot._git(project_dir, "rev-parse", "--verify", "-q", "MERGE_HEAD").split() if _git_is_joining(project_dir) else []
+        merging = snapshot._git(project_dir, "rev-parse", "--verify", "-q", "MERGE_HEAD").split() if joining else []
     except snapshot.SnapshotError:
         merging = []  # another kind of join: a rebase, a cherry-pick
     try:
@@ -3412,7 +3416,7 @@ def if_git_lacks_it(first: str = "the fetch") -> str:
 
     :param first: What the line above has the person do before: ``the fetch``, ``the clone`` or ``git fetch``.
     """
-    return f"If git does not know the commit after {first}, ask whoever made the snapshot to push it, or to share the store that has it."
+    return f"If git does not know the commit after {first}, ask whoever made the snapshot to push it or share its store."
 
 
 def folder_said(path: str, folder: Optional[Union[str, Path]]) -> str:
@@ -4107,6 +4111,7 @@ def verify(
     note: bool = False,
     fetch: bool = False,
     read_results: bool = False,
+    after_a_merge: bool = True,
 ) -> FrozenReport:
     """Say whether a pipeline can be built from its lockfile alone.
 
@@ -4164,6 +4169,9 @@ def verify(
         is read from git on this machine at its commit, into a scratch store
         that is thrown away, fetching nothing and writing nothing: met where
         git has it (``chartbook audit``, which reads as a check reads).
+    :param after_a_merge: Whether to ask git what a merge that is the last
+        commit kept back (:func:`of_a_merge`), for the warnings. What shows
+        none of them passes False.
     :returns: What was found. Nothing in :attr:`FrozenReport.stops` means
         the build can go ahead.
     :raises LockError: If *project_dir* is not a pipeline, or its lockfile
@@ -4216,7 +4224,7 @@ def verify(
         return read[0]
 
     under_new_names = _under_new_names(locked, dependencies)[1]
-    waiting, said_of_the_merge = of_a_merge(project_dir, locked, dependencies)
+    waiting, said_of_the_merge = of_a_merge(project_dir, locked, dependencies, committed=after_a_merge)
     report.warnings += [FrozenProblem(key, None, said, "merge") for key, said in said_of_the_merge.items()]
     for key in sorted(dependencies):
         entry = entries.get(key)

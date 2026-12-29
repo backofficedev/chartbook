@@ -549,6 +549,7 @@ answer["result"]["path"]
 | `opened` | true or false | Whether a browser was opened at `url` |
 | `origin` | text | Why the pipeline ran: `asked`, `upstream` or `git` |
 | `orphans` | a list of objects | Outputs in the lockfile that the manifest no longer declares |
+| `other_id` | text | The ID by which it names the pipeline asked about, where that is another than the one it has: the same repository and folder before or after a rename, or a fork of it |
 | `outputs` | a list of objects | Each output, and what became of its lock |
 | `outputs_check` | an object | Whether the outputs are those the lockfile has; null where they were not checked |
 | `own_reviews` | an object | The reviews of the asset itself |
@@ -617,7 +618,6 @@ answer["result"]["path"]
 | `seen` | true or false | Whether it stands elsewhere in the lineage with its children |
 | `set_by` | text | What names the store: `environment`, `user`, `system`, `default` or `catalog` |
 | `severity` | text | How serious it is: `error` or `warning` |
-| `other_id` | text | The ID by which it names the pipeline asked about, where that is another than the one it has: the same repository and folder before or after a rename, or a fork of it |
 | `shared_by` | a list of IDs | Which of them are made from it; of a pipeline read at two versions, which are made from both |
 | `shared_sources` | a list of objects | Sources that more than one of the things it is made from share |
 | `since` | a time | When it was trusted |
