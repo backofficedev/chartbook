@@ -228,6 +228,8 @@ def test_to_look_at_the_chart_makes_it_no_newer(work):
         result = _typed(*words)
         assert result.exit_code == 1 and SAID in _text(result), (words, result.output)
     assert SAID in _text(work.builds([]))
+    if os.name == "nt":
+        return  # it keeps no time at which a file's attributes changed: that the same bytes with the same times were written again leaves no mark
     # ... and one that a build copied, with the time it had, is written
     shutil.copy2(work.home / "_output" / "prices.html", work.home / "copy.html")
     _put(work.home / "build.py", BUILD + "import shutil\nshutil.copy2('copy.html', '_output/prices.html')\n")
