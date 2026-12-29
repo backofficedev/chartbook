@@ -129,6 +129,7 @@ chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX c
 # A number is checked only where its link names a value: [4.26%](#key) in a claim's own body, [4.26%](cb:claim/NAME#KEY) elsewhere,
 # [4.26%](cb:PIPELINE:claim/NAME#KEY) for a dependency's (PIPELINE: its key in [dependencies] or its ID). A link that reads as one and is
 # none (no cb:, no #), or a number linked to a whole claim ([4.26%](cb:claim/NAME), no #KEY), fails `run --check` and `audit`.
+# So does a page that cannot be read: a notebook cut short, or a note that is no UTF-8 text.
 # <a href="cb:claim/NAME#KEY">4.26%</a> is checked as the Markdown link is.
 chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
                                              # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link

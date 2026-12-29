@@ -49,6 +49,8 @@ for function, (_, count, _, _, callers) in pstats.Stats(profile).stats.items():
     if function[0] == "<string>":
         continue  # written by Python itself, as a dataclass has its __init__: all of them have one name, and one's count is given for another's
     for caller, held in callers.items():
+        if caller[2] == "_in_base_36":
+            continue  # one step for each digit of this process's number, which the system hands out: 4 of them past 46,655, and 3 below
         pair = f"{name(function)} from {name(caller)}"
         calls[pair] = calls.get(pair, 0) + held[0]
 with open(os.environ["PROBE_OUT"], "w", encoding="utf-8") as f:

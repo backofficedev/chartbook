@@ -3238,8 +3238,24 @@ def check_claims(
             return cdata
         return None
 
-    #: The pages that could not be read, whose numbers are held to nothing
-    unread: list = reading.unread if reading is not None else []
+    def _cannot_read(file: Path, table: str, field: str, error: Optional[Exception] = None) -> None:
+        """A page that is there and cannot be read: its links and numbers are held to nothing, so it fails.
+
+        A page that is no text at all, a PDF declared as a note, has none to check.
+        """
+        if reading is not None:
+            reading.unread.append(file)
+        notebook = file.suffix.lower() == ".ipynb"
+        if notebook or file.suffix.lower() in (".md", ".markdown", ".txt"):
+            why = "it is no whole notebook (JSON)" if notebook else (getattr(error, "strerror", None) or "it is no UTF-8 text")
+            problems.append(Problem(file, table, field, f"cannot be read, so its links and numbers are not checked: {why}."))
+
+    def _notebook_cells(file: Path, table: str) -> list:
+        unread: list = []
+        cells = crosslinks.extract_notebook_markdown(file, unread)
+        if unread:
+            _cannot_read(file, table, "path")
+        return cells
 
     def _no_key_said(link, ref: AssetRef, qref: AssetRef, pipeline_dir: Path) -> Optional[str]:
         """What to say of a number linked to a whole claim (*qref*), with no key: the claim's keys, and the link to write.
@@ -3484,8 +3500,8 @@ def check_claims(
             if rp.is_file():
                 try:
                     _check_prose_claim_values(rp, "project", "readme", rp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir)
-                except (OSError, UnicodeDecodeError):
-                    unread.append(rp)
+                except (OSError, UnicodeDecodeError) as err:
+                    _cannot_read(rp, "project", "readme", err)
 
         # site_dir pages
         site_dir_rel = (pm.get("project") or {}).get("site_dir")
@@ -3498,8 +3514,8 @@ def check_claims(
                             md_file, "site", md_file.relative_to(site_root).as_posix(),
                             md_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir,
                         )
-                    except (OSError, UnicodeDecodeError):
-                        unread.append(md_file)
+                    except (OSError, UnicodeDecodeError) as err:
+                        _cannot_read(md_file, "site", md_file.relative_to(site_root).as_posix(), err)
 
         # Asset docs, notes, notebooks, and claim bodies (all 8 sections)
         source_map = pm.get("_source_map") or {}
@@ -3521,8 +3537,8 @@ def check_claims(
                                 _check_prose_claim_values(
                                     bp, f"claims.{name}", "body_path", bp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
                                 )
-                            except (OSError, UnicodeDecodeError):
-                                unread.append(bp)
+                            except (OSError, UnicodeDecodeError) as err:
+                                _cannot_read(bp, f"claims.{name}", "body_path", err)
                 if isinstance(entry.get("docs"), str) and entry["docs"]:
                     _check_prose_claim_values(
                         src_toml, f"{section}.{name}", "docs", entry["docs"], pipeline_id, pipeline_dir, owner_claim=owner
@@ -3534,13 +3550,13 @@ def check_claims(
                             _check_prose_claim_values(
                                 dp, f"{section}.{name}", "docs_path", dp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
                             )
-                        except (OSError, UnicodeDecodeError):
-                            unread.append(dp)
+                        except (OSError, UnicodeDecodeError) as err:
+                            _cannot_read(dp, f"{section}.{name}", "docs_path", err)
                 if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     np_file = (pipeline_dir / entry["path"]).resolve()
                     if np_file.is_file():
                         if np_file.suffix.lower() == ".ipynb":
-                            for cell_idx, cell_text in crosslinks.extract_notebook_markdown(np_file, unread):
+                            for cell_idx, cell_text in _notebook_cells(np_file, f"notes.{name}"):
                                 _check_prose_claim_values(
                                     np_file, f"notes.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
                                 )
@@ -3549,12 +3565,12 @@ def check_claims(
                                 _check_prose_claim_values(
                                     np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir
                                 )
-                            except (OSError, UnicodeDecodeError):
-                                unread.append(np_file)
+                            except (OSError, UnicodeDecodeError) as err:
+                                _cannot_read(np_file, f"notes.{name}", "path", err)
                 elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     nb_file = (pipeline_dir / entry["path"]).resolve()
                     if nb_file.is_file():
-                        for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file, unread):
+                        for cell_idx, cell_text in _notebook_cells(nb_file, f"notebooks.{name}"):
                             _check_prose_claim_values(
                                 nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
                             )

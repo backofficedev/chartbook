@@ -170,3 +170,19 @@ def test_the_audit_and_the_check_give_one_verdict_at_one_place(project, fault):
     assert (audit["ok"], audit["result"]["passed"]) == (False, False), audit
     told = json.dumps(audit["result"], ensure_ascii=False)
     assert all(f"{place}: " in told for place in places), (places, told)
+
+
+@pytest.mark.parametrize("name, content, why", [
+    ("work.ipynb", _notebook("[4.31%](cb:claim/curve_slope#ten_year)").encode()[:-40], "it is no whole notebook (JSON)"),
+    ("notes/outlook.md", "# Outlook\n\nLe rendement \u00e9tait [4.31%](cb:claim/curve_slope#ten_year).\n".encode("latin-1"), "it is no UTF-8 text"),
+    ("README.md", "R\u00e9sum\u00e9: [4.31%](cb:claim/curve_slope#ten_year)\n".encode("latin-1"), "it is no UTF-8 text"),
+    ("docs_src/site/more.md", "R\u00e9sum\u00e9\n".encode("latin-1"), "it is no UTF-8 text"),
+])
+def test_a_page_that_cannot_be_read_fails_both(project, name, content, why):
+    """A notebook cut short, or a note in another encoding, was passed over: its stale number was checked by nothing, and both commands said OK."""
+    folder = project(RIGHT)
+    (folder / name).write_bytes(content)
+    for command in (("run", "--check"), ("audit",)):
+        ran = _run(folder, *command)
+        flat = " ".join(ran.output.split())
+        assert ran.exit_code == 1 and f"cannot be read, so its links and numbers are not checked: {why}" in flat and name in flat, ran.output

@@ -352,4 +352,4 @@ def test_a_number_in_an_html_link_is_a_citation_and_a_copy_of_it_is_beside_it(pr
     """`<a href="cb:...">` is checked as the Markdown link is: its number is no typed one, and a copy typed without it is."""
     note = 'A slope of <a href="cb:claim/curve#slope">95.2 bps</a>.\n\nThat is 95.2 bps again.\n'
     (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
-    assert _listed("notes/outlook.md") == ["notes/outlook.md:3: 95.2 bps: matches claim/curve#slope, now 95.19 bps (linked on line 1)"]
+    assert _listed("notes/outlook.md") == ["notes/outlook.md:3: 95.2 bps: matches claim/curve#slope"]

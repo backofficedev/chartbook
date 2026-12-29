@@ -189,11 +189,12 @@ The line is printed while the words and numbers are the ones that were reviewed.
 
 ## If a check now fails
 
-`chartbook run --check` and `chartbook audit` now fail three ways of linking a number that they passed over:
+`chartbook run --check` and `chartbook audit` now fail what they passed over:
 
 - **A number linked to a whole claim,** `[4.26%](cb:claim/curve)`. It looked checked and was held to nothing. The message lists the claim's keys and has the link to write, `[4.26%](cb:claim/curve#ten_year)`. If the number is a name and not a value, put words in the brackets.
 - **A link written in HTML,** `<a href="cb:claim/curve#ten_year">4.26%</a>`, whose number is not the stored one, or whose address cannot be read. It is checked as the Markdown link is.
 - **A link that cannot be read,** `[4.26%](cb:claims/curve#ten_year)`, in a note, a page, the README or a notebook. `chartbook run --check` failed it already; `chartbook audit` passed it.
+- **A page that cannot be read:** a notebook cut short, or a note, a write-up or a README that is no UTF-8 text. Its links and numbers were checked by nothing. The line names the file and why.
 
 `chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. The line names the file and what brings it back. A lockfile that 0.8.0 wrote may not name the file, and then only `chartbook lineage --check` says so. If you have another build of the same commit, its file is read instead, and the read says so. `chartbook run` prints a warning and goes on, since the table's data is there.
 

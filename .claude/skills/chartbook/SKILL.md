@@ -66,6 +66,7 @@ chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken pa
 # `[9.9%](cb:claim/growth)` (a whole claim, no #KEY). `<a href="cb:claim/NAME#KEY">4.26%</a>` is checked as the Markdown link is.
 # A new claim: write its sentence with placeholders, `[0.0%](#key)` and `[January 1, 2000](#as_of)`; after the first `chartbook run`,
 # `chartbook run --check` says the value to write for each. A round figure takes a tolerance: `[2,300](#jobs?tol=50)` for 2344.
+# A page that cannot be read (a notebook cut short, a note that is no UTF-8 text) fails `run --check` and `audit`.
 chartbook trust             # Say this folder's pipeline is yours to build (at a terminal, the first `run` or `docs build` asks instead: y trusts, Enter stops; `docs build` also offers r, which renders without its code). Until then `docs` renders it as a store build (no query run, nothing read from outside the folder, a warning) and `run` REFUSES to run its script. A project `chartbook init` made is trusted already; CI trusts its checkout; CHARTBOOK_TRUST=all trusts every folder
 chartbook trust --render    # ...to render only: queries run and files it names are read, no build script
 chartbook path dataframe/<name>  # Print the path chartbook.toml declares for a dataframe (the kind is always named)
