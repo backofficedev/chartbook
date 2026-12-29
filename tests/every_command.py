@@ -899,8 +899,10 @@ def locked(*args):
 setattr(module, name, locked)
 webbrowser.open = lambda url: True
 from pathlib import Path
+from chartbook import store
 from chartbook.writers import react
 react.shell_path = lambda: Path(os.environ["SHELL_FILES"])
+store.today = lambda: os.environ["TESTS_DAY"]  # the day of the whole run, as in the tests' own process (tests/conftest.py)
 from chartbook.cli import main
 main.main(args=sys.argv[1:], prog_name="chartbook")
 """

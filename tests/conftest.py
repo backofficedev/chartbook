@@ -3,11 +3,14 @@ Shared pytest fixtures for integration testing.
 """
 
 import json
+import os
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from tests.fixtures import (
+    THE_DAY,
     create_catalog_project,
     create_invalid_toml_project,
     create_pipeline_project,
@@ -25,11 +28,11 @@ def pytest_configure(config):
     What the folder is, and why also where long paths are on:
     :func:`tests.fixtures.short_base_folder`.
     """
-    import os
-
     from tests.fixtures import short_base_folder
 
     os.environ.setdefault("MPLBACKEND", "Agg")
+    # The day of the whole run, which each worker of a run on several cores is handed by the run that started it
+    os.environ.setdefault(THE_DAY, date.today().isoformat())  # noqa: DTZ011 - the day it is here
 
     if config.option.basetemp:
         return
@@ -45,7 +48,6 @@ def pytest_collection_modifyitems(config, items):
     are made in one shard only, and every worker of a run on several cores
     collects the same tests. Unset, every test runs.
     """
-    import os
     import zlib
 
     said = os.environ.get("CHARTBOOK_TEST_SHARD", "").strip()
@@ -81,6 +83,24 @@ def _keep_the_run_out_of_the_real_store(tmp_path_factory):
         remove_tree(scratch)
     except OSError:
         pass
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _the_day_does_not_turn():
+    """The day that a store's note says it was last used on is the day the run began, for the whole run.
+
+    A note is written again on the first use of a new day, by commands that write nothing else (``chartbook path``,
+    ``chartbook run --frozen``), and ``chartbook store ls`` says the day. A run that went past midnight had tests
+    fail that compare what a command writes or says with what it did a moment before, or with a scratch computer
+    made before midnight. A test of the day itself puts its own in the place of :func:`chartbook.store.today`, and
+    one that compares a note's day asks that function, by ``store.today()``, never ``date.today()``.
+    """
+    from chartbook import store
+
+    day = os.environ[THE_DAY]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(store, "today", lambda: day)
+        yield
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -242,8 +262,6 @@ def _no_test_depends_on_a_built_shell(request, _a_shell_that_stands_in):
 @pytest.fixture
 def shell_in_other_processes(tmp_path_factory, monkeypatch, _a_shell_that_stands_in):
     """The stand-in for the programs a test starts too: a catalog builds the site of each snapshot in a process of its own."""
-    import os
-
     from tests.test_every_command_is_fast import STAND_IN
 
     folder = tmp_path_factory.mktemp("stand-in")

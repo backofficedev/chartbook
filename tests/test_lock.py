@@ -24,7 +24,7 @@ from chartbook import config, hashing, index, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import main
 from chartbook.lock import LOCK_FILE, SCHEMA, Lock, LockError, PinEvent
-from chartbook.store import FolderStore, Root, Store, StoreError, today
+from chartbook.store import FolderStore, Root, Store, StoreError
 from tests.fixtures import (
     PERSON,
     create_catalog_project,
@@ -599,7 +599,7 @@ class TestPin:
         pin_from_snapshots(downstream, store)
         locked = lock.read_lock(downstream)
         assert store.roots() == [Root(
-            tuple(sorted(locked.hashes())), PERSON, "downstream", today(), snapshots=tuple(locked.snapshots()), labelled=(),
+            tuple(sorted(locked.hashes())), PERSON, "downstream", store_module.today(), snapshots=tuple(locked.snapshots()), labelled=(),
         )]
         assert store.root_of(downstream / LOCK_FILE) is not None
 
@@ -876,7 +876,7 @@ class TestStoreRoots:
         other = "sha256:" + "0" * 64
         store.add_root(lockfile, [HELLO])
         store.add_root(lockfile, [other, HELLO, other])
-        assert store.roots() == [Root((other, HELLO), PERSON, last_used=today(), snapshots=(), labelled=())]
+        assert store.roots() == [Root((other, HELLO), PERSON, last_used=store_module.today(), snapshots=(), labelled=())]
 
     def test_roots_are_listed_by_person_and_project(self, store, work):
         for person, project in (("sam@example.edu", "b"), ("Ana@example.edu", "z"), ("sam@example.edu", "a")):

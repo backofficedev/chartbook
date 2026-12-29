@@ -161,3 +161,27 @@ def test_the_computer_is_put_back_with_what_git_had_staged(computer):
     computer.put_back()
     left = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=computer.up, capture_output=True, text=True, check=True).stdout
     assert left == ""
+
+
+def test_a_run_of_the_tests_that_goes_past_midnight_finds_the_same(computer, monkeypatch):
+    """A store's note says the day it was last used, and is written again on the first use of another day: by a command that only reads, too.
+
+    The checks above failed in a run that went past midnight, and so did those that compare what a command says on two computers made on two
+    days. The day is held for the whole run (``_the_day_does_not_turn`` of tests/conftest.py); here the clock says tomorrow halfway.
+    """
+    import datetime
+
+    real = datetime.date
+
+    class Tomorrow(datetime.date):
+        @classmethod
+        def today(cls):
+            return real.today() + datetime.timedelta(days=1)
+
+    reads = Line("path acme/up:dataframe/returns")
+    assert reads in LINES
+    monkeypatch.setattr(datetime, "date", Tomorrow)
+    ended = computer.run(reads)
+    monkeypatch.undo()
+    assert not ended.crash and ended.code == 0, ended.crash or ended.said
+    assert not ended.wrote_outside_the_cache and not computer.changed(), "a command that only reads wrote, for the day is another"

@@ -10,6 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from chartbook import config, lock, snapshot
+from chartbook import store as store_module
 from chartbook._say import near
 from chartbook.cli import main
 from chartbook.missing import _quoted
@@ -77,7 +78,7 @@ class TestNotes:
         assert CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)]).exit_code == 0
         (note,) = (personal.root / "_chartbook" / "roots").glob("*.json")
         said = json.loads(note.read_text(encoding="utf-8"))
-        assert (said["person"], said["project"], said["last_used"]) == (PERSON, "acme/forecast", date.today().isoformat())
+        assert (said["person"], said["project"], said["last_used"]) == (PERSON, "acme/forecast", store_module.today())
         assert [entry["made_at"] for entry in said["snapshots"]] == [DATES[-1]]
         text = note.read_text(encoding="utf-8")
         assert "forecast" in text and str(tmp_path) not in text and "lockfile" not in said and "machine" not in said
@@ -1034,8 +1035,6 @@ def _rates_value(folder, value: float) -> None:
 
 def _cut_short(record: Path) -> bytes:
     """Leave half of a record, as a sync that has not finished does; what it was."""
-    from chartbook import store as store_module
-
     whole = record.read_bytes()
     record.chmod(0o644)
     record.write_bytes(whole[: len(whole) // 2])
@@ -1090,8 +1089,6 @@ class TestWhatCannotBeReadOrDated:
         """Every snapshot was "dated after now", so each of them went, the newest too."""
         from datetime import datetime
 
-        from chartbook import store as store_module
-
         personal, _ = stores
 
         class Behind(datetime):
@@ -1108,8 +1105,6 @@ class TestWhatCannotBeReadOrDated:
     def test_a_move_stops_at_a_snapshot_whose_record_has_not_come(self, stores, monkeypatch):
         """A day on, the move took its files for what nothing uses, and removed them for good."""
         import time
-
-        from chartbook import store as store_module
 
         personal, course = stores
         late = snapshot.all_snapshots(personal)[-1].path
