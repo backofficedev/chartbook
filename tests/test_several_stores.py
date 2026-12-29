@@ -603,3 +603,36 @@ def test_verify_of_named_objects_says_what_no_store_holds_past_an_unreachable_fi
     with pytest.warns(UserWarning, match="unreachable"):
         (problem,) = stores.verify(list(taken.hashes()) + [nowhere])
     assert problem.content_hash == nowhere and problem.message == "not in the store"
+
+
+@pytest.mark.parametrize("made", ["a folder", "a link to itself"])
+def test_something_else_where_a_stores_marker_belongs_is_a_store_that_is_damaged(tmp_path, monkeypatch, made):
+    """A folder or a link in the place of ``store.json`` was a folder with no store in it yet, and the store was passed over without a word.
+
+    ``store gc --undo`` said that the trash was empty and ``store own`` that there was nothing in the store, with its snapshots beside it.
+    """
+    from chartbook.store import MARKER_FILE, marker_there
+    from tests.fixtures import symlinks_work
+
+    folder = pipeline(tmp_path)
+    one, two = FolderStore(tmp_path / "one"), FolderStore(tmp_path / "two")
+    snapshot.make(folder, one, made_at="2026-01-01T00:00:00Z")
+    snapshot.make(folder, two, made_at="2026-01-02T00:00:00Z")
+    configure(tmp_path, monkeypatch, {"one": {"url": str(one)}, "two": {"url": str(two)}})
+    marker = two.root / MARKER_FILE
+    marker.unlink()
+    if made == "a folder":
+        marker.mkdir()
+    elif not symlinks_work():
+        pytest.skip("this user may not make a symlink here (Windows without Developer Mode)")
+    else:
+        marker.symlink_to(MARKER_FILE)
+    assert marker_there(two.root) and marker_there(one.root) and not marker_there(tmp_path / "none")
+    entry = Stores.configured().named("two")
+    assert entry.reachable and entry.store.is_made() and not entry.store.has_no_marker_yet()
+    for line in (["store", "own", "two"], ["store", "gc", "--dry-run"], ["store", "ls", "--store", "two"]):
+        result = CliRunner().invoke(main, line)
+        assert result.exit_code == 1 and MARKER_FILE in result.output, result.output
+        assert "nothing in" not in result.output, result.output
+    result = CliRunner().invoke(main, ["store", "gc", "--undo", "--yes"])
+    assert "two is left as it is: Cannot read" in " ".join(result.output.split()), result.output

@@ -1171,6 +1171,25 @@ def _write_whole(path: Path, text: str) -> None:
         raise
 
 
+def marker_there(root: Union[str, Path]) -> bool:
+    """Whether a store's ``store.json`` is in a folder, or something that is no file in its place.
+
+    A folder or a link that leads to no file where ``store.json`` belongs
+    is a store that is there and damaged, which whatever reads it then
+    names (:meth:`FolderStore._check_layout`). Taken for a folder with no
+    store in it yet, a command passed over the whole store without a word:
+    ``store gc --undo`` said the trash was empty, ``store forget`` that
+    nobody had a note there.
+
+    One look at the path (:func:`chartbook.jsonfile.is_file`). A folder
+    that may not be opened says no here, as it did: what lists it says so.
+    """
+    try:
+        return jsonfile.is_file(_any_length(os.path.join(root, MARKER_FILE)))
+    except jsonfile.NoFileError as error:
+        return error.seen
+
+
 def _read_marker(marker: Path):
     """The layout a store's marker names (:func:`_read_marker_document`)."""
     return _read_marker_document(marker).get("schema")
@@ -4580,11 +4599,11 @@ class FolderStore(Store):
 
     def is_made(self) -> bool:
         """Whether there is a store in the folder, all of it come or not."""
-        return os.path.isfile(_any_length(self.root / MARKER_FILE)) or self.has_no_marker_yet()
+        return marker_there(self.root) or self.has_no_marker_yet()
 
     def has_no_marker_yet(self) -> bool:
         """Whether the folder holds some of what a store of this layout does, and no ``store.json``: a sync is bringing it, or it was removed."""
-        if os.path.isfile(_any_length(self.root / MARKER_FILE)):
+        if marker_there(self.root):
             return False
         for tree in (V3_LAYOUT.pipelines, INCREMENTS_DIR):
             # The folder of a pipeline comes before what is in it: `acme+rates`, which no folder of another make is named as

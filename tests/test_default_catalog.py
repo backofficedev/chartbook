@@ -216,3 +216,69 @@ class TestWhatTheReviewFound:
             config.create_global_catalog(title="Second")
         assert first == made and tomli.loads(made.read_text(encoding="utf-8"))["project"]["name"] == "First"
         assert config.make_default_catalog() == (made, False)
+
+
+class TestSomethingElseInItsPlace:
+    """A folder, or a link that leads to no file, where the catalog belongs is no "no catalog".
+
+    Each command took it for a machine with no catalog and answered from the store of the settings alone, exit 0:
+    ``ls stores`` listed one store of three, ``store gc --dry-run`` kept and counted that one's snapshots, and
+    ``lineage --json`` said a pin was missing that the catalog's other store holds.
+    """
+
+    @pytest.fixture(params=["a folder", "a link to itself", "a link to nothing"])
+    def broken(self, request, stored, tmp_path, monkeypatch):
+        from tests.fixtures import symlinks_work
+
+        monkeypatch.delenv(config.STORE_ENV_VAR, raising=False)  # which names the one store, whatever the catalog lists
+        path = config.get_global_catalog_path()
+        if request.param == "a folder":
+            path.mkdir(parents=True)
+            return path, "is a folder, and a file belongs there"
+        if not symlinks_work():
+            pytest.skip("this user may not make a symlink here (Windows without Developer Mode)")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(path.name if request.param == "a link to itself" else tmp_path / "away" / "catalog.toml")
+        return path, "is a link to"
+
+    def test_the_lookup_says_what_is_there(self, broken):
+        path, what = broken
+        with pytest.raises(ValueError) as said:
+            config.get_default_catalog_path()
+        assert str(path) in str(said.value) and what in str(said.value)
+
+    @pytest.mark.parametrize("line", ["ls stores", "ls versions", "store gc --dry-run", "store info", "lineage", "audit"])
+    def test_a_command_stops_and_names_it(self, broken, stored, line, monkeypatch):
+        monkeypatch.chdir(stored)
+        result = CliRunner().invoke(main, line.split())
+        assert result.exit_code == (2 if line == "lineage" else 1), result.output  # 2 is `lineage` for "could not be walked"
+        assert "catalog.toml" in result.output and broken[1] in " ".join(result.output.split()), result.output
+
+    @pytest.mark.parametrize("line", ["ls stores --json", "lineage --json", "audit --json", "store info --json"])
+    def test_in_json_too(self, broken, stored, line, monkeypatch):
+        import json
+
+        monkeypatch.chdir(stored)
+        result = CliRunner().invoke(main, line.split())
+        said = json.loads(result.stdout)
+        assert result.exit_code == (2 if line.startswith("lineage") else 1) and said["ok"] is False and said["error"]["code"], result.output
+        assert "catalog.toml" in said["error"]["message"] and broken[1] in said["error"]["message"]
+
+    def test_a_catalog_that_is_named_and_is_a_folder_of_one_is_read(self, stored, tmp_path):
+        """``[catalog] path`` may name the catalog's folder: that is no folder in a file's place."""
+        (tmp_path / "shared").mkdir()
+        (tmp_path / "shared" / "catalog.toml").write_text("", encoding="utf-8")
+        config.write_global_settings({"catalog": {"path": str(tmp_path / "shared")}})
+        assert config.get_default_catalog_path() == tmp_path / "shared" / "catalog.toml"
+
+    def test_a_catalog_that_is_named_and_is_a_link_to_itself_is_said(self, stored, tmp_path):
+        from tests.fixtures import symlinks_work
+
+        if not symlinks_work():
+            pytest.skip("this user may not make a symlink here (Windows without Developer Mode)")
+        (tmp_path / "catalog.toml").symlink_to("catalog.toml")
+        config.write_global_settings({"catalog": {"path": str(tmp_path / "catalog.toml")}})
+        with pytest.raises(ValueError, match="is a link to catalog.toml, which is no file"):
+            config.get_default_catalog_path()
+        result = CliRunner().invoke(main, ["ls", "stores"])
+        assert result.exit_code == 1 and "is a link to" in result.output, result.output

@@ -118,7 +118,9 @@ def _fallback_to_keep(name: str, spec: dict, catalog: Path):
     fallback, _ = get_store_setting(ignore_env=True)
     if _same_store(fallback, spec["url"], catalog):
         return None
-    if store_kind(fallback) == "folder" and not (Path(fallback) / "store.json").is_file():
+    from chartbook.store import marker_there
+
+    if store_kind(fallback) == "folder" and not marker_there(fallback):
         return None  # nothing there to hide
     return fallback
 

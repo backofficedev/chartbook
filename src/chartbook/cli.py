@@ -3066,11 +3066,6 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
 
     path = _default_catalog_path()
     if path is not None:
-        if required and path.is_symlink() and not os.path.exists(path):
-            from chartbook.multi_store import a_link_to_no_catalog
-
-            _say.error(_said(a_link_to_no_catalog(path)))
-            raise SystemExit(1)
         return path
     from chartbook.config import get_store_url, make_default_catalog, shown_store_url
 
@@ -7939,12 +7934,12 @@ def _not_made_yet(entry) -> bool:
     """
     import os
 
-    from chartbook.store import MARKER_FILE, FolderStore, _any_length, holds_v1, holds_v2
+    from chartbook.store import FolderStore, holds_v1, holds_v2, marker_there
 
     if not isinstance(entry.store, FolderStore):
         return False
     root = entry.store.root
-    return not os.path.isfile(_any_length(root / MARKER_FILE)) and not holds_v2(root) and not holds_v1(root)
+    return not marker_there(root) and not holds_v2(root) and not holds_v1(root)
 
 
 def _this_person() -> str:
@@ -10902,7 +10897,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             # is written absolute: in catalog.toml a relative folder is read against the catalog's own folder
             url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
-        from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore
+        from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore, marker_there
         if isinstance(candidate, FolderStore) and candidate.root.exists() and not candidate.root.is_dir():
             raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
@@ -10910,7 +10905,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
                 f"There is no folder {candidate}. Make it first. Where it is a shared one, its drive may not be mounted, "
                 "or its sync not done."
             )
-        if isinstance(candidate, FolderStore) and not (candidate.root / "store.json").is_file() and any(
+        if isinstance(candidate, FolderStore) and not marker_there(candidate.root) and any(
             not found.name.startswith(".") and found.name.lower() not in _LEFT_BY_A_DESKTOP for found in candidate.root.iterdir()
         ):
             from chartbook.multi_store import NamedStore, why_unread
