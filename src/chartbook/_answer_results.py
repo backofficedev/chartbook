@@ -171,6 +171,19 @@ class Results:
             depth_capped=found["depth_capped"],
         )
 
+    def reviews(self, pipeline: str, assets: list, problems: list) -> None:
+        """``review ls``: each asset a pipeline declares, with how the reviews of its numbers and of its definition stand."""
+        from chartbook.audit import review_state
+
+        self.give(
+            pipeline=pipeline,
+            assets=[
+                {**reviewed(of.to_dict()), "value_review": review_state(of, "value"), "definition_review": review_state(of, "definition")}
+                for of in assets
+            ],
+            problems=[{"message": said} for said in problems],
+        )
+
     def audited(self, found: dict) -> None:
         """``audit``: each asset with what was checked of it, and what is wrong in the pipeline as a whole."""
         root = found["root"]
@@ -183,6 +196,7 @@ class Results:
                 "findings": [_about(finding, "code", "severity", "message", "details") for finding in one["findings"]],
             } for one in found["plugin_results"]],
             problems=[{"message": one} for one in found["problems"]], outputs_check=output_locks(root, found.get("output_locks")),
+            reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
         )
 
     def lineage(self, found, rehashed: bool) -> None:

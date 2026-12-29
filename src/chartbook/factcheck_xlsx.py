@@ -65,19 +65,28 @@ def _qualify_ref(raw_ref: str, pipeline_id: Optional[str], deps: dict[str, Any],
 
 
 def _format_reviews(summary: Optional[dict[str, Any]]) -> str:
+    """How an asset's reviews stand, in the words `chartbook audit` prints for it.
+
+    Each reviewer once, with their last verdict (who rejected it is not named
+    as if they vouched for it), and a review that is out of date said as that.
+    """
     if not summary:
         return ""
-    parts: list[str] = []
-    for scope, key in (("def", "current_definition"), ("val", "current_value")):
-        entries = summary.get(key) or []
-        names = [
-            ((e.get("fields") or {}).get("reviewer") or e.get("reviewer") or "anon")
-            for e in entries
-            if isinstance(e, dict)
-        ]
-        if names:
-            parts.append(f"{scope}: {', '.join(names)}")
-    return "; ".join(parts) if parts else "0 current"
+    from types import SimpleNamespace
+
+    from chartbook.audit import _reviews_said, _stale_pipeline_said
+
+    lists = ("current_definition", "current_value", "stale_definition", "stale_value", "stale_pipeline")
+    of = SimpleNamespace(
+        content_hash=summary.get("content_hash"),
+        **{key: [e for e in summary.get(key) or [] if isinstance(e, dict)] for key in lists},
+    )
+    said = [_reviews_said(of)]
+    if not of.current_value and not of.current_definition:
+        said += _stale_pipeline_said(of.stale_pipeline)
+        if len(said) > 1 and said[0] == "not reviewed":
+            del said[0]
+    return "; ".join(said)
 
 
 def _macro_rows(
@@ -160,7 +169,7 @@ def _collect_audit_context(base_dir: Path) -> tuple[Optional[str], dict[str, Any
             asset_rows.append(
                 {
                     "asset": aid,
-                    "kind": item.get("kind") or "",
+                    "kind": str(item.get("kind") or "").lower(),
                     "pipeline": aid.split(":", 1)[0] if ":" in aid else (pipeline_id or ""),
                     "spec_hash": (item.get("spec_hash") or "")[:19],
                     "content_hash": (item.get("content_hash") or "")[:19],
@@ -178,7 +187,7 @@ def _collect_audit_context(base_dir: Path) -> tuple[Optional[str], dict[str, Any
                 asset_rows.append(
                     {
                         "asset": cid,
-                        "kind": cone_item.get("kind") or (cid.split(":", 1)[-1].split("/", 1)[0] if "/" in cid else ""),
+                        "kind": str(cone_item.get("kind") or (cid.split(":", 1)[-1].split("/", 1)[0] if "/" in cid else "")).lower(),
                         "pipeline": cid.split(":", 1)[0] if ":" in cid else "",
                         "spec_hash": (cone_item.get("spec_hash") or "")[:19],
                         "content_hash": (cone_item.get("content_hash") or "")[:19],
@@ -297,7 +306,7 @@ def write_factcheck_xlsx(
         "Unit",
         "Check Status",
         "Content Hash",
-        "Current Reviews",
+        "Reviews",
         "Catalog Link",
         "IV&V Reviewer",
         "IV&V Verdict",
@@ -305,7 +314,7 @@ def write_factcheck_xlsx(
         "Legal Verdict",
         "Notes",
     ]
-    doc_widths = [6, 14, 22, 22, 36, 15, 10, 13, 21, 24, 17, 16, 15, 16, 15, 28]
+    doc_widths = [6, 14, 22, 22, 36, 15, 10, 13, 21, 36, 17, 16, 15, 16, 15, 28]
 
     fills = {
         "OK": PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid"),
@@ -382,12 +391,12 @@ def write_factcheck_xlsx(
         "Pipeline",
         "Definition Hash",
         "Content Hash",
-        "Current Reviews",
+        "Reviews",
         "Upstream Cone",
         "Licenses",
         "Catalog Link",
     ]
-    asset_widths = [38, 12, 26, 21, 21, 26, 40, 14, 17]
+    asset_widths = [38, 12, 26, 21, 21, 36, 40, 14, 17]
     _style_sheet(ws_assets, asset_headers, asset_widths)
     for r_offset, item in enumerate(asset_rows, start=2):
         ws_assets.append(

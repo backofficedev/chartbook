@@ -121,14 +121,15 @@ chartbook claims show <ref>                  # Show a claim's prose body, values
 chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
 chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
-chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
+chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
 chartbook ls tables         # List declared tables with tier and data format (--project-dir)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
 chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
-chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF)
+chartbook audit [KIND/NAME]                  # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF); exits 1 where it prints FAILED
 chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
-chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
+chartbook review add <asset> --verdict approved  # Append a hash-bound [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH); the reviewer is git's user.name unless --set reviewer=NAME
+chartbook review ls                          # Each asset with how its reviews stand: ✓ they hold, ! one is out of date or no approval, · not reviewed
 chartbook get-docs <pipeline>                # A pipeline's README
 chartbook get-docs <pipeline>:<dataframe>    # A dataframe's page: sources, license, rows, dates, write-up, columns and types
 chartbook get-docs <pipeline>:chart/<name>   # Any other asset's page: name, ID, snapshot, write-up (a claim's values; a notebook's file), by the id `chartbook ls` prints

@@ -1316,6 +1316,17 @@ def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]
     return dep_id, commit
 
 
+def is_of_no_asset(asset_id: Any, pipeline_id: str, declared: Any) -> bool:
+    """Whether a review names an asset of this pipeline that it does not declare: a typo, or one renamed or removed since."""
+    return bool(pipeline_id) and isinstance(asset_id, str) and asset_id.startswith(f"{pipeline_id}:") and asset_id not in declared
+
+
+def of_no_asset_said(review: Mapping[str, Any], pipeline_id: str) -> str:
+    """What to say of a review that :func:`is_of_no_asset`; *review* is a ``Review`` record."""
+    named = review.get("raw_asset") or str(review.get("asset") or "").removeprefix(f"{pipeline_id}:")
+    return f"asset {named!r} is not an asset {pipeline_id} declares, so this review counts for nothing."
+
+
 def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:
     """Whether one *review* record satisfies a ``[[policy.reviews]]`` rule's scope & free-form match filters."""
     if not review.get("current"):
@@ -1325,6 +1336,10 @@ def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> boo
         return False
     match_spec = rule.get("match") or {}
     fields = review.get("fields") or {}
+    # A rule that asks for a review asks for an approval: a rejection, or a review with no verdict, vouches for
+    # nothing. A rule that names the verdicts it counts (`match = { verdict = ... }`) is taken at its word
+    if "verdict" not in match_spec and not approves(fields.get("verdict")):
+        return False
     for key, expected in match_spec.items():
         if key not in fields:
             return False
