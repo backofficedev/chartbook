@@ -4145,12 +4145,15 @@ def require_committed(
                 f"from there git does not tell which files have changes. Rename the folder on disk to git's spelling "
                 f"(on Windows and macOS by way of another name), and snapshot again."
             )
-        # A folder git ignores has nothing uncommitted to show, and its commit holds none of its code
-        raise SnapshotError(
-            f"{pipeline} cannot have a snapshot: its chartbook.toml is not committed, so commit {code.commit[:7]} holds "
-            f"none of its code. Where git ignores the pipeline's folder (`git check-ignore -v chartbook.toml` says by "
-            f"which line), take it out of .gitignore; then commit the folder, and snapshot again."
-        )
+        # A folder git ignores has nothing uncommitted to show, and its commit holds none of its code. A new
+        # chartbook.toml that git does not ignore is listed below with whatever else is not committed
+        listed = ignored_by_git(Path(directory) / "chartbook.toml") is False and uncommitted(directory, ignoring)
+        if not listed:
+            raise SnapshotError(
+                f"{pipeline} cannot have a snapshot: its chartbook.toml is not committed, so commit {code.commit[:7]} holds "
+                f"none of its code. Where git ignores the pipeline's folder (`git check-ignore -v chartbook.toml` says by "
+                f"which line), take it out of .gitignore; then commit the folder, and snapshot again."
+            )
     changes = uncommitted(directory, ignoring)
     if changes:
         rewritten = _results_the_build_wrote(directory, code, changes)

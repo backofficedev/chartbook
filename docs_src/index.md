@@ -215,7 +215,7 @@ Once snapshotted, any other pipeline—or any coding agent—can load that datas
 ```python
 from chartbook import data
 
-walks = data.load("my_pipeline:walks")
+walks = data.load("my_pipeline:walks").collect()  # a polars DataFrame; add .to_pandas() for pandas
 ```
 
 ## Where to go next

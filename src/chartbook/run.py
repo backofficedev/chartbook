@@ -2226,11 +2226,7 @@ def run(
 
             former = _former_id(step.directory, step.id) if building and step.source == "asked" else None
             if former is not None:
-                echo(
-                    f"Note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
-                    f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, unless this is a "
-                    f"new project that began as a copy of {former}, write id = \"{former}\" under [project] in {MANIFEST_NAME}."
-                )
+                echo(f"Note: {built.id_changed_said(former, step.id)}")
 
             # Which of what it depends on its build reads by a link (chartbook.links.toml), asked once, as a
             # read asks it (chartbook.links.link_of). A line a read would be refused at, or a file that cannot

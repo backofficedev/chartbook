@@ -97,14 +97,18 @@ class NotHeld(Exception):
         detail: For ``began``, when the build began; for ``another``,
             whose note it is; for ``unreadable``, what is wrong; for
             ``links`` and ``linked``, the dependencies that were linked.
+        former: For ``another``, the ID this pipeline had at its last build
+            here, where nothing but its git remote or its folder's name
+            gave it a new one (:func:`chartbook.run._former_id`).
     """
 
-    def __init__(self, why: str, source: tuple = (), outputs: tuple = (), detail: str = ""):
+    def __init__(self, why: str, source: tuple = (), outputs: tuple = (), detail: str = "", former: str = ""):
         super().__init__(why)
         self.why = why
         self.source = tuple(source)
         self.outputs = tuple(outputs)
         self.detail = detail
+        self.former = former
 
 
 @dataclass
@@ -1174,7 +1178,9 @@ def check(directory: Union[str, Path], pipeline: str) -> bool:
     if note is None:
         raise NotHeld("none", detail=_in_the_notes_place(note_path(directory)))
     if note.get("pipeline") != pipeline:
-        raise NotHeld("another", detail=f"of {note.get('pipeline')}")
+        from chartbook.run import _former_id
+
+        raise NotHeld("another", detail=f"of {note.get('pipeline')}", former=_former_id(directory, pipeline) or "")
     if note.get("machine") != _machine():
         raise NotHeld("another", detail="left by another machine")
     if note.get("state") != "built":
@@ -1234,6 +1240,18 @@ def note_manifest_written(directory: Union[str, Path], before_text: str) -> None
 def _named(files: tuple) -> str:
     shown = ", ".join(files[:MOST_NAMED])
     return shown + (f", and {len(files) - MOST_NAMED} more" if len(files) > MOST_NAMED else "")
+
+
+def id_changed_said(former: str, pipeline: str) -> str:
+    """Of a pipeline whose git remote or folder gave it another ID since its last build: which, why, and how to keep the one it had.
+
+    For the run that builds it under the new one, and for a snapshot typed before that run.
+    """
+    return (
+        f"this pipeline was {former} at its last build, and is {pipeline} now, which is another one to a store and a "
+        f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, unless this is a "
+        f"new project that began as a copy of {former}, write id = \"{former}\" under [project] in chartbook.toml."
+    )
 
 
 def _when(text: str) -> str:
@@ -1318,6 +1336,8 @@ def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
         if refusal.detail:
             return [f"{pipeline}: whether `chartbook run` built it here cannot be told: {refusal.detail}."]
         return [f"{pipeline} has not been built by `chartbook run` here."]
+    if refusal.why == "another" and refusal.former:
+        return [id_changed_said(refusal.former, pipeline)]
     if refusal.why == "another":
         return [f"{pipeline} has not been built by `chartbook run` here: the note of a build of this folder is {refusal.detail}."]
     if refusal.why in ("links", "linked"):
@@ -1329,5 +1349,5 @@ def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
     if refusal.source:
         lines.append(f"{pipeline}: these differ from what it was built from: {_named(refusal.source)}.")
     if refusal.outputs:
-        lines.append(f"{'And' if lines else pipeline + ':'} these differ from what its build left: {_named(refusal.outputs)}.")
+        lines.append(f"{'And' if lines else pipeline + ':'} these are not as its build left them: {_named(refusal.outputs)}.")
     return lines

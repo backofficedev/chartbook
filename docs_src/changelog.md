@@ -218,6 +218,12 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- **`chartbook path my_pipeline:walks` gives the line to type.** In that pipeline's own folder, and in a folder with no project, it said that nothing declares `walks`, though `chartbook get-docs my_pipeline:walks` found it. It now says which kind it is, `chartbook path my_pipeline:dataframe/walks`, on a line of its own.
+- **A command in a folder with no `chartbook.toml` says how to begin with a folder you have.** It named only `chartbook init`, which makes a new folder from the template. It now names the Quickstart's new part, {ref}`own-folder`, first.
+- **A snapshot typed after the first `git remote add` says that the pipeline's ID has changed,** and how to keep the one it had. It said that the note of a build was of another pipeline. The Quickstart says what a remote does to the ID ({ref}`on-github`).
+- **A new `chartbook.toml` that is not committed is listed by `chartbook snapshot` as any other file.** It said that the commit "holds none of its code" and pointed to `git check-ignore`, which is for a folder that git ignores.
+- `chartbook snapshot` says that built files "are not as its build left them" where it said that they "differ". A script run by hand may have written the same bytes again.
+- The guide to notes and notebooks says what the site opens on, and to keep `docs/` out of git. The README's `data.load()` line gives a table and not a lazy query.
 - **A review of a dependency that nothing pins is not called out of date.** With no `chartbook.lock`, `chartbook audit` said of each review of a dependency's claim that its numbers `changed since`, though it had nothing to compare them with. It says that the review cannot be checked until the claim is built or pinned, and counts it as neither held nor out of date.
 - **A section listed in `tex_files` beside its paper is read as the paper reads it.** A paper that reads its sections in by a macro of its own (`\sect{results}`) needs each listed; one with `\input{tables/low}`, named from the paper's folder, failed on a file that is there.
 - **`--json` gives the place of a wrong number in an HTML link,** and in a text that `chartbook.toml` or a notebook writes with escapes: `position` was in the link's address where the address had the same digits, or was null.

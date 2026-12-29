@@ -214,7 +214,7 @@ docs = "Documentation for this dataset."
 ```
 my-pipeline/
 ├── chartbook.toml      # Configuration
-├── README.md           # Required; becomes the site front page
+├── README.md           # Required; shown on the site's first page
 ├── _data/              # Parquet data files
 ├── _output/            # Generated HTML charts
 ├── docs_src/           # Markdown documentation

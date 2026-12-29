@@ -381,7 +381,7 @@ Error: acme/rates: these differ from what it was built from: load_rates.py.
 $ chartbook run
 $ doit pull_rates
 $ git commit -am "…" && chartbook snapshot
-Error: acme/rates: these differ from what its build left: _data/rates.parquet.
+Error: acme/rates: these are not as its build left them: _data/rates.parquet.
   Build again: `chartbook run`, which rebuilds what your build finds out of date. Or, to take what is on disk as it is: `chartbook snapshot --as-is`.
 ```
 

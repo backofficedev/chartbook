@@ -515,7 +515,7 @@ class TestTheStopBeforeABuild:
         (costly / "_data" / "embeddings.parquet").unlink()
         result = CliRunner().invoke(main, ["snapshot", "--no-gc-reminder"])
         assert result.exit_code == 1
-        assert "these differ from what its build left: _data/embeddings.parquet (gone)" in result.output
+        assert "these are not as its build left them: _data/embeddings.parquet (gone)" in result.output
         assert (
             "  Kept, and not on disk: embeddings. `chartbook run` stops for it before the build: first "
             "`chartbook restore`, which puts it back from the store, or `chartbook run --remake`, which makes it again."

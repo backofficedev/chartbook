@@ -312,9 +312,9 @@ def test_c11_the_write_hint_keeps_project_dir(work, store, monkeypatch):
     monkeypatch.chdir(work)
     result = _cli("path", "fitc", "--project-dir", "paper")
     assert result.exit_code == 1
-    assert "Write: chartbook path claim/fitc --project-dir paper" in result.output
+    assert "\n  chartbook path claim/fitc --project-dir paper" in result.output
     result = _cli("restore", "fitc", "--project-dir", "paper")
-    assert "Write: chartbook restore claim/fitc --project-dir paper" in result.output
+    assert "\n  chartbook restore claim/fitc --project-dir paper" in result.output
 
 
 def test_c13_files_written_are_named_from_here_and_quoted(work, store, monkeypatch):

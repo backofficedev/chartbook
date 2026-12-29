@@ -56,7 +56,7 @@ publish = false
 
 ## Build and open the site
 
-The site's front page is your `README.md`, so the folder needs one, beside `chartbook.toml`. Then:
+The folder needs a `README.md` beside `chartbook.toml`. The site opens on a list of your notes and notebooks, with the README in a tab next to it. Then:
 
 ```console
 $ chartbook docs build
@@ -64,6 +64,8 @@ $ chartbook docs open
 ```
 
 The first builds the site into `docs/`, and the second opens it in your browser. The first time, ChartBook asks whether you trust the folder (type `y`).
+
+Every build writes `docs/` anew. Unless you host the site from the repository, add `docs/` to `.gitignore`, so that the site does not show up as a change to commit.
 
 `docs/` is plain HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. It has every page, your `publish = false` drafts too. To share a site without the drafts, copy the rest out first and build there, as in {doc}`catalogs-and-data`, "Share one pipeline outside the team".
 
