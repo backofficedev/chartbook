@@ -1371,6 +1371,30 @@ def would_hold(directory: Union[str, Path], pipeline: str) -> bool:
     return True
 
 
+def not_to_be_shown_as_built(directory: Union[str, Path]) -> str:
+    """What ``chartbook snapshot`` would say of the last build here, in a sentence, for a command that shows what it left: where it did not end well, or left an output older than its data. Empty otherwise.
+
+    Nothing is said in a build, whose last step the command may be, nor of
+    source or files that changed since, as they do while a page is
+    written; nor where there is no note of a build to go by.
+    """
+    from chartbook import older
+    from chartbook.run import RUN_DIR_ENV_VAR
+
+    directory = Path(os.path.abspath(directory))
+    note = read(directory)
+    if os.environ.get(RUN_DIR_ENV_VAR) or note is None or note.get("machine") != _machine():
+        return ""
+    if note.get("state") != "built":
+        refusal = NotHeld("began", detail=str(note.get("began_at") or ""))
+    else:
+        left = older.found(directory, note)
+        if not left:
+            return ""
+        refusal = NotHeld("older", older=tuple(left))
+    return said_why(refusal, pipeline_of(directory, str(note.get("pipeline") or "")))[0]
+
+
 def note_manifest_written(directory: Union[str, Path], before_text: str) -> None:
     """Keep a finished build note valid when ChartBook itself rewrites ``requires_chartbook`` in ``chartbook.toml``."""
     from chartbook.resolve import MANIFEST_NAME

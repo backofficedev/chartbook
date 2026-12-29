@@ -935,6 +935,11 @@ def _render_site(
         )
     if not watch:
         click.echo(f"{_say.good('Built')} the site: {_near(output_dir / 'index.html')}")
+        from chartbook import built
+
+        of_its_data = built.not_to_be_shown_as_built(project_dir)
+        if of_its_data:
+            _say.warning(of_its_data)  # the site shows what is on disk, and would say nothing of it
         if _answer:
             _answer.give(site=output_dir, url=(output_dir / "index.html").as_uri())
 

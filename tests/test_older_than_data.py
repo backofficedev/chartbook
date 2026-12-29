@@ -169,7 +169,7 @@ def work(tmp_path, monkeypatch):
     _put(project.home / "chartbook.toml", MANIFEST.replace("PYTHON", sys.executable))
     _put(project.home / "build.py", BUILD)
     _put(project.home / "README.md", "# Prices\n")
-    _put(project.home / ".gitignore", "_data/\n_output/\nsteps.json\n")
+    _put(project.home / ".gitignore", "_data/\n_output/\nsteps.json\ndocs/\n")
     monkeypatch.chdir(project.home)
     _commit(project.home, "Prices")
     assert "older than" not in project.builds().output
@@ -364,3 +364,34 @@ def test_a_notebook_that_was_not_run_has_no_result_to_be_old(work):
     work.builds()
     work.builds(raw=[10, 80])
     assert work.older() == ["notebook/look"]
+
+
+# --- The site of a build that did not end well ----------------------------
+
+
+def test_the_site_says_what_a_snapshot_would_say_of_the_build(work):
+    """``chartbook docs build`` renders what is on disk. After a build that failed it said only that it built the site."""
+    work.builds(["raw", "!"], code=3, raw=[10, 90])
+    _commit(work.home, "Another price")
+    said = "acme/prices: its last build here failed, was stopped, or is still running (it began "
+    assert said in _text(_typed("snapshot"))
+    site = json.loads(_typed("docs", "build", "-f", "--json").stdout)
+    assert site["ok"] is True and [said in " ".join(one.split()) for one in site["warnings"]] == [True], site
+
+    work.builds(["raw", "cleaned", "fit", "level"])
+    assert f"Warning: acme/prices: {SAID}" in _text(_typed("docs", "build", "-f"))
+
+    # A page that is written while the build stands is ordinary work
+    work.builds()
+    _put(work.home / "README.md", "# Prices\n\nMore.\n")
+    assert "Warning" not in _typed("docs", "build", "-f").output
+
+
+def test_a_site_built_as_the_last_step_of_a_build_says_nothing_of_it(work):
+    """The build has not ended then, and has not failed."""
+    build = "import subprocess, sys\nsubprocess.run([sys.executable, '-c', 'from chartbook.cli import main; main()', 'docs', 'build', '-f'], check=True)\n"
+    _put(work.home / "build.py", BUILD + build)
+    _put(work.home / "steps.json", json.dumps(work.asked))
+    ran = subprocess.run([sys.executable, "-c", "from chartbook.cli import main; main()", "run"], cwd=work.home, capture_output=True, text=True, encoding="utf-8")
+    said = ran.stdout + ran.stderr
+    assert ran.returncode == 0 and "the site: " in said and "its last build" not in said, said
