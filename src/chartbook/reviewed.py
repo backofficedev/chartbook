@@ -233,7 +233,10 @@ def _data_changed(then: Optional[Mapping[str, Any]], now: Optional[Mapping[str, 
     def held(data: Mapping[str, Any]) -> str:
         rows, last = data.get("rows"), data.get("last")
         counted = f"{rows:,} row{'' if rows == 1 else 's'}" if isinstance(rows, int) else "its rows"
-        return counted + (f" through {_line(re.sub('[T ]00:00:00(\\.0+)?$', '', last), 40)}" if isinstance(last, str) else "")
+        if not isinstance(last, str):
+            return counted
+        day = re.sub(r"[T ]00:00:00(\.0+)?$", "", last)
+        return f"{counted} through {_line(day, 40)}"
 
     if not then or not now or then.keys() != now.keys():
         return _sentence("its data", [])
