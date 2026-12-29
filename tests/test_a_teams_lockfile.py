@@ -309,9 +309,9 @@ def test_the_audit_of_a_report_that_cites_its_dependencies_alone(work, monkeypat
     import json
 
     _upstream(work, "a", 1)
-    (work / "a" / "peak.json").write_text('{"y": 5}', encoding="utf-8")
+    (work / "a" / "peak.toml").write_text("y = 5\n", encoding="utf-8")
     manifest = work / "a" / "chartbook.toml"
-    manifest.write_text(manifest.read_text(encoding="utf-8") + '\n[claims.peak]\nbody = "[5](#y)"\ndata_path = "./peak.json"\n', encoding="utf-8")
+    manifest.write_text(manifest.read_text(encoding="utf-8") + '\n[claims.peak]\nbody = "[5](#y)"\ndata_path = "./peak.toml"\n', encoding="utf-8")
     _commit(work / "a")
     snapshot.make(work / "a")
     folder = _reader(work, ("a",))
