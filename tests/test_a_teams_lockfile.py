@@ -216,3 +216,112 @@ def test_a_pin_that_both_sides_moved_is_kept_and_the_other_is_named(work, monkey
 def test_what_to_do_about_several_problems_of_one_cause_is_said_once():
     advice = "To put it back:\n  chartbook lock inputs"
     assert _say.advice_once([f"a: no\n{advice}", "b: wrong", f"c: no\n{advice}", "d\nother"]) == ["a: no", "b: wrong", f"c: no\n{advice}", "d\nother"]
+
+
+class TestASnapshotThatTakesALaterOnesPlace:
+    """Whoever depends on the pipeline moves to the newest snapshot: made of an old commit for a pin, or of a feature branch, it took that place and nothing was said."""
+
+    def _again(self, folder: Path, value: int, monkeypatch) -> tuple:
+        import json
+
+        (folder / "v.txt").write_text(str(value), encoding="utf-8")
+        pl.DataFrame({"a": [value]}).write_parquet(folder / "_o" / "d.parquet")
+        monkeypatch.chdir(folder)
+        done = CliRunner().invoke(main, ["snapshot", "--as-is", "--json"])
+        assert done.exit_code == 0, done.output
+        return done.stderr, json.loads(done.stdout)["result"]
+
+    def test_an_old_commit(self, work, monkeypatch):
+        for value in (1, 2, 3):
+            later = _upstream(work, "a", value)
+        folder = work / "a"
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "other"))
+        snapshot.make(folder)  # a store that has the newest alone, as after `store gc`
+        _git(folder, "checkout", "-q", "--detach", "HEAD~1")
+        said, answer = self._again(folder, 2, monkeypatch)
+        assert f"The newest was one of {later[:7]}" in said and "a later commit. `chartbook snapshot` there puts that one first again." in said
+        assert answer["replaced_snapshot"]["commit"] == answer["compared_to"]["commit"] == later and answer["newest_snapshot"]["commit"] == answer["commit"]
+        assert answer["rows_changed"][0]["id"] == "acme/a:dataframe/d"
+
+    def test_a_feature_branch_and_then_main_again(self, work, monkeypatch):
+        of_main = _upstream(work, "a", 1)
+        folder = work / "a"
+        _git(folder, "checkout", "-q", "-b", "feature")
+        (folder / "v.txt").write_text("2", encoding="utf-8")
+        _commit(folder)
+        said, answer = self._again(folder, 2, monkeypatch)
+        assert "a commit of the main branch, which this folder is not on" in said and answer["replaced_snapshot"]["commit"] == of_main
+        (folder / "v.txt").write_text("3", encoding="utf-8")
+        _commit(folder)
+        said, answer = self._again(folder, 3, monkeypatch)
+        assert "This is the newest snapshot now" not in said and answer["replaced_snapshot"] is None, "the branch's own came before it"
+
+    def test_the_next_commit_of_main_is_no_news(self, work, monkeypatch):
+        _upstream(work, "a", 1)
+        (work / "a" / "v.txt").write_text("2", encoding="utf-8")
+        _commit(work / "a")
+        said, answer = self._again(work / "a", 2, monkeypatch)
+        assert "This is the newest snapshot now" not in said and answer["replaced_snapshot"] is None
+        assert answer["newest_snapshot"]["commit"] == answer["commit"]
+
+
+def test_json_says_how_the_rows_of_a_moved_pin_differ(work, monkeypatch):
+    """`moved`, and two hashes: that earlier rows had changed was told to a person alone."""
+    import json
+
+    _upstream(work, "a", 1)
+    folder = _reader(work, ("a",))
+    _upstream(work, "a", 2)
+    monkeypatch.chdir(folder)
+    done = CliRunner().invoke(main, ["lock", "inputs", "--update", "--json"])
+    moved = [one for one in json.loads(done.stdout)["result"]["events"] if one["status"] == "moved"]
+    assert [one["id"] for one in moved] == ["acme/a:dataframe/d"] and moved[0]["detail"] and moved[0]["detail"] in done.stderr
+
+
+def test_a_pinned_commit_that_nobody_pushed_has_a_next_step(work, monkeypatch):
+    """`git fetch`, `git checkout`, and git's "pathspec did not match any file(s)": no line said whom to ask."""
+    address = "https://example.org/acme/a.git"
+    (work / "gitconfig").write_text(f'[url "{(work / "origin").as_posix()}/"]\n\tinsteadOf = https://example.org/acme/\n', encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(work / "gitconfig"))
+    monkeypatch.setenv(config.GIT_CACHE_ENV_VAR, str(work / "git-cache"))
+    ann = work / "ann"
+    ann.mkdir()
+    _upstream(ann, "a", 1)
+    _git(ann / "a", "remote", "add", "origin", address)
+    snapshot.make(ann / "a")
+    _git(work, "clone", "-q", "--bare", str(ann / "a"), str(work / "origin" / "a.git"))
+    _git(work, "clone", "-q", address, str(work / "a"))
+    unpushed = _upstream(ann, "a", 2)
+    folder = _reader(work, ("a",))
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "mine"))
+    said = _say_in(folder, monkeypatch, "run", code=1)
+    asks = "If git does not know the commit after the fetch, it is not in that repository: ask whoever made the snapshot to push it"
+    assert f"checkout {unpushed[:7]}" in said and said.count(asks) == 1, said
+    _git(ann / "a", "push", "-q", "origin", "main")
+    _git(work / "a", "fetch", "-q")
+    said = _say_in(folder, monkeypatch, "run", code=1)
+    assert "checkout" in said and asks not in said, said
+
+
+@pytest.mark.parametrize("wrote, answer", [("5", "OK"), ("6", "FAILED")])
+def test_the_audit_of_a_report_that_cites_its_dependencies_alone(work, monkeypatch, wrote, answer):
+    """`Nothing to audit`, though each number of the paper was checked."""
+    import json
+
+    _upstream(work, "a", 1)
+    (work / "a" / "peak.json").write_text('{"y": 5}', encoding="utf-8")
+    manifest = work / "a" / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + '\n[claims.peak]\nbody = "[5](#y)"\ndata_path = "./peak.json"\n', encoding="utf-8")
+    _commit(work / "a")
+    snapshot.make(work / "a")
+    folder = _reader(work, ("a",))
+    said = _say_in(folder, monkeypatch, "audit")
+    assert said.startswith("Nothing to audit: acme/r declares no claim and no table.")
+    manifest = folder / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace('id = "acme/r"', 'id = "acme/r"\ntex_files = ["paper.tex"]'), encoding="utf-8")
+    (folder / "paper.tex").write_text("Peak \\cbcheck{" + wrote + "}{acme/a:claim/peak#y}.\n", encoding="utf-8")
+    _commit(folder)
+    said = _say_in(folder, monkeypatch, "audit", code=int(answer != "OK"))
+    assert said.startswith(f"Audit of acme/r: {answer} (1 \\cbcheck citation, and no claim or table of its own)"), said
+    done = CliRunner().invoke(main, ["audit", "--json"])
+    assert json.loads(done.stdout)["result"]["citation_count"] == 1

@@ -695,6 +695,11 @@ class AuditReport:
     warnings_said: Optional[list] = None
 
     @property
+    def tex_checks(self) -> int:
+        """How many citations of the paper were checked, of this pipeline's claims and tables and of its dependencies'."""
+        return sum(c.tex_checks_total for c in self.claims) + self.tex_checks_of_dependencies
+
+    @property
     def ok(self) -> bool:
         claims_ok = all(c.ok for c in self.claims)
         policy_ok = not any(v.severity == "error" for v in self.policy_violations)
@@ -713,6 +718,7 @@ class AuditReport:
             "warnings": list(self.warnings),
             "problems": list(self.problems),
             "numbers": list(self.numbers),
+            "tex_checks": self.tex_checks,
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
             "verdicts_not_counted": verdicts_not_counted([*_every_summary(self), *self.reviewed_besides]),
         }
@@ -3183,8 +3189,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             kind = c.to_dict()["kind"]
             kinds[kind] = kinds.get(kind, 0) + 1
         has = ", ".join(_say.count(number, kind) for kind, number in kinds.items())
-        cited = sum(c.tex_checks_total for c in report.claims) + report.tex_checks_of_dependencies
-        has += f", {_say.count(cited, f'{chr(92)}cbcheck citation')}" if cited else ""
+        has += f", {_say.count(report.tex_checks, f'{chr(92)}cbcheck citation')}" if report.tex_checks else ""
         # A bare OK beside a review that no longer holds read as "all reviewed": whether that fails is the policy's to say
         lapsed = _out_of_date(report)
         behind = f", {_say.count(lapsed, 'review')} out of date" if report.ok and lapsed else ""
@@ -3227,6 +3232,10 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             ))
             if bare:
                 lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed either: {_say.a_few(bare, 6)}", 2))
+    elif report.tex_checks:
+        # A report whose numbers are all its dependencies': each of them was checked, and "Nothing to audit" said the opposite
+        cited = _say.count(report.tex_checks, f"{chr(92)}cbcheck citation")
+        lines.append((f"Audit of {root}: {_say.good('OK') if report.ok else _say.bad('FAILED')} ({cited}, and no claim or table of its own)", None))
     else:
         lines.append((f"Nothing to audit: {root} declares no claim and no table.", 0))
 
