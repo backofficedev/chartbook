@@ -7,6 +7,7 @@ text, so ``chartbook run --check`` and ``chartbook audit`` said OK, with the rev
 
 from __future__ import annotations
 
+import os
 import json
 import subprocess
 import sys
@@ -134,7 +135,10 @@ def test_a_colleagues_build_that_was_pulled_is_not_taken_for_ones_own_old_number
     """Its commit has the new pins and the new numbers, and no build ran here: nothing says that the two are not of each other."""
     _upstream(work, 15)
     assert _typed("lock", "inputs", "--update").exit_code == 0
-    _put(work / "paper" / "claims" / "level.toml", "level = 15\n")
+    pulled = work / "paper" / "claims" / "level.toml"
+    _put(pulled, "level = 15\n")
+    later = pulled.stat().st_mtime + 60  # git does not track it here, so its size and its second are what tell it from the build's
+    os.utime(pulled, (later, later))
     _put(work / "paper" / "chartbook.toml", (work / "paper" / "chartbook.toml").read_text(encoding="utf-8").replace("[14]", "[15]"))
     assert _typed("run", "--check").exit_code == 0 and _typed("audit").exit_code == 0
 

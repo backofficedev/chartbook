@@ -1,5 +1,6 @@
 """Two branches of one project that each moved a pin, and the merge of the two."""
 
+import itertools
 import os
 import shlex
 import subprocess
@@ -21,6 +22,16 @@ def work(tmp_path, monkeypatch):
     monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "cache"))
     monkeypatch.setenv("CHARTBOOK_TRUST", "all")
     return tmp_path.resolve()
+
+
+@pytest.fixture(autouse=True)
+def _each_snapshot_in_a_second_of_its_own(monkeypatch):
+    """Two commits with a snapshot in one second are in the order of their hashes, and a fast computer makes several here."""
+    from datetime import datetime, timedelta, timezone
+
+    seconds = itertools.count()
+    began = datetime.now(timezone.utc) - timedelta(hours=1)
+    monkeypatch.setattr(snapshot, "_now", lambda: (began + timedelta(seconds=next(seconds))).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
 def _upstream(work: Path, name: str, value: int) -> str:
