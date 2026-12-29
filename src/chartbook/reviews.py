@@ -27,7 +27,7 @@ import uuid
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional, Sequence, Union
+from typing import Any, Callable, Collection, Iterable, Mapping, Optional, Sequence, Union
 
 import tomlkit
 
@@ -1858,15 +1858,45 @@ def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]
     return dep_id, commit
 
 
-def is_of_no_asset(asset_id: Any, pipeline_id: str, declared: Any) -> bool:
-    """Whether a review names an asset of this pipeline that it does not declare: a typo, or one renamed or removed since."""
-    return bool(pipeline_id) and isinstance(asset_id, str) and asset_id.startswith(f"{pipeline_id}:") and asset_id not in declared
+def of_no_asset(
+    revs: Iterable[Mapping[str, Any]], pipeline_id: str, declared: Collection[Any], dependencies: Mapping[str, Any], base_dir: Union[str, Path],
+) -> list[tuple[Mapping[str, Any], str]]:
+    """Those of *revs*, ``Review`` records, that are of an asset that there is not, each with what to say: it counts for nothing.
 
+    An asset of this pipeline that it does not declare, by a typo or since
+    it was renamed or removed; one of a dependency that ``chartbook.lock``
+    does not pin, where it pins the dependency; and one of a pipeline that
+    is no dependency. Of a dependency nothing pins yet, nothing is known,
+    and nothing is said.
 
-def of_no_asset_said(review: Mapping[str, Any], pipeline_id: str) -> str:
-    """What to say of a review that :func:`is_of_no_asset`; *review* is a ``Review`` record."""
-    named = review.get("raw_asset") or str(review.get("asset") or "").removeprefix(f"{pipeline_id}:")
-    return f"asset {named!r} is not an asset {pipeline_id} declares, so this review counts for nothing."
+    :param declared: The IDs of the assets the pipeline declares.
+    :param dependencies: Its ``[dependencies]``.
+    """
+    from chartbook import lock
+
+    pinned: Optional[tuple[set, Collection[str]]] = None  # the dependencies pinned, and their assets: read once, where one is asked for
+    found = []
+    for review in revs:
+        asset_id = str(review.get("asset") or "")
+        if not pipeline_id or review.get("scope") == PIPELINE_SCOPE or asset_id in declared:
+            continue
+        owner = asset_id.rpartition(":")[0]
+        if owner == pipeline_id:
+            said = f"asset {asset_id.removeprefix(f'{pipeline_id}:')!r} is not an asset {pipeline_id} declares"
+        elif owner not in dependencies:
+            said = f"asset {asset_id!r} is of {owner}, which is no dependency of {pipeline_id}"
+        else:
+            if pinned is None:
+                try:
+                    locked = lock.read_lock(Path(base_dir))
+                except lock.LockError:  # said by the check of the pins
+                    locked = None
+                pinned = ({entry.get("id") for entry in locked.dependencies}, locked.assets) if locked is not None else (set(), ())
+            if owner not in pinned[0] or asset_id in pinned[1]:
+                continue
+            said = f"asset {asset_id!r} is not an asset chartbook.lock pins from {owner}"
+        found.append((review, f"{said}, so this review counts for nothing."))
+    return found
 
 
 def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:

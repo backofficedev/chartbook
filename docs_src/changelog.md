@@ -208,6 +208,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- **A review of a dependency's asset that there is not is said.** `up:claim/levle`, a typo, or a claim its owner has renamed since, counted for nothing and no command said so. `chartbook audit`, `chartbook review ls` and `chartbook run --check` name the file and the asset, as they do for an asset of the project's own; so for a review of an asset of a pipeline that is no dependency.
 - **A review's date is a date.** `reviewed_at = "yesterday"` was written by `chartbook review add` and read by every command, and which of a person's reviews was the last was then a guess. It is refused in both places, with the form to write: a day, `2026-12-01`, or a time with its zone, `2026-12-01T10:00:00Z`. Left out, `chartbook review add` writes the time it is.
 - **A model's scores are compared without binary noise.** `0.3` scored again as `0.30000000000000004` put the review of the model out of date, and a comparison of two snapshots said `scores changed`. A score with a fraction is compared at 12 significant digits; no digit of a whole number is dropped.
 - **`chartbook review add` says a wrong asset name first.** `chartbook review add claim/slop` asked for a verdict and printed the line to type, and that line then said that `claim/slop` is no asset. A name that is no asset, or has no kind, is said before a missing verdict or reviewer.

@@ -2291,7 +2291,7 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Se
     lines += _to_record_again(listed, there)
     lines += _not_counted_said(assets)
     if problems:
-        lines.append((f"{_say.count(len(problems), 'review')} of nothing {root} declares:", 0))
+        lines.append((f"{_say.count(len(problems), 'review')} of an asset that is not there:", 0))
         lines += [(f"  ! {said}", 4) for said in problems]
     return _folded(lines, wide)
 
@@ -2301,8 +2301,8 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
 
     A file that cannot be read (git's conflict marks after a merge, a key
     that is not one) leaves no review counted, of any asset. A review of an
-    asset the pipeline does not declare, renamed or removed since, counts
-    for nothing.
+    asset that there is not, the pipeline's own or a dependency's, renamed
+    or removed since, counts for nothing (:func:`chartbook.reviews.of_no_asset`).
     """
     found: list[tuple[bool, str]] = []
     listed = {r.get("id") for r in records if isinstance(r, Mapping) and r.get("kind") != "Review"}
@@ -2313,9 +2313,8 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
         except ValueError as err:
             said = str(err).replace(f"{base}{os.sep}", "").replace(f"{base.as_posix()}/", "")
             found.append((True, f"{said.rstrip('.')}. No review of {root_id} is counted until it can be read."))
-    for rec in read:
-        if reviews_mod.is_of_no_asset(rec.get("asset"), root_id, listed):
-            found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {reviews_mod.of_no_asset_said(rec, root_id)}"))
+    for rec, said in reviews_mod.of_no_asset(read, root_id, listed, manifest.get("dependencies") or {}, base):
+        found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {said}"))
     return found
 
 

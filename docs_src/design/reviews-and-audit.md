@@ -124,6 +124,11 @@ ChartBook Core validates **only three fields** that a person writes on each `[[r
 - Organizations and catalogs define their own review schema and clearance rules via `[policy]`
   (Section 5).
 
+- **A review of an asset that is not there counts for nothing, and is said (0.9.0):** one of the project's
+  own that it does not declare, one of a dependency that `chartbook.lock` does not pin, and one of a pipeline
+  that is no dependency. `chartbook audit` and `chartbook run --check` fail with the file and the name, and
+  `chartbook review ls` lists it. Of a dependency nothing pins yet, nothing is known and nothing is said.
+
 ### 2.3 How `scope = "definition"` vs. `scope = "value"` checks freshness (`spec_hash` vs. `content_hash`)
 
 For every `[[review]]`, Core normalizes `asset` (resolving any local dependency alias to its
