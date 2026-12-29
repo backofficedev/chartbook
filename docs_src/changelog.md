@@ -443,6 +443,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **On a phone, a row of tabs that does not fit says that there is more**, with an arrow at that end, and the open tab is in sight. A dataframe's Use it and Versions tabs were cut off.
 - A Snapshots or Versions tab says how a dataframe grew: `66 more rows, through Dec 31, 2025`, where it said "data changed; data reaches further", and a pipeline's said only how many assets changed.
 - The page of a site that is not there has a link to the first page.
+- On a React site in the light theme, what warns (a review out of date, a callout, a notebook's error output) is on a clear yellow. It was on cream.
 - On a React site, an address with `dataframe/`, as a reference writes it, opens the dataframe's page, as `data/` does. Where the Columns tab has statistics, a column's description is under its name: it was past the window's edge. A chart's card says `Updated Dec 2026`: the month alone read as the date of the data.
 
 ## [0.8.0] - 2026-12-24
