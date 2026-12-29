@@ -566,9 +566,9 @@ export function DiagnosticsPage() {
         {policy ? (
           <Stat label="Meet the policy" value={`${complete} of ${rows.length}`} sub={rows.length ? `${Math.round((100 * complete) / rows.length)}%` : undefined} />
         ) : (
-          <Stat label="Pipelines and assets" value={rows.length} sub="nothing is required of them" />
+          <Stat label="Pipelines and assets" value={rows.length} sub="nothing is required of them" subWraps />
         )}
-        <Stat label={lacking} value={rows.length - complete} sub={policy ? undefined : "optional fields they leave out"} />
+        <Stat label={lacking} value={rows.length - complete} sub={policy ? undefined : "optional fields they leave out"} subWraps />
         <Stat label="Pipelines" value={new Set(rows.map((r) => r.pipeline)).size} />
       </Card>
       <div className="mb-5 flex flex-wrap gap-2">

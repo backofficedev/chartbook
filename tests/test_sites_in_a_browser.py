@@ -836,6 +836,12 @@ def test_diagnostics_says_that_nothing_fails_where_nothing_is_required(desk, bro
         assert not re.search(r"Complete|Missing|\d%", said), said
         assert page.evaluate(warns) == 0
         assert page.locator("aside a[href$='/diagnostics']").inner_text().strip() == "Diagnostics"  # no count beside it
+        # On a phone the words under a figure are read whole: "nothing is required of t..." was what said that nothing fails
+        page.set_viewport_size({"width": 390, "height": 900})
+        cut = page.evaluate("""() => [...document.querySelectorAll('main div')].filter((one) => !one.children.length
+            && /nothing is required of them|optional fields they leave out/.test(one.textContent) && one.scrollWidth > one.clientWidth).length""")
+        assert cut == 0 and "nothing is required of them" in page.locator("main").inner_text() and not reader.look()
+        page.set_viewport_size({"width": 1280, "height": 900})
         # What a policy requires and a pipeline lacks is a failure, and is loud
         required = _with(desk["catalog"], tmp_path / "required", lambda told: told["catalog"].update(policy={"required": {"project": ["maintainer"]}}))
         reader.open(required, "/diagnostics")
