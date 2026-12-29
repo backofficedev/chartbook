@@ -746,3 +746,39 @@ def test_a_pipeline_that_records_no_review_has_no_badge_of_reviews(desk, browser
         assert not page.locator("main [data-reviews-of-the-catalog] a[href*='/p/acme--quick/']").count()
     finally:
         reader.context.close()
+
+
+def _with(site, target, change):
+    """A copy of *site* at *target* whose data *change* has altered."""
+    import shutil
+
+    shutil.copytree(site, target)
+    said = (target / "site.js").read_text(encoding="utf-8")
+    told = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+    change(told)
+    (target / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(told) + ";", encoding="utf-8")
+    return target
+
+
+def test_diagnostics_says_that_nothing_fails_where_nothing_is_required(desk, browser, tmp_path):
+    """"Complete 0 of 7, 0%" over amber fields, with a 7 in the menu, read as a catalog that fails: it counted optional write-ups."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    warns = "() => [...document.querySelectorAll('main li span.font-mono')].filter((chip) => /warn/.test(chip.className)).length"
+    try:
+        reader.open(desk["catalog"], "/diagnostics")
+        said = page.locator("main").inner_text()
+        assert "none of these fields is required" in said and "nothing is required of them" in said and "Could say more" in said
+        assert not re.search(r"Complete|Missing|\d%", said), said
+        assert page.evaluate(warns) == 0
+        assert page.locator("aside a[href$='/diagnostics']").inner_text().strip() == "Diagnostics"  # no count beside it
+        # What a policy requires and a pipeline lacks is a failure, and is loud
+        required = _with(desk["catalog"], tmp_path / "required", lambda told: told["catalog"].update(policy={"required": {"project": ["maintainer"]}}))
+        reader.open(required, "/diagnostics")
+        said = page.locator("main").inner_text()
+        assert "Missing a required field" in said and re.search(r"Meet the policy\s+0 of \d+\s+0%", said), said
+        assert page.evaluate(warns) > 0
+        assert re.search(r"Diagnostics\s+\d+", page.locator("aside a[href$='/diagnostics']").inner_text())
+        assert not reader.look()
+    finally:
+        reader.context.close()
