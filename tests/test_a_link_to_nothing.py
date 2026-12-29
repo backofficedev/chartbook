@@ -6,6 +6,7 @@ link nor the output; ``run --check`` and the check of locked outputs said the sa
 where a kept output belongs, ``chartbook restore`` said only that the file could not be written where its path says.
 """
 
+import errno
 import os
 import sys
 from pathlib import Path
@@ -30,6 +31,13 @@ def _link(link: Path, leads_to: str) -> None:
         os.symlink(leads_to, link)
     except (OSError, NotImplementedError):
         pytest.skip("this machine lets this user make no link")
+
+
+def _as_windows_says(path: Path) -> OSError:
+    """What Windows raises of a link written with ``/`` when it is read: that the name is wrong, which is no FileNotFoundError."""
+    error = OSError(errno.EINVAL, "The filename, directory name, or volume label syntax is incorrect", str(path))
+    error.winerror = 123
+    return error
 
 
 @pytest.fixture
@@ -69,9 +77,51 @@ class TestHashing:
         assert "x.bin is a link to a file that is not there" in str(told.value)
 
     def test_a_file_that_is_not_there_is_said_as_it_was(self, tmp_path):
+        """By the system's own error, in whatever words it has there: one that says no file is there, and names it."""
         with pytest.raises(FileNotFoundError) as told:
             hashing.hash_file(tmp_path / "x.bin")
-        assert not isinstance(told.value, hashing.LinkToNothing) and "No such file" in str(told.value)
+        assert not isinstance(told.value, hashing.LinkToNothing)
+        assert told.value.errno == errno.ENOENT and Path(os.fspath(told.value.filename)) == tmp_path / "x.bin"
+
+    def test_a_link_that_windows_cannot_follow_is_named_as_one(self, tmp_path, monkeypatch):
+        """Seen on Windows: a link written with ``/`` ended the hash of a folder on ``[WinError 123]``, which no handler of a file that is not there took."""
+        (tmp_path / "f").mkdir()
+        link = tmp_path / "f" / "x.bin"
+        _link(link, "../nothing.bin")
+        named = hashing.not_there(link, _as_windows_says(link))
+        assert isinstance(named, hashing.LinkToNothing) and "x.bin is a link to a file that is not there" in str(named)
+        real = Path.stat
+
+        def stat(self, **how):
+            if self.name == "x.bin":
+                raise _as_windows_says(self)
+            return real(self, **how)
+
+        monkeypatch.setattr(Path, "stat", stat)
+        with pytest.raises(hashing.LinkToNothing):
+            hashing.HashCache().file_hex(link)
+
+    def test_an_error_of_a_link_that_leads_somewhere_is_left_as_it_is(self, tmp_path):
+        """The same words of Windows, of a link whose file is there: the trouble is another."""
+        (tmp_path / "a.bin").write_text("a", encoding="utf-8")
+        _link(tmp_path / "x.bin", "a.bin")
+        error = _as_windows_says(tmp_path / "x.bin")
+        assert hashing.not_there(tmp_path / "x.bin", error) is error
+
+    @pytest.mark.parametrize("error", [
+        PermissionError(errno.EACCES, "Permission denied"),
+        OSError(errno.EINVAL, "It is a pipe or a device, not a regular file"),
+        OSError(errno.EIO, "Input/output error"),
+    ], ids=["may not be read", "a pipe", "a disk that fails"])
+    def test_an_error_that_says_something_else_is_left_as_it_is(self, tmp_path, error):
+        """A link to nothing is not said of what the system did not say was missing."""
+        _link(tmp_path / "x.bin", "nothing.bin")
+        assert hashing.not_there(tmp_path / "x.bin", error) is error
+
+    def test_no_link_is_said_of_a_file_that_is_no_link(self, tmp_path):
+        (tmp_path / "x.bin").write_text("a", encoding="utf-8")
+        error = _as_windows_says(tmp_path / "x.bin")
+        assert hashing.not_there(tmp_path / "x.bin", error) is error
 
     def test_a_link_to_a_file_is_read(self, tmp_path):
         (tmp_path / "a.bin").write_text("a", encoding="utf-8")

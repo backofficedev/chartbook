@@ -119,3 +119,48 @@ def test_gc_leaves_what_it_left_for_a_day(killed, work):
     told = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "0"])
     assert told.exit_code == 0, told.output
     assert left[0].is_dir()
+
+
+def _folders(work: Path) -> list:
+    """The folders of the pipeline's snapshots in the store, oldest first."""
+    return sorted((folder for tree in ("snapshots", "increments") for folder in (work / "store" / tree).glob("acme+p/*") if folder.is_dir()), key=lambda folder: folder.name)
+
+
+@pytest.fixture
+def in_one_second(killed, work) -> Path:
+    """What the killed snapshot left, in a folder named in the very second of the snapshot that is whole.
+
+    Seen on Linux, where the two are made within a second of each other now
+    and then: a folder's name says when to the second, and what was left
+    was looked for only among the folders of a later second. So it was not
+    seen at all, and the older version was put back with no word of it.
+    """
+    whole = [folder for folder in _folders(work) if (folder / "_chartbook" / "snapshot.json").exists()]
+    left = [folder for folder in _folders(work) if folder not in whole]
+    assert len(whole) == 1 and len(left) == 1, (whole, left)
+    stamp, _, commit = left[0].name.partition("_")
+    named = left[0].with_name(f"{whole[0].name.partition('_')[0]}_{commit}")
+    if named != left[0]:
+        note = next(_tmp(work).glob("*" + stores.PENDING_SUFFIX))
+        text = note.read_text(encoding="utf-8")
+        assert left[0].name in text, text
+        left[0].rename(named)
+        note.write_text(text.replace(left[0].name, named.name), encoding="utf-8", newline="\n")
+    return killed
+
+
+@pytest.mark.filterwarnings("always")
+def test_what_it_left_in_the_second_of_the_snapshot_that_is_whole_is_passed_over_in_words(in_one_second):
+    told = _chartbook(in_one_second, "restore")
+    assert told.exit_code == 0, told.output
+    assert _model(in_one_second) == "one"
+    assert "was left by a `chartbook snapshot` that was stopped on this machine, and is passed over" in " ".join(told.output.split()), told.output
+
+
+def test_one_still_being_made_in_that_second_is_waited_for(in_one_second, work):
+    note = next(_tmp(work).glob("*" + stores.PENDING_SUFFIX))
+    machine, _, own = note.name.split("-")
+    note.rename(note.with_name(f"{machine}-{snapshot._in_base_36(os.getpid())}-{own}"))
+    told = _chartbook(in_one_second, "restore")
+    assert told.exit_code == 1 and "is being made now" in " ".join(told.output.split()), told.output
+    assert not (in_one_second / "_o" / "m.bin").exists()

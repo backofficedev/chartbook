@@ -10,7 +10,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import built, config, snapshot, standins, tomlfile
+from chartbook import built, config, missing, snapshot, standins, tomlfile
 from chartbook.cli import main
 from chartbook.store import default_store
 from tests.test_lock_by_kind import _git
@@ -317,8 +317,11 @@ class TestTheStoreIsAway:
         for command in ("run", "restore"):
             told = _chartbook(folder, command)
             said = " ".join(told.output.split())
-            assert told.exit_code == 1 and "there is no store at" in said and "make that folder first" in said, told.output
-            assert ("a slip in CHARTBOOK_STORE" in said) == (named_in == "environment"), told.output
+            assert told.exit_code == 1 and "No store is at" in said and "make its folder first:" in said, told.output
+            assert ("which CHARTBOOK_STORE names" in said) == (named_in == "environment"), told.output
+            # Each thing to type is alone on its line: the folder of a new store, and the build that goes on without it
+            typed = [line for line in told.output.splitlines() if line.startswith("  ")]
+            assert typed[0] == f"  {missing.make_folder_line(work / name)}" and typed[1].startswith("  chartbook run --remake"), told.output
         assert not (folder / "_o" / "m.bin").exists() and not (work / name).exists()
         # What it says to do works: the folder of a new store, or the word that it is to be made again
         assert _chartbook(folder, "run", "--remake").exit_code == 0
@@ -378,7 +381,7 @@ class TestTheStoreIsAway:
         subprocess.run(["cmd", "/c", "mklink", "/J", str(work / "real" / "store"), str(work / "drive")], check=True, capture_output=True)
         (work / "drive").rmdir()
         told = _chartbook(folder, "restore")
-        assert told.exit_code == 1 and "there is no store at" in " ".join(told.output.split()), told.output
+        assert told.exit_code == 1 and "No store is at" in " ".join(told.output.split()), told.output
 
     def test_chartbooks_own_place_with_no_store_yet_stops_nothing(self, work, monkeypatch):
         """Nobody named it: a new computer, and the first build of a kept output."""

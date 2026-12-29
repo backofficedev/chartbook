@@ -6423,7 +6423,10 @@ def restore_command(names, project_dir):
     said, and the command exits 0, so that CI may run it before every
     build. Where the store named by CHARTBOOK_STORE, the settings or the
     catalog is not there and a kept output is missing, it exits 1: for a
-    new store, make its folder first. The snapshots are found through the
+    new store, make its folder first, with the line it prints. It exits 1
+    too where a snapshot with no record may hold the output, and where the
+    store's folder is empty after this project's snapshots went there (a
+    drive that is not mounted). The snapshots are found through the
     commits the clone has: a
     shallow clone (CI's `fetch-depth: 1`) needs `git fetch --unshallow`
     first, which the command says.
@@ -8398,8 +8401,13 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
             others = [entry.store for entry in there if entry is not at]  # their notes count too
             plans.append(_StorePlan(at, lock.plan_gc(at.store, others=others, hashed=True, **how)))
     except (StoreError, lock.LockError, ValueError, OSError) as error:
-        _say.error(_said(error))
-        click.echo("Nothing was moved.", err=True)
+        said = _said(error)
+        if snapshots.IN_ANOTHERS_FOLDER in said:
+            # A pipeline's folder under a second name of a sync's stops this for every pipeline: `store verify` has what to do
+            _say.error(_say.then(f"{said.rstrip('.')}.\nNothing was moved. If a sync gave that folder its name, this says where its contents belong:", "chartbook store verify"))
+        else:
+            _say.error(said)
+            click.echo("Nothing was moved.", err=True)
         raise SystemExit(1)
 
     def found(**did) -> None:

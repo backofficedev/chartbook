@@ -215,16 +215,41 @@ class LinkToNothing(FileNotFoundError):
         )
 
 
-def not_there(path: Union[str, Path], error: FileNotFoundError) -> FileNotFoundError:
+#: What Windows says of a link that it cannot follow to any file, where it does not say that there is no such file:
+#: that the name is wrong (123), as of a link written with ``/`` (by Git Bash, by WSL, or unpacked from an archive made
+#: elsewhere), and that the name cannot be resolved (1921), as of links that lead to each other.
+_WINDOWS_FOLLOWS_TO_NOTHING = (123, 1921)
+
+
+def _says_nothing_is_there(error: OSError) -> bool:
+    """Whether an error of reading a file says that no file is at its name, and not that one is there and may not be read, or is no file to read."""
+    return (
+        isinstance(error, (FileNotFoundError, NotADirectoryError))
+        or error.errno == errno.ELOOP
+        or getattr(error, "winerror", None) in _WINDOWS_FOLLOWS_TO_NOTHING
+    )
+
+
+def not_there(path: Union[str, Path], error: OSError) -> OSError:
     """The error of a file that could not be read because it is not there, which says so where *path* is a link to nothing.
 
     The system names the file the link leads to, or the link, and not that
-    it is a link: neither says which output holds it, nor what to do.
+    it is a link: neither says which output holds it, nor what to do. And
+    Windows says of a link written with ``/`` that the name is wrong, which
+    is no ``FileNotFoundError``: so the path is asked whether it is a link
+    that leads to nothing, whatever the error is called.
+
+    :param error: What reading the file raised. It is given back as it is
+        where *path* is no link, or the link leads to something, or the
+        error says something else than that nothing is there (a file that
+        may not be read, a pipe).
     """
     try:
         leads_to = os.readlink(path)
     except (OSError, ValueError):
         return error  # no link: the file itself is not there
+    if not _says_nothing_is_there(error) or (not isinstance(error, FileNotFoundError) and os.path.exists(path)):
+        return error
     if os.name == "nt" and leads_to.startswith("\\\\?\\"):
         leads_to = leads_to[4:]
     return LinkToNothing(path, leads_to)
@@ -240,7 +265,7 @@ def _file_hex(path: Path) -> str:
         with open(path, "rb", opener=jsonfile.regular) as f:
             while chunk := f.read(_CHUNK_SIZE):
                 digest.update(chunk)
-    except FileNotFoundError as error:
+    except OSError as error:
         raise not_there(path, error) from None
     return digest.hexdigest()
 
@@ -284,7 +309,7 @@ class HashCache:
         key = os.path.abspath(path)
         try:
             stat = path.stat()
-        except FileNotFoundError as error:
+        except OSError as error:
             raise not_there(path, error) from None
         stamp = [stat.st_mtime_ns, stat.st_size]
         entry = self._known.get(key)
