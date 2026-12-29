@@ -2579,7 +2579,7 @@ def _this_folders(kind, project_dir=None):
     :returns: The pipeline's ID and its records, or None.
     """
     from chartbook import hashing
-    from chartbook.errors import ManifestNotFoundError
+    from chartbook.errors import ManifestNoFileError, ManifestNotFoundError
     from chartbook.identity import plain_line
     from chartbook.manifest import load_manifest
     from chartbook.refs import KIND_TABLES
@@ -2588,6 +2588,9 @@ def _this_folders(kind, project_dir=None):
     if project_dir is None:
         try:
             find_manifest_dir()
+        except ManifestNoFileError as error:
+            # A project's folder with its chartbook.toml damaged: its own are not left out without a word
+            raise click.ClickException(_said(error)) from None
         except (ManifestNotFoundError, OSError):
             return None
     base = _enclosing_project(project_dir, say=False)
@@ -2643,7 +2646,10 @@ def _list_assets(ctx, kind, project_dir=None) -> None:
         if here is None:
             _say_nothing_listed(manifest, f"{kind}s")
         else:
-            click.echo(f"No {kind}s in {_printable(own_id)} ({THIS_FOLDER})" + (" or in the catalog." if manifest is not None else "."))
+            # Stores that are away, or records that cannot be read, may have some: it is not said that the catalog has none
+            partly = manifest is not None and _not_all_read(manifest.get("stores"), (manifest.get("_snapshots") or ((), ()))[1])
+            rest = "" if manifest is None else " or in what could be read of your stores" if partly else " or in the catalog"
+            click.echo(f"No {kind}s in {_printable(own_id)} ({THIS_FOLDER}){rest}.")
     for line in _table(assets, indent=0, titles=1):
         click.echo(line)
     for pipeline_id, (_, _, more) in listed.items():
@@ -10280,9 +10286,11 @@ def _others_in_the_catalog() -> tuple:
     store cannot be read, the answer is of the project alone, and says so.
 
     :returns: The catalog's path, or None and why it was not read; and a
-        :class:`chartbook.audit.Elsewhere` for each pipeline.
+        :class:`chartbook.audit.Elsewhere` for each pipeline, which says
+        why where its newest snapshot has no index that can be read.
     """
     from chartbook import audit as audit_mod
+    from chartbook import snapshot
     from chartbook.manifest import load_manifest
     from chartbook.store import StoreError
 
@@ -10291,6 +10299,13 @@ def _others_in_the_catalog() -> tuple:
     except click.ClickException as error:
         return None, f"the settings that name the catalog are faulty ({error.message})", []
     if path is None:
+        import os
+
+        from chartbook.config import get_global_catalog_path
+
+        place = get_global_catalog_path()
+        if os.path.lexists(place):  # a folder in its place, or a file that may not be read: not "none yet"
+            return None, f"{_near(place)} is no file that can be read", []
         return None, "there is no catalog on this computer yet", []
     found = []
     try:
@@ -10303,10 +10318,10 @@ def _others_in_the_catalog() -> tuple:
                 if taken is None:
                     continue
                 records, why = _index_once(taken, store)
-                if why:
-                    _say.note(f"{pipeline_id} is not looked at: the index of its newest snapshot ({taken.commit[:7]}) {why}.")
-                    continue
-                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, store.name_of(taken.path) if hasattr(store, "name_of") else None, records))
+                name = store.name_of(taken.path) if hasattr(store, "name_of") else None
+                if why == snapshot.INDEX_NOT_READ:
+                    why += f" in store {name or _said(store)}"  # as `chartbook ls` says it: which store to look at
+                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, name, () if why else records, why or ""))
     except (StoreError, ValueError, OSError) as error:
         return None, f"the catalog {_near(path)} cannot be read ({_said(error)})", []
     return path, "", found
@@ -10341,8 +10356,7 @@ def _audit_command_body(
             raise click.ClickException(_said(error)) from None
         imp.catalog, imp.catalog_not_read = str(catalog) if catalog is not None else None, not_read
         if _answer:
-            if catalog is None:
-                _answer.warn([f"Other pipelines were not looked at: {not_read}."])
+            _answer.warn([f"Other pipelines were not looked at: {not_read}."] if catalog is None else imp.not_looked_at)
             _answer.impact(imp.to_dict(), base)
         else:
             click.echo(audit_mod.format_impact_report(imp))

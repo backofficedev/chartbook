@@ -91,9 +91,14 @@ class TestItIsTrue:
 
     @staticmethod
     def _nothing_yet_is_not_said(computer) -> None:
-        for args in ("ls", "ls pipelines", "ls dataframes", "ls versions"):
+        for args in ("ls", "ls pipelines", "ls versions"):
             said = _typed(computer, args)
             assert " in what could be read of your stores.\n" in said and "Warning: " in said and " yet." not in said, said
+        # A kind's list has this folder's own, which no store holds: beside them the warning; and with none of its own, the same words as the rest
+        said = _typed(computer, "ls dataframes")
+        assert said.endswith("   this folder\n") and "Warning: " in said and " yet." not in said and " the catalog" not in said, said
+        said = _typed(computer, "ls charts", where="up")
+        assert "No charts in acme/up (this folder) or in what could be read of your stores.\n" in said and "Warning: " in said, said
 
     def test_a_manifest_that_cannot_be_read_is_named_as_every_command_names_it(self, computer):
         (computer.study / "chartbook.toml").write_text("[project\n", encoding="utf-8")

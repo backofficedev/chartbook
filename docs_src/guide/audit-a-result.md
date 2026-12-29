@@ -93,7 +93,7 @@ In the catalog, 7 assets of 1 other pipeline depend on it, by the newest snapsho
 What a pipeline changed since its snapshot is not known here, nor what its paper cites.
 ```
 
-That second part is as old as each pipeline's newest snapshot, and says which one. A project that has changed since and made no snapshot is known as it was. A paper is in no snapshot, so the citations in another pipeline's paper are listed only by `chartbook audit --impact` in that pipeline's own project. Where there is no catalog, or it cannot be read, the answer is of this project alone and its last line says so. With `--json`, each asset of another pipeline has the `snapshot` it is known from.
+That second part is as old as each pipeline's newest snapshot, and says which one. A project that has changed since and made no snapshot is known as it was. A paper is in no snapshot, so the citations in another pipeline's paper are listed only by `chartbook audit --impact` in that pipeline's own project. Where there is no catalog, or it cannot be read, the answer is of this project alone and its last line says so. A pipeline whose newest snapshot has no index that can be read is named as not looked at, with the store it is in. With `--json`, each asset of another pipeline has the `snapshot` it is known from.
 
 ## 4. Trace upstream pins with `chartbook lineage`
 

@@ -88,10 +88,31 @@ class TestWhatIsNotKnownIsNotClaimed:
         ran = _impact(chain.curve, "claim/level", "--json")
         assert answer(ran)["catalog"] is None and "Other pipelines were not looked at" in ran.stdout
 
+    def test_a_folder_where_the_catalog_is_kept_is_not_no_catalog_yet(self, chain):
+        catalog = Path(os.environ["HOME"]) / ".chartbook" / "catalog.toml"
+        catalog.unlink()
+        catalog.mkdir()
+        said = _impact(chain.curve, "claim/level").stdout.splitlines()
+        assert said[1].startswith("Other pipelines were not looked at: ") and said[1].endswith("catalog.toml is no file that can be read."), said
+
     def test_a_catalog_that_cannot_be_read_does_not_stop_the_projects_answer(self, chain):
         (Path(os.environ["HOME"]) / ".chartbook" / "catalog.toml").write_text("[stores\n", encoding="utf-8")
         said = _impact(chain.forecasts, "acme/curve:dataframe/yields").stdout.splitlines()
         assert said[0] == "2 assets depend on acme/curve:dataframe/yields:" and said[3].startswith("Other pipelines were not looked at: the catalog ")
+
+    def test_a_pipeline_whose_index_cannot_be_read_is_named_in_the_answer(self, chain):
+        """Said on standard output, beside the answer it limits: 'nothing depends on it' of the rest alone would say too much."""
+        store = Path(os.environ["CHARTBOOK_STORE"])
+        (index,) = store.glob("snapshots/acme+outlook/*/_chartbook/index.json")
+        index.parent.chmod(0o755)
+        index.rename(index.with_name("away.json"))
+        ran = _impact(chain.curve, "claim/level")
+        said = ran.stdout.splitlines()
+        assert said[1] == "In the catalog, nothing of the other pipeline depends on it, by the newest snapshot."
+        assert said[2].startswith("acme/outlook was not looked at: the index of its newest snapshot (")
+        assert said[2].endswith(") cannot be read here now in store default."), "which store to look at, as `chartbook ls` says it"
+        warned = _impact(chain.curve, "claim/level", "--json")
+        assert answer(warned)["pipeline_count"] == 1 and "acme/outlook was not looked at" in warned.stdout
 
     def test_a_catalog_with_no_other_pipeline(self, tmp_path):
         from tests.three_pipelines import CURVE, _git, _text

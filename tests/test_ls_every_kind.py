@@ -90,6 +90,13 @@ class TestInAProject:
     def test_a_project_with_none_says_so_for_both_places(self, chain):
         assert cli("ls", "files", folder=chain.curve).stdout == "No files in acme/curve (this folder) or in the catalog.\n"
 
+    def test_a_chartbook_toml_that_is_a_folder_is_said(self, chain):
+        """The catalog's alone, with no word, said that the folder's own were as its snapshot has them."""
+        (chain.curve / "chartbook.toml").unlink()
+        (chain.curve / "chartbook.toml").mkdir()
+        listed = cli("ls", "claims", folder=chain.curve)
+        assert listed.exit_code == 1 and "chartbook.toml is a folder, not a file." in listed.output, listed.output
+
     def test_json_says_which_are_the_folders(self, chain):
         found = answer(cli("ls", "claims", "--json", folder=chain.outlook))
         assert found["pipeline"] == "acme/outlook"

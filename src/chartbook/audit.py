@@ -685,6 +685,8 @@ class ImpactReport:
     catalog_not_read: str = ""
     #: How many other pipelines of the catalog were looked at
     pipelines_read: int = 0
+    #: The pipelines of the catalog that could not be looked at, a sentence each that says why
+    not_looked_at: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -696,6 +698,7 @@ class ImpactReport:
             "catalog": self.catalog,
             "catalog_not_read": self.catalog_not_read,
             "pipelines_read": self.pipelines_read,
+            "not_looked_at": list(self.not_looked_at),
         }
 
 
@@ -708,6 +711,8 @@ class Elsewhere:
     made_at: str
     store: Optional[str]
     records: Sequence[Any]
+    #: Why its index was not read, in words that end a sentence: its records are then none, and the answer names it
+    not_read: str = ""
 
 
 def _add_reverse_edges(records: Iterable[Any], into: dict[str, list[tuple[str, str]]], named=None) -> None:
@@ -2101,9 +2106,12 @@ def impact_analysis(
 
     known_from: dict[str, Elsewhere] = {}
     kind_elsewhere: dict[str, str] = {}
-    pipelines_read = 0
+    pipelines_read, not_looked_at = 0, []
     for other in elsewhere:
         if other.pipeline == root_id:
+            continue
+        if other.not_read:
+            not_looked_at.append(f"{_say.printable(other.pipeline)} was not looked at: the index of its newest snapshot ({other.commit[:7]}) {other.not_read}.")
             continue
         pipelines_read += 1
         own = [
@@ -2198,6 +2206,7 @@ def impact_analysis(
         impacted_tex=impacted_tex,
         depth_capped=depth_capped,
         pipelines_read=pipelines_read,
+        not_looked_at=not_looked_at,
     )
 
 
@@ -2395,7 +2404,7 @@ def format_impact_report(report: ImpactReport) -> str:
     if report.catalog is None:
         lines.append(f"Other pipelines were not looked at: {report.catalog_not_read or 'no catalog was read'}.")
     elif not report.pipelines_read:
-        lines.append("The catalog has no other pipeline.")
+        lines += report.not_looked_at or ["The catalog has no other pipeline."]
     else:
         limits = "What a pipeline changed since its snapshot is not known here, nor what its paper cites."
         if not elsewhere:
@@ -2410,7 +2419,7 @@ def format_impact_report(report: ImpactReport) -> str:
             for pipeline, commit, made_at in sorted(snapshots):
                 lines.append(f"  {pipeline} at {commit[:7]}, made {_say.when(made_at)}")
                 lines += rows([item for item in elsewhere if item["snapshot"]["pipeline"] == pipeline], 4)
-        lines.append(limits)
+        lines += [*report.not_looked_at, limits]
     if report.depth_capped:
         lines.append(f"What is more than {DEEPEST} steps away was not looked for.")
     return "\n".join(lines)
