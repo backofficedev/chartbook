@@ -37,7 +37,12 @@ export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: b
           ) : (
             <span>{r.frequency}</span>
           )}
-          <span className="tnum shrink-0">{fmtDate(r.location?.modified_at, { month: "short", year: "numeric" })}</span>
+          {/* when the chart's file was last written, and said to be that: alone, a month read as where the data ends */}
+          {r.location?.modified_at && (
+            <span className="tnum shrink-0" title={`The chart was last made ${fmtDateTime(r.location.modified_at)}`}>
+              Updated {fmtDate(r.location.modified_at, { month: "short", year: "numeric" })}
+            </span>
+          )}
         </div>
       </div>
     </RecLink>

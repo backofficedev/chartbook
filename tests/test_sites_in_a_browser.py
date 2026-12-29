@@ -213,6 +213,11 @@ def found(tmp_path_factory):
         pl.DataFrame({"at": late, "x": [1, 2]}).write_parquet(folder / "trades.parquet")
         end = pl.Series("at", ["2025-01-31T23:30:00-0500"]).str.to_datetime(time_zone="America/New_York")
         pl.DataFrame({"at": end}).write_parquet(folder / "january.parquet")
+        weeks = pl.date_range(pl.date(2015, 1, 1), pl.date(2021, 1, 1), "1w", eager=True)
+        pl.DataFrame({"date": weeks, **{name: [((7 * i + at) % 13) / 4 for i in range(len(weeks))] for at, name in enumerate(LONG_COLUMNS)}}).write_parquet(folder / "weekly.parquet")
+        (folder / "band.toml").write_text('width = {value = 0.4, unit = "pct"}\n', encoding="utf-8")
+        (folder / "summary.csv").write_text("horizon,width\n20,0.4\n", encoding="utf-8")
+        (folder / "fit.bin").write_bytes(b"fit")
         go.Figure(go.Pie(labels=["a", "b"], values=[1, 2])).write_html(folder / "pie.html", include_plotlyjs="directory")
         new = nbformat.v4
         nbformat.write(new.new_notebook(cells=[new.new_code_cell("fit()", execution_count=1, outputs=[new.new_output("stream", name="stderr", text="\r  0%| | 0/2\r 50%|# | 1/2\r100%|##| 2/2\n")])]), folder / "bar.ipynb")
@@ -226,13 +231,27 @@ def found(tmp_path_factory):
         (folder / "chartbook.toml").write_text(
             '[project]\nid = "acme/found"\n[scripts]\nbuild = "echo built"\n[dataframes.races]\npath = "./races.parquet"\ndate_col = "season"\n'
             '[dataframes.trades]\npath = "./trades.parquet"\ndate_col = "at"\n[dataframes.january]\npath = "./january.parquet"\ndate_col = "at"\n'
-            '[charts.pie]\npath = "./pie.html"\n[tables.picture]\npath = "./pic.png"\n[notes.front]\npath = "./front.md"\n[notebooks.bar]\npath = "./bar.ipynb"\n', encoding="utf-8")
+            '[dataframes.weekly]\npath = "./weekly.parquet"\ndate_col = "date"\n'
+            + "".join(f'[dataframes.weekly.series.{name}]\nunit = "percent per year"\ndescription = "{DESCRIBED}"\n' for name in LONG_COLUMNS) +
+            # dataframe -> claim and model -> table -> chart: four columns of the lineage, and something that rests on each
+            '[models.fit]\npath = "./fit.bin"\ndepends_on = ["dataframe/races"]\n'
+            f'[claims.forecast_band]\nname = "{BAND}"\nbody = "It is [0.4](#width) wide."\ndata_path = "./band.toml"\ndepends_on = ["dataframe/races"]\n'
+            '[tables.summary]\npath = "./summary.csv"\nkey_col = "horizon"\ndepends_on = ["claim/forecast_band", "model/fit"]\n'
+            '[charts.pie]\npath = "./pie.html"\ndepends_on = ["table/summary"]\n[tables.picture]\npath = "./pic.png"\n[notes.front]\npath = "./front.md"\n[notebooks.bar]\npath = "./bar.ipynb"\n', encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
         _commit(folder, "first")
+        _chartbook(folder, "review add claim/forecast_band --set reviewer=ann --set verdict=approved")
+        _commit(folder, "reviewed")
         _chartbook(folder, "docs build")
         _chartbook(folder, "run --snapshot")
         _chartbook(folder, "catalog build")
         yield {"own": folder / "docs", "catalog": Path.home() / ".chartbook" / "docs"}
+
+
+BAND = "A band around the twenty-day forecast"
+LONG_COLUMNS = ["treasury_yield_10_year_constant_maturity", "treasury_yield_2_year_constant_maturity", "term_spread_10y_minus_2y"]
+DESCRIBED = "The constant maturity yield, as published in the release, averaged over the business days of each week and not seasonally adjusted."
+
 
 
 FOUND = {
@@ -245,6 +264,8 @@ FOUND = {
     "a link to a folder": ("own", "/p/acme--found?tab=readme", "() => !/src|gone/.test([...document.querySelectorAll('main .prose-cb a')].map((a) => a.getAttribute('href')))"),
     "a progress bar": ("own", "/p/acme--found/notebook/bar", "() => !/0\\/2/.test(document.querySelector('main').innerText)"),
     "a note's front matter": ("own", "/p/acme--found/note/front", "() => !/My title/.test(document.querySelector('main .prose-cb').innerText)"),
+    # a month alone read as where the chart's data ends
+    "a chart card says what its date is": ("own", "/charts", "() => /Updated \\w{3} \\d{4}/.test(document.querySelector('main a[href$=\"/chart/pie\"]').innerText)"),
 }
 
 
