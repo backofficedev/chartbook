@@ -368,6 +368,9 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             canonical = named_in_a_catalog(pipeline.get("dependencies", []))
             hub["inputs"] = [canonical(v) for v in (hub.get("inputs") or [])]
             hub["pinned_inputs"] = {canonical(k): v for k, v in (hub.get("pinned_inputs") or {}).items()}
+            if hub.get("links_out"):
+                # A link is written by the dependency's key too (`cb:r:claim/band#low`): the part after # is not of the name
+                hub["links_out"] = [canonical(whole) + mark + part for whole, mark, part in (v.partition("#") for v in hub["links_out"])]
             hub.pop("trained_from", None)  # computed from verified snapshot identities below
             records.append(hub)
 

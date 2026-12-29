@@ -215,3 +215,54 @@ class TestTheSameLinesAsTheCatalogsSite:
     def test_the_site_and_the_audit_name_inputs_with_one_function(self):
         source = Path(hubs.__file__).read_text(encoding="utf-8") + Path(audit.__file__).read_text(encoding="utf-8")
         assert source.count("named_in_a_catalog(") == 3, "the catalog's records and `audit --impact` each call it once, and it is defined once"
+
+
+class TestAPipelineKnownByAnotherName:
+    """``chartbook add acme/curve --as c`` writes ``"c" = { id = "acme/curve" }``: the project's assets name what they rest on as ``c:KIND/NAME``."""
+
+    @pytest.fixture
+    def desk(self, chain, tmp_path):
+        folder = tmp_path.resolve() / "desk"
+        _write_toml(folder / "chartbook.toml", {
+            "project": {"id": "acme/desk", "name": "Desk"},
+            "dependencies": {"c": {"id": "acme/curve"}},
+            "tables": {"sheet": {"name": "Desk sheet", "path": "tables/sheet.toml", "depends_on": ["c:dataframe/yields"]}},
+            "notes": {"view": {"name": "Desk view", "path": "notes/view.md"}},
+        })
+        for name, text in {"tables/sheet.toml": "[h20]\nrmse = 1.0\n", "notes/view.md": "# View\n\nSee [the level](cb:c:claim/level).\n", "README.md": "# desk\n"}.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(text, encoding="utf-8", newline="\n")
+        from tests.test_claims_lock import _git
+
+        _git(folder, "init", "--quiet", "-b", "main")
+        pinned = cli("lock", "inputs", "--project-dir", folder)
+        assert pinned.exit_code == 0, pinned.output
+        snapshot(folder, "First")
+        return folder
+
+    def test_what_it_makes_from_the_data_is_named_to_the_datas_owner(self, chain, desk):
+        """It said that nothing of that pipeline depends on the dataframe: its owner would have changed it."""
+        said = _impact(chain.curve, "dataframe/yields").stdout
+        assert "\n  acme/desk at " in said and "\n    acme/desk:table/sheet\n" in said, said
+        found = answer(_impact(chain.curve, "dataframe/yields", "--json"))
+        assert "acme/desk:table/sheet" in [one["id"] for one in found["assets"]]
+        # And from any folder, by the full ID
+        assert "acme/desk:table/sheet" in _impact(chain.outside, "acme/curve:dataframe/yields").stdout
+
+    def test_a_link_by_that_name_is_a_link_to_the_asset(self, chain, desk):
+        said = _impact(chain.curve, "claim/level").stdout
+        assert "acme/desk:note/view" in said and "by a link" in said, said
+
+    def test_the_catalogs_site_names_its_links_by_the_id_too(self, chain, desk, shell_in_other_processes):
+        """The site finds a linked asset by its ID: a note's link written `c:claim/level` led to no record, so the note's cited numbers were not listed."""
+        import json
+
+        from tests.fixtures import use_site
+
+        use_site(writer="react")
+        built = cli("catalog", "build", folder=chain.outside)
+        assert built.exit_code == 0, built.output
+        said = (Path.home() / ".chartbook" / "docs" / "site.js").read_text(encoding="utf-8")
+        pages = {record["id"]: record for record in json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))["records"]}
+        assert pages["acme/desk:note/view"]["links_out"] == ["acme/curve:claim/level"]
+        assert pages["acme/desk:table/sheet"]["inputs"] == ["acme/curve:yields"]
