@@ -51,8 +51,11 @@ _INLINE_CODE_RE = re.compile(r"(`+)(?!`)([^\n]*?)\1(?!`)")
 _COMMENT_OR_CODE_RE = re.compile(_COMMENT_RE.pattern + "|" + _INLINE_CODE_RE.pattern, re.S)
 _DISPLAY_MATH_RE = re.compile(r"(?<!\\)\$\$.*?(?<!\\)\$\$", re.S)
 # Pandoc's rule: a closing ``$`` is never followed by a digit, so ``$5 ... [$9.9B](#a)`` is two
-# dollar amounts, not math (blanking it would hide the link from the check)
-_INLINE_MATH_RE = re.compile(r"(?<!\\)(?<!\$)\$(?!\$)(?!\s)([^\n$]*?(?<!\s)(?<!\\))\$(?!\$)(?!\d)")
+# dollar amounts, not math (blanking it would hide the link from the check). Nor does math begin with a linked
+# number: ``$[31.20](cb:a#x)/$[30.10](cb:a#y)``, and two such cells of a table, are amounts too
+_INLINE_MATH_RE = re.compile(
+    r"(?<!\\)(?<!\$)\$(?!\$)(?!\s)(?!\[[^\]\n]*\]\(\s*<?(?:cb:|\\?\#)|<a\s)([^\n$]*?(?<!\s)(?<!\\))\$(?!\$)(?!\d)"
+)
 
 # Span-level Markdown link patterns over the blanked mirror
 #: A link's label: brackets in it are balanced, one level deep ([the [10y] data](cb:x)), as CommonMark allows
