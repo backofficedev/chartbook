@@ -290,9 +290,9 @@ def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) 
 
 #: Why a chart is not drawn in a site made from a store, as the React site says it (``web/src/exhibit.ts``), by what it is
 WITHHELD = {
-    "svg": "This chart is an SVG file, which can hold a script, so a site made from a store does not show it.",
+    "svg": "This chart is an SVG file, which can hold a script, so a site made from a store, or from a folder that is not trusted, does not show it.",
     "scripts": (
-        "This chart is drawn by scripts that are not in its file, which a site made from a store does not run. A file with "
+        "This chart is drawn by scripts that are not in its file, which a site made from a store, or from a folder that is not trusted, does not run. A file with "
         'its scripts in it is shown (from Plotly: write_html("x.html"); from Altair: chart.save("x.html", inline=True)).'
     ),
 }

@@ -218,7 +218,13 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
-- On Windows, the file that something is wrong in is named in one way, `notes/outlook.md`. The line of a problem whose line number is not known had `notes\outlook.md`, beside a last line with `notes/outlook.md`.
+- **`chartbook docs build` in a clone that you have not trusted yet says how to build it.** It said of each chart and dataframe "not built in this version", on the page too, and of a missing file "This version's snapshot does not hold them", with nothing to type: it took the folder for a version from a store. A chart that such a site leaves out, an SVG file, says that the folder is not trusted.
+- **A missing file of a table is named as `chartbook.toml` has it:** `tables.fit.path`, `tables.fit.docs_path`. `chartbook docs build` said `table.fit` and `table_docs.fit`; so for a table's data and for a preview.
+- **More numbers linked to a claim are checked.** `chartbook run --check` and `chartbook audit` passed over a linked number in a notebook of the site folder, in a table that is a Markdown file, in Markdown that a notebook's cell printed, in the title of an admonition or a table, and where the address stands on the line after the bracket.
+- **A link written as a reference, `[4.26%][peak]`, leads to its claim on a Sphinx site.** It led nowhere.
+- **`chartbook docs build --publish-dir` is gone (breaking for a script that has it).** It did nothing. `chartbook publish --publish-dir` is the one that stages files.
+- **`--auditor-opt` for an auditor that is not run is refused,** with the `--auditor` to add. It was passed over without a word.
+- On Windows, a file of the project is named in one way in every message, `notes/outlook.md`. Some had `notes\outlook.md`, beside a last line with `notes/outlook.md`.
 - **A review of a dependency that nothing pins is not called out of date.** With no `chartbook.lock`, `chartbook audit` said of each review of a dependency's claim that its numbers `changed since`, though it had nothing to compare them with. It says that the review cannot be checked until the claim is built or pinned, and counts it as neither held nor out of date.
 - **A section listed in `tex_files` beside its paper is read as the paper reads it.** A paper that reads its sections in by a macro of its own (`\sect{results}`) needs each listed; one with `\input{tables/low}`, named from the paper's folder, failed on a file that is there.
 - **`--json` gives the place of a wrong number in an HTML link,** and in a text that `chartbook.toml` or a notebook writes with escapes: `position` was in the link's address where the address had the same digits, or was null.
