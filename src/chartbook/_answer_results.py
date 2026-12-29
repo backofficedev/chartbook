@@ -184,6 +184,19 @@ class Results:
             citations=wrong + checked, tex_files=[Path(one) for one in read], appendices=[Path(one) for one in appendices],
         )
 
+    def unlinked(self, report) -> None:
+        """``claims unlinked``: each number typed without a link, with the citation it sits beside."""
+        self.give(
+            unlinked=[{
+                "file": Path(one.file), "line": one.line, "position": one.position, "section": one.table, "typed": one.typed,
+                "beside": None if one.beside is None else {
+                    "ref": one.beside.ref, "cited": one.beside.written, "file": Path(one.beside.file), "line": one.beside.line,
+                    "stored_value": one.beside.stored_value, "stored_unit": one.beside.stored_unit, "as_cited": one.same,
+                },
+            } for one in report.numbers],
+            read_files=[Path(one) for one in report.files], cited_count=report.cited,
+        )
+
     def impact(self, found: dict, base) -> None:
         """``audit --impact``: what depends on an asset, in the project and then in the other pipelines of the catalog, each with the snapshot it is known from."""
         self.give(

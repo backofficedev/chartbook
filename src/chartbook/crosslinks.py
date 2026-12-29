@@ -734,6 +734,37 @@ def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) ->
     return "".join(kept) + markdown[at:]
 
 
+#: A picture, ``![caption](address)`` or ``![caption][id]``: its caption is read with the picture, and is no sentence of the page
+_PICTURE_RE = re.compile(r"!\[" + _LABEL + r"\](?:\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)|\[[^\]\n]*\])")
+#: An address written out, a tag of HTML, and a line that sets an option of a directive (``:width: 80%``)
+_ADDRESS_RE = re.compile(r"(?:https?|ftp)://[^\s<>\]]+|\bwww\.[^\s<>\]]+|<[A-Za-z/!][^<>\n]*>")
+_OPTION_LINE_RE = re.compile(r"^[ \t]*:[A-Za-z][\w-]*:[^\n]*$", re.M)
+_FRONT_MATTER_RE = re.compile(r"\A---[ \t]*\n.*?\n(?:---|\.\.\.)[ \t]*(?:\n|\Z)", re.S)
+
+
+def prose_alone(markdown: str) -> str:
+    """*markdown*, as long as it was and with its lines where they were, with all but its words blanked.
+
+    Code, comments and mathematics go, as for every reading of a page
+    (:func:`blank_non_prose`), and with them every link and picture, its
+    text and its address, the definition of a reference, an address
+    written out, a tag of HTML, a directive's options and the front
+    matter. What is left is what a person typed as a sentence, a heading
+    or a cell of a table: a number in it is in no link.
+    """
+    text = blank_non_prose(markdown)
+    front = _FRONT_MATTER_RE.match(text)
+    if front is not None:
+        text = _filled(front.group(0), " ") + text[front.end():]
+    names = {found.group("id").strip().lower() for found in _REF_DEF_RE.finditer(text) if not found.group("id").startswith("^")}
+    for pattern in (_PICTURE_RE, _INLINE_LINK_RE, _REF_USE_RE, _AUTOLINK_RE, _ADDRESS_RE, _OPTION_LINE_RE):
+        text = pattern.sub(lambda found: _filled(found.group(0), " "), text)
+    text = _REF_DEF_RE.sub(lambda found: found.group(0) if found.group("id").startswith("^") else _filled(found.group(0), " "), text)
+    if names:  # [label] alone, whose definition is elsewhere on the page
+        text = _REF_SHORTCUT_RE.sub(lambda found: _filled(found.group(0), " ") if found.group("label").strip().lower() in names else found.group(0), text)
+    return text
+
+
 def _tracked_image(state, silent: bool) -> bool:
     """markdown-it's own image rule, noting on each image token where in its inline text it was written."""
     from markdown_it.rules_inline.image import image

@@ -2608,11 +2608,49 @@ def _iffalse_end(text: str, start: int) -> int:
     return len(text)
 
 
-def _blank_tex_non_code(text: str) -> str:
+#: Environments that typeset mathematics, and \begin{tikzpicture} and its kin, which draw: no number in them is one of the prose
+_NOT_PROSE_ENVS = frozenset({
+    "math", "displaymath", "equation", "align", "alignat", "flalign", "gather", "multline", "eqnarray", "split", "subequations",
+    "tikzpicture", "pgfpicture", "axis", "thebibliography", "filecontents",
+})
+#: Commands whose arguments name something, or measure the page, and are no words of the paper: every {...} and [...] after them is passed over
+_NOT_PROSE_COMMANDS = frozenset({
+    "label", "ref", "eqref", "pageref", "autoref", "cref", "Cref", "nameref", "vref", "hyperref", "hypertarget", "hyperlink",
+    "cite", "citep", "citet", "citealp", "citealt", "citeauthor", "citeyear", "parencite", "textcite", "autocite", "footcite", "nocite",
+    "bibliography", "bibliographystyle", "addbibresource", "includegraphics", "graphicspath", "usepackage", "RequirePackage", "documentclass",
+    "vspace", "hspace", "vskip", "hskip", "setlength", "addtolength", "setcounter", "addtocounter", "rule", "fontsize", "linespread",
+    "geometry", "definecolor", "color", "textcolor", "colorbox", "hypersetup", "pagestyle", "pagenumbering", "resizebox", "scalebox",
+    "raisebox", "parbox", "multicolumn", "multirow", "cmidrule", "cline", "captionsetup", "sisetup", "renewcommand", "newcommand",
+    "providecommand", "newenvironment", "renewenvironment", "newtheorem", "DeclareMathOperator", "ensuremath", "cbval", "cbvallink",
+    "cbtable", "cbchart", "cbcheck", "cbchecklink",
+})
+#: Of those, the commands whose last argument is words of the paper all the same: \textcolor{red}{4.26\%}, \multicolumn{2}{c}{4.26\%}
+_LAST_IS_PROSE = {"textcolor": 2, "colorbox": 2, "resizebox": 3, "scalebox": 2, "raisebox": 2, "parbox": 2, "multicolumn": 3, "multirow": 3,
+                  "hyperref": 1, "hyperlink": 2, "hypertarget": 2}
+#: Environments whose first argument says how they are set, and is no prose: \begin{tabular}{p{3.5cm}r}
+_SPEC_ENVS = {"tabular": 1, "tabular*": 2, "tabularx": 2, "tabulary": 2, "longtable": 1, "array": 1, "minipage": 1, "subfigure": 1, "subtable": 1,
+              "wrapfigure": 2, "thebibliography": 1, "multicols": 1, "adjustbox": 1}
+
+
+def tex_prose(text: str) -> str:
+    """*text* with all but the words of the paper blanked, newlines kept, so that each character left stands where it does in the file.
+
+    What LaTeX never typesets goes, as for the checks, and with it
+    mathematics, the preamble, the arguments of commands that name or
+    measure (``\\label``, ``\\ref``, ``\\cite``, ``\\url``,
+    ``\\includegraphics``, ``\\vspace``), and every ``\\cbcheck`` and
+    ``\\cbval``, whose number is a checked one.
+    """
+    return _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"), prose=True)
+
+
+def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
     """*text* with what LaTeX never typesets blanked, newlines kept: comments, ``\\verb`` spans, verbatim environments, ``\\iffalse`` blocks.
 
     A ``%`` after an even number of backslashes begins a comment (``\\\\%``
     is a line break, then one); after an odd number it is a percent sign.
+
+    :param prose: Whether what is typeset and is no words goes too (:func:`tex_prose`).
     """
     out = list(text)
     nesting = _Nesting()
@@ -2623,7 +2661,44 @@ def _blank_tex_non_code(text: str) -> str:
             if out[k] != "\n":
                 out[k] = " "
 
+    def arguments(at: int, most: int = 9, options: bool = True) -> int:
+        """Past the ``[...]`` and, at most *most*, the ``{...}`` that follow a command at *at*."""
+        taken = 0
+        while at < n:
+            after = _skip_ws_and_comments(text, at)
+            if after < n and text[after] == "[" and options:
+                close = text.find("]", after + 1)
+                stop = text.find("\n\n", after)
+                if close == -1 or -1 < stop < close:
+                    break
+                at = close + 1
+            elif after < n and text[after] == "{" and taken < most:
+                group, end = _read_brace_group(text, after)
+                if group is None:
+                    break
+                at, taken = end, taken + 1
+            else:
+                break
+        return at
+
+    def math_end(start: int, closing: str) -> int:
+        """Where the mathematics opened before *start* closes: past *closing*, in its paragraph; -1 where it does not close."""
+        at = start
+        while True:
+            at = text.find(closing, at)
+            if at == -1:
+                return -1
+            if not _is_escaped(text, at) or closing[0] == "\\":
+                return at + len(closing)
+            at += 1
+
     i = 0
+    if prose:
+        # The preamble sets the page and defines macros: none of it is typeset
+        document = re.search(r"\\begin\s*\{\s*document\s*\}", text)
+        if document is not None:
+            blank(0, document.end())
+            i = document.end()
     while i < n:
         ch = text[i]
         if ch == "%" and not _is_escaped(text, i):
@@ -2632,15 +2707,33 @@ def _blank_tex_non_code(text: str) -> str:
             blank(i, end)
             i = end
             continue
+        if prose and ch == "$" and not _is_escaped(text, i):
+            closing = "$$" if text.startswith("$$", i) else "$"
+            end = math_end(i + len(closing), closing)
+            stop = text.find("\n\n", i)
+            if end != -1 and not (closing == "$" and -1 < stop < end):  # a $ that closes nowhere in its paragraph is a sign, and no mathematics
+                blank(i, end)
+                i = end
+                continue
         if ch != "\\":
             nesting.character(ch)
             i += 1
             continue
         if i + 1 < n and text[i + 1] == "\\":
             i += 2
+            if prose:  # \\[1.5ex]: the space after a line, and no words
+                end = arguments(i, most=0)
+                blank(i, end)
+                i = end
             continue
         m = _CONTROL_RE.match(text, i)
         if not m:
+            if prose and text[i + 1:i + 2] in ("(", "["):
+                end = math_end(i + 2, "\\)" if text[i + 1] == "(" else "\\]")
+                if end != -1:
+                    blank(i, end)
+                    i = end
+                    continue
             i += 2
             continue
         cmd, cmd_end = m.group(1), i + len(m.group(0))
@@ -2654,11 +2747,24 @@ def _blank_tex_non_code(text: str) -> str:
             break
         if cmd != "iffalse":  # its block is passed over whole, below
             nesting.command(text, cmd, cmd_end)
+        if prose and (cmd in _DEF_MACROS or cmd in _NAMES_FOLLOW):
+            end = arguments(_after_names(text, cmd, cmd_end))
+            blank(i, end)
+            i = end
+            continue
         if cmd in _NAMES_FOLLOW or cmd in _DEF_MACROS:
             i = _after_names(text, cmd, cmd_end)
             continue
         if cmd in _ADDRESS_MACROS:
-            i = _after_address(text, cmd_end)
+            end = _after_address(text, cmd_end)
+            if prose:
+                blank(i, end)
+            i = end
+            continue
+        if prose and (cmd in _NOT_PROSE_COMMANDS or cmd in _INPUT_MACROS):
+            end = arguments(cmd_end, most=_LAST_IS_PROSE[cmd] - 1) if cmd in _LAST_IS_PROSE else arguments(cmd_end)
+            blank(i, end)
+            i = end
             continue
         if cmd == "iffalse":
             end = _iffalse_end(text, cmd_end)
@@ -2674,6 +2780,23 @@ def _blank_tex_non_code(text: str) -> str:
                 blank(i, end)
                 i = end
                 continue
+            if prose and env_name is not None:
+                name = env_name.strip()
+                if name.rstrip("*") in _NOT_PROSE_ENVS:
+                    found = re.compile(r"\\end\s*\{" + re.escape(name) + r"\}").search(text, after)
+                    end = n if found is None else found.end()
+                    blank(i, end)
+                    i = end
+                    continue
+                end = arguments(after, most=_SPEC_ENVS.get(name, 0))  # \begin{table}[htbp], \begin{tabular}{lrr}
+                blank(i, end)
+                i = end
+                continue
+        if prose and cmd == "end":
+            end = arguments(cmd_end, most=1, options=False)
+            blank(i, end)
+            i = end
+            continue
         i = cmd_end
     return "".join(out)
 

@@ -10386,6 +10386,55 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
         raise SystemExit(1)
 
 
+@claims_group.command("unlinked", short_help="List the numbers typed without a link beside a cited value")
+@click.argument("paths", nargs=-1, type=_Path(exists=True, dir_okay=False))
+@click.option("--all", "every", is_flag=True, default=False, help="List every number typed without a link, beside a cited value or not")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
+def claims_unlinked(paths, every, project_dir):
+    """List the numbers that are typed and not linked, and sit beside a cited value.
+
+    A number is checked only where it is linked. One typed again without
+    its link, in a title or a caption, goes stale unseen. This reads what
+    `chartbook run --check` reads, the claims' text, the notes and pages,
+    and the LaTeX files with what they read in, or only FILE(s), and lists
+    each number that is written as a citation of its file is, or has its
+    unit and is within 5% of its value. A report: it fails nothing.
+    """
+    from chartbook import unlinked
+    from chartbook.manifest import load_manifest
+
+    base = _enclosing_project(project_dir)
+    try:
+        report = unlinked.find(load_manifest(base_dir=base), base, only=[Path(one) for one in paths], every=every)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    if _answer:
+        _answer.unlinked(report)
+        return
+    here = Path.cwd()
+    for one in report.numbers:
+        line = f"{one.where(here)}: {one.typed}"
+        if one.beside is not None:
+            cited = one.beside
+            at = f" on line {cited.line}" if cited.line is not None and cited.file == one.file else ""
+            how = "written as" if one.same else "close to"
+            line += f": {how} {cited.ref}{at}, stored {unlinked.stored_said(cited)}"
+        click.echo(line)
+    files = _counted(len(report.files), "file")
+    beside = sum(1 for one in report.numbers if one.beside is not None)
+    if not report.numbers:
+        what = "no number is typed without a link" if every else "no number typed without a link sits beside a cited value"
+        click.echo(f"None: {what} ({files} read, {_counted(report.cited, 'cited number')}).")
+        return
+    click.echo("")
+    if every:
+        click.echo(f"{_counted(len(report.numbers), 'number')} typed without a link, {beside} beside a cited value ({files} read).")
+    else:
+        click.echo(f"{_counted(beside, 'number')} typed without a link beside a cited value ({files} read, {_counted(report.cited, 'cited number')}).")
+    if beside:
+        click.echo("Where one is the cited value, link it as the citation is linked, and the check holds it to the stored value.")
+
+
 def _audit_command(*arguments):
     """The body of ``chartbook audit`` and ``chartbook claims audit``, read as a check reads: nothing pinned, nothing put in the store."""
     from chartbook.refs import declared_in

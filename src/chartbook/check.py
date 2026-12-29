@@ -23,6 +23,7 @@ import posixpath
 import re
 import warnings
 from dataclasses import dataclass
+from dataclasses import field as _listed
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
@@ -365,6 +366,25 @@ def tex_problem(result) -> "Problem":
 @dataclass(frozen=True)
 class WrongNumber(Problem):
     """A number cited in the text of a page, by a link to its value, that is not the stored one."""
+
+
+@dataclass
+class Reading:
+    """What :func:`check_claims` read as it checked the numbers: each text, and each citation of one value with the value stored for it.
+
+    Given to the check, it is filled as the check reads, so that a report
+    over the same text (:mod:`chartbook.unlinked`) reads what the check
+    reads, and no more.
+    """
+
+    #: Each Markdown text: its file, the table and field it is declared by (as a :class:`Problem` names them), the text, the claim whose body it is
+    pages: list = _listed(default_factory=list)
+    #: Each link to one value that could be loaded: the file, table and field, the link (:class:`chartbook.crosslinks.ProseLink`), the reference in full, the stored value and its unit
+    cited: list = _listed(default_factory=list)
+    #: The LaTeX files read, those read in among them, in reading order
+    tex_files: list = _listed(default_factory=list)
+    #: Each ``\\cbcheck`` of those files (:class:`chartbook.claims.TexCheckResult`)
+    tex_results: list = _listed(default_factory=list)
 
 
 class Recommended(UserWarning):
@@ -2982,8 +3002,11 @@ def check_claims(
     allow_untracked: bool = False,
     tex_warnings: bool = True,
     tex: bool = True,
+    reading: Optional["Reading"] = None,
 ) -> list[Problem]:
     """Validate claims: git-tracked invariant, TOML/CSV payloads & bounds, inline/cross-linked prose values, and ``tex_files``.
+
+    :param reading: Filled with each text and each citation that is read (:class:`Reading`).
 
     :param tex_warnings: Whether what is worth saying of a ``\\cbcheck``
         that holds (stars past p = 0.10) is warned; ``chartbook audit``,
@@ -3202,6 +3225,8 @@ def check_claims(
         *,
         owner_claim: Optional[str] = None,
     ) -> None:
+        if reading is not None:
+            reading.pages.append((source_file, table, field, text, owner_claim))
         for link in crosslinks.extract_links(text, owner_claim=owner_claim):
             if link.error or link.ref is None:
                 continue
@@ -3277,6 +3302,8 @@ def check_claims(
                 continue
             if crosslinks.is_its_own_label(link):
                 continue  # <cb:claim/fit#k10>: the label is the address, and the 10 in it no value
+            if reading is not None:
+                reading.cited.append((source_file, table, field, link, str(qref), cv.value, cv.unit))
             shown = crosslinks.text_shown(link.label)
             match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False)
             if not match.ok:
@@ -3487,7 +3514,11 @@ def check_claims(
                 else:
                     problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             tex_notes: list = []
-            tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes)
+            tex_read: list = []
+            tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes, read=tex_read)
+            if reading is not None:
+                reading.tex_files.extend(tex_read)
+                reading.tex_results.extend(tex_results)
             # An \input not read (an export not written yet, a file outside the project) is no failure: said
             for note in tex_notes if tex_warnings else ():
                 warnings.warn(
