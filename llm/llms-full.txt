@@ -1153,6 +1153,8 @@ Writes follow catalog routing; reads search every store. Dependency entries may 
 
 Claims (`[claims.*]`) are first-class git-committed plain-text empirical assertions (prose, and scalars, vectors and groups in a `data_path` TOML file or an inline `[claims.<name>.data]` table; the sentence itself is `body`, or the file at `body_path`) with dimensional units (`chartbook.units`), universal `cb:<ref>` cross-links with automatic backlinks (`chartbook.crosslinks`), zero-checkout `mode = "results"` dependencies, append-only hash-bound free-form `[[review]]` logs (`chartbook.reviews`), and Layer 1 deterministic pedigree auditing (`chartbook.audit`).
 
+A number in a link's label is checked to the precision written: it is right when the stored value, in the unit written, is within half a unit of the last place written, the half included (`2.67` and `2.68` are both right for `2.675`). A zero keeps the value's sign (`-0.0%` for `-0.04 pct`). Words go outside the brackets: `[4.26%](#y) a year`, `$[1.2](#debt) trillion`; `about 4%`, `4.2–4.3%`, `(0.3)`, `1e-3` and `12/31/2025` are refused, and a label with no digit (`[two](#n)`, `[December](#as_of)`) is not checked. `chartbook run` stops on a number that is not the stored one, `chartbook run --check` and `chartbook claims check-tex` list them, and `chartbook docs build` and `chartbook snapshot` warn of how many there are and go on. The whole list of forms is in `docs_src/reference/claims-and-tables.md`.
+
 ```console
 chartbook ls claims [--project-dir PATH]
 chartbook claims show REF [--project-dir PATH]

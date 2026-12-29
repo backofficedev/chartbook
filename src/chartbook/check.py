@@ -3205,7 +3205,8 @@ def check_claims(
                     )
                 if not res.ok:
                     problems.append(
-                        Problem(
+                        # A number the paper cites that is not a stored one, or what could not be read at all
+                        (WrongNumber if res.hit.problem is None else Problem)(
                             res.hit.file,
                             "tex",
                             f"line {res.hit.line}",
@@ -3218,15 +3219,20 @@ def check_claims(
     return problems
 
 
-def wrong_numbers(manifest: dict, base_dir: Union[str, Path]) -> list[WrongNumber]:
-    """The numbers cited in a pipeline's pages that are not the stored ones, as ``chartbook run --check`` finds them; no other problem, and nothing said."""
+def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = False) -> list[WrongNumber]:
+    """The numbers cited in a pipeline's pages that are not the stored ones, as ``chartbook run --check`` finds them; no other problem, and nothing said.
+
+    :param tex: Whether the paper is read too (``[project] tex_files``, and
+        each ``\\cbcheck`` in them): a site has none of its text, and a
+        snapshot is of the paper as well.
+    """
     from chartbook.refs import declared_in
     from chartbook.resolve import reads_only
 
     base_dir = Path(base_dir).resolve()
     with reads_only(), declared_in(base_dir), warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return [p for p in check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=False) if isinstance(p, WrongNumber)]
+        return [p for p in check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=tex) if isinstance(p, WrongNumber)]
 
 
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:

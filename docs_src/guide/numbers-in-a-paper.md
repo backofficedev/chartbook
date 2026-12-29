@@ -51,6 +51,8 @@ A share stored as `0.05` is checked against `5%` where its unit says so: `claims
 
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
 
+`chartbook snapshot` looks too, and warns: a pipeline with no build script, or one built another way and snapshotted with `--as-is`, never passes `chartbook run`. Each way of writing a number, and what the check makes of it, is in {doc}`../reference/claims-and-tables`.
+
 ```{image} ../_static/screenshots/guide-claim-light.png
 :alt: Claim page showing verified inline numbers linked to their exact stored TOML values and upstream dependencies
 :class: only-light cb-screenshot

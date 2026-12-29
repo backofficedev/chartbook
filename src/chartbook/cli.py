@@ -5337,6 +5337,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     _echo_snapshot(report, folder=project_dir)
     if _answer:
         _answer.snapshotted(report)
+    _warn_of_numbers_not_stored(project_dir, here)
     for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
         click.echo(line, err=True)
     _say_another_repository_claims(report)
@@ -5348,6 +5349,36 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     except Exception:  # noqa: BLE001 - a reminder never fails the command; without an ID, say of the whole store
         which = None
     _remind_of_gc(no_gc_reminder, pipeline=which)
+
+
+def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
+    """Say, in one warning, that the snapshot just made has numbers in its pages or its paper that are not the stored ones.
+
+    `chartbook run` looks after its build, and stops. Nothing else looks
+    before a snapshot of a pipeline with no `build` script, of one built
+    another way (--as-is), or of one whose text changed after its build:
+    the catalog would show the number, and nobody would have been told.
+    """
+    from chartbook.check import display_path, wrong_numbers
+    from chartbook.manifest import load_manifest
+
+    try:
+        folder = Path(project_dir or ".").resolve()
+        wrong = wrong_numbers(load_manifest(folder), folder, tex=True)
+    except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; the snapshot is made
+        return
+    if not wrong:
+        return
+    pages = list(dict.fromkeys(str(display_path(problem.file, folder)) for problem in wrong))
+    one = len(wrong) == 1
+    _say.warning(
+        _say.then(
+            f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if one else 'are'} not the stored "
+            f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written.\n"
+            f"To see {'it' if one else 'each'}:",
+            f"chartbook run --check{here}",
+        )
+    )
 
 
 def _refuse_inside_its_own_build(project_dir, here: str) -> None:

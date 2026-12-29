@@ -1262,13 +1262,11 @@ def check_prose_match(
                 # the suggestion keeps the unit written; a bare number gets the value's
                 expected_display=wanted if parsed.unit is not None or not wanted[-1:].isdigit() else f"{wanted}{unit_hint}",
             )
-    if diff < half_ulp:
+    # Within half a unit of the last place written, the half itself included: at an exact half either
+    # neighbour is one that a program prints. 2.675 is 2.68 by hand and in Excel, and 2.67 from Python's
+    # round() and f"{x:.2f}", from R, Stata and C, which round the binary number that is a hair under it.
+    if diff <= half_ulp:
         return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
-    if diff == half_ulp:
-        r_up = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
-        r_even = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_EVEN)
-        if parsed.value in (r_up, r_even):
-            return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
 
     rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
     unit_hint = f" {disp_unit}" if disp_unit else ""

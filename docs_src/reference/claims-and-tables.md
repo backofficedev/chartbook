@@ -38,6 +38,48 @@ range = { min = 0, max = 25 }
 - `chartbook run --check` lists the numbers that do not match. `chartbook docs build` builds the site all the same, and warns of how many there are.
 - A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
 
+## How a number is written
+
+A written number is right when the stored value, in the unit written, is within half a unit of the last place written: `4.26%`, `4.3%` and `4%` are all right for a stored `4.2568 pct`. A value exactly half way is right both ways, since programs differ on it: for `2.675`, a person and Excel write `2.68`, and Python, R and Stata `2.67`. A zero keeps the sign of the value it rounds: `-0.0%` for `-0.04 pct`.
+
+What `chartbook run --check` makes of each way to write a value in a Markdown link (in `\cbcheck`, `%` is `\%` and `$` is `\$`). "Refused" is a way of writing that is not read, whatever is stored: put the words outside the brackets. "Not checked" has no digit, so only the key is looked for.
+
+| Written | Stored | It is |
+|---|---|---|
+| `4.26%`, `4.26 %`, `4.26 percent`, `4.26 pct`, `4.26 pp`, `4.26 percentage points`, `4.26` | `4.2568 pct` | right |
+| `426 bps`, `426bp`, `426 basis points`, `0.0426 decimal` | `4.2568 pct` | right |
+| `4.36%`, `4.26 bps`, `0.0426`, `$4.26` | `4.2568 pct` | wrong |
+| `4.26 per cent`, `4.26 p.p.`, `4.26% a year`, `about 4.26%`, `>4%`, `4.2–4.3%`, `4.2 to 4.3 percent`, `4.26 ± 0.1` | `4.2568 pct` | refused |
+| `~4%`, `≈4%` | `4.2568 pct` | refused without `?tol=` |
+| `$1.2T`, `$1,200B`, `$1.2 T`, `1.2 USD:T`, `1.2` | `1.2 USD:T` | right |
+| `$1.2`, `$1.2M`, `€1.2T` | `1.2 USD:T` | wrong |
+| `$1.2 trillion`, `$1.2tn`, `1.2 trillion`, `USD 1.2T`, `US$1.2T`, `($1.2T)` | `1.2 USD:T` | refused |
+| `1,234.5`, `1234.5`, `1,234.50`, `1,234`, `1,235` | `1234.5` | right |
+| `1 234,5`, `1.234,5`, `1234,5`, `1 234.5`, `1'234.5` | `1234.5` | refused |
+| `-0.3`, `−0.3`, `- 0.3`, `-0.30` | `-0.3` | right |
+| `0.3`, `+0.3` | `-0.3` | wrong |
+| `(0.3)`, `–0.3`, `-.3` | `-0.3` | refused |
+| `-0.0%`, `-0%` | `-0.04 pct` | right |
+| `0.0%`, `0%` | `-0.04 pct` | wrong |
+| `0.001`, `0.0010`, `0.00` | `0.001` | right |
+| `1e-3`, `.001`, `1×10^-3` | `0.001` | refused |
+| `3`, `3.0`, `3.00` | `3` | right |
+| `2.67`, `2.68`, `2.7`, `3` | `2.675` | right |
+| `2x`, `2×`, `2 times`, `2nd`, `1/2`, `2:1`, `½` | `2` | refused |
+| `two`, `twice`, `the second` | `2` | not checked |
+| `4.3%`, `4.3 bps`, `$4.3B`, `4.3` | `4.3` | right |
+| `5%` | `0.05` | wrong |
+| `5%`, `500 bps`, `0.05` | `0.05 decimal` | right |
+| `December 31, 2025`, `31 December 2025`, `Dec 31, 2025`, `Dec. 31, 2025`, `2025-12-31` | `2025-12-31` | right |
+| `December 2025`, `Dec 2025`, `2025-12`, `Q4 2025`, `2025Q4`, `2025 Q4`, `2025` | `2025-12-31` | right |
+| `December 30, 2025`, `January 2026`, `Q3 2025`, `2026`, `31` | `2025-12-31` | wrong |
+| `12/31/2025`, `31/12/2025`, `31.12.2025`, `December 31st, 2025`, `December 31 2025`, `Q4`, `4Q25`, `FY2025`, `year-end 2025` | `2025-12-31` | refused |
+| `December`, `year end` | `2025-12-31` | not checked |
+| `AR(1)` | `"AR(1)"` | right |
+| `AR(2)`, `1` | `"AR(1)"` | wrong |
+
+A value stored with no unit, as `4.3` is here, is matched as the bare number under any unit written. `[policy.units] require_units = true` (below) refuses a claim or a table without units.
+
 ## Tables: display, data, and `.tex` limits
 
 A table can declare a display file (`path = "./_output/t2.tex"`), structured data in git (`path = "./tables/summary.csv"` or `.toml`), or both (`path` + `data_path` or `[tables.t2.data]`).
@@ -56,7 +98,8 @@ Common regression-table decorations are stripped when parsing `written`:
 
 | Written | Read as |
 |---|---|
-| `.42`, `{-}.42`, `{0.42}`, `\num[round-precision=2]{0.42}` | 0.42, −0.42 |
+| `.42`, `{0.42}`, `\num[round-precision=2]{0.42}` | 0.42 |
+| `{-}.42`, `-.42`, `$-0.42$` | −0.42 |
 | `0.42\sym{***}`, `0.42$^{***}$`, `\mathbf{0.42}^{***}`, `0.42**`, `0.42\tnote{a}`, `.42\dagger` | 0.42 (stars noted) |
 | `(0.08)`, `{(0.08)}`, for a `/se` part | 0.08 |
 
