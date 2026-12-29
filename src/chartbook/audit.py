@@ -1614,6 +1614,25 @@ def _project_relative(path, base: Path) -> str:
         return str(path)
 
 
+def _links_not_read(manifest: dict, base: Path, of_claims: Sequence[Any]) -> list:
+    """The problems of the links in a claim's or a table's own text that name nothing that can be read.
+
+    A kind misspelled (``cb:claims/peak#latest``), a pipeline that is no
+    dependency, a part that is none: ``chartbook run --check`` fails each
+    (:func:`chartbook.check.check_crosslinks`), and the number behind such
+    a link was held to nothing, so the claim's numbers are not known to
+    match. A link to an asset that is not there is left to *of_claims*,
+    the claims' own problems, where they say it as a value that cannot be
+    loaded.
+    """
+    loads = {(one.file, one.table, one.field, one.line, one.text_line) for one in of_claims if one.fault == "load"}
+    return [
+        one for one in check_mod.check_crosslinks(manifest, base)
+        if one.table.partition(".")[0] in ("claims", "tables")
+        and not (one.message.startswith("broken ") and (one.file, one.table, one.field, one.line, one.text_line) in loads)
+    ]
+
+
 def _audit(
     project_dir: Union[str, Path],
     *,
@@ -1763,7 +1782,8 @@ def _audit(
     numbers: list[check_mod.Problem] = []
     if is_pipeline:
         # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
-        for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False):
+        of_claims = check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False)
+        for prob in (*_links_not_read(manifest, base, of_claims), *of_claims):
             # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
             section, _, cname = prob.table.partition(".")
             if section in ("claims", "tables") and cname:
