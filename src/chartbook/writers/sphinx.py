@@ -165,7 +165,7 @@ A version is made by a snapshot. Its name is the start of the model's content ha
 - `{{input}}`: trained with `{{staleness.trained_with[input][:19]}}…`, now `{{staleness.now[input][:19]}}…`
 {% endfor %}
 
-`chartbook run` retrains it.
+`chartbook run` retrains it. One with `keep = true` is left as it is: delete its file and run `chartbook run --remake`.
 {% endif %}
 
 {% if model_files %}

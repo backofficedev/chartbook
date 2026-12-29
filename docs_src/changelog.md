@@ -218,6 +218,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- **What retrains a kept model is said.** Of a model with `keep = true` whose inputs changed, `chartbook run --check` said that `chartbook run` retrains it, and a run leaves it as it is. It says to delete the file and run `chartbook run --remake`, as `chartbook snapshot` does.
 - **A review of a pinned dependency's dataset or model is held to the snapshot that is pinned.** With `[policy.dependencies] reviews = "adopt"`, `chartbook audit` said under each claim made from it that the review "cannot be checked until it is built or pinned", though `chartbook.lock` had it. A definition that its owner has changed since is said to be out of date here too.
 - **A review of a dependency's claim recorded before 0.9.0 has one line to type.** Below the line that records it again, the finding of a `[[policy.reviews]]` rule gave a second one, without the fields that the rule asks for.
 - **The page of a snapshot made before 0.9.0 says of its reviews what the catalog says.** The catalog called a claim "Reviewed", and the snapshot's own page called the same review out of date.
