@@ -2324,18 +2324,6 @@ def _who_writes_it(shown: str) -> str:
     )
 
 
-def _from_here(folder: Path) -> str:
-    """`` --project-dir FOLDER`` for a command to type where the person does not stand in the project's folder; else empty (:func:`chartbook.run.in_its_folder`)."""
-    from chartbook.missing import _quoted
-
-    try:
-        if os.path.samefile(folder, Path.cwd()):
-            return ""
-    except OSError:
-        pass
-    return " --project-dir " + _quoted(folder)
-
-
 #: Why a file that a paper reads in is not there (:attr:`TexNote.cause`): of one file, and of several; and the same once the build has run
 _NOT_WRITTEN = {
     "ignored": ("git ignores and the build has not written yet",) * 2,
@@ -2385,7 +2373,11 @@ def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: 
             said = f"{note.written} names {note.shown}, which {whys[note.cause][0]}, so its citations are unchecked."
         return f"{shown(note.file)}:{note.line}: {said}"
 
-    run = f"chartbook run{_from_here(base)}"
+    run = ""
+    if builds and any(note.unwritten for note in notes):
+        from chartbook.run import in_its_folder
+
+        run = f"chartbook run{in_its_folder(base)}"
     said: list[tuple[str, list[str]]] = []
     told: set[str] = set()
     for note in notes:
