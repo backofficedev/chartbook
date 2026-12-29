@@ -225,7 +225,7 @@ ignored: whoever gathers the pipelines together decides what they must say.
 **Review and unit rules.** `[[policy.reviews]]` says which current reviews a kind of asset needs,
 and `[policy.units] require_units = true` asks for a unit on every numeric claim and table value
 and declared series (a list, `["claims", "tables", "series"]`, picks which). Like a required field,
-a rule a policy writes is a requirement: `chartbook run --check` and `chartbook audit --check` fail
+a rule a policy writes is a requirement: `chartbook run --check` and `chartbook audit` fail
 on any finding.
 
 ```toml
@@ -238,6 +238,9 @@ label = "Human sign-off on the current numbers"
 ```
 
 `match` compares the free-form fields of current reviews: equal values, or any entry of a list. A
+rule counts approvals: a review that rejects, or has no verdict, meets no rule, and the finding names
+it as not counted. A rule whose `match` has a `verdict` counts the verdicts it names, a word of your
+own included. A
 rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.
 
 **Reviews of a dependency.** `[policy.dependencies] reviews` says whose reviews count for a
@@ -254,7 +257,7 @@ against the pinned assets. A review of the whole dependency (`chartbook review a
 counts under either setting. See {doc}`claims-and-tables`.
 
 **Output lock rules.** `[policy.locks] require_outputs = true` makes `chartbook run --check`,
-`chartbook run --frozen`, `chartbook audit --check`, `chartbook lock --check`,
+`chartbook run --frozen`, `chartbook audit`, `chartbook lock --check`,
 `chartbook lock outputs --check`, and `chartbook snapshot` fail when any eligible output asset is missing from the `outputs`
 half of `chartbook.lock` (even if `[project] lock_outputs = false`). An asset with `lock_output = false` is exempt.
 
@@ -1089,7 +1092,7 @@ A store's owner and its notes name people by their git email (`git config --glob
 **Synced folders (Google Drive, Dropbox, OneDrive):**
 - Keep files mirrored locally (not online-only / streamed) and point each machine's `[store] url` at the synced folder.
 - ChartBook checks file names and byte sizes before reading or pinning, and skips OS/sync metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`, dotfiles, conflict copies).
-- While a sync has brought the newest snapshot of a pipeline only in part, so that its record is not there or cannot be read, whatever would choose the newest (`chartbook lock inputs`, a first read, `chartbook store export --latest`, `chartbook restore`, and `chartbook run` where a `keep = true` output is missing) stops and says so, and takes no older one. Where the record is not there, they stop for a day at most: once nothing in the folder has changed for that long, they take the older snapshot, and a warning names the folder. `chartbook restore` and `chartbook run` ask only about snapshots of your own branch, where it has one that holds the output. A plain `chartbook store export` leaves such a snapshot out, with a warning. `chartbook store move` stops too. `chartbook store gc` moves nothing of that pipeline where the record is not there, and nothing of any pipeline where a record is there and cannot be read. Wait for the sync to finish, and try again.
+- While a sync has brought the newest snapshot of a pipeline only in part, so that its record is not there or cannot be read, whatever would choose the newest (`chartbook lock inputs`, a first read, `chartbook store export --latest`, `chartbook restore`, and `chartbook run` where a `keep = true` output is missing) stops and says so, and takes no older one. Where the record is not there, they stop for a day at most: once nothing in the folder has changed for that long, they take the older snapshot, and a warning names the folder. A `chartbook snapshot` that was killed on this computer (a kill, the power) is told at once and stops nothing: a warning names what it left, which `chartbook store gc` clears a day later. Make the snapshot again. `chartbook restore` and `chartbook run` ask only about snapshots of your own branch, where it has one that holds the output. A plain `chartbook store export` leaves such a snapshot out, with a warning. `chartbook store move` stops too. `chartbook store gc` moves nothing of that pipeline where the record is not there, and nothing of any pipeline where a record is there and cannot be read. Wait for the sync to finish, and try again.
 - A folder with files and no record is not always on its way: it is also what is left where making a snapshot was stopped. `chartbook store ls` and `chartbook store verify` name it, and `verify` says what to do. Do not remove it by hand, as other snapshots may keep files in it: `chartbook store gc` clears it, if you own the store, a day after its last change. Where a sync gave a folder a second name (`acme+rates (1)`), nothing under that name is read, and `gc` leaves it. With a record in it, a second folder of a snapshot also keeps what it needs, and a second folder of a pipeline stops `gc` for every pipeline. A kept output whose only snapshot is in one is never made again without your word, however old the folder is. `chartbook store verify` says where its contents belong. The names known are ` (1)`, ` 2`, `(Case Conflict)` and `(… conflicted copy …)`. A folder that you rename in another way, to withdraw a snapshot (`… BAD`), is passed over without a word.
 - An empty folder where a store was counts as a drive that is not mounted: nothing is written there ({doc}`../guide/catalogs-and-data`, "When a store is away").
 - A store's folder that you named, in `CHARTBOOK_STORE`, in the settings or first in the catalog, and that is not there, stops `chartbook restore` where a kept output is missing, and a run whose `keep = true` output is missing. `chartbook snapshot` makes a new store there. For a new store, make the folder first.

@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewedCommit, reviewStatusLabel, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewState, reviewStateTitle, reviewStatusLabel, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -92,4 +92,44 @@ test("the count takes the place of the words that say only that the data changed
   assert.equal(changeWordsGrown({ words: "columns changed; data changed" }, false, grown), `${grown}; columns changed`);
   assert.equal(changeWordsGrown({ words: "data changed" }, false, ""), "data changed");
   assert.equal(changeWordsGrown({ changes: "Nothing changed." }, false, ""), "Nothing changed.");
+});
+
+test("the state of a record's reviews is the best of them, in the words a review has", () => {
+  const rev = (status: string, verdict = "approved", over: Record<string, unknown> = {}) => ({ scope: "value", current: status === "fresh", status, fields: { verdict }, ...over });
+  assert.deepEqual(reviewState(undefined), { state: "none", words: "Not reviewed", tone: "neutral", current: 0, total: 0 });
+  // a review of a whole other pipeline is on the pipeline's page, and is not of this record
+  assert.equal(reviewState([rev("fresh", "approved", { scope: "pipeline" })]).state, "none");
+  assert.deepEqual(reviewState([rev("fresh"), rev("stale")]), { state: "current", words: "Reviewed · current", tone: "good", current: 1, total: 2 });
+  assert.deepEqual(reviewState([rev("stale"), rev("stale")]), { state: "stale", words: "Review out of date", tone: "warn", current: 0, total: 2 });
+  assert.equal(reviewState([rev("unbuilt"), rev("stale")]).state, "stale");
+  assert.equal(reviewState([rev("unbuilt")]).words, "Review · unbuilt");
+  assert.equal(reviewState([rev("unmatched")]).words, "Review · unmatched");
+  // green is an approval's alone: "Rejected" once had a green "current" beside it
+  assert.equal(reviewState([rev("fresh", "rejected")]).tone, "neutral");
+  assert.equal(reviewState([rev("fresh", "rejected"), rev("fresh", "approved")]).tone, "neutral");
+  assert.equal(reviewState([{ scope: "value", current: true, status: "fresh", fields: { reviewer: "ann" } }]).tone, "neutral");
+});
+
+test("a review badge's tooltip claims no more than the page knows", () => {
+  assert.equal(reviewStateTitle(reviewState(undefined), false), "No review of this is recorded");
+  assert.equal(reviewStateTitle(reviewState(undefined), true), "The snapshot shown here records no review of this");
+  const two = reviewState([{ current: true, status: "fresh", fields: {} }, { current: false, status: "stale", fields: {} }]);
+  assert.equal(reviewStateTitle(two, false), "1 of 2 reviews is of this version");
+  assert.equal(reviewStateTitle(two, true), "1 of 2 reviews is of this version, as of the snapshot shown here");
+  assert.equal(reviewStateTitle(reviewState([{ current: false, status: "stale", fields: {} }]), true), "Its review is of an earlier version, as of the snapshot shown here");
+});
+
+test("a catalog counts, by kind, what has a current review, and lists what has none", () => {
+  const rev = (status: string) => ({ scope: "value", current: status === "fresh", status, fields: { verdict: "approved" } });
+  const recs = [
+    { id: "c1", kind: "Claim", reviews: [rev("fresh"), rev("stale")] },
+    { id: "m1", kind: "Model" },
+    { id: "c2", kind: "Claim", reviews: [rev("stale")] },
+    { id: "t1", kind: "Table", reviews: [] },
+    { id: "ch", kind: "Chart" }, // not a kind that is counted
+  ];
+  const { counts, without } = reviewCoverage(recs, ["Claim", "Table", "Model"]);
+  assert.deepEqual(counts, [{ kind: "Claim", total: 2, current: 1 }, { kind: "Table", total: 1, current: 0 }, { kind: "Model", total: 1, current: 0 }]);
+  assert.deepEqual(without.map((r) => r.id), ["c2", "t1", "m1"]);
+  assert.deepEqual(reviewCoverage([], ["Claim"]), { counts: [{ kind: "Claim", total: 0, current: 0 }], without: [] });
 });

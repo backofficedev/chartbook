@@ -129,7 +129,7 @@ from chartbook.manifest import (
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
-    COMPANIONS, OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store,
+    COMPANIONS, OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, StoreUnreachableError, declared_name, default_store,
     pipeline_folder, record_companions,
 )
 from chartbook.utils import is_glob_pattern
@@ -3072,8 +3072,10 @@ def _marked_on_a_branch(store: Store, group: list[Snapshot], newest: Snapshot, n
             continue
         tips = dict(reversed([one.split(" ", 1) for one in refs if not one.endswith("/HEAD")]))  # of two at one commit, the one that is here
         after: dict[str, list] = {}  # by commit, those that come next; and of those listed alone
+        unmerged = set()
         for commit, *parents in map(str.split, listed):
             after.setdefault(commit, [])
+            unmerged.add(commit)
             for parent in parents:
                 after.setdefault(parent, []).append(commit)
         for name, commits in starts.items():
@@ -3087,6 +3089,32 @@ def _marked_on_a_branch(store: Store, group: list[Snapshot], newest: Snapshot, n
                 further = [one for one in after[commit] if one not in seen and marks[name].get(one) is not False]
                 seen.update(further)
                 todo += further
+        # A branch that was rebased, or whose commit was amended, has the commit of its snapshot no more, and still says
+        # what its versions cost: in its own chartbook.toml, which went with it
+        lost = {name for name, commits in starts.items() if name not in found and any(commit not in after for commit in commits)}
+        for name, branch in (_marked_at_a_tip(top, group, tips, unmerged, lost) if lost else {}).items():
+            found.setdefault(name, branch)
+    return found
+
+
+def _marked_at_a_tip(top: Path, group: list[Snapshot], tips: dict, unmerged: set, names: set[str]) -> dict[str, str]:
+    """Of these assets, those that the ``chartbook.toml`` at the end of a branch marks ``keep = true``, each with that branch: of the branches that the newest snapshot's history does not have (*unmerged*, their commits)."""
+    from chartbook import tomlfile
+
+    subdirectories = list(dict.fromkeys(taken.subdirectory for taken in reversed(group)))
+    asked = [(commit, branch, subdirectory) for commit, branch in tips.items() if commit in unmerged for subdirectory in subdirectories]
+    try:
+        texts = _git_objects(top, [f"{commit}:{f'{subdirectory}/' if subdirectory else ''}{MANIFEST_NAME}" for commit, _, subdirectory in asked])
+    except SnapshotError:
+        return {}
+    found: dict[str, str] = {}
+    for (_, branch, _), text in zip(asked, texts):
+        try:
+            raw = tomlfile.loads(text.decode("utf-8")) if text is not None else {}
+        except (ValueError, UnicodeDecodeError):
+            continue
+        for name in keeps_of(raw) & names if isinstance(raw, dict) else ():
+            found.setdefault(name, branch)
     return found
 
 
@@ -5163,7 +5191,15 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         reading = formats.declared((raw.get("dataframes") or {}).get(local.name)) if local.kind == "dataframe" else None
         if local.kind == "dataframe":
             put_from[str(local)] = (absolute, reading, _as_they_are(found.files))  # before a byte of them is hashed
-        stored = pending.put(absolute, links=LINKS)
+        try:
+            stored = pending.put(absolute, links=LINKS)
+        except FileNotFoundError as error:
+            # The store is handed each file where it really is, so its error names where a link leads, and no link
+            for file in found.files:
+                named = hashing.not_there(file, error)
+                if named is not error and not os.path.exists(file):
+                    raise SnapshotError(f"{local}: {named} No snapshot was made.") from None
+            raise
         held[str(local)] = stored.stored
         record = asset_record(ref, pipeline, declared_path, stored, found.single, keep=str(local) in marked, reading=reading,
                               locked=str(local) in locked)
@@ -7097,6 +7133,27 @@ NOTHING_PLACED = "on disk already: each of its files was there, or came to be th
 NOT_ITS_BYTES = "its copy in the store is not what its record says"
 
 
+def _a_link_to_nothing(target: Path, declared: str) -> Optional[str]:
+    """Why nothing is put back at *target*, where a link that leads to nothing is there; None where no such link is.
+
+    Nothing is written through a link, and nothing on disk is written over,
+    so the output cannot be put back until the link is gone: said, with
+    where the link leads, in place of "could not be written".
+    """
+    if not os.path.islink(target) or os.path.exists(target):
+        return None
+    from chartbook.store import link_target
+
+    try:
+        leads_to = f" ({link_target(target)})"
+    except (OSError, ValueError):
+        leads_to = ""
+    return (
+        f"{declared} is a link to a file or a folder that is not there{leads_to}, and nothing is written through a link: "
+        f"remove the link, and `chartbook restore` puts the output there"
+    )
+
+
 def _place_asset(
     record: dict, store: Store, folder: Path, of: Snapshot, at: Optional[str] = None, read_first: bool = False,
     found_bad: Optional[set] = None,
@@ -7171,6 +7228,9 @@ def _place_asset(
             if not same:
                 found_bad.add(str(file.location))
                 return f"{NOT_ITS_BYTES} ({file.location})"
+    in_the_way = _a_link_to_nothing(folder / (glob_root(plain) if is_glob_pattern(plain) else plain), declared)
+    if in_the_way is not None:
+        return in_the_way
     if is_glob_pattern(plain) or record.get("files") or not kept.single:
         copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain), why)
         if copied is False:
@@ -7285,6 +7345,12 @@ class Line(NamedTuple):
     before: frozenset = frozenset()  #: That commit and every one before it
     elsewhere: frozenset = frozenset()  #: The commits another branch has, here or on a remote, and this one does not
     once: frozenset = frozenset()  #: The commits this branch was at once and does not have now: amended, or rebased
+    brought: frozenset = frozenset()  #: Commits it never was at, of snapshots, whose work it has (:func:`with_work_brought`)
+    folder: Optional[Path] = None  #: The pipeline's folder, where git may be asked which of two versions the branch ended with
+
+    def has(self, commit: str) -> bool:
+        """Whether a commit is this branch's: one of its own, one it had in another form, or one whose work it has."""
+        return commit in self.before or commit in self.once or commit in self.brought
 
 
 def history_line(directory: Union[str, Path]) -> Line:
@@ -7297,6 +7363,33 @@ def history_line(directory: Union[str, Path]) -> Line:
         return Line()
     before = frozenset(line)
     return Line(line[0], before, frozenset(elsewhere), _written_again(top, before) - before)
+
+
+def with_work_brought(line: Line, directory: Path, snapshots: Iterable[Snapshot]) -> Line:
+    """A folder's history, with the commits of its pipeline's snapshots that this branch never had and whose work it has.
+
+    The log of a branch tells of a rebase only in the clone where it was
+    typed (:func:`_written_again`). In a colleague's clone, in one made
+    since, or once that log has gone, the commit a snapshot was made at
+    is on no branch, and the branch's own version of a costly output was
+    taken for a stranger's: ``chartbook restore`` put back the one of the
+    branch it was rebased on. So such a commit is asked about as the file
+    on disk is (:func:`_is_here`): all that it changed in the pipeline's
+    folder, since it parted from this branch, is as it left it here.
+    That is so after a rebase, after its branch was squashed into this
+    one, and after a cherry-pick; and not of a branch that is not merged.
+
+    Only the newest few are asked about (:data:`_MOST_ASKED`), and only
+    commits that the clone has.
+    """
+    if not line.head:
+        return line
+    asked = list(dict.fromkeys(
+        taken.commit for taken in sorted(snapshots, key=lambda taken: taken.made_at, reverse=True)
+        if taken.commit not in line.before and taken.commit not in line.once
+    ))[:_MOST_ASKED]
+    brought = frozenset(commit for commit in asked if _is_here(directory, line.head, commit, all))
+    return line._replace(brought=brought, folder=directory)
 
 
 #: What the log of a branch says of a commit that takes the place of others: `git commit --amend`, `git rebase` and `git pull --rebase`
@@ -7336,6 +7429,38 @@ def _written_again(top: Path, before: frozenset) -> frozenset:
     return frozenset(found)
 
 
+def _as_the_branch_ended(near: list, line: Line) -> list:
+    """This branch's snapshots that hold an asset, oldest first, with the one of a rebased commit last where the branch ended with its work.
+
+    A branch trains a model; the branch it came from trains another, later;
+    the first is rebased on the second. Both versions are this branch's
+    now, and the one made later is not the one its code makes: the
+    rebased commit came on top. Git tells which, where both changed a
+    file since they parted, each to another content: the branch ended with
+    the version of the one whose content those files have now. Where they
+    changed no file in common, the one made later stays the newest.
+    """
+    own = [taken for taken in near if taken.commit in line.before]
+    came = [taken for taken in near if taken.commit not in line.before]
+    if line.folder is None or not own or not came or came[-1].made_at >= own[-1].made_at:
+        return near
+    theirs, ours = own[-1].commit, came[-1].commit
+    try:
+        code = code_of(line.folder)
+        parted = _git(code.top, "merge-base", ours, theirs).split()[0]
+
+        def differ(one: str, other: str) -> set:
+            in_it = ["--", code.subdirectory] if code.subdirectory else []
+            return set(_git(code.top, "--literal-pathspecs", "diff-tree", "-r", "-z", "--no-renames", "--name-only", one, other, *in_it).split("\0")) - {""}
+
+        both = differ(parted, ours) & differ(parted, theirs) & differ(ours, theirs)
+        if not both or both & differ(ours, code.commit):
+            return near
+    except (SnapshotError, IndexError):
+        return near
+    return [*(taken for taken in near if taken is not came[-1]), came[-1]]
+
+
 def _whose(taken: Snapshot, line: Line) -> str:
     """Whose commit a snapshot is of, where this branch does not have it."""
     if taken.commit in line.elsewhere:
@@ -7360,8 +7485,8 @@ def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str,
     if not line.head:
         return newest_holder(snapshots, store, name, pipeline)
     # One that cannot be read stops this only where, read, it would be the one: another branch's is not, where this one has its own
-    for ours in ({line.head}, line.before | line.once):
-        near = holding(ours.__contains__)
+    for ours in ({line.head}, line.before | line.once | line.brought):
+        near = _as_the_branch_ended(holding(ours.__contains__), line)
         if near:
             found, why = newest_holder(near, store, name, pipeline, ours)
             break
@@ -7372,10 +7497,13 @@ def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str,
         return None, why
     if not near:
         return found, f"It is of {found.commit[:7]}, {_whose(found, line)}: no snapshot of this branch holds one."
-    said = [] if found.commit in line.before else [f"It is of {found.commit[:7]}, a commit this branch had before it was amended or rebased."]
+    said = [] if found.commit in line.before else [
+        f"It is of {found.commit[:7]}, a commit this branch had before it was amended or rebased." if found.commit in line.once else
+        f"It is of {found.commit[:7]}, whose work this branch has: by a rebase, a squash or a cherry-pick."
+    ]
     newest = holding(lambda commit: True)[-1]
     if newest.made_at > found.made_at and newest.assets[name]["content_hash"] != found.assets[name]["content_hash"]:
-        own = "an older commit of this branch" if newest.commit in line.before or newest.commit in line.once else _whose(newest, line)
+        own = "an older commit of this branch" if line.has(newest.commit) else _whose(newest, line)
         said.append(f"One made later, on {newest.made_at[:10]}, is of {newest.commit[:7]}, {own}.")
     return found, " ".join(said)
 
@@ -7453,17 +7581,26 @@ def version_to_restore(
     return found, f"{lacked}, so this is the newest one. {why}".strip(), False
 
 
-def to_put_back_from(directory: Path, store: Store, raw: Mapping, names: Iterable[str], line: Line = Line()) -> list:
+def line_and_history(directory: Path, store: Store, raw: Mapping, names: Iterable[str]) -> tuple[Line, list]:
+    """A folder's history (:func:`history_line`, :func:`with_work_brought`), and the snapshots that its pipeline's own assets are put back from (:func:`to_put_back_from`)."""
+    raws = history(directory, store)
+    line = with_work_brought(history_line(directory), directory, raws)
+    return line, to_put_back_from(directory, store, raw, names, line, raws)
+
+
+def to_put_back_from(directory: Path, store: Store, raw: Mapping, names: Iterable[str], line: Line = Line(), raws: Optional[list] = None) -> list:
     """The snapshots that a pipeline's own assets are put back from, oldest first: its :func:`history`, and what a rename hides from it.
 
     A store has a costly output by the folder the pipeline was in, and by
     the name it had (:func:`by_the_names_of_now`). Where one of *names* is
     in no snapshot of this branch (*line*), those made before the folder
     moved are looked for too.
+
+    :param raws: The pipeline's :func:`history`, where it was read already.
     """
-    raws = history(directory, store)
+    raws = history(directory, store) if raws is None else raws
     found = by_the_names_of_now(raws, directory, raw, line)
-    if _built_in(taken for taken in found if not line.head or taken.commit in line.before or taken.commit in line.once).issuperset(names):
+    if _built_in(taken for taken in found if not line.head or line.has(taken.commit)).issuperset(names):
         return found
     before = _made_in_another_folder(directory, store, raw)
     if not before:
@@ -7595,7 +7732,7 @@ def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping, line: Li
     }
 
     def ours(taken: Snapshot) -> bool:
-        return not line.head or taken.commit in line.before or taken.commit in line.once
+        return not line.head or line.has(taken.commit)
 
     def came_here(name: str) -> bool:
         commits = dict.fromkeys(taken.commit for taken in reversed(snapshots) if (taken.assets.get(name) or {}).get("content_hash"))
@@ -7725,6 +7862,7 @@ def kept_otherwise(directory: Union[str, Path], store: Optional[Store] = None, d
         return []
     snapshots = by_the_names_of_now(history(directory, store), directory, raw, line)
     otherwise = []
+    asked = False
     for name, path, absolute, size in there:
         if name in locked:
             own, _, passes = version_to_restore(snapshots, store, name, locked[name], pipeline=pipeline, line=line)
@@ -7743,8 +7881,10 @@ def kept_otherwise(directory: Union[str, Path], store: Optional[Store] = None, d
         with contextlib.suppress(OSError):
             cache.save()
         holding = held_at.get(held.content_hash, []) if held is not None else []
+        if holding and not asked:
+            line, asked = with_work_brought(line, directory, snapshots), True  # git is asked only now that there is a question
         own, _ = newest_of_this_line(snapshots, store, name, pipeline, line) if holding else (None, "")
-        if own is None or own.commit not in line.before | line.once:
+        if own is None or not line.has(own.commit):
             continue
         entry = (raw.get("models") or {}).get(name.partition("/")[2]) if name.startswith("model/") else None
         scores = _scores_beside(directory, entry, own.assets[name])
@@ -7756,7 +7896,7 @@ def kept_otherwise(directory: Union[str, Path], store: Optional[Store] = None, d
                 # Said alone: two versions may well score the same
                 otherwise.append(KeptOtherwise(name, scores, own, f"this branch's version with the scores of the version of {alike[0].commit[:7]}", scores=scores))
             continue
-        here = [taken for taken in holding if taken.commit in line.before or taken.commit in line.once]
+        here = [taken for taken in holding if line.has(taken.commit)]
         if here:
             if _is_here(directory, here[-1].commit, own.commit, any):
                 otherwise.append(KeptOtherwise(name, path, own, f"the version of {here[-1].commit[:7]}, an older commit of this branch", True, scores=scores))
@@ -7926,6 +8066,8 @@ class Restored:
     lost: list[str] = field(default_factory=list)
     #: Of *put_back*, the names whose version is not the newest that passes ``chartbook.lock``, each with a sentence that says why
     remarks: dict[str, str] = field(default_factory=dict)
+    #: Of *left*, the names that have ways on, each a line of words and the command to type after it
+    ways: dict[str, list] = field(default_factory=dict)
 
 
 def _is_this_pipeline(written: str, pipeline: str) -> bool:
@@ -8005,6 +8147,7 @@ def restore(
     from chartbook import built
 
     snapshots = locked = None  # read once, when an asset needs one
+    left = None  # what the last build here left, read once
     line = Line()
     had = built.before_a_restore(directory)
     by_preview: dict = {}  # the snapshot each chart's preview was put back from, by the preview's path
@@ -8014,8 +8157,7 @@ def restore(
             # A structured table is its data file and the display file and preview drawn from it: each part
             # missing is put back at the path the manifest declares for it now
             if snapshots is None and missing_table_parts(directory, table_entry):
-                line = history_line(directory)
-                snapshots = to_put_back_from(directory, store, raw, wanted, line)
+                line, snapshots = line_and_history(directory, store, raw, wanted)
             _restore_table(name, table_entry, directory, store, snapshots or [], report, asked=names is not None, pipeline=pipeline, line=line)
             continue
         if name in in_source:
@@ -8056,7 +8198,16 @@ def restore(
                     p_on_disk = p_rel
                 else:
                     p_rel_to_restore = p_rel
-        if found is not None and found.files and hashing.cut_short(absolute) is None:
+        # A folder or a glob that is there and has lost some of its files is not on disk whole: the rest is put back
+        # beside them, where they are the files of the version that comes back. Told first by the last build's note
+        gone: Optional[Gone] = None
+        fewer = False
+        if found is not None and found.files and not found.single and hashing.cut_short(absolute) is None:
+            if left is None:
+                left = built.left(directory) or {}
+            gone = files_gone(absolute, found, left, directory=directory)
+            fewer = gone is None or bool(gone.files)
+        if found is not None and found.files and hashing.cut_short(absolute) is None and not fewer:
             if p_rel_to_restore is None:
                 # Two charts may share a file, or one's file be another's preview: put back for the first, it is there for this one
                 here = next((h for _, there, h, _ in report.put_back if os.path.normpath(there) == os.path.normpath(path)), None) or by_preview.get(os.path.normpath(path))
@@ -8073,8 +8224,7 @@ def restore(
         if goes != directory and goes.is_dir():
             _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
-            line = history_line(directory)
-            snapshots = to_put_back_from(directory, store, raw, wanted, line)
+            line, snapshots = line_and_history(directory, store, raw, wanted)
         if preview_only:
             _restore_preview(name, path, absolute, p_rel_to_restore, directory, store, snapshots, report)
             continue
@@ -8085,6 +8235,27 @@ def restore(
                 # Which version is the locked one cannot be told, and any other would be put back in its place
                 raise SnapshotError(f"{str(error).rstrip('.')}. Nothing was put back") from None
         holder, why, passes = version_to_restore(snapshots, store, name, locked.get(name), pipeline=pipeline, line=line)
+        if fewer:
+            if gone is None and holder is not None:
+                gone = files_gone(absolute, found, None, files_held(store, holder, name))
+            if gone is None or not gone.files:
+                # Nothing of it is known to be gone: it is on disk, as before
+                if names is not None:
+                    report.left.append((name, f"on disk at {path}; nothing is written over"))
+                continue
+            if holder is None:
+                report.left.append((name, f"{gone_said(path, gone)}, and {why}"))
+                if why != NO_SNAPSHOT_HOLDS_IT:
+                    report.lost.append(name)
+                continue
+            cannot, ways = _not_filled_in(path, found, gone, holder, files_held(store, holder, name), directory)
+            if cannot:
+                report.left.append((name, cannot))
+                report.lost.append(name)
+                report.ways[name] = ways
+                continue
+            lost = ", ".join(gone.files[:3]) + (f" and {len(gone.files) - 3} more" if len(gone.files) > 3 else "")
+            why = f"It had lost {len(gone.files)} of its {gone.of} files ({lost}): put back beside the others, which are this version's. {why}".strip()
         if holder is None:
             report.left.append((name, why))
             if why != NO_SNAPSHOT_HOLDS_IT:
@@ -8162,6 +8333,35 @@ def restore(
         placed += [entry[key] for key in ("preview_path", "metrics_path") if isinstance(entry, dict) and isinstance(entry.get(key), str)]
     built.after_a_restore(directory, had, placed)
     return report
+
+
+def _not_filled_in(declared: str, found, gone: "Gone", holder: Snapshot, held: Mapping, directory: Path) -> tuple[str, list]:
+    """Why the files a folder or a glob lost are not put back beside those that are there, and the ways on, each with its command; nothing where they are to be.
+
+    They are, where every file that is there is one of the version's, by
+    its bytes: the asset is then that version, whole. Beside the files of
+    another version they would make a folder that no build ever made.
+    """
+    from chartbook.hashing import hash_file
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(directory)
+    remake = ("To make the missing files again, which the build does:", f"chartbook run --remake{there}")
+    if not held.keys() & set(gone.files):
+        return f"{gone_said(declared, gone)}, which the last build here left, and the store's version from {holder.commit[:7]} does not have them", [remake]
+    for file in sorted(found.files):
+        within = os.path.relpath(file, found.root).replace(os.sep, "/")
+        try:
+            same = within in held and hash_file(file).content_hash == held[within]
+        except OSError:
+            same = False
+        if not same:
+            return (
+                f"{gone_said(declared, gone)}, and the files that are there are not those of the store's version from "
+                f"{holder.commit[:7]} ({within} is not), so none was put beside them",
+                [(f"To have that version whole, move {declared} to another folder, then:", f"chartbook restore{there}"), remake],
+            )
+    return "", []
 
 
 def _restore_scores(wanted: list, raw: dict, declared: dict, directory: Path, store: Store, snapshots: Optional[list], report: "Restored") -> None:
@@ -8582,6 +8782,84 @@ def cut_short_said(declared: str, left: Path) -> str:
         f"{declared}, where a `chartbook restore` was cut short, or is running now: {left} is what it writes before "
         f"it puts a file in place, so the files there may not be all of it. `chartbook restore` puts the rest back"
     )
+
+
+@dataclass(frozen=True)
+class Gone:
+    """The files that a folder or a glob on disk has lost (:func:`files_gone`).
+
+    Attributes:
+        files: Each by its path in the asset, sorted; none where it is whole.
+        of: How many files it had.
+        since_the_build: True where the last build here left them; False where
+            the version the store would put back has them.
+    """
+
+    files: tuple
+    of: int
+    since_the_build: bool
+
+
+def files_gone(absolute: Path, found, left: Optional[Mapping], held: Optional[Mapping] = None, directory: Optional[Path] = None) -> Optional[Gone]:
+    """Of an asset that is a folder or a glob, and on disk: the files it has lost.
+
+    A costly output that lost a file is made again in part by a build that
+    finds the file missing, and nothing said so. It has lost files where
+    it has fewer than, and no other than,
+
+    - what the last build here left (*left*, :func:`chartbook.built.left`);
+      or, where it has files which that build did not leave, or no note says,
+    - the version the store would put back (*held*, :func:`files_held`).
+
+    By their names: :func:`restore` reads the bytes of those that are there
+    before it puts the rest back. A folder with a file of another name was
+    written again by something, and is another version, which a snapshot
+    holds against its build.
+
+    :param absolute: The declared path, joined to the pipeline's folder.
+    :param found: What :func:`chartbook.hashing.find_files` found there.
+    :param directory: The pipeline's folder, which the paths of *left* are in.
+    :returns: None where only *held* could tell, and none was given.
+    """
+    def within(path) -> str:
+        return os.path.relpath(path, found.root).replace(os.sep, "/")
+
+    disk = {within(file) for file in found.files}
+    if left and directory is not None:
+        declared = os.path.relpath(absolute, directory).replace(os.sep, "/").split("/")
+        globbed = hashing.is_pattern(absolute)
+        noted = set()
+        for name in left:
+            parts = name.split("/")
+            if hashing._globbed(tuple(parts), declared) if globbed else (parts[: len(declared)] == declared and len(parts) > len(declared)):
+                noted.add(within(directory / name))
+        if noted and disk <= noted:
+            return Gone(tuple(sorted(noted - disk)), len(noted), True)
+    if held is None:
+        return None
+    return Gone(tuple(sorted(held.keys() - disk)) if disk < held.keys() else (), len(held), False)
+
+
+def files_held(store: Store, holder: Snapshot, name: str) -> dict:
+    """The files of an asset as a snapshot holds it, by their paths inside the asset, each with its hash; none where the store does not give them.
+
+    :raises StoreNotAvailableError: If the store is away: what the version holds cannot be told then, which is not that it holds nothing.
+    :raises StoreUnreachableError: The same.
+    """
+    try:
+        kept = files_where_whole(store, holder.assets[name], holder.pipeline, None, (holder.commit, holder.made_at))
+    except (StoreNotAvailableError, StoreUnreachableError):
+        raise
+    except (StoreError, KeyError, OSError):
+        return {}  # a file of it is a link, or not synced yet: putting it back says so
+    return {file.relative: file.content_hash for file in kept.files}
+
+
+def gone_said(declared: str, gone: Gone) -> str:
+    """What is said of an asset that lost files, after "NAME is kept, and": how many of how many, and which."""
+    count = len(gone.files)
+    named = ", ".join(gone.files[:3]) + (f" and {count - 3} more" if count > 3 else "")
+    return f"{count} of its {gone.of} files {'is' if count == 1 else 'are'} not on disk ({declared}: {named})"
 
 
 def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:

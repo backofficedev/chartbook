@@ -3849,8 +3849,16 @@ class FolderStore(Store):
             return []
         # A note is let go with the record written, and counts for a day. One that outlives its snapshot, or that a sync
         # brings late or clears late, costs no data: gc leaves the folder, a restore stops, and `--update` moves a new pin
-        noted, _ = self._notes()
-        found = [dataclasses.replace(one, made_now=any(str(place) in noted for place in one.folders)) for one in found]
+        stopped: set = set()
+        noted, _ = self._notes(stopped)
+        found = [
+            dataclasses.replace(
+                one, made_now=any(str(place) in noted for place in one.folders),
+                # Its own folder alone, and with no record under any name: a sync never brought it
+                stopped=str(one.own) in stopped and one.folders == (one.own,) and str(one.own) not in noted,
+            )
+            for one in found
+        ]
         return sorted(found, key=lambda one: (one.own.name, str(one.own)), reverse=True)
 
     def until_it_is_read(self, one: WaitingSnapshot) -> str:
@@ -3864,6 +3872,8 @@ class FolderStore(Store):
         building = {record.builds_on for record in self.records_in(self.pipelines_path() / one.own.parent.name) if record.readable}
         if one.own.name in building or any(one.own.name == _base_noted_in(other.folder) for other in self.waiting_beside(one)):
             return "If a sync is still bringing its record, wait for that to finish. Leave the folder where it is: other snapshots keep files in it"
+        if one.stopped and not one.recorded:
+            return "The store's owner clears it with `chartbook store gc`, a day after its last change"
         said = "Wait for that to finish" if one.made_now else "If a sync is still bringing it, wait for that to finish"
         return f"{said}; if making it was stopped, the store's owner clears it with `chartbook store gc`, a day after its last change"
 
@@ -4107,8 +4117,16 @@ class FolderStore(Store):
                     pass
         return True
 
-    def _notes(self) -> tuple[set, set]:
-        """What the notes of snapshots being made keep, while each is younger than :data:`PENDING_FOLDER_SECONDS`: the folders they name, their own and those of the earlier snapshots they take files from, and the files they name one by one."""
+    def _notes(self, stopped: Optional[set] = None) -> tuple[set, set]:
+        """What the notes of snapshots being made keep, while each is younger than :data:`PENDING_FOLDER_SECONDS`: the folders they name, their own and those of the earlier snapshots they take files from, and the files they name one by one.
+
+        A note whose name says that a process of this machine wrote it, which
+        is gone (:func:`_note_of_the_dead`), keeps nothing: the snapshot it
+        was of was stopped, by a kill or the power, and will never have its
+        record.
+
+        :param stopped: A set that the folders such a note names are added to.
+        """
         folders: set = set()
         files: set = set()
         tmp = self.root / self._places().tmp
@@ -4117,11 +4135,12 @@ class FolderStore(Store):
             try:
                 if now - note.stat().st_mtime > PENDING_FOLDER_SECONDS:
                     continue
+                dead = _note_of_the_dead(note.name)
                 # A last line cut in the middle of a letter is of no use, and the ones before it are
                 for line in jsonfile.read_text(note, errors="replace").splitlines():
                     if line.startswith(FOLDER_MARK):
-                        folders.add(str(self.root / line[len(FOLDER_MARK):]))
-                    elif line:
+                        (folders if not dead else stopped if stopped is not None else set()).add(str(self.root / line[len(FOLDER_MARK):]))
+                    elif line and not dead:
                         files.add(str(self.root / line))
             except FileNotFoundError:
                 continue  # its snapshot is made, or let go
@@ -5758,6 +5777,36 @@ def _is_or_under_a_link(location: Path, pipelines: Path, checked: Optional[dict]
 #: ones it takes files from (a file by itself, where a migrate writes the snapshot).
 PENDING_SUFFIX = ".pending"
 
+#: The name of a note that says who writes it: six hex digits of the machine, the number of the process in base 36, twelve at random
+_NOTE_OF_A_PROCESS = re.compile(r"(?P<machine>[0-9a-f]{6})-(?P<process>[0-9a-z]{1,13})-[0-9a-f]{12}" + re.escape(PENDING_SUFFIX) + r"\Z")
+
+
+def pending_note_name() -> str:
+    """A name for the note of a snapshot that this process is making, which says whose it is: ``<machine>-<process>-<twelve at random>.pending``.
+
+    So that a snapshot whose maker was killed is told at once from one
+    that is still being made, on the machine that made it: by the same
+    marks as what ``chartbook restore`` is still writing
+    (:func:`chartbook.snapshot._arriving_name`). Where the machine has no
+    name yet, twelve hex digits at random, which say nothing.
+    """
+    from chartbook.snapshot import _in_base_36, _machine_mark
+
+    mark = _machine_mark()
+    own = uuid.uuid4().hex[:12]
+    return f"{mark}-{_in_base_36(os.getpid())}-{own}{PENDING_SUFFIX}" if mark else f"{own}{PENDING_SUFFIX}"
+
+
+def _note_of_the_dead(name: str) -> bool:
+    """Whether a note of a snapshot being made was left by a process that is gone for certain: one of this machine, by the mark in its name, whose number no process has now. Any other may be of a snapshot that is being made this moment, here or on another machine."""
+    from chartbook.snapshot import _in_base_36, _machine_mark, _process_is_there
+
+    told = _NOTE_OF_A_PROCESS.match(name)
+    if told is None or told.group("machine") != _machine_mark():
+        return False
+    number = int(told.group("process"), 36)
+    return _in_base_36(number) == told.group("process") and not _process_is_there(number)
+
 #: How a note names a snapshot's folder that ``store gc`` is to remove nothing from: that of the snapshot being
 #: made, and that of each earlier one it takes files from. A line without it names one file.
 FOLDER_MARK = "folder "
@@ -6100,7 +6149,7 @@ class _FolderPending(PendingSnapshot):
         if self._note is None:
             tmp = self.store.root / self.store._places().tmp
             tmp.mkdir(parents=True, exist_ok=True)
-            self._note = tmp / f"{uuid.uuid4().hex[:12]}{PENDING_SUFFIX}"
+            self._note = tmp / pending_note_name()
         with open(self._note, "a", encoding="utf-8", newline="\n") as f:
             f.write(line + "\n")
         self._alive_at = time.time()  # a line written is the note's time brought up to date
@@ -6792,6 +6841,7 @@ class WaitingSnapshot:
     own: Path  #: the folder a store keeps it in, and reads it from
     folders: tuple  #: those that have files of it: its own first, where that has some, and each that a sync gave a second name
     made_now: bool = False  #: whether the note of a snapshot being made names it
+    stopped: bool = False  #: whether the note that names it was left by a process of this machine that is gone: it was being made, and never will be
 
     @property
     def folder(self) -> Path:
@@ -6830,7 +6880,9 @@ class WaitingSnapshot:
 
     @property
     def left(self) -> bool:
-        """Whether nothing in it has changed for a day, so that it is taken for a leftover, as :meth:`FolderStore.sweep` takes it."""
+        """Whether it is taken for a leftover: nothing in it has changed for a day, as :meth:`FolderStore.sweep` takes it; or the process of this machine that was making it is gone, which is known at once."""
+        if self.stopped and not self.recorded:
+            return not self.unlisted
         return not self.unlisted and all(time.time() - _newest_in(folder) >= PENDING_FOLDER_SECONDS for folder in self.folders)
 
     @property
@@ -6840,6 +6892,8 @@ class WaitingSnapshot:
             return "is being made now"
         if self.unlisted:
             return "cannot be listed"
+        if self.stopped and not self.recorded:
+            return "was left by a `chartbook snapshot` that was stopped on this machine"
         if self.record_renamed:
             return "has its record under a name that a sync gave it"
         return "is under a name that a sync gave it" if self.folder != self.own else "has files and no record yet"

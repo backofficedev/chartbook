@@ -21,7 +21,7 @@ Each takes `--json`, for a script or an agent: {doc}`json`.
 | Command | Why you use it |
 |---|---|
 | `chartbook add` | Declare a dependency on another pipeline by ID and pin its newest snapshot. |
-| `chartbook audit` | Trace what a claim, table, or asset rests on, check review policies, or see `--impact`. |
+| `chartbook audit` | Trace what a claim, table, or asset rests on, check review policies, or see `--impact`. Exits 1 where it prints `FAILED`. |
 | `chartbook catalog` | Build, open, initialize, or manage the catalog over your stores. |
 | `chartbook claims` | Inspect, read, write, and check declared claims and `\cbcheck` citations in LaTeX. |
 | `chartbook config` | Show or set the default catalog path for data loading. |
@@ -39,8 +39,8 @@ Each takes `--json`, for a script or an agent: {doc}`json`.
 | `chartbook ls` | List the pipelines in your stores and every asset of each, or one kind of every pipeline (`ls dataframes`, `ls claims`, and so for each kind; in a project, its own first), or a pipeline's versions, or the stores. |
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
-| `chartbook restore` | Put missing `keep = true` outputs, or the ones you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
-| `chartbook review` | Record append-only, hash-bound reviews on any asset. |
+| `chartbook restore` | Put missing `keep = true` outputs, the files that a kept folder has lost, or the outputs you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
+| `chartbook review` | Record append-only, hash-bound reviews on any asset (`review add ASSET --verdict approved`), and list how the reviews of each asset stand (`review ls`). |
 | `chartbook run` | Lock inputs and outputs, run the build script, and verify declared outputs (add `--check` for strict checks). |
 | `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |

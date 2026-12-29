@@ -263,6 +263,8 @@ class Budget(NamedTuple):
     imports: tuple = ()
     #: A ceiling, ten times what a laptop takes or more, for a cost that is none of these; three times that on Windows
     seconds: float = 2.5
+    #: How many more files it may open on Windows, where a count differs for a reason that is given beside it
+    windows: int = 0
 
 
 READS = ("polars",)
@@ -309,7 +311,9 @@ BUDGETS = [
     Budget("store verify", opens=113, each=14, stats=(205, 28)),
     Budget("store gc --dry-run", opens=160, each=23, stats=(360, 52), git=(5, 0)),
     Budget("run --check", opens=83, each=6, stats=(365, 14), git=(10, 0), imports=READS_AND_TEMPLATES, seconds=4),
-    Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    # On Windows a file's times do not tell a rewrite in place from no change (built._as_it_is), so a run hashes each of the
+    # five source files again, three times, and reads the manifest twice more: 15 opens that no other system makes
+    Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4, windows=15),
     Budget("snapshot", opens=265, each=22, stats=(1190, 42), git=(21, 0), programs=(3, 0), imports=READS_AND_TEMPLATES_AND_DUCKDB, seconds=4),
     Budget("lock inputs", opens=52, each=4, stats=(125, 7), git=(6, 0), programs=(1, 0)),
     Budget("lock outputs", opens=31, stats=(200, 0), git=(4, 0), programs=(1, 0), imports=READS, seconds=4),
@@ -321,7 +325,8 @@ BUDGETS = [
     Budget("catalog build", opens=1074, each=129, stats=(3685, 458), git=(15, 0), imports=READS_AND_TEMPLATES, seconds=4),  # nothing changed since: far less than the first
     Budget("trust", opens=7, stats=(45, 0), git=(1, 0)),
     Budget("restore", opens=7, stats=(35, 0)),
-    Budget("review add claim/slope", opens=28, stats=(200, 0), git=(1, 0), imports=READS),
+    Budget("review add claim/slope --verdict approved", opens=28, stats=(200, 0), git=(2, 0), imports=READS),  # the reviewer is the name git has
+    Budget("review ls", opens=28, stats=(200, 0), git=(1, 0), imports=READS),
     Budget("claims write claim/slope --set slope=0.42", opens=10, stats=(60, 0)),
     Budget("tables write fit --from-json fit.json", opens=8, stats=(50, 0)),
     Budget("link acme/up ../up", opens=8, stats=(40, 0)),
@@ -410,7 +415,7 @@ class TestEveryCommandHasABudget:
                 continue
             looked = 1.5 if sys.platform == "win32" else 1  # Windows' own path functions ask more often
             for what, (least, each) in {
-                "opens": (budget.opens, budget.each), "stats": (budget.stats[0] * looked, budget.stats[1] * looked),
+                "opens": (budget.opens + (budget.windows if sys.platform == "win32" else 0), budget.each), "stats": (budget.stats[0] * looked, budget.stats[1] * looked),
                 "git": budget.git, "programs": budget.programs,
             }.items():
                 more = (there[what] - here[what]) / (LARGE - SMALL)

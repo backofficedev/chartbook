@@ -148,6 +148,13 @@ Without uv: `pipx install cruft`.
 - **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
 - **A site made from `chartbook publish` shows its reviews,** with the reviewer's name and notes, as other sites do. To leave them out, write `show_reviews = false` under `[project]`.
 
+## If you audit in CI, or record reviews
+
+- **`chartbook audit` exits 1 where it prints `FAILED`.** Take `--check` off the line: it is refused, with these words. A job that ran `chartbook audit` with no option and went on after a failure now stops there.
+- **`chartbook review add` needs a verdict:** `chartbook review add claim/peak --verdict approved`. The reviewer is the name git has for you, unless `--set reviewer=NAME` names another. A script that added reviews with `--set verdict=approved` works as before.
+- **A `[[policy.reviews]]` rule counts approvals.** A review with no verdict, a rejection, or a verdict in a word of your own met a rule that named no verdict. If your reviews say `validated`, or nothing, either give them a verdict or name yours in the rule: `match = { verdict = "validated" }`. The finding names each review that was not counted.
+- **The audit's lines read differently.** A tick is for checks that pass and reviews that hold; `!` marks a review out of date and `·` what nobody reviewed, and each line says `numbers match` before the reviews. The fact-check workbook's column `Current Reviews` is `Reviews`, with the audit's words.
+
 ## If a check now fails
 
 `chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. The line names the file and what brings it back. A lockfile that 0.8.0 wrote may not name the file, and then only `chartbook lineage --check` says so. If you have another build of the same commit, its file is read instead, and the read says so. `chartbook run` prints a warning and goes on, since the table's data is there.

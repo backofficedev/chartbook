@@ -36,6 +36,7 @@ file rewritten with identical size and identical timestamp.
 from __future__ import annotations
 
 import contextlib
+import errno
 import fnmatch
 import glob
 import hashlib
@@ -200,12 +201,47 @@ def format_hash(hex_digest: str) -> str:
     return f"{ALGORITHM}:{hex_digest}"
 
 
+class LinkToNothing(FileNotFoundError):
+    """A file to hash that is a link to a file that is not there. Its words name the link and where it leads."""
+
+    def __init__(self, path: Union[str, Path], leads_to: str):
+        super().__init__(errno.ENOENT, "a link to a file that is not there", os.fspath(path))
+        self.leads_to = leads_to
+
+    def __str__(self) -> str:
+        return (
+            f"{self.filename} is a link to a file that is not there ({self.leads_to}). "
+            f"Remove the link, or make the file it names."
+        )
+
+
+def not_there(path: Union[str, Path], error: FileNotFoundError) -> FileNotFoundError:
+    """The error of a file that could not be read because it is not there, which says so where *path* is a link to nothing.
+
+    The system names the file the link leads to, or the link, and not that
+    it is a link: neither says which output holds it, nor what to do.
+    """
+    try:
+        leads_to = os.readlink(path)
+    except (OSError, ValueError):
+        return error  # no link: the file itself is not there
+    if os.name == "nt" and leads_to.startswith("\\\\?\\"):
+        leads_to = leads_to[4:]
+    return LinkToNothing(path, leads_to)
+
+
 def _file_hex(path: Path) -> str:
-    """SHA-256 of a file's bytes, as hex, read in chunks."""
+    """SHA-256 of a file's bytes, as hex, read in chunks.
+
+    :raises LinkToNothing: Where the file is a link to a file that is not there.
+    """
     digest = hashlib.sha256()
-    with open(path, "rb", opener=jsonfile.regular) as f:
-        while chunk := f.read(_CHUNK_SIZE):
-            digest.update(chunk)
+    try:
+        with open(path, "rb", opener=jsonfile.regular) as f:
+            while chunk := f.read(_CHUNK_SIZE):
+                digest.update(chunk)
+    except FileNotFoundError as error:
+        raise not_there(path, error) from None
     return digest.hexdigest()
 
 
@@ -246,7 +282,10 @@ class HashCache:
         """
         path = Path(path)
         key = os.path.abspath(path)
-        stat = path.stat()
+        try:
+            stat = path.stat()
+        except FileNotFoundError as error:
+            raise not_there(path, error) from None
         stamp = [stat.st_mtime_ns, stat.st_size]
         entry = self._known.get(key)
         if isinstance(entry, list) and len(entry) == 3 and entry[:2] == stamp:
@@ -345,13 +384,8 @@ def hash_files(
         relative = Path(os.path.relpath(file, root))
         if relative.parts and relative.parts[0] == os.pardir:
             raise ValueError(f"{file} is not under {root}")
-        entries.append(
-            FileEntry(
-                path=relative.as_posix(),
-                size_bytes=file.stat().st_size,
-                content_hash=format_hash(cache.file_hex(file)),
-            )
-        )
+        content_hash = format_hash(cache.file_hex(file))  # first: it says where the file is a link to nothing
+        entries.append(FileEntry(path=relative.as_posix(), size_bytes=file.stat().st_size, content_hash=content_hash))
     return hash_listing(entries)
 
 
