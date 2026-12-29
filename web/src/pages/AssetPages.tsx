@@ -1,7 +1,7 @@
 import { own } from "../own";
 import { isGone } from "../gone";
 import { firstRows } from "../glimpse";
-import { movedInputs, trainedWith, trainingWords } from "../training";
+import { heldToPins, movedInputs, trainedWith, trainingWords } from "../training";
 import { counted, dotted, kindsWords, paramText, publicationOf, shortDtype, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, FileText, Quote, ShieldCheck } from "lucide-react";
@@ -852,7 +852,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
         {moved && (
           <Badge tone={moved.length ? "warn" : "good"} icon={moved.length ? <AlertTriangle className="size-3" /> : <CheckCircle2 className="size-3" />}>
-            {trainingWords(moved)}
+            {trainingWords(moved, heldToPins(r, get))}
           </Badge>
         )}
         <HeadTags r={r} />

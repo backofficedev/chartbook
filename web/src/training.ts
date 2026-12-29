@@ -43,9 +43,17 @@ export function trainedWith(r: Model, get: Get): Map<string, [string, string]> {
   return found;
 }
 
-/** What a model's badge says of the data it was trained on: undefined where nothing is known, and then there is no badge. */
-export function trainingWords(moved: string[] | undefined): string | undefined {
+/** Whether the site has no page of an input, so that it is compared with the version its lockfile pins: a project's own site knows no newer one. */
+export function heldToPins(r: Model, get: Get): boolean {
+  return (r.inputs ?? []).some((id) => !get(id)?.content_hash);
+}
+
+/**
+ * What a model's badge says of the data it was trained on: undefined where nothing is known, and then there is no badge.
+ * `pinned` is heldToPins: the catalog may know of a newer snapshot, so the words claim no more than the site can tell.
+ */
+export function trainingWords(moved: string[] | undefined, pinned = false): string | undefined {
   if (!moved) return undefined;
-  if (!moved.length) return "Up to date with its data";
+  if (!moved.length) return pinned ? "Up to date with the data it pins" : "Up to date with its data";
   return `Out of date: ${moved.length === 1 ? "1 input has" : `${moved.length} inputs have`} changed since`;
 }

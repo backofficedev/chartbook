@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { movedInputs, trainedWith, trainingWords } from "../src/training.ts";
+import { heldToPins, movedInputs, trainedWith, trainingWords } from "../src/training.ts";
 
 // A catalog: the model's pipeline pins the first snapshot of two others, known there as `rates` and by its ID
 const site: Record<string, any> = {
@@ -43,5 +43,8 @@ test("on a pipeline's own site another's data is what the lockfile pins", () => 
   const alone = (id: string) => (id === "acme/rates:treasury" || id === "acme/prices:cpi" ? undefined : site[id]);
   const pinned = { "acme/rates:treasury": "sha256:a", "acme/prices:cpi": "sha256:b" };
   assert.deepEqual(movedInputs({ ...model, pinned_inputs: pinned }, alone), []);
+  // found 2026-12-29: it said "Up to date with its data" while the catalog, which knew of a newer snapshot, said "Out of date"
+  assert.equal(trainingWords([], heldToPins(model, alone)), "Up to date with the data it pins");
+  assert.equal(heldToPins(model, get), false);
   assert.deepEqual(movedInputs({ ...model, pinned_inputs: { ...pinned, "acme/prices:cpi": "sha256:n" }, stale_inputs: ["acme/prices:cpi"] }, alone), ["acme/prices:cpi"]);
 });

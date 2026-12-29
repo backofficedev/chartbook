@@ -4080,12 +4080,12 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
 
 
 def _assets_called(name, catalog) -> list:
-    """The IDs of a catalog's assets that have this very name; none where the catalog cannot be read."""
+    """The IDs of a catalog's assets that have this very name, or this kind and name (``claim/now``); none where the catalog cannot be read."""
     from chartbook.store import StoreError
 
     with contextlib.suppress(StoreError, OSError, ValueError, KeyError, SystemExit, click.ClickException):
         manifest, _ = _load_catalog_for_cli(catalog)
-        return [r["id"] for r in _ls_records(manifest) if r["kind"] != "pipeline" and r["id"].rsplit("/", 1)[-1] == name]
+        return [r["id"] for r in _ls_records(manifest) if r["kind"] != "pipeline" and name in (r["id"].rpartition(":")[2], r["id"].rsplit("/", 1)[-1])]
     return []
 
 

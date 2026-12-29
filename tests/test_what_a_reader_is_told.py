@@ -166,7 +166,7 @@ def _facts(root: Path, records: list) -> dict:
 
 
 @pytest.fixture(scope="module")
-def told(tmp_path_factory):
+def told(tmp_path_factory, shell_in_a_modules_processes):
     """The records of the catalog's index by ID, each pipeline's commits, and what the audit says rests on a claim."""
     from chartbook.index import build_index
     from chartbook.manifest import load_manifest

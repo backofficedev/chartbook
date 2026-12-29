@@ -370,6 +370,10 @@ def test_get_docs_of_a_name_the_snapshot_has_not(tmp_path, monkeypatch):
     said = CliRunner().invoke(main, ["get-docs", "rates:yield"])
     assert said.exit_code == 1 and "did you mean 'yields'?" in said.output, said.output
     assert "it has yields" in CliRunner().invoke(main, ["get-docs", "rates:prices"]).output
+    # Its kind and name, as every line inside the project has it: "Pipeline 'dataframe/yields' not found in catalog"
+    for name in ("yields", "dataframe/yields"):
+        said = CliRunner().invoke(main, ["get-docs", name]).output
+        assert "is an asset's name, and is asked for with its pipeline's:" in said and "chartbook get-docs " in said, said
 
 
 def test_no_snapshot_is_made_that_could_not_be_read_again(tmp_path):
