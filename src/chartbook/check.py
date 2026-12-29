@@ -192,6 +192,10 @@ _WHOLE_FILE_FIELDS = frozenset({"readme", "path", "docs_path", "body_path", "pre
 _TOML_HEADER = re.compile(r"\s*\[\[?\s*([A-Za-z0-9_.\"'\- ]+?)\s*\]\]?\s*(?:#.*)?")
 
 
+#: What is wrong with a page or a paper that a merge left unfinished
+_CONFLICT_MARKS = "Git's conflict marks are in it: edit it to what it should say, and take them out."
+
+
 def _lines_of(path: Path) -> list[str]:
     """The lines of a file of text, as an editor counts them; none of a file that cannot be read."""
     try:
@@ -3413,6 +3417,9 @@ def check_claims(
     ) -> None:
         if reading is not None:
             reading.pages.append((source_file, table, field, text, owner_claim))
+        marked = crosslinks.conflict_mark(text)
+        if marked is not None:  # both sides are shown as one text, and the numbers of both may well be right
+            problems.append(_at(Problem, source_file, table, field, (marked, "<<<<<<< "), _CONFLICT_MARKS))
         for link in crosslinks.extract_links(text, owner_claim=owner_claim):
             if link.error or link.ref is None:
                 continue
@@ -3722,6 +3729,10 @@ def check_claims(
             if reading is not None:
                 reading.tex_files.extend(tex_read or ())
                 reading.tex_results.extend((pipeline_id, one) for one in tex_results)
+            for file in dict.fromkeys(tex_read or ()):
+                marked = crosslinks.conflict_mark("\n".join(_lines_of(file)), markdown=False)
+                if marked is not None:
+                    problems.append(Problem(file, "tex", "", _CONFLICT_MARKS, line=marked))
             tex_cited.update(claims_mod.cbcheck_key(res.hit) for res in tex_results if res.hit.written or res.hit.raw_ref)
             if any(note.unwritten for note in tex_notes) or any(res.hit.no_such_input for res in tex_results):
                 # A file that the paper reads in is not there: not written yet, as the sections a build puts together are

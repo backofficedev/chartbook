@@ -176,6 +176,7 @@ answer["result"]["path"]
 | `store_unavailable` | A store is not there, or cannot be reached |
 | `not_in_store` | What it depends on is in no store of yours. The error has `to_build` too: what to build and snapshot first, in that order |
 | `script_failed` | The project's own script failed. The exit code is the script's |
+| `check_failed` | The build ran, and a number in the text is not the one it made, or what it made is not as `chartbook.toml` says. The error has `problems` too, each as `chartbook run --check` gives it |
 | `no_tool` | There is no ChartBook tool on this computer to run the command with |
 | `interrupted` | It was stopped before it ended, as by Ctrl-C |
 | `internal` | A fault in ChartBook |
@@ -186,7 +187,7 @@ answer["result"]["path"]
 | Command | Keys of `result` |
 |---|---|
 | `chartbook add` | `pipeline`, `dependency`, `path`, `pins` {pins} |
-| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `citation_count`, `outputs_check`? {outputs_check}, `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted] |
+| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `citation_count`, `outputs_check`? {outputs_check}, `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted], `versions_apart` [audited_apart] |
 | `chartbook audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count`, `pipeline`? |
 | `chartbook catalog build` | `catalog`, `site`, `url`, `gc`? {gc} |
 | `chartbook catalog disable` | `catalog`, `pipeline`, `disabled`, `changed` |
@@ -194,7 +195,7 @@ answer["result"]["path"]
 | `chartbook catalog init` | `catalog`, `made` |
 | `chartbook catalog migrate` | `catalog`, `without_snapshot` [unmoved] |
 | `chartbook catalog open` | `catalog`, `site`, `url`, `opened`, `up_to_date`? |
-| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `citation_count`, `outputs_check`? {outputs_check}, `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted] |
+| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `citation_count`, `outputs_check`? {outputs_check}, `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted], `versions_apart` [audited_apart] |
 | `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count`, `pipeline`? |
 | `chartbook claims check-tex` | `passed`, `citation_count`, `citations` [citation], `tex_files`, `appendices` |
 | `chartbook claims get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
@@ -271,7 +272,8 @@ answer["result"]["path"]
 |---|---|
 | about_asset | `id`, `message` |
 | after_all | `pipeline`, `commit`, `made_at`, `store`?, `message` |
-| audited_asset | `id`, `kind`, `name`?, `spec_hash`?, `content_hash`?, `passed`, `inline_passed`, `inline_errors`, `tex_check_count`, `tex_errors`, `lock_errors`, `own_reviews`? {reviews}, `cone` [reviews], `open_holes`, `shared_sources` [shared_source], `unprovenanced_ids`, `verifiers` [verifier], `licenses` [license], `unresolved` |
+| audited_apart | `pipeline`, `message`, `hint`, `read_by` [read_by], `shared_by` |
+| audited_asset | `id`, `kind`, `name`?, `spec_hash`?, `content_hash`?, `passed`, `inline_passed`, `inline_errors`, `tex_check_count`, `tex_errors`, `lock_errors`, `own_reviews`? {reviews}, `cone` [upstream_asset], `open_holes`, `shared_sources` [shared_source], `unprovenanced_ids`, `verifiers` [verifier], `licenses` [license], `unresolved` |
 | auditor | `auditor`, `passed`, `summary`?, `data`?, `findings` [finding] |
 | changed_asset | `id`, `kind`, `said`, `changes` [changed_field] |
 | changed_field | `field`, `before`?, `after`? |
@@ -343,6 +345,7 @@ answer["result"]["path"]
 | unlinked_number | `file`, `line`?, `position`?, `section`, `typed`, `beside`? {cited_beside}, `also_beside` [cited_beside] |
 | unmoved | `pipeline`, `path`? |
 | unread_record | `store`, `path`, `message` |
+| upstream_asset | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `commit`? |
 | verdict_not_counted | `verdict`, `taken_back_by`, `review_count` |
 | verified_store | `store`, `url`, `passed`, `message`?, `object_count`?, `problems` [store_problem] |
 | verifier | `tool`, `target`?, `status`, `message`?, `exit_code`?, `stdout`?, `stderr`?, `note`? |
@@ -414,7 +417,7 @@ answer["result"]["path"]
 | `commit` | text | The git commit, in full |
 | `compared_to` | an object | The snapshot before this one, which `rows_changed` is told beside; null where no dataframe changed |
 | `complete` | true or false | Whether the snapshot's own folder has every file of it |
-| `cone` | a list of objects | The reviews of everything the asset is made from |
+| `cone` | a list of objects | Everything the asset is made from: the commit it is pinned at, null for the pipeline's own, and its reviews |
 | `content_hash` | text | The hash of the asset's data; null while it is not built |
 | `converted_count` | a whole number | How many notes of an earlier version were rewritten |
 | `copied` | true or false | Whether anything was copied |
@@ -614,7 +617,7 @@ answer["result"]["path"]
 | `seen` | true or false | Whether it stands elsewhere in the lineage with its children |
 | `set_by` | text | What names the store: `environment`, `user`, `system`, `default` or `catalog` |
 | `severity` | text | How serious it is: `error` or `warning` |
-| `shared_by` | a list of IDs | Which of them are made from it |
+| `shared_by` | a list of IDs | Which of them are made from it; of a pipeline read at two versions, which are made from both |
 | `shared_sources` | a list of objects | Sources that more than one of the things it is made from share |
 | `since` | a time | When it was trusted |
 | `site` | a path | The site's folder |
@@ -685,7 +688,7 @@ answer["result"]["path"]
 | `verifiers` | a list of objects | What each verifier said |
 | `version` | text | The version of ChartBook |
 | `version_before` | text | The version that it was of before; null where it is new, or names none |
-| `versions_apart` | a list of objects | Each pipeline that this lineage reads at two versions or more, whose data differ. It is no gap |
+| `versions_apart` | a list of objects | Each pipeline that is read at two versions or more, whose data differ. It is no gap, and fails nothing |
 | `version_name` | text | What the new version is called, as a reference has it after `@` |
 | `via` | text | What leads to it |
 | `violations` | a list of objects | The rules in `[audit]` that are broken |

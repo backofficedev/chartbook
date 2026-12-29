@@ -635,6 +635,25 @@ def _html_links(markdown: str, blanked: str, owner_claim: Optional[str], require
     return links
 
 
+def conflict_mark(text: str, *, markdown: bool = True) -> Optional[int]:
+    """The line of the first mark that git left in a text where it could not join two changes; None where it has none.
+
+    All three marks have to be there, each at the start of a line and in
+    git's order. In Markdown those of a code block are a text about git.
+    """
+    if "<<<<<<< " not in text or ">>>>>>> " not in text:
+        return None
+    first, joined = None, False
+    for number, line in enumerate((blank_non_prose(text) if markdown else text).split("\n"), start=1):
+        if line.startswith("<<<<<<< "):
+            first, joined = number, False
+        elif first is not None and line.rstrip() == "=======":
+            joined = True
+        elif joined and line.startswith(">>>>>>> "):
+            return first
+    return None
+
+
 def extract_links(
     markdown: str, *, owner_claim: Optional[str] = None, require_kind: bool = True
 ) -> list[ProseLink]:

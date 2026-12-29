@@ -91,7 +91,7 @@ KEYS = {
     "commit": ("text", "The git commit, in full"),
     "compared_to": ("object", "The snapshot before this one, which `rows_changed` is told beside; null where no dataframe changed"),
     "complete": ("flag", "Whether the snapshot's own folder has every file of it"),
-    "cone": ("list", "The reviews of everything the asset is made from"),
+    "cone": ("list", "Everything the asset is made from: the commit it is pinned at, null for the pipeline's own, and its reviews"),
     "content_hash": ("text", "The hash of the asset's data; null while it is not built"),
     "converted_count": ("count", "How many notes of an earlier version were rewritten"),
     "copied": ("flag", "Whether anything was copied"),
@@ -296,7 +296,7 @@ KEYS = {
     "seen": ("flag", "Whether it stands elsewhere in the lineage with its children"),
     "set_by": ("text", "What names the store: `environment`, `user`, `system`, `default` or `catalog`"),
     "severity": ("text", "How serious it is: `error` or `warning`"),
-    "shared_by": ("ids", "Which of them are made from it"),
+    "shared_by": ("ids", "Which of them are made from it; of a pipeline read at two versions, which are made from both"),
     "shared_sources": ("list", "Sources that more than one of the things it is made from share"),
     "since": ("time", "When it was trusted"),
     "site": ("path", "The site's folder"),
@@ -367,7 +367,7 @@ KEYS = {
     "verifiers": ("list", "What each verifier said"),
     "version": ("text", "The version of ChartBook"),
     "version_before": ("text", "The version that it was of before; null where it is new, or names none"),
-    "versions_apart": ("list", "Each pipeline that this lineage reads at two versions or more, whose data differ. It is no gap"),
+    "versions_apart": ("list", "Each pipeline that is read at two versions or more, whose data differ. It is no gap, and fails nothing"),
     "version_name": ("text", "What the new version is called, as a reference has it after `@`"),
     "via": ("text", "What leads to it"),
     "violations": ("list", "The rules in `[audit]` that are broken"),
@@ -453,13 +453,14 @@ OBJECTS = {
     "finding": "id? code? severity message details?",
     "audited_asset": (
         "id kind name? spec_hash? content_hash? passed inline_passed inline_errors tex_check_count tex_errors lock_errors own_reviews{reviews}?"
-        " cone[reviews] open_holes shared_sources[shared_source] unprovenanced_ids verifiers[verifier] licenses[license] unresolved"
+        " cone[upstream_asset] open_holes shared_sources[shared_source] unprovenanced_ids verifiers[verifier] licenses[license] unresolved"
     ),
     "reviews": (
         "id kind spec_hash? content_hash? current_definition[review] current_value[review] stale_definition[review] stale_value[review]"
         " unbuilt[review] stale_pipeline[review] open_hole value_refreshed_since_review unprovenanced"
     ),
     "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? fields",
+    "upstream_asset": "+reviews commit?",
     "review_state": "+reviews value_review definition_review",
     "verdict_not_counted": "verdict taken_back_by review_count",
     "shared_source": "id shared_by",
@@ -467,6 +468,7 @@ OBJECTS = {
     "license": "id expiration? expired message",
     "lineage": "label? pipeline? commit? made_at? checked? status seen stands_in tags gaps children[lineage]",
     "versions_apart": "pipeline message hint read_by[read_by]",
+    "audited_apart": "+versions_apart shared_by",
     "read_by": "reader commit? made_at?",
     # This machine
     "trusted_folder": "path level id? repository? since? worktrees",
@@ -481,7 +483,7 @@ _VALUE = "id value? unit? se? ci? p_value? n? bounds? range? note? source_value?
 _WROTE = "id path changed"
 _AUDIT = (
     "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] numbers[manifest_problem] "
-    "citation_count outputs_check{outputs_check}? reviews_out_of_date[reviews] verdicts_not_counted[verdict_not_counted]"
+    "citation_count outputs_check{outputs_check}? reviews_out_of_date[reviews] verdicts_not_counted[verdict_not_counted] versions_apart[audited_apart]"
 )
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
@@ -582,6 +584,7 @@ CODES = {
     "store_unavailable": "A store is not there, or cannot be reached",
     "not_in_store": "What it depends on is in no store of yours. The error has `to_build` too: what to build and snapshot first, in that order",
     "script_failed": "The project's own script failed. The exit code is the script's",
+    "check_failed": "The build ran, and a number in the text is not the one it made, or what it made is not as `chartbook.toml` says. The error has `problems` too, each as `chartbook run --check` gives it",
     "no_tool": "There is no ChartBook tool on this computer to run the command with",
     "interrupted": "It was stopped before it ended, as by Ctrl-C",
     "internal": "A fault in ChartBook",
@@ -604,7 +607,7 @@ STATUSES = {
 }
 
 #: What an error has beside its message and hint, by its code
-ERRORS = {"not_in_store": "to_build[to_build]"}
+ERRORS = {"not_in_store": "to_build[to_build]", "check_failed": "problems[manifest_problem]"}
 
 #: The commands that can answer and still fail (``ok`` is false, with a ``result`` and no ``error``), each with the key that says what they found
 FINDS = {

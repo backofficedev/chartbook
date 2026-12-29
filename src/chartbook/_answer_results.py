@@ -230,7 +230,7 @@ class Results:
             verdicts_not_counted=verdicts_not_counted(assets),
         )
 
-    def audited(self, found: dict) -> None:
+    def audited(self, found: dict, moved_by) -> None:
         """``audit``: each asset with what was checked of it, and what is wrong in the pipeline as a whole."""
         root = found["root"]
         self.warn(found["warnings"])
@@ -245,22 +245,13 @@ class Results:
             citation_count=found["tex_checks"], outputs_check=output_locks(root, found.get("output_locks")),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
             verdicts_not_counted=found["verdicts_not_counted"],
+            versions_apart=[{**versions_apart(one, moved_by), "shared_by": [asset_id(claim) for claim in of]} for one, of in found["versions_apart"]],
         )
 
     def lineage(self, found, rehashed: bool, moved_by) -> None:
-        def apart(one) -> dict:
-            first, keys = one.way()
-            return {
-                "pipeline": one.pipeline, "message": one.said(), "hint": f"{first}\n{moved_by(keys)}" if keys else first,
-                "read_by": [
-                    {"reader": node.pipeline or node.label, "commit": child.commit or None, "made_at": child.made_at or None}
-                    for same in one.versions for node, _, child in same
-                ],
-            }
-
         self.give(
             snapshot_count=found.snapshots, rehashed_count=found.rehashed if rehashed else None, gap_count=len(found.gaps()),
-            versions_apart=[apart(one) for one in found.apart()], root=lineage_node(found.root.to_dict()),
+            versions_apart=[versions_apart(one, moved_by) for one in found.apart()], root=lineage_node(found.root.to_dict()),
         )
 
     # --- The lockfile, a snapshot, a run ---
@@ -270,6 +261,16 @@ class Results:
         self.fail(*said)
         self.beside = {"to_build": to_build(listing)}
         self.code = "not_in_store"
+
+    def check_failed(self, report, listed_by: str) -> None:
+        """What stops a run that built, where a number in the text is not the one the build made, or what it made is not as declared: each as ``run --check`` has it."""
+        from chartbook._say import count
+
+        found = report.not_as_it_says
+        after = " Nothing after it was run." if report.steps > 1 else ""
+        self.fail(f"{report.failed.id}: the build ran, and the check after it found {count(len(found), 'problem')}.{after}", listed_by)
+        self.beside = {"problems": [problem(one) for one in found]}
+        self.code = "check_failed"
 
     def pinned(self, report, listing) -> None:
         """``lock inputs``: what became of each pin, and what has to be built first."""
@@ -624,13 +625,25 @@ def reviewed(found: dict) -> dict:
     }
 
 
+def versions_apart(one, moved_by) -> dict:
+    """A pipeline that is read at two versions (:class:`chartbook.lineage.Apart`)."""
+    first, keys = one.way()
+    return {
+        "pipeline": one.pipeline, "message": one.said(), "hint": f"{first}\n{moved_by(keys)}" if keys else first,
+        "read_by": [
+            {"reader": node.pipeline or node.label, "commit": child.commit or None, "made_at": child.made_at or None}
+            for same in one.versions for node, _, child in same
+        ],
+    }
+
+
 def audited_asset(found: dict) -> dict:
     return {
         "id": asset_id(found["asset"]), "kind": found["kind"], "name": found["name"] or None,
         "spec_hash": found["spec_hash"], "content_hash": found["content_hash"], "passed": found["ok"], "inline_passed": found["inline_ok"],
         "inline_errors": found["inline_errors"], "tex_check_count": found["tex_checks_total"], "tex_errors": found["tex_errors"],
         "lock_errors": found["lock_errors"], "own_reviews": reviewed(found["own_reviews"]) if found["own_reviews"] else None,
-        "cone": [reviewed(one) for one in found["cone_assets"]], "open_holes": [asset_id(one) for one in found["open_holes"]],
+        "cone": [{**reviewed(one), "commit": one["commit"]} for one in found["cone_assets"]], "open_holes": [asset_id(one) for one in found["open_holes"]],
         "shared_sources": [{"id": asset_id(one["source_id"]), "shared_by": [asset_id(by) for by in one["shared_by"]]} for one in found["shared_sources"]],
         "unprovenanced_ids": [asset_id(one) for one in found["unprovenanced_upstream"]],
         "verifiers": [{key: one.get(key) for key in ("tool", "target", "status", "message", "exit_code", "stdout", "stderr", "note")} for one in found["verifiers"]],

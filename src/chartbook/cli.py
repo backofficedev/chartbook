@@ -6447,6 +6447,8 @@ def _run_script(
                 _answer.not_in_store(said, report.not_in_store)
             if report.reason == runner.NOT_IN_STORE:
                 raise SystemExit(report.exit_code or 1)  # the list has said it
+        if _answer and report.not_as_it_says:
+            _answer.check_failed(report, f"chartbook run --check{_in_its_folder(report.failed.directory)}")
         from chartbook.utils import and_also
 
         _say.error(
@@ -10834,8 +10836,9 @@ def _audit_command_body(
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
+    report.versions_apart = audit_mod.versions_apart(report, base)
     if _answer:
-        _answer.audited(report.to_dict())
+        _answer.audited(report.to_dict(), lambda keys: _to_move_forward(keys, base))
     else:
         click.echo(audit_mod.format_audit_report(report, _in_its_folder(base), _say.columns()))
 

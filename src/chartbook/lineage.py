@@ -150,19 +150,25 @@ class Lineage:
         visit(self.root)
         return found
 
-    def apart(self) -> list["Apart"]:
+    def apart(self, through: Optional[Iterable[str]] = None) -> list["Apart"]:
         """Each pipeline that this lineage reads at two versions or more, whose data are not the same.
 
         A report may read one pipeline at one commit while another of its
         dependencies was built on an earlier one. Each pin holds, so it is
         no gap; what the report compares may still not be of one state of
         the data.
+
+        :param through: Only the dependencies of this pipeline that something
+            in it is made from, each by its ID; all of them by default.
         """
+        only = None if through is None else set(through)
         read: dict[str, list[tuple[Node, str, Node]]] = {}
 
-        def visit(node: Node, through: str) -> None:
+        def visit(node: Node, reached: str) -> None:
             for child in node.children:
-                top = through or child.label
+                if node is self.root and only is not None and not only & {child.label, child.pipeline}:
+                    continue
+                top = reached or child.label
                 if child.pipeline and child.commit:
                     read.setdefault(child.pipeline, []).append((node, top, child))
                 visit(child, top)
@@ -214,15 +220,18 @@ class Apart:
     versions: list
     root: Node
 
-    def said(self) -> str:
-        """That it is so, naming who reads which: one sentence."""
+    def said(self, by_what: str = "") -> str:
+        """That it is so, naming who reads which: one sentence, and what may be wrong with it.
+
+        :param by_what: What is made from both, where that is known.
+        """
         commits = [same[0][2].commit[:7] for same in self.versions]
         parts = []
         for same, commit in zip(self.versions, commits):
             at = commit if commits.count(commit) == 1 else f"{commit}, made {same[0][2].made_at[:16].replace('T', ' ')},"
             by = dict.fromkeys("this pipeline" if node is self.root else node.pipeline or node.label for node, _, _ in same)
             parts.append(f"{at} by {_say.a_few(by)}")
-        return f"{self.pipeline} is read at {_say.count(len(parts), 'version')}: {', and '.join(parts)}. What uses both may rest on data that differ."
+        return f"{self.pipeline} is read at {_say.count(len(parts), 'version')}: {', and '.join(parts)}. {by_what or 'What uses both'} may rest on data that differ."
 
     def way(self) -> tuple[str, list[str]]:
         """What brings the versions together: words, and the dependencies to move here once that is done."""

@@ -620,7 +620,7 @@ class ClaimAuditReport:
             "tex_errors": list(self.tex_errors),
             "lock_errors": [*self.lock_errors, *(["its numbers were made before the pins moved, and it was not built since"] if self.made_before_pins else [])],
             "own_reviews": self.own_reviews.to_dict() if self.own_reviews else None,
-            "cone_assets": [c.to_dict() for c in self.cone_assets],
+            "cone_assets": [{**c.to_dict(), "commit": self.pinned_at.get(c.asset_id)} for c in self.cone_assets],
             "open_holes": list(self.open_holes),
             "shared_sources": [s.to_dict() for s in self.shared_sources],
             "unprovenanced_upstream": list(self.unprovenanced_upstream),
@@ -686,6 +686,9 @@ class AuditReport:
     numbers: list = field(default_factory=list)
     #: Assets no audited claim or table rests on (a chart, a model, a note) that have a review out of date and none current
     reviews_out_of_date: list[AssetReviewSummary] = field(default_factory=list)
+    #: Each pipeline that a claim or a table above is made from at two versions (:class:`chartbook.lineage.Apart`), with
+    #: the IDs of those claims and tables (:func:`versions_apart`). It fails nothing
+    versions_apart: list = field(default_factory=list)
     #: Every reviewed asset of the project that no audited claim or table rests on, those above among them
     reviewed_besides: list[AssetReviewSummary] = field(default_factory=list)
     # For what a person reads; ``--json`` has none of these:
@@ -732,6 +735,7 @@ class AuditReport:
             "tex_checks": self.tex_checks,
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
             "verdicts_not_counted": verdicts_not_counted([*_every_summary(self), *self.reviewed_besides]),
+            "versions_apart": list(self.versions_apart),
         }
         if self.output_locks is not None:
             out["output_locks"] = self.output_locks
@@ -3311,6 +3315,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     if report.output_locks is not None:
         lines += [(line, 4) for line in _output_locks_said(report.output_locks)]
 
+    lines += _apart_said(report, there)
+
     # What to do, the most urgent first. A value in the text that is not the stored one: each line says what to write
     # In one order in every command: chartbook.toml, then the notes and pages, then the paper, each in the order of the file
     listed_above = {*(one for c in report.claims for one in (*c.inline_errors, *c.tex_errors)), *report.problems}
@@ -3367,6 +3373,47 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         lines += [(f"  [{f.severity}] ({f.code}) {f'{f.asset}: ' if f.asset else ''}{f.message}", 4) for f in pr.findings]
     lines += _warnings_said(report.warnings if report.warnings_said is None else report.warnings_said, pinned_above=bool(report.no_lockfile))
     return _folded(lines, wide)
+
+
+def versions_apart(report: AuditReport, project_dir: Union[str, Path], store=None) -> list:
+    """The pipelines that a claim or a table is made from at two versions, each with the claims and tables it is so of.
+
+    A number may be a year ahead of the one beside it, though each is what
+    its pin says and every check passes: a report moved one of its pins, and
+    another pipeline it reads was built before that. What the walk cannot
+    read is said by the check of the pins, and nothing here.
+    """
+    from chartbook import lineage
+    from chartbook.snapshot import SnapshotError
+    from chartbook.store import StoreError
+
+    uses = {c.claim_id: {one.asset_id.rpartition(":")[0] for one in c.cone_assets} - {"", report.root} for c in report.claims}
+    if not any(uses.values()):
+        return []
+    try:
+        walked = lineage.walk(project_dir, store=store)
+    except (SnapshotError, StoreError, ValueError, OSError):
+        return []
+    if not walked.apart():
+        return []
+    found: dict[str, tuple] = {}
+    for claim_id, through in uses.items():
+        for apart in walked.apart(through):
+            found.setdefault(apart.said(), (apart, []))[1].append(claim_id)
+    return list(found.values())
+
+
+def _apart_said(report: AuditReport, there: str) -> list:
+    """Those pipelines as a person reads them: which is read where, what rests on both, and what brings the versions together."""
+    from chartbook.missing import _quoted
+
+    lines: list = []
+    for apart, of in report.versions_apart:
+        first, keys = apart.way()
+        lines += [(apart.said(_say.a_few([_here(one, report.root) for one in of])), 0), (first, 0)]
+        if keys:
+            lines.append((f"  chartbook lock inputs --update {' '.join(_quoted(key) for key in keys)}{there}", None))
+    return lines
 
 
 def _output_locks_said(locks: Mapping) -> list[str]:

@@ -89,6 +89,51 @@ class TestOnePipelineReadAtTwoVersions:
         _say_in(folder, monkeypatch, "lock inputs --update acme/rates")
         assert "is read at" not in _say_in(folder, monkeypatch, "lineage")
 
+    def test_the_audit_says_it_of_the_claims_that_are_made_from_both(self, work, monkeypatch):  # noqa: F811
+        """After a refresh of one of its two pins a claim compared January with a spread of December, and the audit answered OK."""
+        old = _upstream(work, "rates", 1)
+        spreads = self._built_on(work, "spreads", "rates", 10)
+        folder = _reader(work, ("rates", "spreads"))
+        manifest = folder / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8") + "".join(
+            f'\n[claims.{name}]\nbody = "It rose."\ndepends_on = {json.dumps([f"acme/{one}:dataframe/d" for one in of])}\n'
+            for name, of in (("both", ("rates", "spreads")), ("one", ("rates",)))
+        ), encoding="utf-8")
+        assert "is read at" not in _say_in(folder, monkeypatch, "audit")
+        new = _upstream(work, "rates", 2)
+        _say_in(folder, monkeypatch, "lock inputs --update acme/rates")
+
+        said = _say_in(folder, monkeypatch, "audit")
+        assert f"acme/rates is read at 2 versions: {old[:7]} by acme/spreads, and {new[:7]} by this pipeline. claim/both may rest on data that differ." in said, said
+        assert _typed(said)[0] == "chartbook lock inputs --update acme/spreads"
+        assert "is read at" in _say_in(folder, monkeypatch, "audit claim/both")
+        assert "is read at" not in _say_in(folder, monkeypatch, "audit claim/one"), "it is made from one of them"
+        found = _json(folder, monkeypatch, "audit")
+        [apart] = found["result"]["versions_apart"]
+        assert found["ok"] and apart["shared_by"] == ["acme/r:claim/both"]
+        cone = {one["id"]: one["commit"] for asset in found["result"]["assets"] for one in asset["cone"]}
+        assert cone["acme/rates:dataframe/d"] == new, "the tree has the commit, and JSON had none"
+        assert spreads.is_dir()
+
+
+class TestARunThatBuiltAndDoesNotPass:
+    def test_json_has_each_number_to_correct(self, tmp_path, monkeypatch):
+        """Its `message` ended in a colon, and what was wrong stood in `hint`, five at most, as text."""
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "chartbook.toml").write_text(tomli_w.dumps({
+            "project": {"id": "acme/r", "lock_outputs": False}, "scripts": {"build": "echo done"},
+            "claims": {"c": {"body": "It is [1.0%](#v) and [2.0%](#v) and [3.0%](#v), or [1.5%](#v), [1.6%](#v), [1.7%](#v).", "data_path": "c.toml"}},
+        }), encoding="utf-8")
+        (tmp_path / "README.md").write_text("# R\n", encoding="utf-8")
+        (tmp_path / "c.toml").write_text('v = { value = 9.0, unit = "pct" }\n', encoding="utf-8")
+        found = _json(tmp_path, monkeypatch, "run")
+        error = found["error"]
+        assert not found["ok"] and error["code"] == "check_failed"
+        assert error["message"] == "acme/r: the build ran, and the check after it found 6 problems."
+        assert error["hint"] == "chartbook run --check"
+        assert [one["expected"] for one in error["problems"]] == ["9.0%"] * 6
+        assert error["problems"] == _json(tmp_path, monkeypatch, error["hint"].removeprefix("chartbook "))["result"]["problems"]
+
 
 @pytest.fixture
 def unpushed(work, monkeypatch):  # noqa: F811
@@ -150,3 +195,32 @@ class TestACommitThatNobodyPushed:
         [first] = found["error"]["to_build"]
         assert (first["pipeline"], first["repository"], first["folder"]) == ("acme/a", "https://example.org/acme/a", None)
         assert unpushed.startswith(first["commit"]) and "Ask whoever made the snapshot to push it" in found["error"]["hint"]
+
+
+class TestAPageThatAMergeLeftUnfinished:
+    """Both sides of the text went on the site, one under the other between git's marks, and every check said OK."""
+
+    MARKED = "<<<<<<< HEAD\nIt fell.\n=======\nIt rose.\n>>>>>>> ben\n"
+
+    def _project(self, folder: Path) -> Path:
+        (folder / "chartbook.toml").write_text(tomli_w.dumps({
+            "project": {"id": "acme/r", "tex_files": ["paper.tex"]},
+            "claims": {"c": {"body_path": "c.md"}}, "notes": {"n": {"path": "n.md"}},
+        }), encoding="utf-8")
+        for name in ("README.md", "c.md", "n.md", "paper.tex"):
+            (folder / name).write_text("It rose.\n", encoding="utf-8")
+        return folder
+
+    @pytest.mark.parametrize("name", ["README.md", "c.md", "n.md", "paper.tex"])
+    def test_fails_the_check_and_the_audit_at_its_line(self, tmp_path, monkeypatch, name):
+        folder = self._project(tmp_path)
+        assert "conflict" not in _say_in(folder, monkeypatch, "run --check") + _say_in(folder, monkeypatch, "audit")
+        (folder / name).write_text(f"One.\n\n{self.MARKED}", encoding="utf-8")
+        for command in ("run --check", "audit"):
+            said = _say_in(folder, monkeypatch, command, code=1)
+            assert said.count(f"{name}:3: Git's conflict marks are in it") == 1, said
+
+    def test_a_text_about_git_has_none(self, tmp_path, monkeypatch):
+        folder = self._project(tmp_path)
+        (folder / "n.md").write_text(f"Git writes:\n\n```\n{self.MARKED}```\n\nTitle\n=======\n", encoding="utf-8")
+        _say_in(folder, monkeypatch, "run --check")
