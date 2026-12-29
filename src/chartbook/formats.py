@@ -30,7 +30,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional, Union
+from typing import Any, Iterable, Mapping, Optional, Union
 
 from chartbook.errors import UnreadableTableError
 from chartbook.utils import is_glob_pattern
@@ -215,6 +215,25 @@ def unread(path: Union[str, Path], format: Optional[str] = None) -> Optional[str
         f"{name} is {what}, which ChartBook does not read as a dataframe. Have the build write the table as "
         f"parquet or CSV{lines}, or declare the file under [files]."
     )
+
+
+def is_another_programs(path: Union[str, Path], read: Reading, files: Iterable[Path]) -> bool:
+    """Whether nothing says that what is at a dataframe's path is a table ChartBook reads, so that not to read it is no damage.
+
+    A map (``.geojson``), a database (``.sqlite``), an archive (``.zip``):
+    its ending is none of :data:`ENDINGS`, its entry has no ``format``, and
+    it does not begin or end as parquet does. So for a folder that holds
+    such files alone.
+
+    :param files: The files that a read opens (:func:`files_of`), or all that are there where it opens none.
+    """
+    from chartbook.resolve import _is_parquet
+
+    if unread(path, "said" if read.said_by == "format" else None) is not None:
+        return True
+    if read.said_by != "default":
+        return False
+    return not any(ending_of(file) or not Path(file).suffix or _is_parquet(Path(file)) for file in files)
 
 
 def format_of(path: Union[str, Path], declared=None) -> str:

@@ -862,9 +862,11 @@ def check_tables_are_read(manifest: dict, base_dir: Path, skip_outputs: bool = F
                 if found is None or not found.files or hashing.lfs_pointer(found.files) is not None:
                     continue  # not built, or not fetched: said elsewhere
                 reading = formats.declared(entry)
-                if formats.unread(full, reading.get("format")) is not None:
-                    continue  # another program's (a workbook, a pickle), which that program may read
-                parts = found.files if len(found.files) > 1 and formats.format_of(found.files[0], reading.get("format")) == "parquet" else ()
+                read = formats.reading(full, reading.get("format"), reading.get("read_options"))
+                opened = formats.files_of(full, read)  # not Spark's _SUCCESS, nor a README beside the parts
+                if formats.is_another_programs(full, read, opened or found.files):
+                    continue  # another program's (a workbook, a map, a database), which that program may read
+                parts = opened if len(opened) > 1 and read.format == "parquet" else ()
                 for one in (*parts, full):  # the reader takes the columns of the first part for those of all
                     rowhash.Table(str(one), reading.get("format"), reading.get("read_options")).schema()
             except rowhash.NotRead as error:

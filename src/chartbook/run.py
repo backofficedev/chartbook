@@ -2745,6 +2745,13 @@ def run(
                         # Its columns can be read, and not its rows: as much no data as a file that is no table
                         report.failed, report.exit_code = step, 1
                         report.reason = "it left data that cannot be read:\n" + "\n".join(_say.first([f"  {name}: {why}" for name, why in unread]))
+                        if any("found more fields" in why for _, why in unread):
+                            report.reason += (
+                                "\nA line has more cells than the first one. Where the file begins with a title or a note, its entry in "
+                                "[dataframes] says how many lines to skip:\n  read_options = { skip_lines = 1 }"
+                            )
+                        if noted is not None:
+                            built.left_no_data(noted)
                         break
                     req_unlocked = out_ver.unlocked if out_ver.require_outputs else []
                     beside = lock.outputs_said(out_ver, shown_checks, req_unlocked)
