@@ -41,8 +41,8 @@ claims.write("forecast_band", {
 $ chartbook run
 backofficedev/us_rates_outlook: build
 Error: backofficedev/us_rates_outlook: post-build check failed:
-  chartbook.toml: [claims.forecast_band] body: line 1: [4.26%](#ten_year): Value mismatch: prose wrote
-  '4.26%', expected 4.31 pct (exact 4.312 pct, stored 4.312 pct). Nothing after it was run.
+  chartbook.toml:39: [claims.forecast_band] body: [4.26%](#ten_year): Value mismatch: prose wrote
+  '4.26%', expected 4.31 pct (exact 4.312 pct). Nothing after it was run.
 ```
 
 Only the number and its unit go inside the brackets, `[4.31%](#ten_year)`: the words around it, as in "4.31% a year", stay outside.
@@ -50,6 +50,27 @@ Only the number and its unit go inside the brackets, `[4.31%](#ten_year)`: the w
 A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.
 
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
+
+Every command names a stale number the same way, by the file and the line it is on: `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`. The message gives the stored value rounded as you wrote it (`expected`), the value in full where that says more (`exact`), and the value as it is stored where its unit is another (`stored 0.6073 pp` of a slope written in bps).
+
+### After a refresh: bring the numbers up to date
+
+A refresh of the data can move dozens of numbers at once. `chartbook run --check --json` gives each as data, an entry of `problems` in its `result`:
+
+```json
+{"file": "/work/us-rates-outlook/paper/main.tex", "line": 91, "position": 10,
+ "cited": "4.26\\%", "expected": "4.37\\%", "fault": "value",
+ "ref": "us_treasury_curve:claim/curve_at_end#ten_year",
+ "stored_value": 4.3663, "stored_unit": "pct", "message": "..."}
+```
+
+`cited` is what the text has, character for character, and `expected` is the stored value written the same way: the same unit words, decimals and LaTeX, so `79 basis points` comes back as `61 basis points` and `December 31, 2025` as `March 31, 2026`. `position` is where `cited` starts on the line, counted from 1.
+
+1. Put `expected` in place of `cited` at each `file`, `line` and `position`. On a line with several, start from the right.
+2. Read every sentence you changed. A slope that changed sign, or a forecast that no longer beats its benchmark, needs new words, and no check reads words.
+3. Run `chartbook run --check` again.
+
+`expected` is null where no number would be right: a unit that cannot be converted, a key that is not there. `fault` says which, and the message says what to do. `chartbook claims check-tex --json` and `chartbook audit --json` give the same fields.
 
 `chartbook snapshot` looks too, and warns: a pipeline with no build script, or one built another way and snapshotted with `--as-is`, never passes `chartbook run`. Each way of writing a number, and what the check makes of it, is in {doc}`../reference/claims-and-tables`.
 
@@ -137,7 +158,7 @@ If a number in `paper/main.tex` drifts from its source, the check fails with the
 
 ```console
 $ chartbook claims check-tex
-FAIL [4] paper/main.tex:93: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct, stored 3.4717 pct).
+FAIL [4] paper/main.tex:93: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct).
 
 1 of 54 \cbcheck citations failed.
 ```

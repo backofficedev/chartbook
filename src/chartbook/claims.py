@@ -1722,6 +1722,10 @@ class TexCheckResult:
     unchecked: bool = False
     #: Why it was not checked, for the summary: "not pinned yet" or "not fetched here"
     unchecked_why: str = ""
+    #: What is wrong, in a word, where it does not hold: a key of :data:`chartbook.units.FAULTS`
+    fault: Optional[str] = None
+    #: What to write in place of ``hit.written``: the stored value in its unit, places and markup; None where none would be right
+    expected: Optional[str] = None
 
 
 _VERBATIM_ENVS = frozenset({
@@ -2777,7 +2781,7 @@ def check_tex_files(
 
     for idx, hit in enumerate(hits, start=1):
         if hit.problem is not None:
-            results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=hit.problem))
+            results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=hit.problem, fault="load"))
             continue
         # Validate query keys
         allowed_q = {"as", "tol", "scale"}
@@ -2789,13 +2793,14 @@ def check_tex_files(
                     hit=hit,
                     ok=False,
                     message=f"unknown query {'parameter' if len(bad_q) == 1 else 'parameters'} {', '.join(bad_q)} in \\cbcheck ref {hit.raw_ref!r}",
+                    fault="query",
                 )
             )
             continue
         try:
             asset = parse_asset_ref(hit.raw_ref, require_kind=True)
         except ValueError as err:
-            results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=str(err)))
+            results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=str(err), fault="ref"))
             continue
         if asset.kind not in ("claim", "table"):
             results.append(
@@ -2804,6 +2809,7 @@ def check_tex_files(
                     hit=hit,
                     ok=False,
                     message=f"\\cbcheck ref {hit.raw_ref!r} names a {asset.kind}; \\cbcheck only checks claim/... or table/... values.",
+                    fault="ref",
                 )
             )
             continue
@@ -2814,13 +2820,14 @@ def check_tex_files(
                     hit=hit,
                     ok=False,
                     message=f"\\cbcheck ref {hit.raw_ref!r} must include a '#part' to check a value.",
+                    fault="ref",
                 )
             )
             continue
         try:
             validate_part(asset.part)
         except ValueError as err:
-            results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=str(err)))
+            results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=str(err), fault="ref"))
             continue
 
         whole = AssetRef(
@@ -2865,6 +2872,8 @@ def check_tex_files(
                     ok=False,
                     message=f"cannot resolve {hit.raw_ref!r}: {err}",
                     resolved_ref=str(asset),
+                    # a key, a row or a column that is not there; or a claim or a table that could not be read
+                    fault="key" if isinstance(err, (KeyError, LookupError)) else "load",
                 )
             )
             continue
@@ -2886,6 +2895,10 @@ def check_tex_files(
             query=hit.query or None,
             latex=True,
         )
+        # What to write in its place, with what stood round the number put back: 0.38\sym{***}, (0.091)
+        expected, found = match.expected_written, hit.written.find(written)
+        if expected is not None and written != hit.written:
+            expected = hit.written[:found] + expected + hit.written[found + len(written):] if found >= 0 else None
         warned = list(match.warnings)
         if starred and cv.p_value is not None and float(cv.p_value) > 0.10:
             warned.append(
@@ -2903,6 +2916,8 @@ def check_tex_files(
                 stored_unit=cv.unit,
                 content_hash=claim_data.content_hash,
                 warnings=tuple(warned),
+                fault=match.fault,
+                expected=expected,
             )
         )
 

@@ -183,7 +183,7 @@ answer["result"]["path"]
 | Command | Keys of `result` |
 |---|---|
 | `chartbook add` | `pipeline`, `dependency`, `path`, `pins` {pins} |
-| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check} |
+| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `outputs_check`? {outputs_check} |
 | `chartbook audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
 | `chartbook catalog build` | `catalog`, `site`, `url`, `gc`? {gc} |
 | `chartbook catalog disable` | `catalog`, `pipeline`, `disabled`, `changed` |
@@ -191,7 +191,7 @@ answer["result"]["path"]
 | `chartbook catalog init` | `catalog`, `made` |
 | `chartbook catalog migrate` | `catalog`, `without_snapshot` [unmoved] |
 | `chartbook catalog open` | `catalog`, `site`, `url`, `opened`, `up_to_date`? |
-| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check} |
+| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `outputs_check`? {outputs_check} |
 | `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
 | `chartbook claims check-tex` | `passed`, `citations` [citation], `appendices` |
 | `chartbook claims get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
@@ -266,7 +266,7 @@ answer["result"]["path"]
 | auditor | `auditor`, `passed`, `summary`?, `data`?, `findings` [finding] |
 | changed_asset | `id`, `kind`, `said`, `changes` [changed_field] |
 | changed_field | `field`, `before`?, `after`? |
-| citation | `macro`, `number`?, `file`, `line`, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
+| citation | `macro`, `number`?, `file`, `line`, `position`?, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `fault`?, `expected`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
 | column | `column`, `dtype` |
 | date_col_drift | `id`, `kind`, `in_cone`?, `lock_date_col`?, `manifest_date_col`? |
 | dead_link | `page`, `target` |
@@ -294,7 +294,7 @@ answer["result"]["path"]
 | lock_problem | `status`?, `dependency`?, `id`?, `message`, `hint`? |
 | made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`? |
 | manifest | `path`, `changed`, `by_hand` |
-| manifest_problem | `file`, `section`?, `field`?, `message` |
+| manifest_problem | `file`, `line`?, `position`?, `section`?, `field`?, `message`, `fault`?, `ref`?, `cited`?, `expected`?, `stored_value`?, `stored_unit`? |
 | match | `id`, `kind`, `pipeline`?, `name`?, `description`?, `tags`, `snippet`?, `collection`?, `lead_id`?, `note_count`? |
 | message | `message` |
 | moment | `pipeline`, `commit`, `made_at` |
@@ -387,7 +387,7 @@ answer["result"]["path"]
 | `ci` | any JSON | The confidence interval |
 | `ci_folder` | a path | The checkout that is trusted because `CI` is set |
 | `citations` | a list of objects | Each citation in the LaTeX files |
-| `cited` | text | The value as the citation writes it |
+| `cited` | text | The value as the text writes it, character for character: `4.26%`, `4.26\%`, `December 31, 2025` |
 | `claims` | a list of objects | The claims |
 | `clearable` | an object | What `chartbook store gc` would move to the trash; null where there is nothing, or it cannot be told |
 | `code` | text | The auditor's own code for the finding |
@@ -433,8 +433,10 @@ answer["result"]["path"]
 | `everything` | true or false | Whether `CHARTBOOK_TRUST=all` is set, which trusts every folder |
 | `exhibit_count` | a whole number | How many charts and tables the file has |
 | `exit_code` | a whole number | The exit code of a verifier |
+| `expected` | text | What to write in place of `cited`: the stored value in the same unit, decimals and form; null where none would be right |
 | `expiration` | a day | The day the license ends |
 | `expired` | true or false | Whether that day has passed |
+| `fault` | text | What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, `key` or `load`; null for any other problem |
 | `field` | text | The key in the manifest or the index |
 | `fields` | any JSON | The fields the reviewer wrote |
 | `file` | a path | The file it is in |
@@ -511,6 +513,7 @@ answer["result"]["path"]
 | `notebooks` | a list of objects | The notebooks |
 | `notes` | a list of objects | The notes |
 | `number` | a whole number | The number of the `\cbcheck`, counted from 1; null for another command |
+| `numbers` | a list of objects | Each number cited in the pages or the paper that is not the stored one, as `chartbook run --check` gives it |
 | `object_count` | a whole number | How many objects the store holds, each a file or a folder by its hash |
 | `old` | text | The content hash it was pinned to before |
 | `old_catalog` | true or false | Whether it is a catalog of an earlier form, which `chartbook catalog migrate` reads |
@@ -538,6 +541,7 @@ answer["result"]["path"]
 | `pipeline_count` | a whole number | How many pipelines there are |
 | `pipeline_ids` | a list of texts | The pipelines with a snapshot in the store |
 | `pipelines` | a list of objects | The pipelines |
+| `position` | a whole number | Where on the line `cited` starts, counted from 1 in characters; null where the line does not have it as written |
 | `problems` | a list of objects | What is wrong |
 | `project` | text | The project, by its pipeline's ID |
 | `query` | text | What was searched for |
@@ -572,7 +576,7 @@ answer["result"]["path"]
 | `scope` | text | What was reviewed: `definition`, `value` or `pipeline` |
 | `script` | text | The name of the script, as `build` |
 | `se` | any JSON | The standard error |
-| `section` | text | The table in the manifest, as `dataframes.returns` |
+| `section` | text | The table in the manifest, as `dataframes.returns`; `tex` for a LaTeX file |
 | `seen` | true or false | Whether it stands elsewhere in the lineage with its children |
 | `set_by` | text | What names the store: `environment`, `user`, `system`, `default` or `catalog` |
 | `severity` | text | How serious it is: `error` or `warning` |

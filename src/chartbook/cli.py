@@ -10182,6 +10182,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     The names that \\cbval, \\cbtable and \\cbchart use are checked too.
     """
     from chartbook import claims as claims_mod
+    from chartbook.check import tex_problem
     from chartbook.manifest import load_manifest
 
     base = _enclosing_project(project_dir)
@@ -10264,10 +10265,11 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
             except ValueError:
                 rel = str(r.hit.file)
             cited = f"[{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
+            said = tex_problem(r).format(base)  # as `chartbook run --check` and `chartbook audit` say it
             if not r.ok and not r.hit.written and not r.hit.raw_ref:  # an \input of a file that is not there
-                click.echo(f"FAIL {rel}:{r.hit.line}: {r.message}")
+                click.echo(f"FAIL {said}")
             elif not r.ok:
-                click.echo(f"FAIL {cited}: {r.message}")
+                click.echo(f"FAIL [{r.index}] {said}")
             # What is worth saying of a citation that holds is a warning, and no failure
             for said in r.warnings:
                 _say.warning(f"{cited}: {said}")

@@ -52,6 +52,12 @@ chartbook docs open         # Open project docs in default browser
 # link to its page (a catalog's also links every version's own llms.txt). To find your way
 # around a built site or catalog, read its llms.txt first
 chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken paths, dependencies that cannot be found, expiring licenses (--within DAYS, --policy CATALOG). An output that is not built is listed (`not built yet`) and is no problem.
+# A number that the pages or the paper cite and that is not the stored one is listed as `file:line: ...`, in the same words by
+# `run`, `run --check`, `claims check-tex` and `audit`. To bring a paper up to date after its data moved: `chartbook run --check --json`;
+# each of result.problems with a `fault` has `file`, `line`, `position`, `cited` (the text as written) and `expected` (the stored value
+# written the same way: `61 bps`, `4.37\%`, `March 31, 2026`). Put `expected` for `cited` at each place (from the right on a line),
+# READ every sentence you changed (a slope that changed sign needs new words; ChartBook rewrites none), and run the check again.
+# `expected` is null where no number would be right: `fault` and the message say why
 chartbook trust             # Say this folder's pipeline is yours to build (at a terminal, the first `run` or `docs build` asks instead: y trusts, Enter stops; `docs build` also offers r, which renders without its code). Until then `docs` renders it as a store build (no query run, nothing read from outside the folder, a warning) and `run` REFUSES to run its script. A project `chartbook init` made is trusted already; CI trusts its checkout; CHARTBOOK_TRUST=all trusts every folder
 chartbook trust --render    # ...to render only: queries run and files it names are read, no build script
 chartbook path dataframe/<name>  # Print the path chartbook.toml declares for a dataframe (the kind is always named)

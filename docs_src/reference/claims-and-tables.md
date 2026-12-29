@@ -80,6 +80,14 @@ What `chartbook run --check` makes of each way to write a value in a Markdown li
 
 A value stored with no unit, as `4.3` is here, is matched as the bare number under any unit written. `[policy.units] require_units = true` (below) refuses a claim or a table without units.
 
+A number that is wrong is named by its file and line, in the same words by `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`:
+
+```text
+notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope_10y_2y): Value mismatch: prose wrote '79 bps', expected 61 bps (exact 60.73 bps, stored 0.6073 pp).
+```
+
+`expected` is the stored value in the unit and to the decimals written, `exact` the same in full where it has more digits, and `stored` the value as it is kept where its unit is another. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
+
 ## Tables: display, data, and `.tex` limits
 
 A table can declare a display file (`path = "./_output/t2.tex"`), structured data in git (`path = "./tables/summary.csv"` or `.toml`), or both (`path` + `data_path` or `[tables.t2.data]`).
