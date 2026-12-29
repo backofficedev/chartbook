@@ -325,6 +325,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
               </div>
             </div>
           )}
+          <UsedBy r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
@@ -870,6 +871,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
               })}
             </div>
           </div>
+          <UsedBy r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
@@ -999,7 +1001,7 @@ function CitedBy({ r }: { r: Rec }) {
   if (!cites.length) return null;
   return (
     <div>
-      <SectionTitle>{isGone(r) ? "Cited by, when it was last here" : "Cited by"}</SectionTitle>
+      <SectionTitle title="The notes, write-ups and tables whose text links to this or checks a number against it">{isGone(r) ? "Cited by, when it was last here" : "Cited by"}</SectionTitle>
       <ul className="space-y-1.5 text-[13px]">
         {cites.map((id) => {
           const target = byId.get(id);
@@ -1010,6 +1012,8 @@ function CitedBy({ r }: { r: Rec }) {
                 <Link to={loc.to as any} params={loc.params as any} className="text-accent hover:underline">
                   {target.name || id}
                 </Link>
+                {/* a chart and a table of one name are told apart */}
+                <span className="text-ink-3"> · {target.kind === "Dataframe" ? "Data" : target.kind}</span>
               </li>
             );
           }
@@ -1189,11 +1193,12 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
   );
 }
 
-function DerivedFrom({ inputs }: { inputs: { id: string; rec: any }[] }) {
+/** A list of assets as cards, under a heading that counts them: what a record is derived from, or what is derived from it. */
+function Related({ title, hint, inputs }: { title: string; hint: string; inputs: { id: string; rec?: Rec }[] }) {
   if (!inputs.length) return null;
   return (
-    <section>
-      <SectionTitle aside={`${inputs.length}`}>Derived from</SectionTitle>
+    <section data-related={title}>
+      <SectionTitle aside={`${inputs.length}`} title={hint}>{title}</SectionTitle>
       <div className="space-y-2">
         {inputs.map(({ id, rec }) =>
           rec ? (
@@ -1217,6 +1222,18 @@ function DerivedFrom({ inputs }: { inputs: { id: string; rec: any }[] }) {
       </div>
     </section>
   );
+}
+
+/** What a record names in `depends_on`: the edges that lead to it in the lineage. */
+const DerivedFrom = ({ inputs }: { inputs: { id: string; rec?: Rec }[] }) => <Related title="Derived from" hint="What this is made from: the assets it names in depends_on" inputs={inputs} />;
+
+/**
+ * What rests on a record: the claims, tables, charts and models, of this pipeline or another, that name it in
+ * `depends_on`. The same edges the lineage draws from it, and a dataframe's "Used by". What only links to it in its
+ * text is under "Cited by".
+ */
+function UsedBy({ r }: { r: Rec }) {
+  return <Related title="Used by" hint="What is made from this: the assets that name it in depends_on" inputs={(usedBy.get(r.id) ?? []).map((rec) => ({ id: rec.id, rec }))} />;
 }
 
 // ---- claim -----------------------------------------------------------------------
@@ -1355,6 +1372,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
           )}
 
           <DerivedFrom inputs={inputs} />
+          <UsedBy r={r} />
 
           <ReviewTimeline reviews={r.reviews} />
 
@@ -1506,10 +1524,11 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
               <SectionTitle>About this table</SectionTitle>
               <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </section>
-          ) : inputs.length === 0 ? (
+          ) : inputs.length === 0 && !usedBy.has(r.id) ? (
             <Empty>No write-up for this table yet.</Empty>
           ) : null}
           <DerivedFrom inputs={inputs} />
+          <UsedBy r={r} />
           <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className={SIDE}>

@@ -254,6 +254,11 @@ DESCRIBED = "The constant maturity yield, as published in the release, averaged 
 
 
 
+def _used_by(name):
+    """Whether the page lists, under "Used by", a link to *name*."""
+    return f"() => [...document.querySelectorAll('main h2')].some((h) => /^Used by/.test(h.textContent) && [...h.closest('section').querySelectorAll('a')].some((a) => a.getAttribute('href').endsWith('{name}')))"
+
+
 FOUND = {
     "a column named constructor": ("own", "/p/acme--found/data/races?tab=columns", "() => document.querySelectorAll('main tbody tr').length === 2"),
     "a dollar in code": ("own", "/p/acme--found?tab=readme", "() => !/\\\\\\$/.test(document.querySelector('main pre').innerText)"),
@@ -264,6 +269,10 @@ FOUND = {
     "a link to a folder": ("own", "/p/acme--found?tab=readme", "() => !/src|gone/.test([...document.querySelectorAll('main .prose-cb a')].map((a) => a.getAttribute('href')))"),
     "a progress bar": ("own", "/p/acme--found/notebook/bar", "() => !/0\\/2/.test(document.querySelector('main').innerText)"),
     "a note's front matter": ("own", "/p/acme--found/note/front", "() => !/My title/.test(document.querySelector('main .prose-cb').innerText)"),
+    # what rests on a claim, a table and a model was on no page of theirs: a reader had to draw the lineage
+    "what is made from a claim": ("own", "/p/acme--found/claim/forecast_band", _used_by("/table/summary")),
+    "what is made from a table": ("catalog", "/p/acme--found/table/summary", _used_by("/chart/pie")),
+    "what is made from a model": ("own", "/p/acme--found/model/fit", _used_by("/table/summary")),
     # a month alone read as where the chart's data ends
     "a chart card says what its date is": ("own", "/charts", "() => /Updated \\w{3} \\d{4}/.test(document.querySelector('main a[href$=\"/chart/pie\"]').innerText)"),
 }
