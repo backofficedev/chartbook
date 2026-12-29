@@ -216,7 +216,9 @@ class TestAPinNoStoreHas:
 
     def test_an_audit_says_it_once_and_not_under_every_claim(self, away):
         said = _typed(away, "audit", code=1)
-        assert said.count(self.LACKS) == 1 and said.count("it rests on pins that do not hold: see below") > 1
+        # once, above the lines of the claims and tables, each of which says it in a few words
+        assert said.count(self.LACKS) == 1 and said.count("   the pins do not hold") > 1
+        assert said.index(self.LACKS) < said.index("   the pins do not hold")
         assert "\n  chartbook lock inputs --check\n" in said
 
     def test_a_lineage_names_the_command_that_says_what_to_do(self, away):

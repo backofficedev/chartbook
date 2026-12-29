@@ -1724,7 +1724,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, display_path, not_built_hint, nothing_is_built, run_checks
+    from chartbook.check import Recommended, as_read, display_path, not_built_hint, nothing_is_built, run_checks
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1799,8 +1799,14 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     if _answer:
         _answer.warn([str(one) for one in recommended])
         _answer.checked(manifest_path, problems, not_built)
-    for problem in problems:
-        click.echo(problem.format(relative_to=Path.cwd()))
+    for line in as_read(problems, relative_to=Path.cwd()):
+        click.echo(line)
+    again = list(dict.fromkeys(problem.again for problem in problems if problem.again is not None))
+    if again:
+        # The reviews recorded before 0.9.0 that those lines name: the cause once, and the lines that record them again
+        from chartbook import audit as audit_mod
+
+        click.echo(audit_mod.to_record_again(again, _in_its_folder(project_dir), _say.columns()))
     outputs = (
         "" if not not_built
         else "1 output is not built yet" if len(not_built) == 1
@@ -10569,7 +10575,7 @@ def _audit_command_body(
     if _answer:
         _answer.audited(report.to_dict())
     else:
-        click.echo(audit_mod.format_audit_report(report, _in_its_folder(base)))
+        click.echo(audit_mod.format_audit_report(report, _in_its_folder(base), _say.columns()))
 
     # What it prints as FAILED fails: a check, a pin, a locked output or a policy's rule. An asset nobody has
     # reviewed fails nothing, unless a policy asks for its review
@@ -10870,7 +10876,7 @@ def review_ls(project_dir):
     if _answer:
         _answer.reviews(root, assets, problems)
         return
-    click.echo(audit_mod.format_reviews(root, assets, problems))
+    click.echo(audit_mod.format_reviews(root, assets, problems, _in_its_folder(base), _say.columns()))
 
 
 @main.command("link", short_help="Read a dependency's working folder in place of its pin")
