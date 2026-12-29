@@ -35,6 +35,7 @@ range = { min = 0, max = 25 }
 - `?as=bps` checks against a converted value when the stored value has a unit.
 - `?scale=100` checks a unitless value multiplied by that factor (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`). A value with a unit ChartBook converts takes `?as=`, never `?scale=`; one whose unit is a label takes `?scale=`.
 - Only digits are checked; a label with no digit (`[the peak](#peak)`) checks only that the key exists. Mixing digits and words (`[about 5 percent](#peak)`) is refused, except where the stored value is that very text: a stored `"AR(1)"` is cited as `[AR(1)](#model)`. A label is read as its reader sees it: `[**5%**](#peak)` is `5%`.
+- A number is checked to the decimals you wrote: `[4.3%](#peak)` passes for a stored `4.312`, and `[4.31%](#peak)` too. A zero keeps the sign of the value it rounds: a stored `-0.02` is `[-0.0%](#low)`, never `[0.0%](#low)`, which would hide that it is negative. The message of a number that does not match says the one to write, `expected -0.0 pct`. For a number rounded further, `[2,300](#jobs?tol=50)` for a stored `2344`, give the tolerance.
 - `chartbook run --check` lists the numbers that do not match. `chartbook docs build` builds the site all the same, and warns of how many there are.
 - A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
 
