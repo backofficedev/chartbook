@@ -557,6 +557,48 @@ def hashed_before_0_9(
     )
 
 
+@dataclass(frozen=True)
+class RecordedBefore:
+    """What a review that is out of date only for the version that recorded it says to do, taken from its ``why``.
+
+    A report of many such reviews says the cause once and lists these
+    lines, one under the other, in place of the sentence under each.
+    """
+
+    #: The version before which it was recorded: ``0.9.0``, ``0.7.0``
+    version: str
+    #: The line that records it again, as its ``why`` has it
+    typed: str
+    #: The pipeline whose owner types it, where the review is adopted from a dependency's own files; else None
+    owner: Optional[str] = None
+    #: What else is said of this one review: that it gave no verdict, that a field cannot be typed in every shell
+    more: str = ""
+
+
+_RECORDED_BEFORE = re.compile(r"it was recorded before ChartBook (\d+\.\d+\.\d+)\b")
+_BY_ITS_OWNER = re.compile(r": its owner, (?P<owner>.+?), records it again \(`(?P<typed>.+)` there\): a review of a dependency is adopted from its own files\.(?P<more>.*)$", re.S)
+
+
+def recorded_before(review: Mapping[str, Any]) -> Optional[RecordedBefore]:
+    """The parts of the ``why`` that :func:`hashed_before_0_9` wrote (and the one of a review from before 0.7.0); None of any other review."""
+    why = review.get("why")
+    began = _RECORDED_BEFORE.match(why) if isinstance(why, str) else None
+    if began is None:
+        return None
+    theirs = _BY_ITS_OWNER.search(why)
+    if theirs is not None:
+        return RecordedBefore(began[1], theirs["typed"], theirs["owner"], theirs["more"].strip())
+    said, lead, rest = why.partition(": record it again, `")
+    # The line ends at the backtick and full stop that nothing, or a sentence of this module, follows: a word in it may hold both
+    at = rest.find("`.")
+    while lead and at >= 0:
+        after = rest[at + 2:]
+        if not after or after.startswith((" It gave no verdict", " Its ")):
+            return RecordedBefore(began[1], rest[:at], None, after.strip())
+        at = rest.find("`.", at + 1)
+    return None
+
+
 def _toml_literal(value: Any) -> str:
     """A review's field as ``--set-toml KEY=...`` takes it, on one line: ``95``, ``true``, ``["a", "b"]``, ``{ k = 1 }``."""
     if isinstance(value, (list, tuple)):

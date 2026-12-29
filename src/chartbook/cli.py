@@ -10445,7 +10445,7 @@ def _audit_command_body(
     if _answer:
         _answer.audited(report.to_dict())
     else:
-        click.echo(audit_mod.format_audit_report(report, _in_its_folder(base)))
+        click.echo(audit_mod.format_audit_report(report, _in_its_folder(base), _say.columns()))
 
     # What it prints as FAILED fails: a check, a pin, a locked output or a policy's rule. An asset nobody has
     # reviewed fails nothing, unless a policy asks for its review
@@ -10737,7 +10737,7 @@ def review_ls(project_dir):
     if _answer:
         _answer.reviews(root, assets, problems)
         return
-    click.echo(audit_mod.format_reviews(root, assets, problems))
+    click.echo(audit_mod.format_reviews(root, assets, problems, _in_its_folder(base), _say.columns()))
 
 
 @main.command("link", short_help="Read a dependency's working folder in place of its pin")
