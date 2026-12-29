@@ -950,7 +950,7 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
         # In a React site the sidebar is fixed at the left from the top, over the line, from the width the
         # shell shows it at (Tailwind's lg, 1024px): the line starts to its right there
         beside = (
-            f"@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px}}.{_LED_BACK}[data-earlier]{{position:sticky;top:0;z-index:20}}}}" if react else ""
+            f"@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px{'' if newest else ';position:sticky;top:0;z-index:20'}}}}}" if react else ""
         )
         dark_css = (
             f":root[data-theme='dark'] .{_LED_BACK}{{background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important}}"
