@@ -3420,7 +3420,7 @@ def if_git_lacks_it(first: str = "the fetch") -> str:
 
     :param first: What the line above has the person do before: ``the fetch``, ``the clone`` or ``git fetch``.
     """
-    return f"If git lacks the commit after {first}, ask whoever made the snapshot to push it or share its store."
+    return f"If git lacks the commit after {first}, ask who made the snapshot to push it or share its store."
 
 
 def folder_said(path: str, folder: Optional[Union[str, Path]]) -> str:

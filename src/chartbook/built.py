@@ -1386,15 +1386,17 @@ def not_to_be_shown_as_built(directory: Union[str, Path]) -> str:
 
     directory = Path(os.path.abspath(directory))
     note = read(directory)
-    if os.environ.get(RUN_DIR_ENV_VAR) or note is None or note.get("machine") != _machine():
+    if os.environ.get(RUN_DIR_ENV_VAR) or note is None:
         return ""
-    if note.get("state") != "built":
-        refusal = NotHeld("began", detail=str(note.get("began_at") or ""))
-    else:
+    if note.get("state") == "built":
         left = older.found(directory, note)
         if not left:
             return _made_before_the_pins(directory, note)
         refusal = NotHeld("older", older=tuple(left))
+    elif note.get("machine") != _machine():  # the system may have to be asked which it is: only where there is something to say
+        return ""
+    else:
+        refusal = NotHeld("began", detail=str(note.get("began_at") or ""))
     return said_why(refusal, pipeline_of(directory, str(note.get("pipeline") or "")))[0]
 
 

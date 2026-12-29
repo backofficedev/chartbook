@@ -177,7 +177,7 @@ def unpushed(work, monkeypatch):  # noqa: F811
 class TestACommitThatNobodyPushed:
     """`chartbook lock --check` said `git checkout 1f2e3d4`, and git: "pathspec '1f2e3d4' did not match any file(s)"."""
 
-    ASKS = "ask whoever made the snapshot to push it or share its store."
+    ASKS = "ask who made the snapshot to push it or share its store."
 
     @pytest.mark.parametrize("typed", ["lock --check", "lock inputs --check"])
     def test_a_check_which_fetches_nothing_says_whom_to_ask_if_git_lacks_it(self, unpushed, work, monkeypatch, typed):  # noqa: F811
