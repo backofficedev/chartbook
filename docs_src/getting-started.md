@@ -141,8 +141,8 @@ chartbook snapshot
 Snapshot made: my_pipeline at b99c7e7
   2 assets; 6 files, 110.5 KB
 There was no store at ~/.chartbook/store, so a new one was made there.
-In a pipeline that depends on it, move to it with:
-  chartbook lock inputs --update
+To see it in your catalog:
+  chartbook catalog open
 No catalog yet, to show it in.
 Create one over your store at ~/.chartbook/store? [Y/n]:
 ```

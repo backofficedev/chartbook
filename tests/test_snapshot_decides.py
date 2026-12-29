@@ -36,6 +36,8 @@ UNIT = 8
 COMMIT = "a" * 40
 PIN_LINE = "In a pipeline that depends on it, move to it with:"
 PIN_LINES = [PIN_LINE, "  chartbook lock inputs --update"]
+#: After the first snapshot of a pipeline, on which nothing depends yet
+SEE_LINES = ["To see it in your catalog:", "  chartbook catalog open"]
 
 posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
 
@@ -1223,7 +1225,7 @@ class TestWhatAPersonSees:
         assert first.stdout.splitlines() == [
             *_made_said(one),
             f"There was no store at {_say.near(store.root)}, so a new one was made there.",
-            *PIN_LINES,
+            *SEE_LINES,
         ]
         # 2. A later one, where little changed, is kept as an increment: the chart was drawn again
         _chart(rates, "two")

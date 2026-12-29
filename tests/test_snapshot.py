@@ -1314,11 +1314,10 @@ class TestCommands:
             # The first of a pipeline is complete: its two assets, its manifest and its index
             f"  2 assets; 4 files, {_format_bytes(size)}",
             f"There was no store at {_say.near(config.get_store_url())}, so a new one was made there.",
-            "In a pipeline that depends on it, move to it with:",
-            "  chartbook lock inputs --update",
+            "To see it in your catalog:",
+            "  chartbook catalog open",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
             f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
-            "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
         ]
         assert config.get_global_catalog_path().is_file()
 

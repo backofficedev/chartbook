@@ -79,9 +79,9 @@ def _commit(work: Path) -> None:
 def _with_data(directory: Path, scripts=None, dependencies=None) -> Path:
     """A pipeline that declares one dataframe, which is a file kept in git."""
     _pipeline(
-        directory, scripts, dependencies, dataframes={"x": {"path": "./x.parquet", "docs": "d"}}
+        directory, scripts, dependencies, dataframes={"x": {"path": "./x.csv", "docs": "d"}}
     )
-    (directory / "x.parquet").write_bytes(directory.name.encode())
+    (directory / "x.csv").write_bytes(directory.name.encode())
     return directory
 
 
@@ -455,10 +455,10 @@ def reader(work):
     _pipeline(
         work / "upstream",
         {
-            "build": "mkdir -p _data && date +%s%N > _data/x.parquet"
-            " && echo run >> _data/x.parquet && echo ran >> ../upstream_runs.log"
+            "build": "mkdir -p _data && date +%s%N > _data/x.csv"
+            " && echo run >> _data/x.csv && echo ran >> ../upstream_runs.log"
         },
-        dataframes={"x": {"path": "./_data/x.parquet", "docs": "d"}},
+        dataframes={"x": {"path": "./_data/x.csv", "docs": "d"}},
     )
     chartbook = Path(sys.executable).with_name("chartbook")
     reader = _pipeline(
@@ -550,7 +550,7 @@ class TestPinning:
     def test_a_build_that_is_not_declared_ready_cannot_be_pinned(self, reader, work):
         """Built, and no snapshot: the folder is not read, whatever is in it."""
         run.run(work / "upstream", echo=_quiet)
-        assert (work / "upstream" / "_data" / "x.parquet").exists()
+        assert (work / "upstream" / "_data" / "x.csv").exists()
         report = run.run(reader, echo=_quiet)
         assert report.failed.id == "reader"
         assert report.reason == run.NOT_IN_STORE
@@ -569,7 +569,7 @@ class TestPinning:
         assert [name for name, _ in pinned] == ["reader"]
         assert {e.status for e in pinned[0][1].events} == {"pinned"}
         assert (reader / "_output" / "read.txt").read_text(encoding="utf-8") == (
-            work / "upstream" / "_data" / "x.parquet"
+            work / "upstream" / "_data" / "x.csv"
         ).read_text(encoding="utf-8")
         assert (work / "upstream_runs.log").read_text(encoding="utf-8").split() == ["ran"]
 
@@ -580,7 +580,7 @@ class TestPinning:
         first = (reader / "_output" / "read.txt").read_text(encoding="utf-8")
 
         run.run(work / "upstream", echo=_quiet)  # rebuilt, and no snapshot
-        assert (work / "upstream" / "_data" / "x.parquet").read_text(encoding="utf-8") != first
+        assert (work / "upstream" / "_data" / "x.csv").read_text(encoding="utf-8") != first
         pinned = []
         run.run(reader, echo=_quiet, on_pin=lambda step, pins: pinned.append(pins))
         assert {e.status for e in pinned[0].events} == {"kept"}
@@ -670,7 +670,7 @@ class TestRunThenSnapshot:
         _commit(work)
         _ready(work / "upstream")
         with open(work / "reader" / "chartbook.toml", "a", encoding="utf-8", newline="\n") as f:
-            f.write('\n[dataframes.read]\npath = "./_output/read.txt"\ndocs = "d"\n')
+            f.write('\n[dataframes.read]\npath = "./_output/read.txt"\nformat = "csv"\ndocs = "d"\n')
         _commit(work)
         report = run.run(reader, echo=_quiet, snapshot=True)  # writes a new, untracked lockfile
         assert report.failed is None, report.reason
@@ -708,7 +708,7 @@ class TestRunThenSnapshot:
 
     def test_a_build_that_changes_a_committed_file_gets_no_snapshot(self, work):
         """The folder is then not what the commit describes."""
-        directory = _with_data(work / "upstream", {"build": "echo changed >> x.parquet"})
+        directory = _with_data(work / "upstream", {"build": "echo changed >> x.csv"})
         _commit(work)
         said = []
         report = run.run(directory, echo=said.append, snapshot=True)
@@ -719,7 +719,7 @@ class TestRunThenSnapshot:
             "tracked ones, and add them to .gitignore; then `chartbook run --snapshot` again"
         )
         assert "upstream: its build left files that are not committed:" in said
-        assert "   M x.parquet" in said
+        assert "   M x.csv" in said
         assert snapshot.newest_for(directory)[0] is None
 
     def test_a_snapshot_is_of_what_build_makes(self, work):
@@ -757,11 +757,10 @@ class TestRunThenSnapshot:
             # The first snapshot of a pipeline is complete: every file its record lists, and their size
             f"  1 asset; {len(files)} files, {_format_bytes(sum(file.size_bytes for file in files))}",
             f"There was no store at {_say.near(config.get_store_url())}, so a new one was made there.",
-            "In a pipeline that depends on it, move to it with:",
-            "  chartbook lock inputs --update",
+            "To see it in your catalog:",
+            "  chartbook catalog open",
             "Ran build in upstream.",
             f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
-            "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
         ]
         result = CliRunner().invoke(main, ["run", "--snapshot", "--no-gc-reminder"])
         assert result.exit_code == 0, result.output
@@ -785,16 +784,16 @@ class TestGitDependencies:
         directory = _pipeline(
             work / "upstream",
             {
-                "build": "mkdir -p _data && echo built-by-its-build > _data/built.parquet"
+                "build": "mkdir -p _data && echo built-by-its-build > _data/built.csv"
                 " && echo ran >> build.log"
             },
             dataframes={
-                "built": {"path": "./_data/built.parquet", "docs": "d"},
-                "committed": {"path": "./data/committed.parquet", "docs": "d"},
+                "built": {"path": "./_data/built.csv", "docs": "d"},
+                "committed": {"path": "./data/committed.csv", "docs": "d"},
             },
         )
         (directory / "data").mkdir()
-        (directory / "data" / "committed.parquet").write_bytes(b"hello")
+        (directory / "data" / "committed.csv").write_bytes(b"hello")
         (directory / ".gitignore").write_text("/_data/\n/build.log\n", encoding="utf-8", newline="\n")
         _git(directory, "init", "--quiet", "-b", "main")
         _git(directory, "add", "-A")
@@ -842,10 +841,10 @@ class TestGitDependencies:
                 "abs": {"path": str(secret), "docs": "d"},
                 "linked": {"path": "./link", "docs": "d"},
                 "climb": {"path": "../secret.txt", "docs": "d"},
-                "honest": {"path": "./data.parquet", "docs": "d"},
+                "honest": {"path": "./data.csv", "docs": "d"},
             },
         )
-        (repository / "data.parquet").write_bytes(b"theirs")
+        (repository / "data.csv").write_bytes(b"theirs")
         os.symlink(secret, repository / "link")
         _git(repository, "init", "--quiet", "-b", "main")
         _git(repository, "add", "-A")
@@ -870,12 +869,12 @@ class TestGitDependencies:
             work / "bracketed",
             None,
             dataframes={
-                "odd": {"path": "./data[1].parquet", "docs": "d"},
-                "honest": {"path": "./data.parquet", "docs": "d"},
+                "odd": {"path": "./data[1].csv", "docs": "d"},
+                "honest": {"path": "./data.csv", "docs": "d"},
             },
         )
-        (repository / "data.parquet").write_bytes(b"theirs")
-        (repository / "data[1].parquet").write_bytes(b"theirs too")
+        (repository / "data.csv").write_bytes(b"theirs")
+        (repository / "data[1].csv").write_bytes(b"theirs too")
         _git(repository, "init", "--quiet", "-b", "main")
         _git(repository, "add", "-A")
         _git(repository, "commit", "--quiet", "-m", "A file named like a pattern")
@@ -886,7 +885,7 @@ class TestGitDependencies:
         assert statuses == {"odd": "glob_name", "honest": "pinned"}
         (problem,) = report.problems
         assert problem.detail == (
-            "its path './data[1].parquet' names 'data[1].parquet', a file or folder whose name has a glob "
+            "its path './data[1].csv' names 'data[1].csv', a file or folder whose name has a glob "
             "character ([, ? or *), which a reader would take for a pattern; rename it"
         )
         assert "content_hash" not in lock.read_lock(top).assets["bracketed:odd"]
@@ -920,7 +919,7 @@ class TestGitDependencies:
         commit = _git(repository, "rev-parse", "HEAD")
         copy = cache.find_work(str(repository), commit)
         assert said[0] == f"upstream: build    in {copy}"
-        assert (copy / "_data" / "built.parquet").read_text(encoding="utf-8") == "built-by-its-build\n"
+        assert (copy / "_data" / "built.csv").read_text(encoding="utf-8") == "built-by-its-build\n"
         assert not (cache.find(str(repository), commit) / "_data").exists()
         assert not (repository / "_data").exists()
 
@@ -994,9 +993,9 @@ class TestGitDependencies:
     def test_one_that_commits_its_data_and_has_no_build_is_not_mentioned(self, work):
         """The ordinary case of reference data kept in git."""
         repository = _pipeline(
-            work / "ref_data", None, dataframes={"x": {"path": "./x.parquet", "docs": "d"}}
+            work / "ref_data", None, dataframes={"x": {"path": "./x.csv", "docs": "d"}}
         )
-        (repository / "x.parquet").write_bytes(b"x")
+        (repository / "x.csv").write_bytes(b"x")
         _git(repository, "init", "--quiet", "-b", "main")
         _git(repository, "add", "-A")
         _git(repository, "commit", "--quiet", "-m", "Reference data")
@@ -1058,14 +1057,14 @@ class TestGitDependencies:
 
     def test_update_says_what_it_let_go_and_what_to_do(self, downstream, repository, monkeypatch):
         run.run(downstream, echo=_quiet)
-        (repository / "data" / "committed.parquet").write_bytes(b"hello again")
+        (repository / "data" / "committed.csv").write_bytes(b"hello again")
         _git(repository, "commit", "--quiet", "-am", "New data")
         monkeypatch.chdir(downstream.parent)
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(downstream)])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
         assert "acme/upstream: 1 moved, 1 let go" in lines
-        assert "  let go: built (./_data/built.parquet)" in lines
+        assert "  let go: built (./_data/built.csv)" in lines
         assert (
             "  What was let go was built at the commit pinned before, and is not built at this one. To build it and pin it:"
         ) in lines and f"    chartbook run --project-dir {_quoted(downstream)}" in lines
@@ -1123,7 +1122,7 @@ class TestGitDependencies:
     ):
         """A pin names a commit. Fetching branches does not bring one no branch or tag leads to."""
         first = _git(repository, "rev-parse", "HEAD")
-        (repository / "data" / "committed.parquet").write_bytes(b"later")
+        (repository / "data" / "committed.csv").write_bytes(b"later")
         _git(repository, "add", "-A")
         _git(repository, "commit", "--quiet", "-m", "later")
         lock.pin(downstream, git_cache=cache)
@@ -1131,7 +1130,7 @@ class TestGitDependencies:
         fresh = GitCache(work / "fresh")
         git_step, itself = plan(downstream, git_cache=fresh)
         assert git_step.source == "git" and git_step.directory is not None and git_step.missing == ""
-        assert (git_step.directory / "data" / "committed.parquet").read_bytes() == b"later"
+        assert (git_step.directory / "data" / "committed.csv").read_bytes() == b"later"
         assert itself.id == "downstream"
 
 

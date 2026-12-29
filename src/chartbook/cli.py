@@ -3280,17 +3280,19 @@ def _say_another_repository_claims(report) -> None:
     )
 
 
-def _say_where_a_snapshot_shows():
+def _say_where_a_snapshot_shows(how_was_said=False):
     """After a snapshot, make the catalog that shows it if there is none yet (asking at a terminal), and say how to see it.
 
     The snapshot is made: nothing here fails the command. A catalog that
     cannot be read (an old one, wanting `catalog migrate`) is said, as a
     note.
+
+    :param how_was_said: Whether the lines of the snapshot named the command that opens the catalog.
     """
     try:
         if _default_catalog_path() is not None:
             return
-        if _catalog_or_make_one(required=False, to_show_a_snapshot=True) is not None:
+        if _catalog_or_make_one(required=False, to_show_a_snapshot=True) is not None and not how_was_said:
             click.echo("`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.", err=True)
     except click.ClickException as error:
         _say.note(f"no catalog to show it in: {error.format_message()}")
@@ -5547,7 +5549,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
         click.echo(line, err=True)
     _say_another_repository_claims(report)
-    _say_where_a_snapshot_shows()
+    _say_where_a_snapshot_shows(_is_a_first(report))
     try:
         from chartbook.snapshot import pipeline_in
 
@@ -6121,6 +6123,11 @@ _LEFT_THE_NEWEST = {
 }
 
 
+def _is_a_first(report) -> bool:
+    """Whether a snapshot was made with none of its pipeline before it in the store, by what the making of it found there."""
+    return bool(report.made) and sum(one["count"] for one in getattr(report, "repositories", None) or ()) == 1
+
+
 def _echo_snapshot(report, upstream=False, folder=None):
     """Print what making a snapshot did: that one was made, of what, and how the pipelines that depend on this one get it.
 
@@ -6233,7 +6240,11 @@ def _echo_snapshot(report, upstream=False, folder=None):
         how, sizes, rest = _kept_said(other)
         click.echo(f"  Store {_printable(name)} keeps it {how}: {sizes}{rest}")
     if report.made and not upstream and not getattr(report, "asked_complete", False):
-        _say.to_type("In a pipeline that depends on it, move to it with:", "chartbook lock inputs --update")
+        if _is_a_first(report):
+            # The first of its pipeline: nothing depends on it yet, and whoever made it wants to see it
+            _say.to_type("To see it in your catalog:", "chartbook catalog open")
+        else:
+            _say.to_type("In a pipeline that depends on it, move to it with:", "chartbook lock inputs --update")
 
 
 def _kept_said(kept) -> tuple:
@@ -6452,7 +6463,7 @@ def _run_script(
             _say.to_type(f"{step.id}: {said}" if len(to_see) > 1 else said, f"chartbook audit{_in_its_folder(step.directory)}")
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
-        _say_where_a_snapshot_shows()
+        _say_where_a_snapshot_shows(bool(snapshot) and _is_a_first(report.snapshots[-1]))  # of an upstream's, no line named it
     # A run makes no snapshot of what it was asked to build, in whatever state the folder is: said
     # last, where it is seen, with no look at the store. To commit comes first, unless git says that
     # there is nothing to. Not under --frozen, which is for CI and for a store one may only read: a
