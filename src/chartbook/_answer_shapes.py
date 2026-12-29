@@ -251,6 +251,7 @@ KEYS = {
     "results": ("list", "The matches, the best first"),
     "review": ("text", "The review's ID"),
     "reviews_not_staged": ("ids", "What has reviews that are not in the folder"),
+    "reviews_out_of_date": ("list", "Assets no audited claim or table rests on that have a review out of date and none current"),
     "root": ("object", "The project, at the top of the lineage"),
     "routed": ("texts", "The pipelines whose next snapshots the catalog sends to the store"),
     "row_count": ("count", "How many rows the dataframe has; null where no snapshot says it"),
@@ -434,7 +435,10 @@ OBJECTS = {
 _VALUES = "+asset {} data_format? path? spec_hash? content_hash? depends_on tags verified_by? values? table?"
 _VALUE = "id value? unit? se? ci? p_value? n? bounds? range? note? source_value? source_unit?"
 _WROTE = "id path changed"
-_AUDIT = "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] outputs_check{outputs_check}?"
+_AUDIT = (
+    "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] outputs_check{outputs_check}?"
+    " reviews_out_of_date[reviews]"
+)
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
 

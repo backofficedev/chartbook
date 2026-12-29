@@ -211,7 +211,7 @@ LINES = [
     finds("store ls"), finds("store info"), finds("store verify"),
     _back_to_one_store,
     _another_value_than_the_paper_has,
-    finds("claims check-tex paper.tex"), finds("audit --check"), finds("claims audit --check"),
+    finds("claims check-tex paper.tex"), finds("audit"), finds("claims audit"),
     _a_file_of_a_snapshot_is_damaged,
     finds("store verify"), finds("store export acme/study --to ../again"), finds("store import ../sent"),
     _another_output_than_the_lock_has,

@@ -10285,7 +10285,6 @@ def _audit_command_body(
     auditor_names,
     auditor_opts,
     policy_path,
-    check_mode,
     allow_untracked,
     project_dir,
 ):
@@ -10373,8 +10372,18 @@ def _audit_command_body(
     else:
         click.echo(audit_mod.format_audit_report(report, _in_its_folder(base)))
 
-    if check_mode and not report.ok:
+    # What it prints as FAILED fails: a check, a pin, a locked output or a policy's rule. An asset nobody has
+    # reviewed fails nothing, unless a policy asks for its review
+    if not report.ok:
         raise SystemExit(1)
+
+
+def _audit_fails_by_itself(context, _option, typed):
+    """``--check``, which the audit took before 0.9.0, is refused with what to type: the audit exits 1 by itself now."""
+    if typed:
+        raise click.UsageError(
+            f"`{context.command_path}` exits 1 by itself where it fails, since 0.9.0: type it without --check.", context
+        )
 
 
 @claims_group.command("audit", short_help="Check where claims and tables come from, or what one feeds")
@@ -10407,7 +10416,7 @@ def _audit_command_body(
     help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
 )
 @click.option("--policy", "policy_path", type=_Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
-@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
+@click.option("--check", is_flag=True, hidden=True, expose_value=False, callback=_audit_fails_by_itself)
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline or catalog")
 def claims_audit(
@@ -10417,12 +10426,14 @@ def claims_audit(
     auditor_names,
     auditor_opts,
     policy_path,
-    check_mode,
     allow_untracked,
     project_dir,
 ):
-    """Check where claims and tables come from; or, with --impact, list what depends on one asset."""
-    _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
+    """Check where claims and tables come from; or, with --impact, list what depends on one asset.
+
+    Exits 1 where a check, a pin, a locked output or a rule of the policy fails.
+    """
+    _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, allow_untracked, project_dir)
 
 
 @main.command("audit", short_help="Check where claims and tables come from")
@@ -10455,7 +10466,7 @@ def claims_audit(
     help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
 )
 @click.option("--policy", "policy_path", type=_Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
-@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
+@click.option("--check", is_flag=True, hidden=True, expose_value=False, callback=_audit_fails_by_itself)
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline or catalog")
 def audit_cmd(
@@ -10465,7 +10476,6 @@ def audit_cmd(
     auditor_names,
     auditor_opts,
     policy_path,
-    check_mode,
     allow_untracked,
     project_dir,
 ):
@@ -10473,8 +10483,12 @@ def audit_cmd(
 
     Checks reviews, licenses, verifiers, \\cbcheck citations and policies across
     what the asset rests on; --impact lists what rests on it instead.
+
+    Exits 1 where a check, a pin, a locked output or a rule of the policy
+    fails, which the first line of the report says. An asset that nobody
+    has reviewed fails nothing, unless a policy asks for its review.
     """
-    _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
+    _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, allow_untracked, project_dir)
 
 
 @main.group("review", short_help="Record reviews of assets")

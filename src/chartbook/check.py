@@ -3275,12 +3275,12 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
             r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
         }
         for entry in own:
-            if entry.asset not in declared:
+            if reviews_mod.is_of_no_asset(entry.asset, pipeline_id, declared):
                 problems.append(
                     Problem(
                         Path(entry.source_path) if Path(entry.source_path).is_absolute() else base / entry.source_path,
                         "review", entry.id,
-                        f"asset {entry.raw_asset!r} is not an asset {pipeline_id} declares, so this review counts for nothing.",
+                        reviews_mod.of_no_asset_said({"raw_asset": entry.raw_asset, "asset": entry.asset}, pipeline_id),
                     )
                 )
 

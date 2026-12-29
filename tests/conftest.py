@@ -166,10 +166,40 @@ def _answers_in_json():
 
     def held(document, stream):
         wrong.extend(f"chartbook {document['command']} --json: {said}" for said in wrong_with(json.loads(json.dumps(document, allow_nan=False))))
+        # What a command found wrong, it fails for: `"passed": false` beside `"ok": true` (and exit 0) was an audit
+        # that listed 63 stale numbers and passed in CI
+        result = document.get("result")
+        if isinstance(result, dict) and result.get("passed") is False and document.get("ok"):
+            wrong.append(f"chartbook {document['command']} --json: it says \"passed\": false, and \"ok\": true (it exits 0)")
         write(document, stream)
 
     with mock.patch.object(_answers, "write", held):
         yield wrong
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _a_command_that_prints_a_failure_fails():
+    """Every command that any test runs in this process: where it printed FAILED, it did not exit 0.
+
+    `chartbook audit` printed `Audit of ...: FAILED` and exited 0 unless `--check` was typed, so a script, a CI job
+    and an agent that read the exit code took a failed audit for a good one.
+    """
+    import re
+    from unittest import mock
+
+    from click.testing import CliRunner
+
+    invoke = CliRunner.invoke
+
+    def held(self, *args, **kwargs):
+        result = invoke(self, *args, **kwargs)
+        if result.exit_code == 0 and re.search(r"\bFAILED\b", result.output or ""):
+            line = next(line for line in result.output.splitlines() if "FAILED" in line)
+            raise AssertionError(f"A command printed a failure and exited 0: {line.strip()}")
+        return result
+
+    with mock.patch.object(CliRunner, "invoke", held):
+        yield
 
 
 @pytest.fixture(autouse=True)

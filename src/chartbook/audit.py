@@ -645,6 +645,8 @@ class AuditReport:
     output_locks: Optional[dict[str, Any]] = None
     #: How many of the paper's citations are of a pinned dependency's claims and tables, which no entry of ``claims`` counts
     tex_checks_of_dependencies: int = 0
+    #: Assets no audited claim or table rests on (a chart, a model, a note) that have a review out of date and none current
+    reviews_out_of_date: list[AssetReviewSummary] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -664,6 +666,7 @@ class AuditReport:
             "plugin_results": [r.to_dict() for r in self.plugin_results],
             "warnings": list(self.warnings),
             "problems": list(self.problems),
+            "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
         }
         if self.output_locks is not None:
             out["output_locks"] = self.output_locks
@@ -1472,8 +1475,16 @@ def _audit(
     root_id = project["id"]
     is_pipeline = project.get("type") == "pipeline"
 
-    built_index = index.build_index(manifest)
+    # A review file that cannot be read leaves the index with no review at all: said below as a problem, which
+    # fails, and not as the index's warning above lines that say `not reviewed`
+    with warnings.catch_warnings(record=True) as index_said:
+        warnings.simplefilter("always")
+        built_index = index.build_index(manifest)
+    for one in index_said:
+        if "reviews skipped in index" not in str(one.message):
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
     all_records = list(built_index.get("records", []))
+    review_problems = _review_file_problems(manifest, base, root_id, all_records) if is_pipeline else []
 
     records_by_id: dict[str, dict[str, Any]] = {}
     reviews_by_asset: dict[str, list[dict[str, Any]]] = {}
@@ -1756,7 +1767,8 @@ def _audit(
                 tex_checks_total=c_tex_total,
                 tex_errors=c_tex_errs,
                 lock_errors=list(lock_errors_global),
-                own_reviews=own_summary,
+                # Where the review files could not be read, nothing is said of its reviews: `not reviewed` would be a guess
+                own_reviews=None if any(whole for whole, _ in review_problems) else own_summary,
                 cone_assets=cone_summaries,
                 open_holes=open_holes,
                 shared_sources=shared,
@@ -1782,7 +1794,18 @@ def _audit(
     # What fails and no audited asset owns: a \cbcheck of no declared claim or table (a typo), one not read,
     # a tex_files pattern refused. Said and failed, as `chartbook run --check` fails them
     report_problems: list[str] = [f"tex_files: {said}" for said in inline_problems_by_claim.get("*", ())]
+    # Reviews that cannot be read are of every asset; one of an asset that is not declared is of the whole pipeline
+    report_problems.extend(said for whole, said in review_problems if whole or target is None)
     tex_of_dependencies = 0
+    # A review that lapsed on an asset no claim or table above rests on: a chart, a model, a note, a dataframe
+    lapsed: list[AssetReviewSummary] = []
+    if target is None and is_pipeline:
+        for aid in sorted(reviews_by_asset):
+            if aid in audited_ids or aid not in records_by_id:
+                continue
+            of = _summarize_reviews(aid, records_by_id[aid], reviews_by_asset)
+            if (of.stale_value and not of.current_value) or (of.stale_definition and not of.current_definition):
+                lapsed.append(of)
     if target is None:
         credited = set(target_ids)
         for t_canon, trs in tex_by_asset.items():
@@ -1960,7 +1983,31 @@ def _audit(
         warnings=report_warnings,
         problems=report_problems,
         output_locks=output_locks_data,
+        reviews_out_of_date=lapsed,
     )
+
+
+def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str, records: Sequence[Any]) -> list[tuple[bool, str]]:
+    """What is wrong with a pipeline's review files, as ``chartbook run --check`` fails it: ``(of every asset, what to say)``.
+
+    A file that cannot be read (git's conflict marks after a merge, a key
+    that is not one) leaves no review counted, of any asset. A review of an
+    asset the pipeline does not declare, renamed or removed since, counts
+    for nothing.
+    """
+    found: list[tuple[bool, str]] = []
+    listed = {r.get("id") for r in records if isinstance(r, Mapping) and r.get("kind") != "Review"}
+    read = [r for r in records if isinstance(r, Mapping) and r.get("kind") == "Review"]
+    if not read:
+        try:
+            reviews_mod.load_reviews(manifest, base)
+        except ValueError as err:
+            said = str(err).replace(f"{base}{os.sep}", "").replace(f"{base.as_posix()}/", "")
+            found.append((True, f"{said.rstrip('.')}. No review of {root_id} is counted until it can be read."))
+    for rec in read:
+        if reviews_mod.is_of_no_asset(rec.get("asset"), root_id, listed):
+            found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {reviews_mod.of_no_asset_said(rec, root_id)}"))
+    return found
 
 
 def impact_analysis(
@@ -2196,8 +2243,21 @@ def _reviews_said(of) -> str:
     return "; ".join(said) or "not reviewed"
 
 
-def _of_one_audited(c) -> list[str]:
-    """What the report says of one claim or table below its line: what is wrong, and what is upstream that a reader should know."""
+def _here(asset_id: str, root: str) -> str:
+    """An asset as the report names it: one of the audited pipeline's own without the pipeline (``claim/peak``)."""
+    shown = _shown(asset_id)
+    return shown.removeprefix(f"{root}:") if root else shown
+
+
+def _listed(names: Sequence[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _of_one_audited(c, root: str = "") -> list[str]:
+    """What the report says of one claim or table below its line: what is wrong, and what is upstream that a reader should know.
+
+    :param root: The audited pipeline, whose own assets are named without it.
+    """
     lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors, *c.unresolved_upstream)]
     if c.lock_errors:
         lines.append("✗ it rests on pins that do not hold: see below")
@@ -2217,6 +2277,7 @@ def _of_one_audited(c) -> list[str]:
         shown = _shown(a.asset_id)
         if any(said.startswith((f"{shown} ", f"{shown}:")) for said in c.unresolved_upstream):
             continue  # said above
+        shown = _here(a.asset_id, root)
         stale = _stale_pipeline_said(a.stale_pipeline) if not a.current_value and not a.current_definition else []
         lines += [f"! {shown}: {said}" for said in stale]
         if (a.stale_value and not a.current_value) or (a.stale_definition and not a.current_definition):
@@ -2229,7 +2290,12 @@ def _of_one_audited(c) -> list[str]:
         if which:
             more = f" and {len(which) - 3} more" if len(which) > 3 else ""
             lines.append(f"- upstream, {what}: {', '.join(which[:3])}{more}")
-    lines += [f"- {len(sh.shared_by)} claims rest on {sh.source_id}: {', '.join(sh.shared_by)}" for sh in c.shared_sources]
+    # Two claims it rests on that come from one source are one piece of evidence, not two
+    lines += [
+        f"- not independent: {_listed([_here(by, root) for by in sh.shared_by])} {'both' if len(sh.shared_by) == 2 else 'all'} "
+        f"rest on {_here(sh.source_id, root)}"
+        for sh in c.shared_sources
+    ]
     return lines
 
 
@@ -2252,9 +2318,11 @@ def format_audit_report(report: AuditReport, there: str = "") -> str:
         shown = [(_shown(c.claim_id).removeprefix(f"{report.root}:"), c) for c in report.claims]
         widest = max(len(name) for name, _ in shown)
         for name, c in shown:
-            reviews = "" if c.own_reviews is None else _reviews_said(c.own_reviews)
-            lines.append(f"  {'✓' if c.ok else '✗'} {name.ljust(widest) if reviews else name}{'   ' + reviews if reviews else ''}")
-            lines += [f"      {said}" for said in _of_one_audited(c)]
+            # The tick is for its checks, said in words beside who reviewed it: a tick by `not reviewed` read as an approval
+            passes = [] if not c.ok else ["numbers match" if c.to_dict()["kind"] in ("claim", "table") else "checks pass"]
+            said = "; ".join([*passes, *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
+            lines.append(f"  {'✓' if c.ok else '✗'} {name.ljust(widest) if said else name}{'   ' + said if said else ''}")
+            lines += [f"      {said}" for said in _of_one_audited(c, report.root)]
         pins = list(dict.fromkeys(said for c in report.claims for said in c.lock_errors))
         if pins:
             lines += ["The pins that do not hold:", *_say.first(f"  ✗ {said}" for said in pins)]
@@ -2262,6 +2330,12 @@ def format_audit_report(report: AuditReport, there: str = "") -> str:
     else:
         lines.append(f"Nothing to audit: {report.root} declares no claim and no table.")
 
+    if report.reviews_out_of_date:
+        many = len(report.reviews_out_of_date)
+        lines.append(f"{_say.count(many, 'other asset')} {'has' if many == 1 else 'have'} a review that is out of date:")
+        lines += [
+            f"  ! {_shown(of.asset_id).removeprefix(f'{report.root}:')}   {_reviews_said(of)}" for of in report.reviews_out_of_date
+        ]
     if report.output_locks is not None:
         lines += _output_locks_said(report.output_locks)
     if report.problems:

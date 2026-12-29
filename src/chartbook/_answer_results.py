@@ -183,6 +183,7 @@ class Results:
                 "findings": [_about(finding, "code", "severity", "message", "details") for finding in one["findings"]],
             } for one in found["plugin_results"]],
             problems=[{"message": one} for one in found["problems"]], outputs_check=output_locks(root, found.get("output_locks")),
+            reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
         )
 
     def lineage(self, found, rehashed: bool) -> None:

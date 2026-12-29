@@ -1,0 +1,379 @@
+"""Whether a review still holds is said in many places, and they have to say the same.
+
+`chartbook audit` in text and in JSON, a `[[policy.reviews]]` rule under
+`chartbook run --check` and `chartbook audit`, `index.json`, the page of the
+site, and the fact-check workbook. One asset of every kind is reviewed,
+changed one way at a time, and changed back: each place says the review of
+its numbers lapsed, or its definition's, or neither, and all of them agree.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import openpyxl
+import polars as pl
+import pytest
+from click.testing import CliRunner
+
+from chartbook import audit, index
+from chartbook.cli import main
+from chartbook.manifest import load_manifest
+from chartbook.refs import KIND_TABLES
+from tests.fixtures import use_site
+
+PIPELINE = "acme/paper"
+#: One asset of every kind. The claim rests on the first five; nothing rests on the rest
+ASSETS = ["claim/headline", "table/fit", "dataframe/rates", "chart/curve", "model/ar1", "note/method", "notebook/work", "file/filing"]
+IN_THE_CONE = ASSETS[:5]
+
+MANIFEST = """\
+[project]
+id = "acme/paper"
+name = "Paper"
+tex_files = ["paper/main.tex"]
+
+[dataframes.rates]
+name = "Rates"
+path = "./_data/rates.parquet"
+date_col = "date"
+docs = "Monthly rates."
+
+[charts.curve]
+name = "Curve"
+path = "./_output/curve.html"
+docs = "The curve."
+depends_on = ["dataframe/rates"]
+
+[models.ar1]
+name = "AR(1)"
+path = "./_output/ar1.bin"
+docs = "An AR(1)."
+depends_on = ["dataframe/rates"]
+
+[tables.fit]
+name = "Fit"
+path = "./tables/fit.csv"
+key_cols = ["model"]
+units = { rmse = "bps" }
+depends_on = ["model/ar1"]
+
+[claims.headline]
+name = "Headline"
+body = "The spread is [14.0 bps](#spread)."
+data_path = "./claims/headline.toml"
+depends_on = ["dataframe/rates", "chart/curve", "table/fit"]
+
+[notes.method]
+name = "Method"
+path = "./notes/method.md"
+
+[notebooks.work]
+name = "Work"
+path = "./_output/work.ipynb"
+
+[files.filing]
+name = "Filing"
+path = "./_data/filing.txt"
+docs = "A filing."
+"""
+
+POLICY = """\
+[[policy.reviews]]
+kinds = ["claim", "table", "dataframe", "chart", "model", "note", "notebook", "file"]
+scope = "value"
+label = "numbers"
+
+[[policy.reviews]]
+kinds = ["claim", "table", "dataframe", "chart", "model", "note", "notebook", "file"]
+scope = "definition"
+label = "definition"
+"""
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _rates(path: Path, last: float = 14.0) -> None:
+    pl.DataFrame({"date": ["2024-01-31", "2024-02-29"], "spread": [12.5, last]}).write_parquet(path)
+
+
+def _git(folder: Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.org", *args], cwd=folder, check=True, capture_output=True)
+
+
+def _run(folder: Path, *args: str):
+    return CliRunner().invoke(main, [*args, "--project-dir", str(folder)])
+
+
+def _result(ran) -> dict:
+    """The ``result`` of a command run with ``--json``, whatever it exited with."""
+    said = ran.stdout
+    return json.loads(said[max(said.find('{\n  "schema"'), 0):])["result"]
+
+
+@pytest.fixture(scope="module")
+def reviewed(tmp_path_factory) -> Path:
+    """A pipeline with one asset of every kind, each with a review of its numbers and one of its definition."""
+    assert sorted(KIND_TABLES) == sorted(ref.split("/")[0] for ref in ASSETS), "a kind of asset this test does not walk"
+    folder = tmp_path_factory.mktemp("reviewed") / "paper"
+    _write(folder / "chartbook.toml", MANIFEST)
+    _write(folder / "README.md", "# Paper\n")
+    _write(folder / ".gitignore", "_data/\n_output/\n")
+    (folder / "_data").mkdir()
+    (folder / "_output").mkdir()
+    _rates(folder / "_data" / "rates.parquet")
+    _write(folder / "_output" / "curve.html", "<div>curve v1</div>\n")
+    (folder / "_output" / "ar1.bin").write_bytes(b"weights v1")
+    _write(folder / "_output" / "work.ipynb", json.dumps({"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
+    _write(folder / "_data" / "filing.txt", "a line\n")
+    _write(folder / "tables" / "fit.csv", "model,rmse\nar1,23.8\n")
+    _write(folder / "claims" / "headline.toml", 'spread = { value = 14.0, unit = "bps" }\n')
+    _write(folder / "notes" / "method.md", "# Method\n\nBy hand.\n")
+    _write(folder / "paper" / "main.tex", "The spread is \\cbcheck{14.0}{claim/headline\\#spread}, and the error \\cbcheck{23.8}{table/fit\\#ar1/rmse}.\n")
+    _write(folder / "policy.toml", POLICY)
+    _git(folder, "init", "--quiet", "-b", "main")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "--quiet", "-m", "first")
+    for ref in ASSETS:
+        for scope in ("value", "definition"):
+            ran = _run(folder, "review", "add", ref, "--scope", scope, "--set", "reviewer=maya", "--set", "verdict=approved")
+            assert ran.exit_code == 0, ran.output
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "--quiet", "-m", "reviewed")
+    return folder
+
+
+@pytest.fixture
+def paper(reviewed, tmp_path) -> Path:
+    use_site(writer="react")  # the site whose pages show reviews
+    return Path(shutil.copytree(reviewed, tmp_path / "paper"))
+
+
+def _state(current, stale) -> str:
+    return "current" if current else "out of date" if stale else "none"
+
+
+def _of_words(said: str) -> tuple[str, str]:
+    """What a line of the audit, or a cell of the workbook, says of an asset's reviews: its numbers', its definition's."""
+    return (
+        _state("numbers reviewed by" in said, "the review of its numbers is out of date" in said),
+        _state("definition reviewed by" in said, "the review of its definition is out of date" in said),
+    )
+
+
+def _of_lists(found: dict) -> tuple[str, str]:
+    return _state(found["current_value"], found["stale_value"]), _state(found["current_definition"], found["stale_definition"])
+
+
+def _of_records(revs: list) -> tuple[str, str]:
+    value, definition = ([r for r in revs if r["scope"] == scope] for scope in ("value", "definition"))
+    return _state(any(r["current"] for r in value), value), _state(any(r["current"] for r in definition), definition)
+
+
+def _same(asset_id: str, ref: str) -> bool:
+    """Whether an ID that some place printed names *ref*: a dataframe's is written with its kind and without."""
+    kind, name = ref.split("/")
+    return asset_id in (f"{PIPELINE}:{ref}", *([f"{PIPELINE}:{name}"] if kind == "dataframe" else []))
+
+
+def _line_of(text: str, ref: str) -> str:
+    """The line of an audit that is about *ref*: its own, or the one under a claim that rests on it."""
+    return next((line for line in text.splitlines() if line.split()[1:2] in ([ref], [f"{ref}:"])), "")
+
+
+def places(folder: Path, tmp_path: Path) -> dict[str, dict[str, tuple[str, str]]]:
+    """Each place that says how reviews stand, with what it says of each asset: ``(its numbers, its definition)``."""
+    said: dict[str, dict[str, tuple[str, str]]] = {}
+
+    # `chartbook audit`: of all, and of each alone
+    whole = _result(_run(folder, "audit", "--json"))
+    text = _run(folder, "audit").output
+    in_whole = {one["id"]: one for item in whole["assets"] for one in (item["own_reviews"], *item["cone"]) if one}
+    lapsed = {one["id"]: one for one in whole["reviews_out_of_date"]}
+    assert not set(in_whole) & set(lapsed), "listed twice"
+    said["audit --json"], said["audit"], said["audit ASSET --json"], said["audit ASSET"] = {}, {}, {}, {}
+    for ref in ASSETS:
+        alone = _result(_run(folder, "audit", ref, "--json"))["assets"][0]["own_reviews"]
+        said["audit ASSET --json"][ref] = _of_lists(alone)
+        said["audit ASSET"][ref] = _of_words(_line_of(_run(folder, "audit", ref).output, ref))
+        listed = next((one for aid, one in {**in_whole, **lapsed}.items() if _same(aid, ref)), None)
+        if listed is not None:
+            said["audit --json"][ref] = _of_lists(listed)
+            if _line_of(text, ref):  # under a claim, only what is wrong with what it rests on has a line
+                said["audit"][ref] = _of_words(_line_of(text, ref))
+            else:
+                assert said["audit --json"][ref] == ("current", "current"), f"{ref}: a lapsed review the audit's text does not say"
+        else:
+            # What no claim rests on is listed only when a review of it lapsed
+            assert said["audit ASSET --json"][ref] == ("current", "current"), f"{ref}: a lapsed review the whole audit does not say"
+
+    # A policy that asks for both reviews of every kind, under the two commands that hold a pipeline to one
+    policy = str(folder / "policy.toml")
+    found = {
+        "run --check": [(one["field"], one["message"]) for one in _result(_run(folder, "run", "--check", "--policy", policy, "--json"))["problems"]],
+        "audit, of a policy": [(one["id"], one["message"]) for one in _result(_run(folder, "audit", "--policy", policy, "--json"))["violations"]],
+    }
+    for place, problems in found.items():
+        said[place] = {
+            ref: (
+                "out of date" if any(_same(aid, ref) and message.startswith("numbers") for aid, message in problems) else "current",
+                "out of date" if any(_same(aid, ref) and message.startswith("definition") for aid, message in problems) else "current",
+            )
+            for ref in ASSETS
+        }
+
+    # index.json, and the site's page of each asset
+    site = tmp_path / f"site{len(list(tmp_path.glob('site*')))}"
+    ran = _run(folder, "docs", "build", "-f", str(site))
+    assert ran.exit_code == 0, ran.output
+    records = json.loads((site / "index.json").read_text(encoding="utf-8"))["records"]
+    pages = json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
+    said["index.json"] = {ref: _of_records([r for r in records if r["kind"] == "Review" and _same(r["asset"], ref)]) for ref in ASSETS}
+    said["its page"] = {ref: _of_records([r for page in pages if _same(page.get("id", ""), ref) for r in page.get("reviews") or []]) for ref in ASSETS}
+
+    # The workbook: the claim, the table and what they rest on
+    book = tmp_path / "fact-check.xlsx"
+    _run(folder, "claims", "check-tex", "--appendix", str(book))
+    sheet = openpyxl.load_workbook(book)["Assets & Lineage"]
+    head = [cell.value for cell in sheet[1]]
+    rows = [dict(zip(head, row)) for row in sheet.iter_rows(min_row=2, values_only=True)]
+    said["the workbook"] = {ref: _of_words(row["Reviews"]) for ref in ASSETS for row in rows if _same(row["Asset ID"], ref)}
+    assert {"claim/headline", "table/fit", "model/ar1"} <= set(said["the workbook"]) <= set(IN_THE_CONE)
+    return said
+
+
+def _agree(said: dict, expected: dict[str, tuple[str, str]]) -> None:
+    wrong = [
+        f"{place} says the reviews of {ref} are {got} (its numbers, its definition), not {expected[ref]}"
+        for place, of in said.items() for ref, got in of.items() if got != expected[ref]
+    ]
+    assert not wrong, "\n".join(wrong)
+
+
+def _replace(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    _write(path, text.replace(old, new))
+
+
+NUMBERS, BOTH = ("out of date", "current"), ("out of date", "out of date")
+
+#: Each way an asset can change: ``(the asset, what changes, how, what lapses)``
+CHANGES = [
+    ("claim/headline", "a value", lambda f: _replace(f / "claims/headline.toml", "14.0", "14.04"), NUMBERS),
+    ("claim/headline", "a value's unit", lambda f: _replace(f / "claims/headline.toml", '"bps"', '"bps/yr"'), NUMBERS),
+    ("claim/headline", "the words of its text", lambda f: _replace(f / "chartbook.toml", "The spread is", "The spread was"), BOTH),
+    ("claim/headline", "what it is made from", lambda f: _replace(f / "chartbook.toml", '"chart/curve", "table/fit"]', '"table/fit"]'), BOTH),
+    ("table/fit", "a cell", lambda f: _replace(f / "tables/fit.csv", "23.8", "23.9"), NUMBERS),
+    ("table/fit", "a column's unit", lambda f: _replace(f / "chartbook.toml", 'rmse = "bps"', 'rmse = "pct"'), BOTH),
+    ("dataframe/rates", "a row", lambda f: _rates(f / "_data/rates.parquet", 14.5), NUMBERS),
+    ("dataframe/rates", "its write-up", lambda f: _replace(f / "chartbook.toml", "Monthly rates.", "Weekly rates."), BOTH),
+    ("chart/curve", "the picture, on the same data", lambda f: _write(f / "_output/curve.html", "<div>curve v2</div>\n"), NUMBERS),
+    ("chart/curve", "its write-up", lambda f: _replace(f / "chartbook.toml", "The curve.", "A curve."), BOTH),
+    ("model/ar1", "its file", lambda f: (f / "_output/ar1.bin").write_bytes(b"weights v2"), NUMBERS),
+    ("note/method", "its text", lambda f: _replace(f / "notes/method.md", "By hand.", "By machine."), BOTH),  # a note's text is what it is
+    ("notebook/work", "its file", lambda f: _replace(f / "_output/work.ipynb", '"nbformat_minor": 5', '"nbformat_minor": 4'), NUMBERS),
+    ("file/filing", "its file", lambda f: _write(f / "_data/filing.txt", "another line\n"), NUMBERS),
+]
+
+
+def test_every_place_says_a_fresh_review_is_current(paper, tmp_path):
+    _agree(places(paper, tmp_path), {ref: ("current", "current") for ref in ASSETS})
+
+
+@pytest.mark.parametrize(("ref", "what", "change", "lapsed"), CHANGES, ids=[f"{ref}: {what}" for ref, what, _, _ in CHANGES])
+def test_every_place_says_the_same_of_a_review_after_a_change_and_after_it_is_undone(paper, tmp_path, ref, what, change, lapsed):
+    before = {path: path.read_bytes() for path in paper.rglob("*") if path.is_file() and ".git" not in path.parts}
+    change(paper)
+    _agree(places(paper, tmp_path), {one: lapsed if one == ref else ("current", "current") for one in ASSETS})
+    # Back to exactly what was reviewed: the review holds again, everywhere
+    for path, held in before.items():
+        if path.read_bytes() != held:
+            path.write_bytes(held)
+    _agree(places(paper, tmp_path), {one: ("current", "current") for one in ASSETS})
+
+
+def test_the_workbook_names_each_reviewer_once_with_their_last_verdict(paper, tmp_path):
+    """It said `val: maya, bob, bob` of numbers bob had approved and then rejected: a rejection read as a second approval."""
+    for who, verdict in (("bob", "approved"), ("bob", "rejected"), ("Maya", "approved")):
+        assert _run(paper, "review", "add", "claim/headline", "--set", f"reviewer={who}", "--set", f"verdict={verdict}").exit_code == 0
+    line = _line_of(_run(paper, "audit").output, "claim/headline")
+    assert "bob (rejected)" in line and "bob (approved)" not in line
+    book = tmp_path / "fact-check.xlsx"
+    _run(paper, "claims", "check-tex", "--appendix", str(book))
+    for sheet, key in (("Assets & Lineage", "Asset ID"), ("Document Citations", "Asset Reference")):
+        rows = list(openpyxl.load_workbook(book)[sheet].iter_rows(values_only=True))
+        said = next(dict(zip(rows[0], row))["Reviews"] for row in rows[1:] if str(dict(zip(rows[0], row))[key]).startswith(f"{PIPELINE}:claim/headline"))
+        assert said and said in line, sheet
+
+
+def test_the_workbook_says_a_review_that_is_out_of_date(paper, tmp_path):
+    """A review that had lapsed was left out, so the cell read as if there had been none."""
+    _replace(paper / "tables/fit.csv", "23.8", "23.9")
+    _replace(paper / "paper/main.tex", "23.8", "23.9")
+    book = tmp_path / "fact-check.xlsx"
+    _run(paper, "claims", "check-tex", "--appendix", str(book))
+    rows = list(openpyxl.load_workbook(book)["Assets & Lineage"].iter_rows(values_only=True))
+    (said,) = [dict(zip(rows[0], row))["Reviews"] for row in rows[1:] if row[0] == f"{PIPELINE}:table/fit"]
+    assert said == "definition reviewed by maya (approved); the review of its numbers is out of date: they changed since"
+
+
+CONFLICT = '<<<<<<< HEAD\n[[review]]\nasset = "claim/headline"\n=======\n>>>>>>> theirs\n'
+
+
+def test_an_audit_fails_where_a_review_file_cannot_be_read(paper):
+    """After a merge left its marks in one file, every asset was `not reviewed` and the audit passed."""
+    with open(paper / "reviews" / "fit.toml", "a", encoding="utf-8", newline="\n") as file:
+        file.write(CONFLICT)
+    ran = _run(paper, "audit")
+    assert ran.exit_code == 1, ran.output
+    assert "not reviewed" not in ran.output and "reviewed by" not in ran.output
+    assert "reviews/fit.toml: could not parse review TOML: Git's conflict marks are in it" in ran.output
+    assert f"No review of {PIPELINE} is counted until it can be read." in ran.output
+    assert "reviews skipped in index" not in ran.output  # said once, as the problem it is
+    # Of one asset as well: its own reviews, in another file, are not counted either
+    alone = _run(paper, "audit", "claim/headline")
+    assert alone.exit_code == 1 and "No review of" in alone.output, alone.output
+    found = _result(_run(paper, "audit", "--json"))
+    assert not found["passed"] and all(one["own_reviews"] is None for one in found["assets"])
+    assert _run(paper, "run", "--check").exit_code == 1  # as it did
+
+
+def test_an_audit_says_a_review_of_an_asset_that_is_not_declared(paper):
+    """A note renamed after its review: `chartbook run --check` said the review counts for nothing, the audit said nothing."""
+    _replace(paper / "chartbook.toml", "[notes.method]", "[notes.methods]")
+    said = f"asset 'note/method' is not an asset {PIPELINE} declares, so this review counts for nothing."
+    ran = _run(paper, "audit")
+    assert ran.exit_code == 1 and ran.output.count(f"reviews/method.toml: {said}") == 2, ran.output  # of its numbers, of its definition
+    assert said in _run(paper, "run", "--check").output
+    # The audit of one claim is of that claim and what it rests on
+    assert _run(paper, "audit", "claim/headline").exit_code == 0
+
+
+def test_an_audit_of_all_says_a_lapsed_review_of_what_no_claim_rests_on(paper):
+    """A file's sign-off lapsed and `chartbook audit` printed OK and no word of it: it lists claims and tables."""
+    _write(paper / "_data/filing.txt", "another line\n")
+    ran = _run(paper, "audit")
+    assert "1 other asset has a review that is out of date:" in ran.output, ran.output
+    assert "  ! file/filing   definition reviewed by maya (approved); the review of its numbers is out of date: they changed since" in ran.output
+    (lapsed,) = _result(_run(paper, "audit", "--json"))["reviews_out_of_date"]
+    assert lapsed["id"] == f"{PIPELINE}:file/filing" and len(lapsed["stale_value"]) == 1
+    # A sign-off that lapsed is reported, and fails nothing without a policy that asks for it
+    assert ran.exit_code == 0
+
+
+def test_the_audit_and_the_index_read_the_same_reviews(paper):
+    built = index.build_index(load_manifest(paper))
+    in_index = {r["id"] for r in built["records"] if r["kind"] == "Review"}
+    report = audit.audit_assets(paper)
+    in_audit = {
+        r["id"] for c in report.claims for of in (c.own_reviews, *c.cone_assets) if of
+        for r in (*of.current_value, *of.current_definition, *of.stale_value, *of.stale_definition)
+    }
+    assert in_audit <= in_index and len(in_index) == 2 * len(ASSETS)

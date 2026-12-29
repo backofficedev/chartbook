@@ -756,14 +756,14 @@ class TestVerifiersAndTrust:
         assert rep_run.ok
         assert [v.status for v in rep_run.claims[0].verifiers] == ["passed", "passed"]
 
-        # Failing test -> report.ok is False and CLI --check exits 1
+        # Failing test -> report.ok is False and the command exits 1
         (proj / "tests" / "test_claim_math.py").write_text(
             "def test_identity():\n    assert 2 + 2 == 5\n", encoding="utf-8", newline="\n"
         )
         runner = CliRunner()
         res = runner.invoke(
             cli_main,
-            ["claims", "audit", "--run-verifiers", "--check", "--project-dir", str(proj)],
+            ["claims", "audit", "--run-verifiers", "--project-dir", str(proj)],
         )
         assert res.exit_code == 1
         assert "failed" in res.output
@@ -1110,7 +1110,7 @@ class TestAuditorPluginSeam:
         assert len(payload["auditors"]) == 1
         assert payload["auditors"][0]["data"] == {"threshold": 5, "trusted": False}
 
-        # Failing threshold with --check exits 1
+        # Failing threshold exits 1
         res_fail = runner.invoke(
             cli_main,
             [
@@ -1120,7 +1120,6 @@ class TestAuditorPluginSeam:
                 "mock_auditor",
                 "--auditor-opt",
                 "threshold=99",
-                "--check",
                 "--project-dir",
                 str(proj),
             ],
@@ -1166,7 +1165,7 @@ class TestReleaseGateBenchmarks:
           depended on via `mode = "results"` git dep with ZERO checkout & ZERO build
         - Downstream (`finm/quarterly_report`): combines claims, generates a LaTeX `tabular` file via
           a Python script calling `claims.load()`, verifies `report.tex` with `\\cbcheck` + `--appendix`,
-          records human + AI append-only reviews, passes `claims audit --check`, renders cleanly in
+          records human + AI append-only reviews, passes `claims audit`, renders cleanly in
           BOTH React (default) and Sphinx, and detects stale prose + preserves definition clearance
           across a data refresh.
         """
@@ -1379,7 +1378,7 @@ class TestReleaseGateBenchmarks:
         # 2. Layer 1 audit passes (and remote WRDS verifier is NEVER executed — skipped!)
         audit_res = runner.invoke(
             cli_main,
-            ["claims", "audit", "--check", "--json", "--project-dir", str(report)],
+            ["claims", "audit", "--json", "--project-dir", str(report)],
         )
         assert audit_res.exit_code == 0, audit_res.output
         audit_json = answer(audit_res)

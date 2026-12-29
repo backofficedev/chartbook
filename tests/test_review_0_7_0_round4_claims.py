@@ -79,7 +79,7 @@ def test_a1_a_cbcheck_of_no_declared_claim_fails_the_audit(tmp_path):
     assert any("\\cbcheck{1}{n#n}" in said for said in report.problems)
     text = audit.format_audit_report(report)
     assert "2 problems" in text and "(1 claim, 1 \\cbcheck citation)" in text
-    for command in (["claims", "audit", "--check"], ["audit", "--check"]):
+    for command in (["claims", "audit"], ["audit"]):
         result = CliRunner().invoke(main, [*command, "--project-dir", str(folder)])
         assert result.exit_code == 1, result.output
         assert "claim/nn#n" in result.output

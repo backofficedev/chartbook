@@ -89,11 +89,10 @@ class TestA1AChecksWritesNothing:
         for args in (
             ["run", "--check"],
             ["claims", "check-tex"],
-            ["audit"],  # with --check it fails for the lockfile it lacks, and for no review: no write either way
-            ["audit", "--check"],
+            ["audit"],  # it fails for the lockfile it lacks: no write either way
         ):
             result = _cli(*args, "--project-dir", str(downstream))
-            assert result.exit_code == (1 if "--check" in args and args[0] == "audit" else 0), (args, result.output)
+            assert result.exit_code == (1 if args[0] == "audit" else 0), (args, result.output)
             assert not (downstream / lock.LOCK_FILE).exists(), args
             assert _files(store.root) == [], args
         said = _cli("run", "--check", "--project-dir", str(downstream)).output
@@ -247,7 +246,7 @@ _BAD_TEX = (
 class TestA6CbvalCbtableAndCbchartAreChecked:
     def test_run_check_check_tex_and_audit_fail_on_each(self, work, store):
         folder = _paper(work, tex=_BAD_TEX)
-        for args in (["run", "--check"], ["claims", "check-tex"], ["audit", "--check"]):
+        for args in (["run", "--check"], ["claims", "check-tex"], ["audit"]):
             result = _cli(*args, "--project-dir", str(folder))
             assert result.exit_code == 1, (args, result.output)
             out = result.output
