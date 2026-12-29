@@ -98,7 +98,7 @@ class TestTheRunStops:
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "not-mounted"))
         told = _chartbook(p, "run")
         assert told.exit_code == 1, told.output
-        assert "model/shards is kept, and 1 of its 3 files is not on disk (./_o/shards: b.bin), and whether a snapshot holds it cannot be told" in told.output
+        assert "model/shards is kept, and 1 of its 3 files is not on disk (./_o/shards: b.bin). Whether a snapshot holds it cannot be told" in " ".join(told.output.split())
         assert len(_made(p)) == 6
 
     def test_remake_goes_on(self, p):

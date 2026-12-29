@@ -1995,6 +1995,10 @@ _OF_ONE_UNREAD = (
 )
 
 
+#: Said of a record in a folder that is not its pipeline's: mostly one that a sync gave a second name (``acme+rates (1)``)
+IN_ANOTHERS_FOLDER = "and is in the folder of another"
+
+
 def unread_said(unreadable: Iterable[tuple[Path, str]]) -> tuple[list[str], str]:
     """Records that cannot be read (:func:`readable_snapshots`), each on a line with why; and what to do about them, said once: empty where each line says it for itself."""
     lines, advise = [], False
@@ -2056,7 +2060,7 @@ def _from_document(path: Path, document: object) -> Snapshot:
 
             folder = path.parent.parent
             if folder.parent.name != pipeline_folder(document["root"]):
-                raise ValueError(f"it names the pipeline {document['root']}, and is in the folder of another, {folder.parent.name}")
+                raise ValueError(f"it names the pipeline {document['root']}, {IN_ANOTHERS_FOLDER}, {folder.parent.name}")
             if not folder.name.endswith("_" + code["commit"][:12]):
                 raise ValueError(f"its commit, {code['commit'][:7]}, is not the one its folder, {folder.name}, is named by")
         subdirectory = code.get("subdirectory", "")
@@ -2435,12 +2439,34 @@ def history(directory: Union[str, Path], store: Optional[Store] = None) -> list[
 
 
 class CannotTell(str):
-    """Why the newest version of an asset cannot be told: a snapshot newer than any that can be read is in the store, and its record cannot be read; or none is found, and a store is away."""
+    """Why the newest version of an asset cannot be told: a snapshot newer than any that can be read is in the store, and its record cannot be read; or none is found, and a store is away.
+
+    With what a person may type about it, which `chartbook run` and
+    `chartbook restore` print below it in the same words, each command on a
+    line of its own.
+    """
+
+    #: Lines to type, each with the words that say what it is for: the line that makes a store's folder, say
+    ways: tuple = ()
+    #: The words before `chartbook run --remake`, where "which makes it again" would not be so; empty for those
+    remake: str = ""
+
+    def __new__(cls, said: str = "", ways: Optional[Iterable] = None, remake: Optional[str] = None) -> "CannotTell":
+        made = super().__new__(cls, said)
+        made.ways = tuple(getattr(said, "ways", ()) if ways is None else ways)
+        made.remake = getattr(said, "remake", "") if remake is None else remake
+        return made
+
+
+#: The words before `chartbook run --remake` where a kept output is not on disk and the store cannot say whether it has it
+WITHOUT_THE_STORES_ANSWER = "To build without the store's answer:"
+#: The same, where a snapshot that may hold it has no record
+TO_MAKE_IT_AGAIN = "To make it again, which the build does:"
 
 
 def unreadable_newer(
     store: Store, pipeline_id: str, newest: Optional[Snapshot] = None, at: str = "", commits: Optional[set] = None, holding: bool = False,
-    passes: bool = False, so: str = "an older one is not read in its place", quiet: bool = False,
+    passes: bool = False, so: str = "an older one is not read in its place", quiet: bool = False, last: bool = False,
 ) -> str:
     """Why the newest snapshot of a pipeline that can be read may not be the newest there is; empty where it is.
 
@@ -2464,11 +2490,18 @@ def unreadable_newer(
         and is passed over.
     :param so: What is done where the newest is not read, for the message.
     :param quiet: Do not warn of a leftover: for what moves nothing.
+    :param last: No snapshot that can be read holds what is asked for, and
+        nothing else is left to ask: a leftover is then not passed over.
 
     One in which nothing has changed for a day is a leftover, which the
     person may have no right to clear: it is passed over, and a warning
     names it. Not where *holding* is asked of one that has its record, under
     a sync's name: it is whole, and would be made again at its full cost.
+    Nor where it is all there may be of the asset (*last*): its record may
+    come late (a sync that waits, a maker's laptop that slept before it
+    wrote it), and a costly output passed over is made again. That stops
+    until the record comes, the store's owner clears the folder, or the
+    person says to make it again.
     """
     from chartbook.store import OWN_DIR, RECORD_FILE, FolderStore, _is_there, snapshot_folders
 
@@ -2514,8 +2547,9 @@ def unreadable_newer(
         for waiting in one.waiting_among(others) if others else ():
             if _recorded_in(stores, waiting) or (passes and waiting.made_now):
                 continue
-            if waiting.made_now or not waiting.left or (holding and waiting.recorded):
-                return f"{which} snapshot of {pipeline_id} in the store {waiting.why}, and {so}: {waiting.folder}. {one.until_it_is_read(waiting)}"
+            if waiting.made_now or not waiting.left or (holding and waiting.recorded) or last:
+                said = f"{which} snapshot of {pipeline_id} in the store {waiting.why}, and {so}: {waiting.folder}. {one.until_it_is_read(waiting)}"
+                return CannotTell(said, remake=TO_MAKE_IT_AGAIN) if last else said
             left.append(f"a snapshot of {pipeline_id} in the store {waiting.why}, and is passed over: {waiting.folder}. {one.until_it_is_read(waiting)}.")
     for said in left if not quiet else ():
         import warnings
@@ -5039,6 +5073,10 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
             )
             report.stores = [str(store)]
             report.new_store = new_store
+            if isinstance(store, FolderStore) and report.snapshot is not None:
+                from chartbook.multi_store import note_where_a_snapshot_went
+
+                note_where_a_snapshot_went(directory, store.root)
             return report
         except BaseException:
             # What was put in a snapshot that is not written goes with it
@@ -7355,7 +7393,7 @@ NO_SNAPSHOT_OF_THIS_DATA = "no snapshot holds it drawn from the data that is on 
 
 
 def newest_holder(
-    snapshots: list, store: Store, name: str, pipeline: str = "", commits: Optional[Iterable[str]] = None,
+    snapshots: list, store: Store, name: str, pipeline: str = "", commits: Optional[Iterable[str]] = None, folder: Optional[Path] = None,
 ) -> tuple[Optional[Snapshot], str]:
     """The newest snapshot holding an asset built, with its bytes in the store and whole; or why there is none.
 
@@ -7372,12 +7410,16 @@ def newest_holder(
         cannot be read is not passed over (:class:`CannotTell`).
     :param commits: The commits whose snapshots are asked for, where not
         any: one of another that cannot be read then stops nothing.
+    :param folder: The pipeline's folder, where it is known: a store that a
+        snapshot of it went to, and that has nothing in it now, is away
+        (:func:`chartbook.multi_store.stores_away_said`).
     :returns: The snapshot and ``""``, or None and the reason.
     """
     of = None if commits is None else {commit[:12] for commit in commits}
 
     def cannot_tell(newest: Optional[Snapshot]) -> str:
-        return unreadable_newer(store, pipeline, newest, commits=of, holding=newest is None) if pipeline else ""
+        # With none that can be read, one with no record is all there may be of it: never passed over, however old
+        return unreadable_newer(store, pipeline, newest, commits=of, holding=newest is None, last=newest is None) if pipeline else ""
 
     for taken in reversed(snapshots):
         record = taken.assets.get(name) or {}
@@ -7399,7 +7441,7 @@ def newest_holder(
         return taken, ""
     from chartbook.multi_store import stores_away_said
 
-    unread = cannot_tell(None) or stores_away_said(store, pipeline)
+    unread = cannot_tell(None) or stores_away_said(store, pipeline, folder=folder)
     return None, CannotTell(unread) if unread else NO_SNAPSHOT_HOLDS_IT
 
 
@@ -7564,7 +7606,7 @@ def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str,
         return [taken for taken in snapshots if which(taken.commit) and (taken.assets.get(name) or {}).get("content_hash")]
 
     if not line.head:
-        return newest_holder(snapshots, store, name, pipeline)
+        return newest_holder(snapshots, store, name, pipeline, folder=line.folder)
     # One that cannot be read stops this only where, read, it would be the one: another branch's is not, where this one has its own
     for ours in ({line.head}, line.before | line.once | line.brought):
         near = _as_the_branch_ended(holding(ours.__contains__), line)
@@ -7572,8 +7614,11 @@ def newest_of_this_line(snapshots: list, store: Store, name: str, pipeline: str,
             found, why = newest_holder(near, store, name, pipeline, ours)
             break
     else:
-        unread = unreadable_newer(store, pipeline, commits={commit[:12] for commit in ours}, holding=True) if pipeline else ""
-        found, why = (None, CannotTell(unread)) if unread else newest_holder(snapshots, store, name, pipeline)
+        # Where no snapshot at all holds it, the last thing asked says so (:func:`newest_holder`): a leftover is not
+        # said to be passed over here, and to stop the command there
+        elsewhere = pipeline and holding(lambda commit: True)
+        unread = unreadable_newer(store, pipeline, commits={commit[:12] for commit in ours}, holding=True) if elsewhere else ""
+        found, why = (None, CannotTell(unread)) if unread else newest_holder(snapshots, store, name, pipeline, folder=line.folder)
     if found is None:
         return None, why
     if not near:
@@ -7647,7 +7692,7 @@ def version_to_restore(
         passed_over = passed_over or why or f"the file of the snapshot at {taken.commit[:7]} could not be read in the store"
     from chartbook.multi_store import stores_away_said
 
-    away = stores_away_said(store, pipeline)
+    away = stores_away_said(store, pipeline, folder=line.folder)
     if away:  # the version locked may be in it: an older one is never put back in its place
         return None, CannotTell(away), False
     found, why = of_this_line()
@@ -8170,6 +8215,17 @@ class Restored:
     ways: dict[str, list] = field(default_factory=dict)
 
 
+def _ways_on(report: Restored, name: str, why: str, directory: Path, kept: bool) -> None:
+    """Note what a person may type about an asset that was not put back, where the reason has it (:class:`CannotTell`): as the stop before a build prints it, and for a kept one the build that goes on without it."""
+    from chartbook.run import in_its_folder
+
+    ways = list(getattr(why, "ways", ()))
+    if kept and getattr(why, "remake", ""):
+        ways.append((why.remake, f"chartbook run --remake{in_its_folder(directory)}"))
+    if ways:
+        report.ways[name] = ways
+
+
 def _is_this_pipeline(written: str, pipeline: str) -> bool:
     """Whether *written* names *pipeline*: its ID in any letter case, or its last part alone (`costly` for `org/costly`)."""
     written, pipeline = written.casefold(), pipeline.casefold()
@@ -8347,6 +8403,7 @@ def restore(
                 report.left.append((name, f"{gone_said(path, gone)}, and {why}"))
                 if why != NO_SNAPSHOT_HOLDS_IT:
                     report.lost.append(name)
+                    _ways_on(report, name, why, directory, name in keeps_of(raw))
                 continue
             cannot, ways = _not_filled_in(path, found, gone, holder, files_held(store, holder, name), directory)
             if cannot:
@@ -8360,6 +8417,7 @@ def restore(
             report.left.append((name, why))
             if why != NO_SNAPSHOT_HOLDS_IT:
                 report.lost.append(name)
+                _ways_on(report, name, why, directory, name in keeps_of(raw))
             continue
         if in_another_format(directory, name, holder, raw):
             from chartbook.run import in_its_folder
@@ -8708,7 +8766,7 @@ def table_holder(
     from chartbook.multi_store import stores_away_said
 
     unread = unreadable_newer(store, pipeline, holding[-1] if holding else None, holding=not holding) if pipeline else ""
-    unread = unread or stores_away_said(store, pipeline)
+    unread = unread or stores_away_said(store, pipeline, folder=directory)
     return None, CannotTell(unread) if unread else NO_SNAPSHOT_OF_THIS_DATA
 
 
