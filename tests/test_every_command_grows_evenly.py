@@ -35,12 +35,14 @@ FEW = 300
 
 #: Types each command it is given, one after the other in one process, and writes what each called
 PROBE = """
-import cProfile, json, os, pstats, shlex, sys
+import cProfile, json, os, shlex, sys
 from chartbook.cli import main
 ours = os.sep + "chartbook" + os.sep
-def name(function):
-    file, line, called = function
-    return called.split(" at 0x")[0] if file == "~" else f"{file.rsplit(ours, 1)[-1] if ours in file else os.path.basename(file)}:{line}({called})"
+def name(code):
+    if isinstance(code, str):
+        return code.split(" at 0x")[0]  # a function of Python itself
+    file = code.co_filename
+    return f"{file.rsplit(ours, 1)[-1] if ours in file else os.path.basename(file)}:{code.co_firstlineno}({code.co_name})"
 def typed(line):
     print("$ chartbook", line, flush=True)
     profile = cProfile.Profile()
@@ -50,14 +52,13 @@ def typed(line):
     except SystemExit as stop:
         code = stop.code or 0
     calls = {}
-    for function, (_, count, _, _, callers) in pstats.Stats(profile).stats.items():
-        if function[0] == "<string>":
-            continue  # written by Python itself, as a dataclass has its __init__: all of them have one name, and one's count is given for another's
-        for caller, held in callers.items():
-            if caller[2] == "_in_base_36":
-                continue  # one step for each digit of this process's number, which the system hands out: 4 of them past 46,655, and 3 below
-            pair = f"{name(function)} from {name(caller)}"
-            calls[pair] = calls.get(pair, 0) + held[0]
+    # Of the profiler itself, not of pstats: two functions of one line and one name (a generator in a generator, the __init__
+    # of each dataclass) are one there, with the count of whichever came last. Here they are added up
+    for caller in profile.getstats():
+        if isinstance(caller.code, str) or caller.code.co_name != "_in_base_36":  # one step for each digit of this process's number, which the system hands out
+            for held in caller.calls or ():
+                pair = f"{name(held.code)} from {name(caller.code)}"
+                calls[pair] = calls.get(pair, 0) + held.callcount
     return {"line": line, "code": code, "calls": calls}
 costs = [typed(line) for line in sys.argv[1:]]
 with open(os.environ["PROBE_OUT"], "w", encoding="utf-8") as f:
