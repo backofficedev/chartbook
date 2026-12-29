@@ -434,9 +434,13 @@ def test_the_site_says_what_a_snapshot_would_say_of_the_build(work):
     assert said in _text(_typed("snapshot"))
     site = json.loads(_typed("docs", "build", "-f", "--json").stdout)
     assert site["ok"] is True and [said in " ".join(one.split()) for one in site["warnings"]] == [True], site
+    # `run --check` said OK of what that build left, with no word of it
+    checked = json.loads(_typed("run", "--check", "--json").stdout)
+    assert [one for one in checked["warnings"] if said in one and one.endswith("What is checked is what it left.")], checked
 
     work.builds(["raw", "cleaned", "fit", "level"])
     assert f"Warning: acme/prices: {SAID}" in _text(_typed("docs", "build", "-f"))
+    assert "What is checked is what it left" not in _text(_typed("run", "--check"))
 
     # A page that is written while the build stands is ordinary work
     work.builds()

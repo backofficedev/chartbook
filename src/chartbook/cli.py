@@ -1875,6 +1875,11 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         away = []  # said by the checks
     for name, path in away:
         _say.warning(f"{shown}: {name}: {_near(path)} is a Git LFS pointer, and not the file itself. `git lfs pull` fetches it.")
+    from chartbook import built
+
+    failed = built.did_not_end(project_dir)
+    if failed:
+        _say.warning(f"{failed} What is checked is what it left.")
     if not problems:
         # What it has, each kind by its name, and none that it has none of
         pipelines = [get_pipeline_manifest(manifest, pid) for pid in _working_pipeline_ids(manifest)]
