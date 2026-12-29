@@ -444,7 +444,7 @@ answer["result"]["path"]
 | `expected` | text | What to write in place of `cited`: the stored value in the same unit, decimals and form; null where none would be right |
 | `expiration` | a day | The day the license ends |
 | `expired` | true or false | Whether that day has passed |
-| `fault` | text | What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, `link`, `key` or `load`; null for any other problem |
+| `fault` | text | What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, `link`, `key`, `load`, or `unlisted` (a `.tex` file with citations that is not in `tex_files`, so none of them is checked); null for any other problem |
 | `field` | text | The key in the manifest or the index |
 | `fields` | any JSON | The fields the reviewer wrote |
 | `file` | a path | The file it is in |

@@ -72,6 +72,7 @@ A number is checked only where its link names a value. A link that reads as a re
 | a claim's body | `[4.31%](ten_year)`: the key, with no `#` | `[4.31%](#ten_year)` |
 | a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| a `.tex` file that git tracks | `\cbcheck{4.31\%}{claim/forecast_band\#ten_year}`, in a file that is not in `tex_files` and that no file there reads in | `tex_files = ["paper/outlook.tex"]` under `[project]` in `chartbook.toml` (step 4 below) |
 
 ```console
 $ chartbook run --check
@@ -192,6 +193,15 @@ Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and 
 $ chartbook claims check-tex
 OK: 54 \cbcheck citations verified.
 ```
+
+A `.tex` file that git tracks and that uses `\cbcheck`, `\cbval`, `\cbtable` or `\cbchart` has to be one of `tex_files`, or be read in by one. Otherwise nothing checks its numbers, and they would look checked. So `chartbook run --check`, `chartbook run` and `chartbook audit` fail on it, once for the file, with the line to write, and `chartbook snapshot` warns of it:
+
+```console
+$ chartbook run --check
+paper/outlook.tex:3: 2 \cbcheck citations here are not checked: the file is not in tex_files, and no file there reads it in. To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex"]
+```
+
+To keep an old draft out of the check, do not track it in git, or take the macros out of it. A macro in a comment or in a `\newcommand` is no use of it, and the file `chartbook export tex` writes is passed over. A project that is not in git is checked as far as `tex_files` reaches, as before.
 
 The check also fails where `paper/chartbook-values.tex` is older than the values it holds: run the build again.
 

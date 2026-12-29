@@ -134,6 +134,8 @@ chartbook claims write <name> --set k=v      # Atomically write a claim's TOML d
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH). LaTeX source only: a Word file or
                                              # PDF is refused; a file with no \cbcheck answers "nothing was checked" (exit 1 when you named it,
                                              # 0 for tex_files); \cbchek and other near-miss macros fail
+# A git-tracked .tex file that uses \cbcheck or \cbval must be in [project] tex_files or be read in by one of them (\input): else
+# `chartbook run --check`, `run` and `audit` fail with the tex_files line to write, since none of its numbers is checked
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
 chartbook ls tables         # Every pipeline's tables; this project's own first (`no data`: a file to show, with no value to cite)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
