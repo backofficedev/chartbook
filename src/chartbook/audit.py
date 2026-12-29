@@ -45,6 +45,7 @@ from chartbook import older as older_mod
 from chartbook.hashing import escapes
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.reviewed import numbers_or_file
 from chartbook.run import in_its_folder
 from chartbook.snapshot import safe_relative
 
@@ -507,6 +508,9 @@ class AssetReviewSummary:
     open_hole: bool = False
     value_refreshed_since_review: bool = False
     unprovenanced: bool = False
+    #: Of another pipeline, whose own reviews of it are not read here (``[policy.dependencies] reviews``): with none
+    #: recorded here, it may well be reviewed there
+    theirs: bool = False
 
     @property
     def not_here(self) -> bool:
@@ -528,6 +532,7 @@ class AssetReviewSummary:
             "open_hole": self.open_hole,
             "value_refreshed_since_review": self.value_refreshed_since_review,
             "unprovenanced": self.unprovenanced,
+            "theirs": self.theirs,
         }
 
 
@@ -577,6 +582,8 @@ class ClaimAuditReport:
     made_before_pins: bool = False
     #: The outputs that are older than their data (:mod:`chartbook.older`): it is one, or rests on one
     older: list[str] = field(default_factory=list)
+    #: Whether it has a number at all: a claim may be words alone
+    has_numbers: bool = True
     own_reviews: Optional[AssetReviewSummary] = None
     cone_assets: list[AssetReviewSummary] = field(default_factory=list)
     open_holes: list[str] = field(default_factory=list)
@@ -1986,7 +1993,8 @@ def _audit(
     from chartbook.diagnostics import get_active_policy
 
     active_policy = policy if policy is not None else get_active_policy(manifest)
-    if (active_policy.get("dependencies") or {}).get("reviews") == "adopt":
+    adopts = (active_policy.get("dependencies") or {}).get("reviews") == "adopt"
+    if adopts:
         adopted, unread = reviews_mod.adopted_reviews(base, records_by_id, store=store)
         for line in unread:
             warnings.warn(line, UserWarning, stacklevel=2)
@@ -2043,6 +2051,7 @@ def _audit(
             if is_unprov:
                 unprovenanced_list.append(aid)
             asum = _summarize_reviews(aid, arec, reviews_by_asset, unprovenanced=is_unprov)
+            asum.theirs = is_pipeline and not adopts and owner_pipe != root_id
             cone_summaries.append(asum)
             if kind == "Claim":
                 cone_claim_ids.append(aid)
@@ -2122,6 +2131,8 @@ def _audit(
                 tex_errors=c_tex_errs,
                 lock_errors=list(lock_errors_global),
                 made_before_pins=cid in older,
+                # Its own, or those its body cites
+                has_numbers=rec.get("kind") != "Claim" or bool(rec.get("values") or rec.get("links_out") or c_tex_total),
                 older=[older_ids[aid].output for aid in (cid, *cone_order) if aid in older_ids],
                 # Where the review files could not be read, nothing is said of its reviews: `not reviewed` would be a guess
                 own_reviews=None if any(whole for whole, _ in review_problems) else own_summary,
@@ -2785,17 +2796,18 @@ def _of_other_scores(review: Mapping[str, Any]) -> bool:
 def _reviews_said(of: AssetReviewSummary) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
     said = []
+    what = numbers_or_file(of.kind)
     if of.current_value:
-        said.append(f"numbers reviewed by {_format_review_tags(of.current_value)}")
+        said.append(f"{what} reviewed by {_format_review_tags(of.current_value)}")
     if of.current_definition:
         said.append(f"definition reviewed by {_format_review_tags(of.current_definition)}")
     if of.stale_value and not of.current_value:
-        said.append("the review of its numbers is out of date" + _what_changed(of.stale_value, "its numbers", "they"))
+        said.append(f"the review of its {what} is out of date" + _what_changed(of.stale_value, f"its {what}", "they" if what == "numbers" else "it"))
     if of.stale_definition and not of.current_definition:
         said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "its definition", "it"))
     if not said and of.not_here:
         return f"the review by {_format_review_tags(of.unbuilt)} cannot be checked until this is built or pinned"
-    return "; ".join(said) or "not reviewed"
+    return "; ".join(said) or ("not reviewed here" if of.theirs else "not reviewed")
 
 
 def _what_changed(stale: Sequence[Mapping[str, Any]], what: str, it: str) -> str:
@@ -2954,7 +2966,7 @@ def _to_look_at(summaries: Sequence, root: str, listed: Sequence[Mapping[str, An
     many = 0
     for of in summaries:
         which = [
-            what for what, stale, current in (("its numbers", of.stale_value, of.current_value), ("its definition", of.stale_definition, of.current_definition))
+            what for what, stale, current in ((f"its {numbers_or_file(of.kind)}", of.stale_value, of.current_value), ("its definition", of.stale_definition, of.current_definition))
             if stale and not current and not any(id(r) in old for r in stale)
         ]
         if which:
@@ -3221,7 +3233,7 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
     for v in c.verifiers:
         mark = "✓" if v.status in ("passed", "static_ok") else "✗" if v.status in ("failed", "static_error") else "-"
         lines.append(f"{mark} [{v.tool}] {v.target}: {v.status}" + (f", {v.message}" if v.message else ""))
-    behind, not_here, not_reviewed, no_origin = [], [], [], []
+    behind, not_here, not_reviewed, theirs, no_origin = [], [], [], [], []
     for a in c.cone_assets:
         if a.asset_id in c.unresolved_ids:
             continue  # said with what could not be read
@@ -3234,12 +3246,12 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
         elif a.not_here and not a.current_value and not a.current_definition:
             not_here.append(shown)
         elif a.open_hole:
-            not_reviewed.append(shown)
+            (theirs if a.theirs else not_reviewed).append(shown)
         if a.unprovenanced:
             no_origin.append(shown)
     notes = (
         ("!", behind, "with a review out of date"), ("-", not_here, "with a review that cannot be checked until it is built or pinned"),
-        ("-", not_reviewed if reviewed else [], "not reviewed"), ("-", no_origin, "with no `depends_on`"),
+        ("-", not_reviewed if reviewed else [], "not reviewed"), ("-", theirs if reviewed else [], "not reviewed here"), ("-", no_origin, "with no `depends_on`"),
     )
     for mark, which, what in notes:
         if which:
@@ -3262,7 +3274,7 @@ def _checks_said(c, not_pinned: Collection[str] = (), below: Collection[str] = (
     :param no_lockfile: Whether there is no ``chartbook.lock``, which the report has said first: its words are said here.
     """
     if c.ok:
-        return ["numbers match" if c.to_dict()["kind"] in ("claim", "table") else "checks pass"]
+        return ["numbers match" if c.has_numbers and c.to_dict()["kind"] in ("claim", "table") else "checks pass"]
     said = ["nothing is pinned" if no_lockfile else "the pins do not hold"] if c.lock_errors else []
     if c.made_before_pins:
         said.append("made before the pins moved")
@@ -3374,12 +3386,12 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             ))
         if not reviewed and not drawn:
             # With no review of anything, what is upstream is not reviewed either: once, and not under each line
-            bare = list(dict.fromkeys(
-                _here(a.asset_id, root) for c in report.claims for a in c.cone_assets
+            bare = dict(
+                (_here(a.asset_id, root), a.theirs) for c in report.claims for a in c.cone_assets
                 if a.open_hole and not a.not_here and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
-            ))
+            )
             if bare:
-                lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed either: {_say.a_few(bare, 6)}", 2))
+                lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed{' here' if all(bare.values()) else ''} either: {_say.a_few(list(bare), 6)}", 2))
     elif report.tex_checks:
         # A report whose numbers are all its dependencies': each of them was checked, and "Nothing to audit" said the opposite
         cited = _say.count(report.tex_checks, f"{chr(92)}cbcheck citation")

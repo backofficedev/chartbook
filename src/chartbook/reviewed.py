@@ -184,6 +184,11 @@ def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definitio
     return _sentence("its file" if isinstance(kind, str) else "it", [])
 
 
+def numbers_or_file(kind: Any) -> str:
+    """What a review that is not of an asset's definition is of: the ``numbers`` of a claim, a table, a model or a dataframe, and the ``file`` of any other."""
+    return "numbers" if str(kind).lower() in ("claim", "table", "model", "dataframe") else "file"
+
+
 def _sentence(what: str, said: list[str]) -> Change:
     few = "; ".join(said[:NAMED]) + (f"; and {len(said) - NAMED:,} more" if len(said) > NAMED else "")
     return Change(f"{what} changed since" + (f": {few}" if few else ""), bool(few))

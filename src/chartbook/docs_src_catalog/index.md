@@ -18,7 +18,7 @@ Last updated: {sub-ref}`today`
 :::{grid-item-card}  📈 [Charts](cb/charts.md)
 :link: cb/charts
 :link-type: doc
-Search among individual charts (chart haven entries) or browse charts by topic, data source, or other categories. Download or export when you're ready.
+Every chart of every pipeline, searchable by name, tag or source.
 :::
 
 :::{grid-item-card} 📊 [Dataframes](cb/dataframes.md)
@@ -76,6 +76,14 @@ Information about contributing to this catalog project.
 :link: cb/versions
 :link-type: doc
 Every snapshot of every pipeline in the stores: what changed in each, which pipeline pins it, and its own site as it was then for the newest, the pinned and the tagged.
+:::
+
+{% endif %}
+{% if has_stores %}
+:::{grid-item-card}  🗄️ [Stores](cb/stores.md)
+:link: cb/stores
+:link-type: doc
+Where the snapshots are kept, whether each store can be reached, and how many it holds.
 :::
 
 {% endif %}

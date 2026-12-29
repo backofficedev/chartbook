@@ -186,7 +186,10 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if listing is None or not _records_of(listed) or not _records_of(indexes[i + 1][1]):
                 continue  # an index that is not there, or cannot be read, is not one that changed nothing
             try:
-                found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)}, snapshots=True)
+                found_diff = indexdiff.diff(
+                    {"records": _with_training(indexes[i + 1][0], _records_of(indexes[i + 1][1]))}, {"records": _with_training(taken, _records_of(listed))},
+                    snapshots=True,
+                )
                 # Its assets, as they are listed: not the pipeline's own record, nor one of a dataframe's columns
                 kinds = [r["kind"] for r in (*found_diff.added, *found_diff.removed)] + [c.kind for c in found_diff.changed]
                 listing["changes"] = sum(kind in snapshot.RECORD_KINDS for kind in kinds)
@@ -232,7 +235,9 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     # (An index before that is not there, or cannot be read, says nothing of whether this was added)
                     before = by_id[i + 1].get(asset_id, [])
                     try:
-                        diff = indexdiff.diff({"records": before}, {"records": [own]}, snapshots=True)
+                        diff = indexdiff.diff(
+                            {"records": _with_training(indexes[i + 1][0], before)}, {"records": _with_training(taken, [own])}, snapshots=True,
+                        )
                         entry["changes"] = indexdiff.format_diff(diff)
                         # Whether this snapshot's record of the asset differs from the one before, and how, in a
                         # reviewer's words: a history lists the changes, and counts the snapshots that made none
@@ -514,6 +519,18 @@ def _columns_of(listed) -> dict[str, list]:
         if isinstance(record, dict) and record.get("kind") == "Series" and isinstance(record.get("dataframe"), str):
             found.setdefault(record["dataframe"], []).append(record)
     return found
+
+
+def _with_training(taken, records: list) -> list:
+    """The records of a snapshot's index, each model with what its version was trained on, which the index of the first snapshot to hold it leaves to the snapshot's own record."""
+
+    def told(record: dict) -> dict:
+        if record.get("kind") != "Model" or record.get("trained_with"):
+            return record
+        then = (taken.assets.get(record["id"].rpartition(":")[2]) or {}).get("trained_on")
+        return {**record, "trained_with": then} if isinstance(then, dict) and then else record
+
+    return [told(record) for record in records]
 
 
 def _records_of(listed) -> list:

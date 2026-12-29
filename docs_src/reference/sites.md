@@ -31,7 +31,7 @@ $ open docs/index.html                                  # 3. the site
    {doc}`../guide/catalogs-and-data` says how to make one without them.
 
 The site shows what is on disk. Where the last `chartbook run` failed or was stopped, or left an output
-older than its data ({ref}`more <older-than-its-data>`), a warning after `Built the site` says so.
+older than its data ({ref}`more <older-than-its-data>`), or the pins moved and nothing was built since, a warning after `Built the site` says so.
 
 Before the three steps comes one question: whose folder this is. A folder you did not make is
 rendered as a version from a store is, no query run and no script run, until `chartbook trust` says

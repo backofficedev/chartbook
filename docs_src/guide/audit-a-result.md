@@ -76,7 +76,7 @@ Built backofficedev/us_rates_outlook.
 
 The run still exits 0: a run builds, and the audit judges. The counts are the audit's own, and `chartbook run --json` has them for each pipeline it built, as `reviews_out_of_date_count` and `review_rules_not_met_count`. A project that records no review and whose policy asks for none is told nothing, and so is one where every review holds. Where a review file cannot be read, after a merge left its marks in one say, the line names it: `The reviews could not be read: reviews/slope.toml: ...`.
 
-A review of a model's numbers is of its scores too. Score the model again and the review is out of date, though the model's file is the same, and the line says which score:
+A review of a claim, a table, a dataframe or a model is said to be of its numbers, and one of a chart, a note or a file, which has none of its own, of its file. A review of a model's numbers is of its scores too. Score the model again and the review is out of date, though the model's file is the same, and the line says which score:
 
 ```console
 $ chartbook audit model/forecaster
@@ -92,9 +92,11 @@ Audit of backofficedev/us_rates_outlook: OK (1 claim, 8 \cbcheck citations)
   ✓ claim/forecast_band   numbers match; definition reviewed by jeremy (approved)
 claim/forecast_band rests on:
   ├── backofficedev/us_treasury_curve:claim/curve_at_end at ea8fd73              ✓ definition reviewed by jeremy (approved)
-  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at ea8fd73   · not reviewed
-  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 39f205f       · not reviewed
+  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at ea8fd73   · not reviewed here
+  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 39f205f       · not reviewed here
 ```
+
+A dependency's asset is `not reviewed here` where this project has no review of it: its owner may have one, which counts where the policy adopts it ({doc}`../reference/configuration`).
 
 Below the lines the audit says what there is to do, each thing once, the most urgent first. Every value written in the paper, a note or a page that is not the stored one is in one list, by its file and line, with what to write. The line of a claim or table says how many are its own; the rest cite another pipeline's.
 
