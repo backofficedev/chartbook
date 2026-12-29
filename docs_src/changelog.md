@@ -242,6 +242,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- The home page of a catalog that Sphinx builds has a card for Stores, and says of the charts what they are. It said "chart haven entries".
 - **`chartbook audit` and `chartbook review ls` say what a review is of as the pages do.** Of a chart, a note, a notebook or a file they said `the review of its numbers is out of date`, where the page said "of its file". They say `its file` now, and so do `chartbook review add` and the tooltip of a page's badge. A claim of words alone is said to have `checks pass`, no longer `numbers match`.
 - **An asset of a dependency is `not reviewed here`.** The audit said `not reviewed` of one that its owner had reviewed, since a project reads those reviews only where `[policy.dependencies] reviews = "adopt"`.
 - On a phone, a long verdict under a page's title is set from the left, with its mark whole.
