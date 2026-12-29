@@ -133,7 +133,7 @@ If a store that you share has it, wait for its sync, or add that store:
      chartbook store add NAME FOLDER
 ```
 
-The lines also bring a commit that is on no branch any more, as after a squash merge or a rebase: they fetch it by its hash. Where nobody pushed the commit, the list says to ask whoever made the snapshot.
+The lines also bring a commit that is on no branch any more, as after a squash merge or a rebase: they fetch it by its hash. Where nobody pushed the commit, the list says to ask whoever made the snapshot. They were told as they made it: in a store that other people use, `chartbook snapshot` says when its commit is not pushed yet.
 
 For a dependency that names its folder (`path = "../us-treasury-curve"`) and is not in `chartbook.lock` yet, `chartbook run --upstream` does these steps for you.
 

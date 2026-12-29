@@ -3312,6 +3312,16 @@ def _pinnable(store: Store, group: list[Snapshot], now: Optional[datetime] = Non
     return keep
 
 
+def not_pushed(folder: Union[str, Path], commit: str) -> bool:
+    """Whether a commit is on no branch of a remote, as the last push or fetch left them; False where there is no remote, or git cannot tell."""
+    try:
+        if _git(folder, "for-each-ref", "--count=1", "--contains", commit, "refs/remotes").strip():
+            return False
+        return bool(_git(folder, "remote").strip())
+    except SnapshotError:
+        return False
+
+
 def _made_at(taken: Snapshot) -> datetime:
     return datetime.fromisoformat(taken.made_at.rstrip("Z")).replace(tzinfo=timezone.utc)
 

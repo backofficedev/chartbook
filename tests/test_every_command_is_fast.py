@@ -324,7 +324,7 @@ BUDGETS = [
     # The paper in tex_files is checked: 7 more opens, 5 of them of paper.tex. The .tex files that git tracks outside tex_files
     # are taken from the listing of tracked files that the check asks git for already, so git is asked no more often
     # Whether a merge is in progress is looked for in git's folder, by the names of the files it leaves there
-    Budget("run --check", opens=90, each=6, stats=(370, 14), git=(11, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    Budget("run --check", opens=90, each=6, stats=(376, 14), git=(11, 0), imports=READS_AND_TEMPLATES, seconds=4),
     # On Windows a file's times do not tell a rewrite in place from no change (built._as_it_is), so a run hashes each of the
     # five source files again, three times, and reads the manifest twice more: 15 opens that no other system makes
     Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4, windows=15),

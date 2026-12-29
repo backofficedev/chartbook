@@ -264,3 +264,50 @@ class TestAPageThatAMergeLeftUnfinished:
         folder = self._project(tmp_path)
         (folder / "n.md").write_text(f"Git writes:\n\n```\n{self.MARKED}```\n\nTitle\n=======\n", encoding="utf-8")
         _say_in(folder, monkeypatch, "run --check")
+
+
+class TestASnapshotOfACommitNobodyElseHas:
+    """A colleague was handed data and no code: `git checkout` of the commit it names failed, and its owner had been told nothing."""
+
+    @pytest.fixture
+    def pushed(self, work, tmp_path, monkeypatch):  # noqa: F811
+        """acme/rates, with a remote that has its first commit, and one more commit here."""
+        _upstream(work, "rates", 1)
+        folder = work / "rates"
+        _git(tmp_path, "init", "-q", "--bare", "there.git")
+        _git(folder, "remote", "add", "origin", str(tmp_path / "there.git"))
+        _git(folder, "push", "-q", "-u", "origin", "HEAD")
+        _upstream(work, "rates", 2)
+        return folder
+
+    @staticmethod
+    def _made(folder: Path, monkeypatch) -> str:
+        frame = next(folder.rglob("*.parquet"))
+        pl.DataFrame({"a": [*pl.read_parquet(frame)["a"], 7]}).write_parquet(frame)  # a row more each time
+        said = _say_in(folder, monkeypatch, "snapshot --as-is")
+        assert "Snapshot made" in said, said
+        return " ".join(said.split())
+
+    @staticmethod
+    def _used_by(person: str) -> None:
+        from chartbook.store import default_store
+
+        default_store().add_root("/hw2/chartbook.lock", [], [], machine="its-computer", project="course/hw2", person=person, last_used="2026-12-23")
+
+    def test_is_said_where_others_use_the_store_until_it_is_pushed(self, pushed, monkeypatch):
+        self._used_by("lee@example.invalid")
+        said = self._made(pushed, monkeypatch)
+        assert "Others use this store, and the commit is not pushed" in said and said.count("git push") == 1
+        _git(pushed, "push", "-q")
+        assert "not pushed" not in self._made(pushed, monkeypatch)
+
+    def test_is_no_matter_in_a_store_of_ones_own(self, pushed, monkeypatch):
+        from chartbook.config import get_person
+
+        self._used_by(get_person())
+        assert "not pushed" not in self._made(pushed, monkeypatch)
+
+    def test_nor_where_there_is_no_remote_to_push_to(self, pushed, monkeypatch):
+        self._used_by("lee@example.invalid")
+        _git(pushed, "remote", "remove", "origin")
+        assert "not pushed" not in self._made(pushed, monkeypatch)

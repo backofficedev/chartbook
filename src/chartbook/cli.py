@@ -6154,6 +6154,21 @@ _LEFT_THE_NEWEST = {
 }
 
 
+def _others_wait_for_its_commit(report, folder) -> bool:
+    """Whether a snapshot went to a store that other people use, by the notes in it, from a commit that is on no remote: git is asked first, and a store only then."""
+    from chartbook import snapshot as snapshots
+    from chartbook.config import get_person, same_person
+    from chartbook.store import StoreError, default_store
+
+    if not snapshots.not_pushed(folder, report.snapshot.commit):
+        return False
+    with contextlib.suppress(StoreError, OSError, ValueError):  # it is a remark: a store that cannot say who uses it has said so to the snapshot
+        person, stores = get_person(), default_store()
+        written = [one.store for one in getattr(stores, "entries", ()) if one.name in report.stores] or [stores]
+        return any(root.person and not same_person(root.person, person) for one in written for root in one.roots())
+    return False
+
+
 def _echo_snapshot(report, upstream=False, folder=None):
     """Print what making a snapshot did: that one was made, of what, and how the pipelines that depend on this one get it.
 
@@ -6258,6 +6273,14 @@ def _echo_snapshot(report, upstream=False, folder=None):
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
+    if report.made and folder is not None and _others_wait_for_its_commit(report, folder):
+        there = _in_its_folder(folder)
+        from chartbook.missing import _quoted
+
+        _say.to_type(
+            "Others use this store, and the commit is not pushed: they can read this snapshot, and not check out the code that made it. To push it:",
+            f"git{f' -C {_quoted(folder)}' if there else ''} push",
+        )
     if getattr(report, "new_store", ""):
         # A CHARTBOOK_STORE with a slip in it, or a shared folder that is not there, was made without a word
         click.echo(f"There was no store at {_near(report.new_store)}, so a new one was made there.")
