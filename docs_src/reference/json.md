@@ -198,6 +198,7 @@ answer["result"]["path"]
 | `chartbook claims check-tex` | `passed`, `citation_count`, `citations` [citation], `tex_files`, `appendices` |
 | `chartbook claims get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
 | `chartbook claims show` | `id`, `kind`, `pipeline`?, `name`?, `description`?, `body`?, `data_format`?, `path`?, `spec_hash`?, `content_hash`?, `depends_on`, `tags`, `verified_by`?, `values`?, `table`? |
+| `chartbook claims unlinked` | `unlinked` [unlinked_number], `read_files`, `cited_count` |
 | `chartbook claims write` | `id`, `path`, `changed` |
 | `chartbook config` | `catalog`, `catalog_before`? |
 | `chartbook create-data-glimpses` | `path`, `changed`, `asset_ids` |
@@ -274,6 +275,7 @@ answer["result"]["path"]
 | changed_asset | `id`, `kind`, `said`, `changes` [changed_field] |
 | changed_field | `field`, `before`?, `after`? |
 | citation | `macro`, `number`?, `file`, `line`, `position`?, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `fault`?, `expected`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
+| cited_beside | `ref`, `cited`, `file`, `line`?, `stored_value`?, `stored_unit`?, `as_cited` |
 | column | `column`, `dtype` |
 | date_col_drift | `id`, `kind`, `in_cone`?, `lock_date_col`?, `manifest_date_col`? |
 | dead_link | `page`, `target` |
@@ -336,6 +338,7 @@ answer["result"]["path"]
 | trusted_folder | `path`, `level`, `id`?, `repository`?, `since`? |
 | trusted_repository | `repository`, `level`, `since`? |
 | unbuilt_asset | `id`, `declared_path` |
+| unlinked_number | `file`, `line`?, `position`?, `section`, `typed`, `beside`? {cited_beside} |
 | unmoved | `pipeline`, `path`? |
 | unread_record | `store`, `path`, `message` |
 | verified_store | `store`, `url`, `passed`, `message`?, `object_count`?, `problems` [store_problem] |
@@ -369,11 +372,13 @@ answer["result"]["path"]
 | `already_there` | a list of objects | Snapshots that were there before, and are as they were |
 | `appendices` | a list of paths | The files that `\cbclaimsappendix` had written |
 | `arriving` | a list of texts | Pipelines whose snapshots a sync is still bringing |
+| `as_cited` | true or false | Whether the number is written as the citation is, the same number to the same places in the same unit; false where it is only close to its value |
 | `asset_ids` | a list of IDs | The assets |
 | `assets` | a list of objects | The assets |
 | `auditor` | text | The name of an auditor of your own |
 | `auditors` | a list of objects | What the pipeline's own auditors found |
 | `before` | any JSON | The value in the first index |
+| `beside` | an object | The citation the number sits beside: one it is written as, or one whose unit it has and whose value it is within 5% of; null, with `--all`, for a number beside none |
 | `body` | text | What the claim says, as the manifest has it |
 | `bounds` | any JSON | The lowest and the highest that the value could be |
 | `builds_on` | text | The complete snapshot, by its folder's name, that keeps the rest of an increment's files |
@@ -395,6 +400,7 @@ answer["result"]["path"]
 | `citation_count` | a whole number | How many `\cbcheck` citations were read; with none, nothing was checked, and `warnings` says so |
 | `citations` | a list of objects | Each citation in the LaTeX files |
 | `cited` | text | The value as the text writes it, character for character: `4.26%`, `4.26\%`, `December 31, 2025` |
+| `cited_count` | a whole number | How many citations that write a number the files hold |
 | `claims` | a list of objects | The claims |
 | `clearable` | an object | What `chartbook store gc` would move to the trash; null where there is nothing, or it cannot be told |
 | `code` | text | The auditor's own code for the finding |
@@ -558,6 +564,7 @@ answer["result"]["path"]
 | `ran_at` | a time | When the gc ran whose files were put back; null where there was none |
 | `range` | any JSON | The range the value lies in |
 | `reachable` | true or false | Whether the store can be read now |
+| `read_files` | a list of paths | The files that were read, in the order their numbers are listed |
 | `read_only` | true or false | Whether the catalog only reads from the store |
 | `ref` | text | What the citation names, as `PIPELINE:claim/NAME#KEY` |
 | `refused` | a list of objects | Snapshots that were not copied |
@@ -637,10 +644,12 @@ answer["result"]["path"]
 | `tool` | text | The verifier's name |
 | `trash` | an object | What `chartbook store gc` moved, and can put back |
 | `trusted` | true or false | Whether the new folder is trusted to run |
+| `typed` | text | The number as the text has it, character for character, with its sign and unit: `95.2 basis points` |
 | `unbuilt` | a list of objects | Reviews of something that is not built now |
 | `unchecked` | true or false | Whether there is no stored value to compare with |
 | `undecided_notebooks` | a list of objects | Notebooks of which a person has to say whether they are shown |
 | `unit` | text | The unit of the value |
+| `unlinked` | a list of objects | Each number that is typed and is in no link, in the order of the files |
 | `unlocked` | a list of objects | Outputs that are not in the lockfile |
 | `unprovenanced` | true or false | Whether nothing says what it was made from |
 | `unprovenanced_ids` | a list of IDs | What it is made from, and nothing says from what that was made |
