@@ -15,7 +15,7 @@ import re
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any, Optional
 
-from chartbook import jsonfile
+from chartbook import jsonfile, units
 
 
 def is_estimate(v: Any) -> bool:
@@ -62,6 +62,11 @@ def _number_text(v: Any) -> str:
     return f"{mantissa}e{int(exponent):+d}" if e else mantissa
 
 
+def without_noise(v: Any) -> Any:
+    """A number without the noise of binary arithmetic (``withoutNoise``): 310.4 for a stored 310.40000000000003, as every message and ``\\cbval`` give it. A whole one has none."""
+    return v if not isinstance(v, float) or v.is_integer() else units._without_noise(v)
+
+
 def fmt_num(v: Any, counted: bool = False) -> str:
     """A number as a values view writes it (``fmtNum``): a tiny one to four figures.
 
@@ -70,6 +75,7 @@ def fmt_num(v: Any, counted: bool = False) -> str:
     """
     if v is None:
         return "—"
+    v = without_noise(v)
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         if counted and (isinstance(v, int) or (v.is_integer() and abs(v) < 1e21)):
             return f"{int(_number_text(v)):,}"
@@ -105,7 +111,7 @@ def cell_text(v: Any) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, float):
-        return _number_text(v)
+        return _number_text(without_noise(v))
     if isinstance(v, list):
         return "[" + ", ".join(cell_text(x) for x in v) + "]"
     if isinstance(v, dict):
@@ -171,8 +177,8 @@ def key_columns(table: dict) -> list[str]:
 
 
 def row_key(row: dict, key_cols: list[str]) -> str:
-    """A row's part: its key columns' values joined by ``/`` (``full/1``)."""
-    return "/".join(cell_text(row.get(c)) for c in key_cols)
+    """A row's part: its key columns' values joined by ``/`` (``full/1``), each number whole, as a link names it."""
+    return "/".join(_number_text(v) if isinstance(v := row.get(c), float) else cell_text(v) for c in key_cols)
 
 
 def row_cells(row: dict, columns: list[str], table: dict) -> list[str]:

@@ -86,8 +86,8 @@ def test_a_post_build_check_that_cannot_run_fails_the_run(tmp_path, monkeypatch)
         tmp_path / "p",
         {
             "project": {"id": "acme/p"},
-            "dataframes": {"d": {"path": "./_data/d.parquet", "docs": "d"}},
-            "scripts": {"build": "echo made >> _data/d.parquet"},
+            "dataframes": {"d": {"path": "./_data/d.csv", "docs": "d"}},
+            "scripts": {"build": "echo made >> _data/d.csv"},
         },
     )
     (base / "_data").mkdir()

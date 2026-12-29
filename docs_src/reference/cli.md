@@ -43,7 +43,7 @@ Type a command in the project's folder or in any folder inside it. In one inside
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
 | `chartbook restore` | Put missing `keep = true` outputs, the files that a kept folder has lost, or the outputs you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
 | `chartbook review` | Record append-only, hash-bound reviews on any asset (`review add ASSET --verdict approved`), and list how the reviews of each asset stand (`review ls`). |
-| `chartbook run` | Lock inputs and outputs, run the build script, and verify declared outputs (add `--check` for strict checks). |
+| `chartbook run` | Lock inputs and outputs, run the build script, and fail where a declared output is not there or a dataframe cannot be read (add `--check` for strict checks). |
 | `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |
 | `chartbook store` | Add, list, inspect, take (`store own`), or clean up (`store gc`, `store forget`) stores, move a pipeline from one to another (`store move`), or send its snapshots to someone (`store export`, `store import`). |

@@ -2,7 +2,7 @@
 
 > "My charts live in scripts nobody can find. Six months later I don't know which file made Figure 3, or what the columns mean."
 
-When every script writes to ad-hoc folders, you lose track of which script produced which chart and what the columns mean. A single `chartbook.toml` manifest fixes that: it declares what each output is, where it lives, and what it came from; every project renders identically on the site; and `chartbook run` fails immediately if a declared output was not created.
+When every script writes to ad-hoc folders, you lose track of which script produced which chart and what the columns mean. A single `chartbook.toml` manifest fixes that: it declares what each output is, where it lives, and what it came from; every project renders identically on the site; and `chartbook run` fails if a declared output was not created, or is a dataframe that cannot be read.
 
 ## Declare what your pipeline makes
 

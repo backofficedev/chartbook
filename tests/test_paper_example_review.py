@@ -268,7 +268,7 @@ def test_a_claim_checked_out_in_crlf_and_written_again_is_unchanged_to_git(tmp_p
     assert (folder / "claims" / "c.toml").read_bytes() == written.replace(b"\n", b"\r\n")
     assert _git(folder, "status", "--porcelain") == ""
 
-    monkeypatch.setattr("chartbook.built.building_now", lambda target: True)  # as in a build: it writes the file again
+    monkeypatch.setattr("chartbook.built.to_be_written", lambda target: True)  # as in a build: it writes the file again
     claims.write("c", {"v": 1, "w": claims.val(2.5, unit="bps")}, project_dir=folder)
     assert (folder / "claims" / "c.toml").read_bytes() == written.replace(b"\n", b"\r\n")
     assert _git(folder, "status", "--porcelain") == ""

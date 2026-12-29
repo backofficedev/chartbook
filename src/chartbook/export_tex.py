@@ -496,7 +496,7 @@ def export_tex(
         if out.is_file() and out.read_bytes() == "".join(lines).encode("utf-8"):
             from chartbook import built
 
-            if not built.building_now(out):
+            if not built.to_be_written(out):
                 report.unchanged = True
                 return report
     except OSError:

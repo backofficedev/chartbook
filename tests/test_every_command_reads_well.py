@@ -25,14 +25,15 @@ from tests.every_command import COMMANDS, READS, Line
 from tests.fixtures import remove_tree
 
 #: How many lines each command may print here when it does what it was asked, the empty ones too. Say less before you raise one:
-#: what only some need goes behind the command's ``--verbose``, or in the docs. The computer has three small projects, so a list is short
+#: what only some need goes behind the command's ``--verbose``, or in the docs. The computer has three small projects, so a list is short.
+#: Its snapshots are made with `--as-is`, and `lineage` and `ls versions` have a line under each that says what that let through
 LINES_AT_MOST = {
     "add": 3, "audit": 4, "catalog build": 10, "catalog disable": 1, "catalog enable": 1, "catalog init": 1, "catalog migrate": 1, "catalog open": 3,
     "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims unlinked": 1, "claims write": 1, "config": 5, "create-data-glimpses": 1,
     "data get-docs": 15, "data get-docs-path": 1, "data get-path": 1, "docs build": 2, "docs open": 1, "export tex": 3, "get-docs": 15, "index diff": 15,
-    "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 3, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
+    "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 4, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
     "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls files": 2, "ls models": 1, "ls notebooks": 1, "ls notes": 1, "ls pipelines": 3, "ls stores": 3, "ls tables": 1,
-    "ls versions": 7, "path": 1, "publish": 10,
+    "ls versions": 13, "path": 1, "publish": 10,
     "push": 3, "restore": 1, "review add": 1, "review ls": 9, "run": 8, "search": 3, "snapshot": 4, "store add": 1, "store export": 5, "store forget": 3, "store gc": 15,
     "store import": 2, "store info": 12, "store ls": 18, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,
     "tables get": 1, "tables show": 6, "tables write": 1, "trust": 3, "upgrade": 23,

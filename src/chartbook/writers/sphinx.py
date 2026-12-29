@@ -28,6 +28,7 @@ import polars as pl
 from chartbook import _say
 from chartbook.errors import ChartBookError
 from chartbook.provenance import panel, reverse
+from chartbook.snapshot import let_through_said
 from chartbook.utils import get_dataframe_glimpse
 from chartbook.writers import ASSISTANT_FILE
 
@@ -282,6 +283,13 @@ def _without_html(character: str) -> str:
     if any(c in form for c in "<>&\"'`"):
         return form.translate(_LOOK_ALIKES)
     return character
+
+
+def _let_through(entry: dict, option: str = "`--as-is`") -> str:
+    """What a page says of a snapshot that ``--as-is`` let through (:func:`chartbook.snapshot.let_through_said`), the option as code, whose dashes a page would join; empty for any other."""
+    said = let_through_said(entry.get("let_through"))
+    before, typed, why = said.partition("--as-is")
+    return f"{before}{option}{_as_text(why)}" if typed else ""
 
 
 def _as_text(value: object, as_written: bool = False) -> str:
@@ -2122,6 +2130,8 @@ class SphinxWriter:
             said.append("pinned by " + ", ".join(_as_text(owner) for owner in pinned_by))
         if _as_text(entry.get("no_index")):
             said.append(f"its index {_as_text(entry.get('no_index'))}")
+        if let_through := _let_through(entry):
+            said.append(let_through)
         return " · ".join(said)
 
     def from_the_store_assets(
@@ -2201,6 +2211,7 @@ class SphinxWriter:
                 "pinned_by": sorted(pinned.get((record["id"], entry["commit"], entry["made_at"]), [])),
                 # Why it has no index that can be read, where it has none: said on its line
                 "no_index": _as_text(entry.get("no_index")),
+                "let_through": _let_through(entry, "<code>--as-is</code>"),
             }
 
         pipelines = []
@@ -3201,6 +3212,8 @@ class SphinxWriter:
                 f"{last}: {self._snapshot_label(record, shown, prefix)}, made {made(shown)}."
             )
         groups = self._history_groups(record)
+        if let_through := _let_through(shown):
+            said += f" That snapshot was {let_through}"
         if shown is held and groups and groups[0]["present"] and groups[0]["entries"][-1] is not held:
             said += f" Unchanged since the snapshot made {groups[0]['entries'][-1]['made_at'][:10]}."
         return [said, ""]

@@ -94,7 +94,7 @@ class Results:
         ])
 
     def versions(self, stores, catalog, found) -> None:
-        self.give(catalog=catalog, snapshots=[snapshot_line(taken, stores.name_of(taken.path)) for taken in found])
+        self.give(catalog=catalog, snapshots=[{**snapshot_line(taken, stores.name_of(taken.path)), "let_through": list(taken.let_through)} for taken in found])
 
     def searched(self, query: str, found: dict, shown: list) -> None:
         extra = ("snippet", "collection", "lead_id", "note_count")
@@ -243,6 +243,7 @@ class Results:
             } for one in found["plugin_results"]],
             problems=[{"message": one} for one in found["problems"]], numbers=[problem(one) for one in found["numbers"]],
             citation_count=found["tex_checks"], outputs_check=output_locks(root, found.get("output_locks")),
+            older_outputs=older_outputs(root, found["older"]),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
             verdicts_not_counted=found["verdicts_not_counted"],
             versions_apart=[{**versions_apart(one, moved_by), "shared_by": [asset_id(claim) for claim in of]} for one, of in found["versions_apart"]],
@@ -326,7 +327,7 @@ class Results:
             ran=[
                 {
                     "pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot,
-                    "outputs_check": checks.get(one.id),
+                    "outputs_check": checks.get(one.id), "older_outputs": older_outputs(one.id, report.older.get(one.id, ())),
                     "reviews_out_of_date_count": to_see[one.id].out_of_date if one.id in to_see else None,
                     "review_rules_not_met_count": to_see[one.id].rules_not_met if one.id in to_see else None,
                     "reviews_problem": (to_see[one.id].problem or None) if one.id in to_see else None,
@@ -588,6 +589,7 @@ def made_snapshot(report) -> dict:
     stays = not report.made or report.newer_why == "ahead"
     return {
         "pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "made": report.made, "store_names": list(report.stores),
+        "let_through": list(taken.let_through),
         "path": taken.path.parent.parent, "complete": None if kept is None else not kept.increment, "file_count": None if kept is None else kept.files,
         "size_bytes": None if kept is None else kept.size_bytes, "added_bytes": None if kept is None else kept.own_bytes,
         "asset_ids": [asset_id(one, taken.pipeline) for one, record in taken.assets.items() if record.get("content_hash")],
@@ -637,12 +639,24 @@ def versions_apart(one, moved_by) -> dict:
     }
 
 
+def older_outputs(pipeline: str, found) -> list:
+    """The outputs that are older than their data (:class:`chartbook.older.Older`, or as a dictionary)."""
+    return [
+        {
+            "id": asset_id(one["output"], pipeline), "declared_path": one["path"],
+            "changed_ids": [asset_id(data, pipeline) for data in one["changed"]], "resting_ids": [asset_id(name, pipeline) for name in one["under"]],
+        }
+        for one in (one if isinstance(one, dict) else one.to_dict() for one in found)
+    ]
+
+
 def audited_asset(found: dict) -> dict:
     return {
         "id": asset_id(found["asset"]), "kind": found["kind"], "name": found["name"] or None,
         "spec_hash": found["spec_hash"], "content_hash": found["content_hash"], "passed": found["ok"], "inline_passed": found["inline_ok"],
         "inline_errors": found["inline_errors"], "tex_check_count": found["tex_checks_total"], "tex_errors": found["tex_errors"],
-        "lock_errors": found["lock_errors"], "own_reviews": reviewed(found["own_reviews"]) if found["own_reviews"] else None,
+        "lock_errors": found["lock_errors"], "older_ids": [asset_id(one, found["asset"].rpartition(":")[0]) for one in found["older"]],
+        "own_reviews": reviewed(found["own_reviews"]) if found["own_reviews"] else None,
         "cone": [{**reviewed(one), "commit": one["commit"]} for one in found["cone_assets"]], "open_holes": [asset_id(one) for one in found["open_holes"]],
         "shared_sources": [{"id": asset_id(one["source_id"]), "shared_by": [asset_id(by) for by in one["shared_by"]]} for one in found["shared_sources"]],
         "unprovenanced_ids": [asset_id(one) for one in found["unprovenanced_upstream"]],
@@ -673,7 +687,7 @@ def lineage_node(found: dict) -> dict:
     keys = ("label", "pipeline", "commit", "made_at", "checked")
     return {
         **{key: found.get(key) or None for key in keys}, "status": found["kind"], "seen": bool(found.get("seen")), "stands_in": bool(found.get("stands_in")),
-        "tags": found.get("tags") or [], "gaps": found["gaps"], "children": [lineage_node(one) for one in found["children"]],
+        "tags": found.get("tags") or [], "let_through": found.get("let_through") or [], "gaps": found["gaps"], "children": [lineage_node(one) for one in found["children"]],
     }
 
 

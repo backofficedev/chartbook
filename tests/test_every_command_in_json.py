@@ -520,7 +520,7 @@ class TestWhatARunSays:
         check = Some(kind="dataframe", name="returns", status="MISMATCH", detail="the rows differ", drift_source=None)
         verified = Some(ok=False, require_outputs=False, checks=[check], orphans=[], unlocked=[], optional_unlocked=[], date_col_drift=[], skipped_sources=[])
         said = _answers.Answer()
-        said.ran(Some(script="build", ran=[step], to_snapshot=[step], skipped=[], output_locks=[], output_verify=[(step, verified)], snapshots=[]), [])
+        said.ran(Some(script="build", ran=[step], to_snapshot=[step], skipped=[], output_locks=[], output_verify=[(step, verified)], older={}, snapshots=[]), [])
         printed = "acme/x: build\nWarning: 1 output(s) differ from chartbook.lock.\n  What to do.\nacme/x: warning: could not lock outputs: no\n"
         document = _answers.document("run", result=said.result, ok=True, warnings=said.warnings(printed))
         assert wrong_with(document) == []

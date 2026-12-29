@@ -184,6 +184,37 @@ What to do then:
 
 Only dataframes are locked. A chart or a model often comes out as different bytes from the same data. To lock one that does not, or a plain file, write `lock_output = true` in its entry.
 
+(older-than-its-data)=
+## When a build leaves an output behind
+
+A build tool leaves alone what it finds up to date. When it is wrong, because a script was renamed or a file is missing from its list, the data is new and the chart is of the old data. Where the chart names its data in `depends_on`, `chartbook run` says so:
+
+```console
+$ chartbook run
+Built acme/prices.
+Warning: chart/prices is older than its data: dataframe/prices changed, and ./_output/prices.html was not written again.
+If the build writes this file, delete it, so that it does so again. If not, add it to the build, or make it again by hand. Then:
+  chartbook run
+```
+
+`chartbook run` still finishes. `chartbook run --check` and `chartbook audit` fail and `chartbook snapshot` makes no snapshot until the output is written again. A second run, a commit or `chartbook lock outputs --update` does not change that.
+
+`chartbook snapshot --as-is` takes the files all the same, as it does after a build that failed, or files built another way. The snapshot then keeps the reason it would have been refused, for whoever reads it later. `chartbook ls versions`, `chartbook lineage` and the catalog show it under that snapshot:
+
+```console
+$ chartbook ls versions
+acme/prices   53b1a54   2026-12-29 17:48 UTC
+    Taken with --as-is: chart/prices is older than its data: dataframe/prices changed, and ./_output/prices.html was not written again.
+acme/prices   9c3105e   2026-12-28 09:15 UTC
+```
+
+A snapshot made before 0.9.0 did not record this, so nothing is said of it.
+
+- **What counts as a change** is a dataframe with other rows, or a pin that moved. The same rows written again are no change. A chart of `dataframe/clean` is held against `clean`, and not against the raw data below it.
+- **What counts as written** is the file written again, with other bytes or the same. If you looked and the chart is right as it is, `touch` it.
+- **What ChartBook cannot know, it does not say:** the first build in a clone, data that git or `chartbook restore` put there, a build that reads a linked folder.
+- **An output with `keep = true`** is left on purpose, and is not named ({doc}`keeping-costly-outputs`).
+
 ## When a project needs a later ChartBook
 
 If a coworker's ChartBook is later than yours, a project or its `chartbook.lock` may need that one. Your command then stops, and its last line is the one to type, such as `Upgrade: uv tool upgrade chartbook-cli`. The `chartbook` in each project stays as it is pinned there ({ref}`more <update-notice>`).

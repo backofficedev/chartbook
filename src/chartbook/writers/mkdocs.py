@@ -397,45 +397,13 @@ def _plain_titles(entries):
 
 
 def _first_heading(path: Path) -> Optional[str]:
-    """A Markdown page's first heading of the first level, as its title; None if it has none.
+    """A Markdown page's first heading of the first level, as its title; None if it has none, or cannot be read."""
+    from chartbook.utils import first_heading
 
-    A line in front matter or in a fence of code is not one: ``# a comment`` in
-    a block of Python at the top of a page is not its title.
-    """
     try:
-        lines = path.read_text(encoding="utf-8", errors="replace").removeprefix("\ufeff").splitlines()
+        return first_heading(path.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return None
-    fence = ""
-    if lines and lines[0].strip() == "---":
-        closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() in ("---", "...")), None)
-        if closing is not None:
-            lines = lines[closing + 1:]
-    for number, line in enumerate(lines):
-        stripped = line.strip()
-        if fence:
-            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
-                fence = ""  # closed by a fence as long or longer
-            continue
-        if stripped.startswith(("```", "~~~")):
-            fence = stripped[:len(stripped) - len(stripped.lstrip(stripped[0]))]
-            continue
-        heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*\Z", line)
-        if heading and heading.group(1).strip():
-            # attr_list's braces (`# Intro {#intro .lead}`) are the heading's attributes, not its title
-            # attr_list's own pattern for a heading's attributes: any trailing {…} that does not begin with a space
-            title = re.sub(r"[ ]+\{\:?[ ]*[^\}\n ][^\n]*?[ ]*\}[ ]*$", "", heading.group(1).strip())
-            return title or heading.group(1).strip()
-        # A setext heading: a line of text with a line of = under it
-        # (one line of text that starts a paragraph: after a blank line or at the top, not indented as code, no other block)
-        following = lines[number + 1] if number + 1 < len(lines) else ""
-        starts_paragraph = number == 0 or not lines[number - 1].strip()
-        if (
-            stripped and starts_paragraph and re.match(r"^ {0,3}=+[ \t]*\Z", following)
-            and re.match(r"^ {0,3}\S", line) and not re.match(r"^ {0,3}([-*+>#]|\d+[.)])", line)
-        ):
-            return stripped
-    return None
 
 
 def _link_text(value: object) -> str:

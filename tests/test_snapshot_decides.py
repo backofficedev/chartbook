@@ -36,6 +36,8 @@ UNIT = 8
 COMMIT = "a" * 40
 PIN_LINE = "In a pipeline that depends on it, move to it with:"
 PIN_LINES = [PIN_LINE, "  chartbook lock inputs --update"]
+#: After the first snapshot of a pipeline, on which nothing depends yet
+SEE_LINES = ["To see it in your catalog:", "  chartbook catalog open"]
 
 posix = pytest.mark.posix
 
@@ -657,6 +659,11 @@ def _made_said(record, rest: str = "", where: str = "") -> list:
     return [f"Snapshot made: acme/rates at {snapshot.read(record.path).commit[:7]}{where}", f"  2 assets; {how}"]
 
 
+def _as_is_said(record, rest: str = "", where: str = "") -> list:
+    """The same of one made with ``--as-is`` where no run built anything, and the line under them that says what it was let past."""
+    return [*_made_said(record, rest, where), "  Taken with --as-is: acme/rates has not been built by chartbook run here."]
+
+
 def _nothing_new(made_at: str, folder: Path) -> str:
     return f"No new snapshot: nothing has changed since the one made {_when(made_at)}, of {_git(folder, 'rev-parse', 'HEAD')[:7]}."
 
@@ -784,7 +791,7 @@ class TestComplete:
         assert result.exit_code == 0, result.output
         newest = _records(store.root)[-1]
         assert not newest.increment and len(_records(store.root)) == 2
-        assert _made(result) == [*_made_said(newest), f"  {newest.folder}"]
+        assert _made(result) == [*_as_is_said(newest), f"  {newest.folder}"]
 
     @posix
     def test_chartbook_run_snapshot_complete_and_without_it_the_rule(self, rates, store):
@@ -846,7 +853,7 @@ class TestNothingChanged:
         newest = max(records, key=lambda record: record.made_at)
         assert len(records) == 3 and not newest.increment and newest.folder.parent.parent.name == "snapshots"
         assert snapshot.read(newest.path).content() == second.snapshot.content()
-        assert _made(result) == [*_made_said(newest), f"  {newest.folder}"]
+        assert _made(result) == [*_as_is_said(newest), f"  {newest.folder}"]
         # Never completed in its place: every recorded folder is as it was
         after = _recorded(store.root)
         assert {path: seen for path, seen in after.items() if path in before} == before
@@ -1095,7 +1102,7 @@ class TestAFileThatFitsUnderSnapshotsByOneCharacter:
         assert second.exit_code == 0, second.output
         newest = max(_records(store.root), key=lambda record: record.made_at)
         assert len(_records(store.root)) == 2 and not newest.increment
-        assert _made(second) == [*_made_said(newest), *PIN_LINES]
+        assert _made(second) == [*_as_is_said(newest), *PIN_LINES]
         assert FolderStore(store.root).verify() == [] and _unrecorded_folders(store.root) == [] and _left_in_tmp(store.root) == []
 
     def test_written_complete_for_a_name_of_chartbooks_own_that_does_not_fit_it_leaves_no_folder_under_increments(self, store, work, monkeypatch):
@@ -1221,16 +1228,16 @@ class TestWhatAPersonSees:
         (one,) = _records(store.root)
         # 1. The first snapshot of a pipeline is complete
         assert first.stdout.splitlines() == [
-            *_made_said(one),
+            *_as_is_said(one),
             f"There was no store at {_say.near(store.root)}, so a new one was made there.",
-            *PIN_LINES,
+            *SEE_LINES,
         ]
         # 2. A later one, where little changed, is kept as an increment: the chart was drawn again
         _chart(rates, "two")
         second = _snapshot()
         (two,) = [record for record in _records(store.root) if record.increment]
         assert second.stdout.splitlines() == [
-            *_made_said(two, rest=one.made_at),
+            *_as_is_said(two, rest=one.made_at),
             *PIN_LINES,
         ]
         # 3. The increments have added up, so the next one is complete
@@ -1239,7 +1246,7 @@ class TestWhatAPersonSees:
         three = max(_records(store.root), key=lambda record: record.made_at)
         assert not three.increment
         assert third.stdout.splitlines() == [
-            *_made_said(three),
+            *_as_is_said(three),
             *PIN_LINES,
         ]
 
@@ -1258,14 +1265,14 @@ class TestWhatAPersonSees:
         base = min(_records(store.root), key=lambda record: record.made_at)
         assert not newest.increment and not set(_listed(newest).values()) & set(_listed(base).values())  # nothing of it is in the one before
         said = _made(result)
-        assert said[:2] == _made_said(newest) and said[-2:] == PIN_LINES
-        assert re.fullmatch(r"  Since the one of [0-9a-f]{7}, made .* UTC:", said[2]), said
+        assert said[:3] == _as_is_said(newest) and said[-2:] == PIN_LINES
+        assert re.fullmatch(r"  Since the one of [0-9a-f]{7}, made .* UTC:", said[3]), said
 
     def test_asked_for_complete_it_says_where_the_folder_is(self, rates, store):
         result = _snapshot("--complete")
         (one,) = _records(store.root)
         assert result.stdout.splitlines() == [
-            *_made_said(one),
+            *_as_is_said(one),
             f"  {store.root / 'snapshots' / 'acme+rates' / one.folder.name}",
             f"There was no store at {_say.near(store.root)}, so a new one was made there.",
         ]
@@ -1279,7 +1286,7 @@ class TestWhatAPersonSees:
         (mine,) = [record for record in _records(catalog / "mine") if record.increment]
         (team,) = _records(catalog / "team")
         assert _made(result) == [
-            *_made_said(mine, rest=_at(0), where=", in store mine, team"),
+            *_as_is_said(mine, rest=_at(0), where=", in store mine, team"),
             f"  Store team keeps it complete: 5 files, {_format_bytes(sum(_own(team).values()))}",
             *PIN_LINES,
         ]
@@ -1289,7 +1296,7 @@ class TestWhatAPersonSees:
         newest = max(_records(catalog / "mine"), key=lambda record: record.made_at)
         (theirs,) = [record for record in _records(catalog / "team") if record.increment]
         assert _made(result) == [
-            *_made_said(newest, where=", in store mine, team"),
+            *_as_is_said(newest, where=", in store mine, team"),
             f"  Store team keeps it as an increment: 2 of 5 files new, {_format_bytes(sum(_own(theirs).values()))} "
             f"(the rest is in the one made {_when(team.made_at)})",
             *PIN_LINES,
@@ -1678,7 +1685,7 @@ class TestWhatThePagesSay:
         (record,) = _records(work / ".chartbook" / "store")
         lines = asked.output.splitlines()
         at = lines.index(f"  {work / '.chartbook' / 'store' / 'snapshots' / 'acme+rates' / record.folder.name}")
-        assert lines[at - 2].startswith("Snapshot made: ") and not any("~" in line for line in lines[:at + 1])
+        assert lines[at - 3].startswith("Snapshot made: ") and not any("~" in line for line in lines[:at + 1])
         printed = "  /Users/x/.chartbook/store/snapshots/acme+rates/2026-11-20T101500Z_9b1e22d7a0c4\n"
         assert printed in _page("docs_src", "design", "snapshots-and-increments.md") and printed in _page("docs_src", "changelog.md")
         assert "  ~/.chartbook/store/snapshots/acme+rates/2026-11-20T101500Z" not in _page("docs_src", "design", "snapshots-and-increments.md")

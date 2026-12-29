@@ -262,7 +262,7 @@ To build:
 
 To keep an old draft out of the check, do not track it in git, or take the macros out of it. A macro in a comment or in a `\newcommand` is no use of it, and the file `chartbook export tex` writes is passed over. A project that is not in git is checked as far as `tex_files` reaches, as before.
 
-Where `paper/chartbook-values.tex` is older than the values it holds, the paper would print the old ones. `chartbook claims check-tex` and `chartbook audit` fail, and `chartbook run --check` warns: run the build again.
+Where `paper/chartbook-values.tex` is older than the values it holds, the paper would print the old ones. `chartbook run --check`, `chartbook audit` and `chartbook claims check-tex` fail: run the build again. In a fresh clone the file is not there yet, and that is no failure.
 
 If a number in `paper/main.tex` drifts from its source, the check fails with the exact line and expected value:
 

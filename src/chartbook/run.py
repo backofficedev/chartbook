@@ -562,6 +562,10 @@ class RunReport:
             such build made, with why a snapshot of it is refused
             (:func:`chartbook.built.linked`). ``chartbook run`` ends by
             saying so, and what to do.
+        older: By ID, the outputs of each that its build left as they were
+            though data they are made from changed
+            (:class:`chartbook.older.Older`). A snapshot is refused for
+            them, and ``chartbook run`` says which and what to do.
         not_in_store: Where the pipeline asked for could not be pinned for
             want of pipelines to build: what it reads that is not in the
             store, each after everything it reads
@@ -583,6 +587,7 @@ class RunReport:
     #: (:func:`chartbook.snapshot.kept_otherwise`)
     kept_otherwise: dict = field(default_factory=dict)
     linked: dict = field(default_factory=dict)
+    older: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
     failed: Optional[Step] = None
@@ -2522,6 +2527,7 @@ def run(
             if step.source == "git":
                 mark_built(step.directory)
             report.ran.append(step)
+            _step_manifest = None
 
             if building and step.source in ("asked", "upstream"):
                 # What chartbook.toml declares, the build is to write: one it did not is a build
@@ -2594,7 +2600,7 @@ def run(
                                 _check.warn_of_picture_files(_step_manifest, step.directory)
                                 _check.warn_of_chart_scripts(_step_manifest, step.directory)
                             _post_problems = [] if _step_manifest is None else _check.as_listed([
-                                *_check.check_csv_columns(_step_manifest, step.directory),
+                                *_check.check_tables_are_read(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
                                 *_check.check_claims(_step_manifest, step.directory, allow_untracked=True, built=True),
@@ -2628,6 +2634,7 @@ def run(
 
             left = None
             not_kept = None
+            older: list = []
             if noted is not None:
                 # Built, and everything it declares is there: what it left, noted
                 try:
@@ -2695,6 +2702,7 @@ def run(
                 skip_auto_lock = snapshot or frozen or no_output_lock or step.source == "git" or is_linked_build or replaced
                 lock_command = f"chartbook lock outputs{in_its_folder(step.directory)}"
                 newly_locked: set[tuple[str, str]] = set()
+                unread: list[tuple[str, str]] = []
                 if is_linked_build and not no_output_lock and not frozen and not snapshot and step.source != "git":
                     echo(f"{step.id}: its outputs are not locked, since its build read a dependency's working files.")
                 elif replaced and not no_output_lock and not frozen and not snapshot and step.source != "git":
@@ -2709,6 +2717,7 @@ def run(
                         for ev in out_lock.events:
                             if ev.status == "skipped_lfs":
                                 echo(f"Warning: {step.id}: {ev.name}: {ev.detail}")
+                        unread += [(ev.name, ev.detail) for ev in out_lock.events if ev.status == "skipped_unreadable"]
                         newly_locked = {(e.kind, e.name) for e in locked_events}
                         if locked_events:
                             for line in lock.locked_said(locked_events, lock.LOCK_FILE):
@@ -2722,10 +2731,21 @@ def run(
                 try:
                     out_ver = lock.verify_outputs(step.directory)
                     report.output_verify.append((step, out_ver))
+                    if left is not None and not replaced and _step_manifest is not None:
+                        # The rows of what was built are known now: which outputs were made with others
+                        older = built.made_with(noted, left, _step_manifest, out_ver.checks)
+                        if older:
+                            report.older[step.id] = older
                     shown_checks = [
                         c for c in out_ver.checks
                         if (c.kind, c.name) not in newly_locked and c.status != "UNBUILT"
                     ]
+                    unread += [(c.name, c.detail) for c in out_ver.checks if c.unread]
+                    if unread:
+                        # Its columns can be read, and not its rows: as much no data as a file that is no table
+                        report.failed, report.exit_code = step, 1
+                        report.reason = "it left data that cannot be read:\n" + "\n".join(_say.first([f"  {name}: {why}" for name, why in unread]))
+                        break
                     req_unlocked = out_ver.unlocked if out_ver.require_outputs else []
                     beside = lock.outputs_said(out_ver, shown_checks, req_unlocked)
                     if beside:
@@ -2825,6 +2845,14 @@ def run(
                                     f"that makes only what is out of date (doit, make) leaves what is there as it "
                                     f"is, and makes again what is not"
                                 ) from None
+                            if refusal.why == "older":
+                                from chartbook import older as _older
+
+                                first, *rest = _older.said(refusal.older)
+                                raise snapshots.SnapshotError("\n".join([
+                                    f"no snapshot was made: {first}", *rest,
+                                    *_older.to_do(refusal.older, f" --snapshot{in_its_folder(step.directory)}"),
+                                ])) from None
                             raise snapshots.SnapshotError(
                                 "; ".join(line.rstrip(".") for line in built.said_why(refusal, step.id))
                                 + ", so no snapshot was made"

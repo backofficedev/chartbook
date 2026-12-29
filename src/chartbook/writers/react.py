@@ -41,6 +41,7 @@ from urllib.parse import quote, unquote
 
 from chartbook import jsonfile
 from chartbook.models import scores_said
+from chartbook.snapshot import let_through_said
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
@@ -1151,6 +1152,8 @@ def _typed(view: dict) -> dict:
             shown.update({k: entry[k] for k in ("changed", "rendered", "present", "site", "details") if isinstance(entry.get(k), bool)})
             if _is_text(entry.get("changes")) or _count(entry.get("changes")):
                 shown["changes"] = entry["changes"]
+            if let_through := let_through_said(entry.get("let_through")):
+                shown["let_through"] = let_through[0].upper() + let_through[1:]  # the one line that every site says of it
             kept.append(shown)
         view["snapshots"] = kept
     if "dependencies" in view:
