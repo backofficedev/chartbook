@@ -324,8 +324,8 @@ BUDGETS = [
     # The paper in tex_files is checked: 7 more opens, 5 of them of paper.tex. The .tex files that git tracks outside tex_files
     # are taken from the listing of tracked files that the check asks git for already, so git is asked no more often
     # Whether a merge is in progress is looked for in git's folder, by the names of the files it leaves there
-    # 3 opens and 7 looks of it are for an output older than its data: the note of the last build, whatever the project's size
-    Budget("run --check", opens=93, each=6, stats=(383, 14), git=(11, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    # 2 opens and 7 looks of it are for an output older than its data: the note of the last build, whatever the project's size
+    Budget("run --check", opens=92, each=6, stats=(383, 14), git=(11, 0), imports=READS_AND_TEMPLATES, seconds=4),
     # On Windows a file's times do not tell a rewrite in place from no change (built._as_it_is), so a run hashes each of the
     # five source files again, three times, and reads the manifest twice more: 15 opens that no other system makes
     Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4, windows=15),
@@ -339,7 +339,7 @@ BUDGETS = [
     Budget("publish", opens=36, stats=(305, 0), git=(3, 0),  # when the code changed: whether all of it is committed, and the last commit of it
            imports=READS_AND_TEMPLATES),
     Budget("create-data-glimpses", opens=7, stats=(65, 0), git=(1, 0), imports=READS),
-    Budget("docs build -f", opens=112, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    Budget("docs build -f", opens=111, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4),
     Budget("catalog build", opens=1762, each=224, stats=(6510, 856), git=(27, 2), programs=(7, 1), imports=READS_AND_TEMPLATES, seconds=25),
     Budget("catalog build", opens=1074, each=129, stats=(3685, 458), git=(15, 0), imports=READS_AND_TEMPLATES, seconds=4),  # nothing changed since: far less than the first
     Budget("trust", opens=7, stats=(45, 0), git=(1, 0)),
