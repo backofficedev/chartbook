@@ -278,7 +278,7 @@ BUDGETS = [
     Budget("ls --json", opens=53, each=7, stats=(380, 50)),
     Budget("ls pipelines", opens=33, each=4, stats=(95, 7)),
     # One kind: the catalog, as `ls` reads it, and the project's own manifest; a claim's and a table's values are hashed
-    *(Budget(f"ls {kind}", opens=57, each=7, stats=(425, 50), git=(1, 0)) for kind in KIND_TABLES.values()),
+    *(Budget(f"ls {kind}", opens=54, each=7, stats=(385, 50), git=(1, 0)) for kind in KIND_TABLES.values()),
     Budget("ls versions", opens=31, each=4, stats=(90, 12)),
     Budget("ls stores", opens=3, stats=(10, 0)),
     Budget("search returns", opens=61, each=7, stats=(620, 50)),
@@ -295,7 +295,7 @@ BUDGETS = [
     Budget("audit claim/slope", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
     Budget("claims audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
     # What rests on it: the project, as `audit` reads it, and then the catalog, as `ls` reads it. Plain `audit` reads no catalog
-    Budget("audit --impact claim/slope", opens=99, each=7, stats=(660, 50), git=(4, 0), imports=READS, seconds=4),
+    Budget("audit --impact claim/slope", opens=66, each=7, stats=(420, 50), git=(1, 0), imports=READS, seconds=4),
     Budget("claims show claim/slope", opens=6, stats=(20, 0)),
     Budget("claims get claim/slope#slope", opens=6, stats=(20, 0)),
     Budget("claims check-tex paper.tex", opens=12, stats=(85, 0), git=(1, 0)),
