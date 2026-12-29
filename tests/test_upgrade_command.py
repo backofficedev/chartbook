@@ -443,7 +443,8 @@ class TestV1:
     def test_v1_to_0_7_0_in_one_go_keeping_comments(self, here):
         folder = _folder(here, V1)
         result = _run("--write", "--project-dir", str(folder))
-        assert result.exit_code == 0, result.output
+        # v1's id, a short code, is the one thing it leaves out, and says so: an ID comes from the folder now
+        assert result.exit_code == 1 and result.output.count("was dropped") == 1 and "[pipeline] id 'RT' was dropped" in result.output, result.output
         text = _text(folder / "chartbook.toml")
         assert text.startswith("# An old pipeline\n[project]\n")
         assert "[config]" not in text and "[pipeline]" not in text and "[site]" not in text

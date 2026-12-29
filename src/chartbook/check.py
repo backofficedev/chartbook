@@ -537,16 +537,20 @@ def check_paths(
             rel_missing = str(Path(missing.file_path).relative_to(toml_file.parent))
         except ValueError:
             rel_missing = str(missing.file_path)
+        # Said from the project's folder, as an output's is: a note's, a write-up's and the README's came whole, from the disk's root
+        shown = _from_its_folder(missing.file_path, toml_file.parent)
 
         if unbuilt or (output and gathered):
-            message = f"{NOT_BUILT_YET}: {missing.file_path}"
+            message = f"{NOT_BUILT_YET}: {shown}"
         elif is_glob_pattern(rel_missing):
-            message = f"no files match {missing.file_path}"
+            message = f"no files match {shown}"
         elif Path(missing.file_path).is_dir() and missing.file_type != "model_metrics":
             # A directory of scores is not the scores file. Every other output directory is empty of files that count
-            message = f"the folder holds no file: {missing.file_path}"
+            message = f"the folder holds no file: {shown}"
         else:
-            message = f"file not found: {missing.file_path}"
+            message = f"file not found: {shown}"
+        if missing.file_type == "readme" and not _declares_a_readme(manifest, missing.pipeline_id):
+            message += " (the default: [project] readme names no other)"
         if field == "path" and missing.file_type in _FILE_TYPE_FIELDS and _kept(manifest, missing):
             # A costly output: the store may have it (docs_src/design/keep.md)
             message += "; it is marked keep = true, and `chartbook restore` puts it back where the store has a version of it"
@@ -616,6 +620,28 @@ def check_paths(
                         )
                     )
     return problems
+
+
+def _from_its_folder(path, folder) -> str:
+    """A file of a project as a finding names it: from the project's folder, with ``/``, where it is inside it; else as it is."""
+    try:
+        return Path(os.path.abspath(path)).relative_to(os.path.abspath(folder)).as_posix()
+    except ValueError:
+        pass
+    try:  # by another spelling of the folder: a link, or macOS's /private
+        return Path(path).resolve().relative_to(Path(folder).resolve()).as_posix()
+    except (ValueError, OSError):
+        return str(path)
+
+
+def _declares_a_readme(manifest: dict, pipeline_id: str) -> bool:
+    """Whether a pipeline's manifest says ``[project] readme`` itself: ``README.md`` is looked for where it does not."""
+    try:
+        project = get_pipeline_manifest(manifest, pipeline_id).get("project")
+    except (KeyError, ValueError):
+        project = manifest.get("project")
+    declared = project.get("_declared_readme", project.get("readme")) if isinstance(project, dict) else None
+    return isinstance(declared, str) and bool(declared.strip())
 
 
 def check_model_metrics(manifest: dict, base_dir: Path) -> list[Problem]:

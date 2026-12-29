@@ -106,13 +106,44 @@ _V1_HINT = (
 )
 
 
-class V1FormatError(ValueError):
-    """Raised when a v1-format chartbook.toml is loaded."""
+#: The keys of v1's ``[pipeline]`` that ``[project]`` never had: one of them says that a ``[pipeline]`` is v1's own
+_V1_PIPELINE_KEYS = (
+    "pipeline_name", "pipeline_description", "lead_pipeline_developer", "git_repo_URL", "README_file_path",
+    "software_modules_command", "build_commands", "runs_on", "runs_on_grid_or_windows_or_other",
+)
 
-    def __init__(self, source: Union[str, Path], project_dir: Optional[Union[str, Path]] = None):
+_PROJECT_CALLED_PIPELINE = "The table that holds a project's id and name is called [project], and this file calls it [pipeline]."
+
+
+class V1FormatError(ValueError):
+    """Raised when a v1-format chartbook.toml is loaded.
+
+    :param raw: The file as it was parsed: one whose ``[pipeline]`` is a
+        ``[project]`` under a guessed name (:func:`project_called_pipeline`)
+        is told that, and not that it is of an old format.
+    """
+
+    def __init__(self, source: Union[str, Path], project_dir: Optional[Union[str, Path]] = None, raw: Optional[dict] = None):
         from chartbook.upgrade import upgrade_said
 
-        super().__init__(f"{source}: {_V1_HINT} {upgrade_said(project_dir or Path(source).parent)}")
+        hint = _PROJECT_CALLED_PIPELINE if raw is not None and project_called_pipeline(raw) else _V1_HINT
+        super().__init__(f"{source}: {hint} {upgrade_said(project_dir or Path(source).parent)}")
+
+
+def project_called_pipeline(raw_manifest: dict) -> bool:
+    """Whether the one thing of v1 in a manifest is a ``[pipeline]`` with none of v1's own keys: a ``[project]`` under a guessed name.
+
+    A newcomer who writes ``[pipeline]`` with an ``id`` and a ``name`` has
+    written no v1 manifest. ``chartbook upgrade`` renames the table and
+    keeps every key (:func:`chartbook.upgrade.plan`).
+    """
+    pipeline = raw_manifest.get("pipeline")
+    return (
+        isinstance(pipeline, dict)
+        and not any(key in raw_manifest for key in ("config", "project", "webpage_URL"))
+        and not ("site" in raw_manifest and not _is_look_table(raw_manifest["site"]))
+        and not any(key in pipeline for key in _V1_PIPELINE_KEYS)
+    )
 
 
 def detect_v1_format(raw_manifest: dict) -> bool:
@@ -701,7 +732,7 @@ def _read_manifest_file(base_dir: Path) -> dict:
         raise FileNotFoundError(no_manifest_said(base_dir))
     raw_manifest = _parse_toml_file(chartbook_toml_path)
     if detect_v1_format(raw_manifest):
-        raise V1FormatError(chartbook_toml_path)
+        raise V1FormatError(chartbook_toml_path, raw=raw_manifest)
     if chartbook_toml_path.name == "catalog.toml":
         project = raw_manifest.get("project", {})
         if not isinstance(project, dict):
