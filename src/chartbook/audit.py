@@ -1089,6 +1089,7 @@ def evaluate_review_policies(
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
+                to_review = ["chartbook", "review", "add", _shown(aid), *(["--scope", "definition"] if scope == "definition" else []), "--verdict", "approved"]
                 # Reviews the rule would count but for their verdict: said, with how a rule counts a word of one's own
                 no_approval = [
                     r for r in _by_reviewer(_without_withdrawn([*reviews_by_asset.get(aid, ()), *covering]))
@@ -1114,8 +1115,7 @@ def evaluate_review_policies(
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
                             + (
                                 # Another pipeline's asset is reviewed here, and nothing else said how
-                                f" To review it here:\n  chartbook review add {_quoted(_shown(aid))}"
-                                f"{' --scope definition' if scope == 'definition' else ''} --verdict approved{there}"
+                                f" To review it here:\n  {' '.join(_quoted(word) for word in to_review)}{there}"
                                 if root and owner and owner != root else ""
                             )
                         ),

@@ -245,7 +245,7 @@ def test_a_manifest_that_cannot_be_read_is_said_one_way(computer, said_by):
 
 def test_a_review_of_a_pipeline_says_its_commit(computer, said_by):
     (_, ended, said), = said_by([Line("review add acme/up --verdict approved")])
-    at = re.search(r", at (\S+): ", said)
+    at = re.search(r", at commit (\S+): ", said)
     commits = subprocess.run(["git", "rev-list", "--all"], cwd=computer.up, capture_output=True, text=True, check=True).stdout
     assert ended.code == 0 and at and re.search(rf"(?m)^{re.escape(at[1])}", commits) and len(at[1]) == 7, said
 
