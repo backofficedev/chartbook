@@ -132,7 +132,10 @@ export function ModelsPage() {
               <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
                 <Cpu className="size-4 text-ink-2" />
               </span>
-              <ModelBadge m={m} />
+              <span className="flex flex-wrap justify-end gap-1.5">
+                <ReviewBadge r={m} row />
+                <ModelBadge m={m} />
+              </span>
             </div>
             <h3 className="mt-4 text-[16px] font-semibold tracking-tight text-ink">{m.name}</h3>
             <p className="mt-1 text-[13.5px] text-ink-3">{m.description}</p>
@@ -389,7 +392,7 @@ export function ClaimsPage() {
     <>
       <PageHeader
         title="Claims"
-        description={claims.length ? `${counted(claims.length, "claim")}${inCatalog ? ` across ${counted(new Set(claims.map((c) => c.pipeline)).size, "pipeline")}` : ""}, with typed values, provenance, and cross-links.` : undefined}
+        description={claims.length ? `${counted(claims.length, "claim")}${inCatalog ? ` across ${counted(new Set(claims.map((c) => c.pipeline)).size, "pipeline")}` : ""}, each with its numbers, what they were made from and who reviewed them.` : undefined}
       />
       <Filters of={claims} view={view} change={change} tags />
       {shown.length ? (
@@ -401,7 +404,7 @@ export function ClaimsPage() {
                 ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
                 : c.values && Object.keys(c.values).length
                   ? counted(Object.keys(c.values).length, "value")
-                  : "prose";
+                  : "words only";
             const preview = c.description || c.body;
             return (
               <RecLink key={c.id} r={c} className="group flex items-start gap-4 px-5 py-4 hover:bg-surface-2">

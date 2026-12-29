@@ -213,7 +213,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                             ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
                             : c.values && Object.keys(c.values).length
                               ? counted(Object.keys(c.values).length, "value")
-                              : "prose";
+                              : "words only";
                           return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
                         })}
                       </Card>
