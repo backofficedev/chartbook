@@ -585,12 +585,6 @@ def _site_options(command):
         click.argument("output_dir", type=_Path(), default="./docs", required=False),
         click.option("--project-dir", type=_Path(), help="Path to project directory"),
         click.option(
-            "--publish-dir",
-            type=_Path(),
-            default="./_output/to_be_published/",
-            help="Directory where files will be published",
-        ),
-        click.option(
             "--docs-build-dir",
             type=_Path(),
             default="./_docs",
@@ -765,7 +759,6 @@ def _refuse_to_watch_in_json(watch) -> None:
 def _render_site(
     output_dir,
     project_dir,
-    publish_dir,
     docs_build_dir,
     temp_docs_src_dir,
     keep_build_dirs,
@@ -783,7 +776,6 @@ def _render_site(
 
     :param output_dir: Directory where output will be generated.
     :param project_dir: Root directory of the project.
-    :param publish_dir: Directory where files will be published.
     :param docs_build_dir: Directory where documentation will be built.
     :param temp_docs_src_dir: Temporary directory for documentation source files.
     :param keep_build_dirs: If True, keeps temporary build directory after generation.
@@ -813,7 +805,7 @@ def _render_site(
     from chartbook.path_validation import detect_shell_environment, validate_cli_paths
 
     shell_env = detect_shell_environment()
-    path_args = [p for p in [output_dir, project_dir, publish_dir, docs_build_dir, temp_docs_src_dir] if p is not None]
+    path_args = [p for p in [output_dir, project_dir, docs_build_dir, temp_docs_src_dir] if p is not None]
     if path_args:
         validate_cli_paths(path_args, shell_env, auto_confirm=True)
 
@@ -838,8 +830,6 @@ def _render_site(
     output_dir = _from_here(output_dir, "output_dir", project_given, project_dir)
     docs_build_dir = _from_here(docs_build_dir, "docs_build_dir", project_given, project_dir)
     temp_docs_src_dir = _from_here(temp_docs_src_dir, "temp_docs_src_dir", project_given, project_dir)
-    if publish_dir is not None:
-        publish_dir = _from_here(publish_dir, "publish_dir", project_given, project_dir)
 
     if untrusted:
         for given in (output_dir, docs_build_dir, temp_docs_src_dir):
@@ -848,8 +838,6 @@ def _render_site(
     output_dir = (project_dir / Path(output_dir)).resolve()
     docs_build_dir = (project_dir / Path(docs_build_dir)).resolve()
     temp_docs_src_dir = (project_dir / Path(temp_docs_src_dir)).resolve()
-    if publish_dir is not None:
-        publish_dir = (project_dir / Path(publish_dir)).resolve()
 
     # Prevent deleting the current working directory or project directory
     resolved_project = project_dir.resolve()
@@ -922,7 +910,6 @@ def _render_site(
             watch_interval=watch_interval,
             output_dir=output_dir,
             project_dir=project_dir,
-            publish_dir=publish_dir,
             _docs_dir=docs_build_dir,
             temp_docs_src_dir=temp_docs_src_dir,
             keep_build_dirs=keep_build_dirs,
@@ -10733,6 +10720,9 @@ def _audit_command_body(
             raise click.UsageError(
                 f"--auditor-opt {raw_opt!r} must be prefixed with AUDITOR.KEY=VALUE when multiple or zero --auditor flags are passed."
             )
+    not_run = [name for name in parsed_opts if name not in {*auditor_names, *config.configured_auditors()[0]}]
+    if not_run:
+        raise click.UsageError(f"--auditor-opt is for {not_run[0]!r}, an auditor that is not run. To run it: --auditor {not_run[0]}")
 
     try:
         manifest = load_manifest(base_dir=base)

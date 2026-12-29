@@ -124,7 +124,6 @@ def site_theme_dirs(manifest: dict, pipeline_theme: str = "pipeline", writer: st
 def run_build_markdown(
     project_dir: Path,
     pipeline_theme: str = "catalog",
-    publish_dir: Path = Path("./_output/to_be_published/"),
     _docs_dir: Path = Path("./_docs"),
     docs_src_dir: Path = Path("_docs_src"),
     size_threshold: float = 50,
@@ -140,8 +139,6 @@ def run_build_markdown(
     :type project_dir: Path
     :param pipeline_theme: Theme to use for pipeline documentation.
     :type pipeline_theme: str
-    :param publish_dir: Directory where files will be published.
-    :type publish_dir: Path
     :param _docs_dir: Directory where documentation will be built.
     :type _docs_dir: Path
     :param docs_src_dir: Directory containing documentation source files.
@@ -157,7 +154,6 @@ def run_build_markdown(
     :type code_times: dict[str, str] | None
     """
     project_dir = Path(project_dir).resolve()
-    publish_dir = Path(publish_dir).resolve()
     _docs_dir = Path(_docs_dir).resolve()
     docs_src_dir = Path(docs_src_dir).resolve()
 
@@ -226,7 +222,6 @@ def _write_sphinx_project(
     pipeline_theme: str,
     sources_dir: Path,
     temp_docs_src_dir: Path,
-    publish_dir: Path,
     size_threshold: float,
     strip_mathjax2: bool,
     skip_pipelines: set[str],
@@ -273,7 +268,6 @@ def _write_sphinx_project(
     run_build_markdown(
         project_dir=project_dir,
         pipeline_theme=pipeline_theme,
-        publish_dir=publish_dir,
         _docs_dir=sources_dir,
         docs_src_dir=temp_docs_src_dir,
         size_threshold=size_threshold,
@@ -535,7 +529,6 @@ def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True, 
 def generate_docs(
     output_dir: Path,
     project_dir: Path,
-    publish_dir: Path = Path("./_output/to_be_published/"),
     _docs_dir: Path = Path("./_docs"),
     keep_build_dirs: bool = False,
     temp_docs_src_dir: Path = Path("_docs_src"),
@@ -553,8 +546,6 @@ def generate_docs(
     :type output_dir: Path
     :param project_dir: Root directory of the project.
     :type project_dir: Path
-    :param publish_dir: Directory where files will be published.
-    :type publish_dir: Path
     :param _docs_dir: Directory where documentation will be built.
     :type _docs_dir: Path
     :param keep_build_dirs: If True, keeps temporary build directory after generation.
@@ -594,7 +585,6 @@ def generate_docs(
     """
 
     output_dir = Path(output_dir).resolve()
-    publish_dir = Path(publish_dir).resolve()
     _docs_dir = Path(_docs_dir).resolve()
     temp_docs_src_dir = Path(temp_docs_src_dir).resolve()
 
@@ -704,7 +694,6 @@ def generate_docs(
             manifest=manifest,
             output_dir=output_dir,
             project_dir=project_dir,
-            publish_dir=publish_dir,
             _docs_dir=_docs_dir,
             keep_build_dirs=keep_build_dirs,
             temp_docs_src_dir=temp_docs_src_dir,
@@ -732,7 +721,6 @@ def generate_docs(
             manifest=manifest,
             output_dir=output_dir,
             project_dir=project_dir,
-            publish_dir=publish_dir,
             _docs_dir=_docs_dir,
             keep_build_dirs=keep_build_dirs,
             temp_docs_src_dir=temp_docs_src_dir,
@@ -765,7 +753,6 @@ def generate_docs(
             pipeline_theme=pipeline_theme,
             sources_dir=_docs_dir,
             temp_docs_src_dir=temp_docs_src_dir,
-            publish_dir=publish_dir,
             size_threshold=size_threshold,
             strip_mathjax2=strip_mathjax2,
             skip_pipelines=skip_pipelines,
@@ -978,7 +965,6 @@ def _generate_docs_mkdocs(
     manifest: dict,
     output_dir: Path,
     project_dir: Path,
-    publish_dir: Path,
     _docs_dir: Path,
     keep_build_dirs: bool,
     temp_docs_src_dir: Path,
@@ -1027,7 +1013,6 @@ def _generate_docs_mkdocs(
         run_build_markdown(
             project_dir=project_dir,
             pipeline_theme=pipeline_theme,
-            publish_dir=publish_dir,
             _docs_dir=pages_dir,
             docs_src_dir=temp_docs_src_dir,
             size_threshold=size_threshold,
@@ -1530,7 +1515,6 @@ def _generate_docs_incremental(
     manifest: dict,
     output_dir: Path,
     project_dir: Path,
-    publish_dir: Path,
     _docs_dir: Path,
     keep_build_dirs: bool,
     temp_docs_src_dir: Path,
@@ -1618,7 +1602,6 @@ def _generate_docs_incremental(
                 pipeline_theme=pipeline_theme,
                 sources_dir=staging_dir,
                 temp_docs_src_dir=temp_docs_src_dir,
-                publish_dir=publish_dir,
                 size_threshold=size_threshold,
                 strip_mathjax2=strip_mathjax2,
                 skip_pipelines=skip_pipelines,
