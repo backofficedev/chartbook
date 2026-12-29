@@ -762,6 +762,9 @@ class GitFileStatus:
     def __init__(self, repo_dir: Path | str):
         self.repo_dir = Path(repo_dir).resolve()
         self._tracked: Optional[set] = None
+        #: What git lists as tracked, as it writes each name, once it is asked (None where it cannot be)
+        self._names: Optional[list] = None
+        self._asked = False
         self._ignored: Optional[tuple] = None
         self._fold: Optional[bool] = None
 
@@ -783,7 +786,16 @@ class GitFileStatus:
         out = self._run("ls-files", "-z", *arguments)
         if out is None:
             return None
-        return [self._key(item) for item in out.decode("utf-8", errors="surrogateescape").split("\0") if item]
+        return [item for item in out.decode("utf-8", errors="surrogateescape").split("\0") if item]
+
+    def tracked_names(self) -> Optional[list]:
+        """Every file of the folder that git tracks, by its path from the folder as git writes it; None where git cannot be asked.
+
+        The one listing that :meth:`status` reads: git is asked once for both.
+        """
+        if not self._asked:
+            self._names, self._asked = self._list(), True
+        return self._names
 
     def _key(self, name: str) -> str:
         """*name* as it is compared: NFC, and folded where the repository ignores case."""
@@ -800,16 +812,18 @@ class GitFileStatus:
         except ValueError:
             return "untracked"
         if self._tracked is None:
-            listed = self._list()
+            listed = self.tracked_names()
             if listed is None:
                 return "tracked"
-            self._tracked = set(listed)
+            self._tracked = {self._key(item) for item in listed}
         rel = self._key(rel)
         if rel in self._tracked:
             return "tracked"
         if self._ignored is None:
             listed = self._list("--others", "--ignored", "--exclude-standard", "--directory")
-            if listed is None:
+            if listed is not None:
+                listed = [self._key(item) for item in listed]
+            else:
                 # git refuses this listing inside a folder an ignored folder above holds ("directory entry not
                 # superset of prefix"): then the whole folder is ignored, which check-ignore can say
                 listed = ["./"] if git_ignores(self.repo_dir, self.repo_dir) else None

@@ -5483,7 +5483,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
 
 
 def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
-    """Say, in one warning, that the snapshot just made has numbers in its pages or its paper that are not the stored ones.
+    """Say, in one warning, that the snapshot just made has numbers in its pages or its paper that are not the stored ones, or that nothing checks.
 
     `chartbook run` looks after its build, and stops. Nothing else looks
     before a snapshot of a pipeline with no `build` script, of one built
@@ -5493,23 +5493,30 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
     from chartbook.check import display_path, wrong_numbers
     from chartbook.manifest import load_manifest
 
+    unlisted: list = []
     try:
         folder = Path(project_dir or ".").resolve()
-        wrong = wrong_numbers(load_manifest(folder), folder, tex=True)
+        wrong = wrong_numbers(load_manifest(folder), folder, tex=True, unlisted=unlisted)
     except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; the snapshot is made
         return
-    if not wrong:
+    if not wrong and not unlisted:
         return
-    pages = list(dict.fromkeys(str(display_path(problem.file, folder)) for problem in wrong))
+    said = []
     one = len(wrong) == 1
-    _say.warning(
-        _say.then(
+    if wrong:
+        pages = list(dict.fromkeys(str(display_path(problem.file, folder)) for problem in wrong))
+        said.append(
             f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if one else 'are'} not the stored "
-            f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written.\n"
-            f"To see {'it' if one else 'each'}:",
-            f"chartbook run --check{here}",
+            f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written."
         )
-    )
+    if unlisted:
+        # A paper that git tracks and tex_files does not reach: its numbers look checked, and are not
+        papers = list(dict.fromkeys(display_path(problem.file, folder).as_posix() for problem in unlisted))
+        said.append(
+            f"The citations in {_say.a_few(papers)} are not checked, since {'it is' if len(papers) == 1 else 'they are'} "
+            f"not in tex_files, and the snapshot has their numbers as written."
+        )
+    _say.warning(_say.then("\n".join([*said, f"To see {'it' if one and not unlisted else 'each'}:"]), f"chartbook run --check{here}"))
 
 
 def _refuse_inside_its_own_build(project_dir, here: str) -> None:

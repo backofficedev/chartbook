@@ -3467,11 +3467,12 @@ def check_claims(
         # 4. \cbcheck verification in [project] tex_files and in .tex tables, in reading order
         if not tex:
             continue
+        tex_read: Optional[list] = []
         try:
             tex_files = claims_mod.tex_scan_paths(pm, pipeline_dir, source=str(toml_file))
         except ValueError as err:
             problems.append(Problem(toml_file, "project", "tex_files", str(err)))
-            tex_files = []
+            tex_files, tex_read = [], None  # what tex_files names is not known: no file is said to be outside it
         if tex_files:
             # \cbval, \cbtable and \cbchart: a name or a part that names nothing, which only pdflatex would say
             old_values: list = []
@@ -3485,7 +3486,7 @@ def check_claims(
                 else:
                     problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             tex_notes: list = []
-            tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes)
+            tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes, read=tex_read)
             # An \input not read (an export not written yet, a file outside the project) is no failure: said
             for note in tex_notes if tex_warnings else ():
                 warnings.warn(
@@ -3505,16 +3506,25 @@ def check_claims(
                     )
                 if not res.ok:
                     problems.append(tex_problem(res))
+        # 5. A paper that git tracks, with citations, that is none of those files: nothing checks its numbers, and
+        # every command would say OK. Asked of the one listing of git's that the checks above read
+        tracked = git_status.tracked_names() if tex_read is not None else None
+        if tracked:
+            written = [text for text in (pm.get("project") or {}).get("tex_files") or [] if isinstance(text, str)]
+            for unread in claims_mod.unchecked_tex(tracked, pipeline_dir, tex_read or []):
+                problems.append(Problem(unread.file, "tex", "", unread.said(Path(pipeline_dir).resolve(), written), line=unread.line, fault="unlisted"))
 
     return problems
 
 
-def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = False) -> list[WrongNumber]:
+def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = False, unlisted: Optional[list] = None) -> list[WrongNumber]:
     """The numbers cited in a pipeline's pages that are not the stored ones, as ``chartbook run --check`` finds them; no other problem, and nothing said.
 
     :param tex: Whether the paper is read too (``[project] tex_files``, and
         each ``\\cbcheck`` in them): a site has none of its text, and a
         snapshot is of the paper as well.
+    :param unlisted: Given a list, with *tex*, it is added the problem of each ``.tex`` file that
+        git tracks whose citations nothing checks, since ``tex_files`` does not reach it.
     """
     from chartbook.refs import declared_in
     from chartbook.resolve import reads_only
@@ -3522,7 +3532,10 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
     base_dir = Path(base_dir).resolve()
     with reads_only(), declared_in(base_dir), warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return [p for p in check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=tex) if isinstance(p, WrongNumber)]
+        found = check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=tex)
+    if unlisted is not None:
+        unlisted.extend(p for p in found if p.fault == "unlisted")
+    return [p for p in found if isinstance(p, WrongNumber)]
 
 
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
