@@ -64,6 +64,7 @@ from chartbook.errors import (
     AssetNotDeclaredError,
     AssetNotPinnedError,
     DependencyNotDeclaredError,
+    ManifestNoFileError,
     ManifestNotFoundError,
     VersionNotFoundError,
 )
@@ -587,6 +588,26 @@ def resolve_catalog_path(catalog_path: Optional[Union[str, Path]] = None) -> Pat
     return path
 
 
+def _is_a_manifest(path: Path) -> bool:
+    """Whether a ``chartbook.toml`` is at *path*, looked at once; one that is there and is no file stops the search.
+
+    :raises ManifestNoFileError: If it is a folder, or a link that leads to no file.
+    """
+    from stat import S_ISDIR, S_ISREG
+
+    try:
+        mode = os.stat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return False  # none here, or a link to nothing: the usual case on the way up
+    except (OSError, ValueError):
+        if os.path.islink(path):
+            raise ManifestNoFileError(path, "a link that leads to no file") from None
+        return path.is_file()  # what cannot be looked at is passed or said as it was
+    if S_ISDIR(mode):
+        raise ManifestNoFileError(path, "a folder")
+    return S_ISREG(mode)
+
+
 def find_manifest_dir(*starts: Union[str, Path]) -> Path:
     """Find the directory of the enclosing ``chartbook.toml``.
 
@@ -598,11 +619,14 @@ def find_manifest_dir(*starts: Union[str, Path]) -> Path:
         Defaults to the current working directory.
     :returns: The absolute directory containing ``chartbook.toml``.
     :raises ManifestNotFoundError: If no starting point is enclosed by one.
+    :raises ManifestNoFileError: If a ``chartbook.toml`` on the way is a
+        folder, or a link that leads to no file: the place is a pipeline's,
+        and is not read as one outside any.
     """
     start_dirs = [Path(s).resolve() for s in starts] or [Path.cwd().resolve()]
     for start in start_dirs:
         for directory in (start, *start.parents):
-            if (directory / MANIFEST_NAME).is_file() or (directory / "catalog.toml").is_file():
+            if _is_a_manifest(directory / MANIFEST_NAME) or (directory / "catalog.toml").is_file():
                 return directory
     raise ManifestNotFoundError(start_dirs)
 

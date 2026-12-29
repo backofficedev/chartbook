@@ -232,6 +232,22 @@ class ManifestNotFoundError(FileNotFoundError):
         )
 
 
+class ManifestNoFileError(FileNotFoundError):
+    """Raised when a chartbook.toml is there and is no file to read: a folder, or a link that leads to no file.
+
+    The folder is a pipeline's, with its manifest damaged. It is not taken
+    for a folder outside any pipeline, where another pipeline's asset is
+    read by its newest snapshot and not by this pipeline's pin.
+
+    Attributes:
+        path: The ``chartbook.toml`` that is no file.
+    """
+
+    def __init__(self, path: Path, what: str):
+        self.path = Path(path)
+        super().__init__(f"{path} is {what}, not a file.")
+
+
 #: Endings that say a name is a file's: ``data.load("rates.csv")`` for the dataframe ``rates``.
 _FILE_ENDINGS = frozenset({
     "csv", "tsv", "parquet", "feather", "arrow", "ipc", "jsonl", "json", "xlsx", "html", "png", "svg", "pdf", "tex", "ipynb", "md", "pkl", "joblib",
