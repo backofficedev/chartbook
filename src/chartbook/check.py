@@ -3058,6 +3058,10 @@ def _git_claim_file_status(repo_dir: Path, file_path: Path) -> str:
     return GitFileStatus(repo_dir).status(file_path)
 
 
+#: The field that names a claim's file, by the file's ending
+_FILES_OF_A_CLAIM = {".toml": "data_path", ".md": "body_path", ".csv": ""}  # a CSV is a table's
+
+
 def check_claims(
     manifest: dict,
     base_dir: Path,
@@ -3175,6 +3179,12 @@ def check_claims(
                 continue
             src_toml = Path(source_map.get(("claims", name)) or toml_file)
             table_label = f"claims.{name}"
+
+            # Every other kind has its file under `path`; of a claim it was a field of someone's own, and its file was read by nothing
+            meant = _FILES_OF_A_CLAIM.get(Path(entry["path"]).suffix.lower()) if isinstance(entry.get("path"), str) else None
+            if meant is not None and meant not in entry:
+                way = f"Write `{meant}`, not `path`." if meant else f"A CSV is a table: declare it under [tables.{name}]."
+                problems.append(Problem(src_toml, table_label, "path", f"a claim has no `path`, so {entry['path']} is not read. {way}"))
 
             # Check declared paths exist and are git-tracked
             for path_field in ("body_path", "data_path", "table_path"):

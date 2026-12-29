@@ -573,7 +573,7 @@ tags = ["Rates"]
 | `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes |
 | `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |
 
-A claim's data files must be tracked by git (`--allow-untracked` lets you draft). Keyed CSVs belong in `[tables.<name>]` ({ref}`config-tables`), not `[claims.*]`. Legacy keys `values` (now `data`) and `provenance_path` (now `depends_on`) are refused.
+A claim has no `path`: `chartbook run --check` fails for one that names a `.toml`, `.md` or `.csv` file. A claim's data files must be tracked by git (`--allow-untracked` lets you draft). Keyed CSVs belong in `[tables.<name>]` ({ref}`config-tables`), not `[claims.*]`. Legacy keys `values` (now `data`) and `provenance_path` (now `depends_on`) are refused.
 
 **Values in TOML** can be plain scalars (`n_obs = 14200`), tables with units/statistics (`{ value = -0.0034, unit = "decimal", se = 0.0014, p_value = 0.016, n = 348 }`), vectors (`{ values = [0.0, -0.12], unit = "pct" }`), or grouped tables (`[ols] beta = ...`). Address entries with `#alpha/se`, `#irf/1`, or `#ols/beta`.
 

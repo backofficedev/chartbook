@@ -64,6 +64,24 @@ def test_a_file_named_where_the_text_goes_is_said(tmp_path):
     assert not any("dataframes.small" in str(one.message) for one in said)
 
 
+@pytest.mark.parametrize("file, way", [
+    ("claims/peak.toml", "Write `data_path`, not `path`."), ("claims/peak.md", "Write `body_path`, not `path`."),
+    ("claims/peak.csv", "A CSV is a table: declare it under [tables.peak]."),
+])
+def test_a_claim_whose_file_is_under_path_is_told_the_key(tmp_path, file, way):
+    """The file was read by nothing, and the check said OK."""
+    (tmp_path / "claims").mkdir()
+    (tmp_path / file).write_text("peak = 4.98\n", encoding="utf-8", newline="\n")
+    text = f'[project]\nid = "acme/x"\n\n[claims.peak]\nbody = "It peaked."\npath = "{file}"\n'
+    (tmp_path / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(tmp_path)])
+    assert said.exit_code == 1 and f"a claim has no `path`, so {file} is not read. {way}" in " ".join(said.output.split()), said.output
+    # A field of someone's own that names no such file is theirs
+    (tmp_path / "chartbook.toml").write_text(text.replace(file, "the long way round"), encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(tmp_path)])
+    assert "has no `path`" not in said.output, said.output
+
+
 def test_the_check_says_the_misspelling_when_it_is_why_the_rest_does_not_load(tmp_path):
     (tmp_path / "chartbook.toml").write_text(
         '[project]\nid = "acme/x"\n\n[dataframe.fred]\npath = "x.csv"\n\n[charts.c]\npath = "c.html"\n'
