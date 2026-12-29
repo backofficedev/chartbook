@@ -160,6 +160,7 @@ LINES = [
     does("tables get table/fit#ols/beta"), refused("tables get table/fit#nothing"),
     does("claims check-tex paper.tex"), refused("claims check-tex nothing.tex", 2),
     does("audit"), does("audit --impact dataframe/copy"), refused("audit claim/nothing"),
+    does("audit --impact acme/up:dataframe/returns", folder="empty"), refused("audit --impact dataframe/returns", folder="empty"),
     does("claims audit"), does("claims audit --impact dataframe/copy"), refused("claims audit claim/nothing"),
     does("lock"), does("lock --check"), does("lock inputs --check"), does("lock outputs --check"), refused("lock --check", folder="empty"),
     does("upgrade"), refused("upgrade nowhere", 2),
