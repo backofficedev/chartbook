@@ -29,7 +29,7 @@ backofficedev/us_treasury_curve: 6 pinned
 Added to [dependencies] in chartbook.toml: "backofficedev/us_treasury_curve" = {}
 ```
 
-`chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes the commit of its snapshot, and the hash of each thing in it, to `chartbook.lock` (commit both files in git). Six are pinned here: four dataframes, a model and a claim.
+`chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes the commit of its snapshot, and the hash of each thing in it, to `chartbook.lock` (commit both files in git). Six are pinned here: four dataframes, a model and a claim. Where `.gitignore` leaves `chartbook.lock` out, the pins hold on that computer only, and no message asks you to commit it.
 
 The tutorial's own repositories declare this already, and keep `chartbook.lock` out of git. To follow along there, first take the entry out of `[dependencies]` in `chartbook.toml` and the line `chartbook.lock` out of `.gitignore`.
 
@@ -163,7 +163,7 @@ Newer rows are fine: the ones you both have are the same. (To tell newer rows fr
 ```console
 $ chartbook run
 Warning: The output does not match chartbook.lock:
-  ✗ fed_yield_curve: the rows of 2026-01-01 to 2026-04-10 differ; 22 newer rows through 2026-05-02
+  ✗ fed_yield_curve: some rows between 2026-01-01 and 2026-04-10 differ; 22 newer rows through 2026-05-02
 Built acme/us_treasury_curve.
 If the data was meant to change:
   chartbook lock outputs --update

@@ -79,16 +79,47 @@ export function verdictWords(verdict: string | undefined): string {
 const APPROVES = /^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm)( |$)/;
 const REFUSES = /^(reject(ed)?|refus(e|ed)|fail(ed)?|disapproved?|denied|refuted|wrong|incorrect|not (approved|accepted|verified|cleared))( |$)/;
 const ASKS = /^((minor |major |more |some )?(changes?|revisions?|corrections?|work)( (requested|required|needed))?|request(ed|s)? changes|needs .*|revise( .*)?|approved with (changes|conditions|comments).*|conditional(ly)?.*|questioned|disputed|on hold)$/;
-/** After a word of approval, what takes it back: the changes or conditions it comes with (`_QUALIFIED` in reviews.py). */
-const QUALIFIED = /^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm) (with (?!no )(\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)|but|pending|subject to|conditional(ly)?|if|unless|provided|except)( |$)/;
+// After a word of approval, what takes it back, wherever it stands: a word that negates it, or one that qualifies it.
+// What says that nothing is asked ("with no changes") is read first, and takes nothing back. The three are
+// `_ASKS_NOTHING`, `_NEGATES` and `_QUALIFIES` in reviews.py, letter for letter; test/verdict_cases.json is one table
+// of cases that this and Python are both held to (tests/test_which_verdicts_approve.py).
+const ASKS_NOTHING = /(^| )(with no|without|no)( any| further| more| other)? (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?)(?= |$)/g;
+const NEGATES = /(^| )(not|no|never|none|nothing|nor|neither|without|wrong(ly)?|incorrect(ly)?|false|untrue|invalid|inaccurate|mistaken|mistakes?|fail(ed|s|ing|ure)?|reject(ed|s|ion)?|refus(e|ed|al)|denied|disapproved?|refuted|errors?|bugs?|broken|flawed|bad|doubt(s|ful)?|unsure|unclear|unverified|problems?|issues?|concerns?|mismatch(es|ed)?|discrepanc(y|ies)|inconsistent|differs?|missing|withdrawn|revoked|retracted|cannot|\S+n't|cant|dont|doesnt|didnt|isnt|wasnt|wont|arent|couldnt|shouldnt|wouldnt)( |$)/;
+const QUALIFIES = /(^| )(with (\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)|but|pending|subject to|conditional(ly)?|provisional(ly)?|tentative(ly)?|preliminar(y|ily)|in principle|in part|partly|partially|mostly|largely|(changes?|conditions?|comments?|revisions?|corrections?) (are |is )?(requested|required|needed)|revise|to be (revised|corrected|fixed|changed)|if|once|until|unless|when|provided|providing|assuming|as long as|except|apart from|other than|however|though|although|for now|so far|needs?|must|should|please|fix|todo)( |$)/;
+
+// What sets a comment off in a verdict, and what is a space in it (`_MARKS` and `_BLANKS` in reviews.py)
+const MARKS = /[ _]-+ |[–—:;,.!()\[\]{}\"“”/|]/g;
+const BLANKS = /[\s\u001c-\u001f\u0085\ufeff]/g;
+
+/** A verdict as its words are read (`_parts` in reviews.py): small letters, one space between words, and `|` where a mark sets a comment off; a question mark is a word of its own. */
+function parts(verdict: string | undefined): string {
+  const said = (verdict ?? "").toLowerCase().replace(/’/g, "'").replace(/\?/g, " ? ").replace(BLANKS, " ");
+  return said.replace(MARKS, " | ").replace(/[ _-]+/g, " ").replace(/^ | $/g, "");
+}
+
+/** The words alone, with no mark between them (`_words` in reviews.py). */
+function unmarked(said: string): string {
+  return said.replace(/[ |]+/g, " ").replace(/^ | $/g, "");
+}
+
+/** The words of a verdict that take back the approval it begins with (`taken_back_by` in reviews.py); nothing where it begins with none, or nothing does. */
+export function takenBackBy(verdict: string | undefined): string | undefined {
+  const said = unmarked(parts(verdict));
+  if (!APPROVES.test(said)) return undefined;
+  if (said.includes("?")) return "?";
+  const rest = parts(verdict).replace(ASKS_NOTHING, "").replace(/[ |]+/g, " "); // a mark ends what asks for nothing: "Verified: no. Errors in table 2" says no
+  const found = [NEGATES.exec(rest), QUALIFIES.exec(rest)].filter((m) => m !== null);
+  return found.sort((x, y) => x.index - y.index)[0]?.[2];
+}
 
 /**
- * What a verdict amounts to, by its words: an approval (good), changes asked for (warn), a refusal (bad), or none of
- * these. A verdict is the reviewer's own word: one this does not know has no colour, never the approval's.
+ * What a verdict amounts to, by its words: an approval (good), changes asked for or an approval taken back (warn), a
+ * refusal (bad), or none of these. A verdict is the reviewer's own word: one this does not know has no colour, never
+ * the approval's.
  */
 export function verdictTone(verdict: string | undefined): "good" | "warn" | "bad" | "neutral" {
-  const said = (verdict ?? "").toLowerCase().replace(/[_\s-]+/g, " ").trim().replace(/[.!]+$/, "").trim();
-  if (ASKS.test(said) || QUALIFIED.test(said)) return "warn";
+  const said = unmarked(parts(verdict));
+  if (ASKS.test(said) || takenBackBy(verdict) !== undefined) return "warn";
   if (REFUSES.test(said)) return "bad";
   return APPROVES.test(said) ? "good" : "neutral";
 }

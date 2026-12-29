@@ -438,6 +438,18 @@ def _v1_project(v1: dict, project_type: str, by_hand: list) -> dict:
     if title and pipeline_name and title != pipeline_name:
         by_hand.append(f"[site] title {title!r} was dropped for [pipeline] pipeline_name {pipeline_name!r}, now [project] name")
     put("name", pipeline_name or title)
+    # A name and an id are never dropped without a word. v1 had no [pipeline] name: one that is there is the project's
+    # name where v1 gave none, and is named where it gave another
+    name = pipeline.get("name")
+    if not _is_empty(name) and "name" not in project:
+        project["name"] = name
+    elif not _is_empty(name) and name != project["name"]:
+        by_hand.append(f"[pipeline] name {name!r} was dropped for {project['name']!r}, now [project] name")
+    if not _is_empty(pipeline.get("id")):
+        by_hand.append(
+            f"[pipeline] id {pipeline['id']!r} was dropped: a project's ID comes from its git remote and its folder's name "
+            f"now, as `chartbook ls` shows it. To say it yourself, write id = \"scope/name\" under [project]"
+        )
     put("description", pipeline.get("pipeline_description"))
     maintainer = pipeline.get("lead_pipeline_developer") or site.get("author")
     contributors = pipeline.get("contributors", [])
@@ -469,7 +481,6 @@ def _v1_project(v1: dict, project_type: str, by_hand: list) -> dict:
         project["site_dir"] = site_dir
     if site.get("enable_data_download") is True:
         project["enable_data_download"] = True
-    # v1's pipeline id is dropped: the ID is derived (scope from the git remote, name from the folder)
     return project
 
 
@@ -564,6 +575,34 @@ def _v1_to_v2(doc, base_dir: Path, by_hand: list):
                         del _holder(entry, key)[key]  # two v1 spellings of one key: the first is kept
                     else:
                         _replace_key(_holder(entry, key), key, renames[key])
+    return new
+
+
+def _head_with_project(table) -> None:
+    """Give a ``[pipeline]`` table the heading ``[project]``, and each table inside it, ``[pipeline.x]``, that of ``[project.x]``: each is written from a heading of its own."""
+    under = table.display_name or ""
+    table.name = "project" if table.name == "pipeline" else table.name
+    table.display_name = "project" + under[len("pipeline"):] if under.partition(".")[0] == "pipeline" else under or "project"
+    for _, item in table.value.body:
+        for one in item.body if isinstance(item, AoT) else [item]:
+            if isinstance(one, Table):
+                _head_with_project(one)
+
+
+def _pipeline_as_project(doc):
+    """A document whose ``[pipeline]`` is a ``[project]`` under a guessed name, with the table renamed where it is: every key and comment kept."""
+    new = tomlkit.TOMLDocument(parsed=True)  # parsed: tomlkit adds no blank lines of its own
+    for key, item in doc.body:
+        if key is None:
+            new.add(item)
+        elif key.key == "pipeline":
+            if isinstance(item, Table):
+                _head_with_project(item)
+            else:
+                item.name = item.display_name = "project"
+            new.append("project", item)
+        else:
+            new.append(key, item)
     return new
 
 
@@ -780,7 +819,7 @@ def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan
     :raises FileNotFoundError: If the folder holds no manifest.
     :raises ValueError: If a file is not TOML, or ``[project] includes`` is not what 0.7.0 reads.
     """
-    from chartbook.manifest import _expand_include_files, detect_v1_format
+    from chartbook.manifest import _expand_include_files, beside_a_project, detect_v1_format, project_called_pipeline
     from chartbook.refs import declared_kinds_of
 
     folder = Path(project_dir).resolve()
@@ -791,7 +830,12 @@ def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan
     def read(path: Path):
         text, bom, doc = _read(path)
         upgraded = Upgraded(path=path, before=text, after=text, bom=bom)
-        if detect_v1_format(doc.unwrap()):
+        both = beside_a_project(doc.unwrap())
+        if both:
+            raise ValueError(f"{path} {both}")
+        if project_called_pipeline(doc.unwrap()):
+            doc = _pipeline_as_project(doc)
+        elif detect_v1_format(doc.unwrap()):
             doc = _v1_to_v2(doc, path.parent, upgraded.by_hand)
         docs.append((upgraded, doc))
         return doc

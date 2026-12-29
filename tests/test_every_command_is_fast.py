@@ -81,7 +81,9 @@ def hook(event, args):
 def looked(ask):
     # No audit event tells of a stat, which is what a folder on a network or on Windows is slowest at
     def counted(path, *args, **kwargs):
-        if not isinstance(path, int) and place(path):
+        # Path.resolve() looked once more before Python 3.13, to see a link that leads to itself: Python's cost, not a command's
+        by = sys._getframe(1).f_back if sys.version_info < (3, 13) else None
+        if not isinstance(path, int) and place(path) and not (by and by.f_code.co_name == "resolve" and "pathlib" in by.f_code.co_filename):
             counts["stats"] += 1
         return ask(path, *args, **kwargs)
     return counted
@@ -146,6 +148,7 @@ MANIFEST_PROJECT = """
 id = "acme/study"
 name = "Study"
 readme = "README.md"
+tex_files = ["paper.tex"]
 [scripts]
 build = "python build.py"
 [dataframes.copy]
@@ -175,6 +178,7 @@ def _world(root: Path, n_pipelines: int) -> World:
     env = {name: value for name, value in env.items() if name in kept or not name.startswith(("CHARTBOOK_", "GIT_"))}
     # The store's owner is who git says: without a name, `store gc` and what counts for it look at nothing
     _write(Path(env["HOME"]) / ".gitconfig", "[user]\n\tname = t\n\temail = t@example.invalid\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n")
+    env.pop("CLAUDE_CONFIG_DIR", None)  # the skill goes in this computer's home: two computers of one test shared a folder, and raced
     env["CHARTBOOK_STORE"] = str(store)
     env["CHARTBOOK_GIT_CACHE"] = str(root / "clones")
     env["GIT_CONFIG_GLOBAL"], env["GIT_CONFIG_NOSYSTEM"] = str(Path(env["HOME"]) / ".gitconfig"), "1"  # nothing of this computer's own
@@ -293,31 +297,40 @@ BUDGETS = [
     Budget("path acme/up:dataframe/returns", opens=24, stats=(125, 0), git=(6, 0), programs=(1, 0)),
     Budget("lineage", opens=43, each=4, stats=(210, 10)),
     Budget("lineage --json", opens=43, each=4, stats=(210, 10)),
-    Budget("audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
-    Budget("audit claim/slope", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
-    Budget("claims audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    # The project's paper is one of tex_files, as a tracked paper with a citation has to be: 9 more opens than with no paper
+    # to check, 5 of them of paper.tex and 4 of the claim it cites
+    Budget("audit", opens=57, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    Budget("audit claim/slope", opens=57, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    Budget("claims audit", opens=57, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
     # What rests on it: the project, as `audit` reads it, and then the catalog, as `ls` reads it. Plain `audit` reads no catalog
     Budget("audit --impact claim/slope", opens=66, each=7, stats=(420, 50), git=(1, 0), imports=READS, seconds=4),
     Budget("claims show claim/slope", opens=6, stats=(20, 0)),
     Budget("claims get claim/slope#slope", opens=6, stats=(20, 0)),
     Budget("claims check-tex paper.tex", opens=12, stats=(85, 0), git=(1, 0)),
+    # It reads what the check reads, the paper in tex_files with the rest, and asks git once what it tracks, as the check does
+    Budget("claims unlinked", opens=18, stats=(90, 0), git=(2, 0)),
     Budget("tables show table/fit", opens=6, stats=(20, 0)),
     Budget("tables get table/fit#ols/beta", opens=6, stats=(20, 0)),
     Budget("lock", opens=3, stats=(10, 0)),
-    Budget("lock --check", opens=60, each=4, stats=(195, 7), git=(1, 0)),
+    Budget("lock --check", opens=58, each=4, stats=(195, 7), git=(1, 0)),
     Budget("upgrade", opens=6, stats=(20, 0)),
     Budget("store info", opens=81, each=10, stats=(160, 10), git=(6, 0)),
     Budget("store ls", opens=31, each=4, stats=(110, 14)),
     Budget("store verify", opens=113, each=14, stats=(205, 28)),
     Budget("store gc --dry-run", opens=160, each=23, stats=(360, 52), git=(5, 0)),
-    Budget("run --check", opens=83, each=6, stats=(365, 14), git=(10, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    # The paper in tex_files is checked: 7 more opens, 5 of them of paper.tex. The .tex files that git tracks outside tex_files
+    # are taken from the listing of tracked files that the check asks git for already, so git is asked no more often
+    Budget("run --check", opens=90, each=6, stats=(365, 14), git=(10, 0), imports=READS_AND_TEMPLATES, seconds=4),
     # On Windows a file's times do not tell a rewrite in place from no change (built._as_it_is), so a run hashes each of the
     # five source files again, three times, and reads the manifest twice more: 15 opens that no other system makes
     Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4, windows=15),
-    Budget("snapshot", opens=265, each=22, stats=(1190, 42), git=(21, 0), programs=(3, 0), imports=READS_AND_TEMPLATES_AND_DUCKDB, seconds=4),
+    # One git more than before: the look at the numbers after a snapshot lists what git tracks, for a .tex file with citations
+    # that tex_files does not reach (`run` asks the same once after its build, within its 14)
+    Budget("snapshot", opens=265, each=22, stats=(1190, 42), git=(22, 0), programs=(3, 0), imports=READS_AND_TEMPLATES_AND_DUCKDB, seconds=4),
     Budget("lock inputs", opens=52, each=4, stats=(125, 7), git=(6, 0), programs=(1, 0)),
     Budget("lock outputs", opens=31, stats=(200, 0), git=(4, 0), programs=(1, 0), imports=READS, seconds=4),
-    Budget("export tex out.tex", opens=11, stats=(80, 0), git=(1, 0)),
+    # It reads the paper in tex_files for what it cites: paper.tex 5 times, and 31 more looks than with no paper
+    Budget("export tex out.tex", opens=16, stats=(111, 0), git=(1, 0)),
     Budget("publish", opens=36, stats=(305, 0), git=(1, 0), imports=READS_AND_TEMPLATES),
     Budget("create-data-glimpses", opens=7, stats=(65, 0), git=(1, 0), imports=READS),
     Budget("docs build -f", opens=111, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4),

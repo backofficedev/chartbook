@@ -184,6 +184,19 @@ class Results:
             citations=wrong + checked, tex_files=[Path(one) for one in read], appendices=[Path(one) for one in appendices],
         )
 
+    def unlinked(self, report) -> None:
+        """``claims unlinked``: each number typed without a link, with the citation it sits beside."""
+        self.give(
+            unlinked=[{
+                "file": Path(one.file), "line": one.line, "position": one.position, "section": one.table, "typed": one.typed,
+                "beside": None if one.beside is None else {
+                    "ref": one.beside.ref, "cited": one.beside.written, "file": Path(one.beside.file), "line": one.beside.line,
+                    "stored_value": one.beside.stored_value, "stored_unit": one.beside.stored_unit, "matches": one.matches,
+                },
+            } for one in report.numbers],
+            read_files=[Path(one) for one in report.files], cited_count=report.cited,
+        )
+
     def impact(self, found: dict, base) -> None:
         """``audit --impact``: what depends on an asset, in the project and then in the other pipelines of the catalog, each with the snapshot it is known from."""
         self.give(
@@ -202,7 +215,7 @@ class Results:
 
     def reviews(self, pipeline: str, assets: list, problems: list) -> None:
         """``review ls``: each asset a pipeline declares, with how the reviews of its numbers and of its definition stand."""
-        from chartbook.audit import review_state
+        from chartbook.audit import review_state, verdicts_not_counted
 
         self.give(
             pipeline=pipeline,
@@ -211,6 +224,7 @@ class Results:
                 for of in assets
             ],
             problems=[{"message": said} for said in problems],
+            verdicts_not_counted=verdicts_not_counted(assets),
         )
 
     def audited(self, found: dict) -> None:
@@ -227,6 +241,7 @@ class Results:
             problems=[{"message": one} for one in found["problems"]], numbers=[problem(one) for one in found["numbers"]],
             outputs_check=output_locks(root, found.get("output_locks")),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
+            verdicts_not_counted=found["verdicts_not_counted"],
         )
 
     def lineage(self, found, rehashed: bool) -> None:
@@ -279,13 +294,23 @@ class Results:
     def snapshotted(self, report) -> None:
         self.give(**made_snapshot(report))
 
-    def ran(self, report, pinned: list) -> None:
-        """``run``: where the script ran, what was pinned and locked for it, and the snapshots it made."""
+    def ran(self, report, pinned: list, to_see: Optional[dict] = None) -> None:
+        """``run``: where the script ran, what was pinned and locked for it, the snapshots it made, and how the reviews of what it built stand.
+
+        :param to_see: By pipeline, how many reviews are out of date and how many review rules are not met, or why neither is known, where the audit was asked.
+        """
         checks = {step.id: verified_outputs(step.directory, one, not one.ok) for step, one in report.output_verify}
+        to_see = to_see or {}
         self.give(
             script=report.script,
             ran=[
-                {"pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot, "outputs_check": checks.get(one.id)}
+                {
+                    "pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot,
+                    "outputs_check": checks.get(one.id),
+                    "reviews_out_of_date_count": to_see[one.id].out_of_date if one.id in to_see else None,
+                    "review_rules_not_met_count": to_see[one.id].rules_not_met if one.id in to_see else None,
+                    "reviews_problem": (to_see[one.id].problem or None) if one.id in to_see else None,
+                }
                 for one in report.ran
             ],
             skipped=[{"pipeline": one.id, "path": one.directory, "message": why} for one, why in report.skipped],

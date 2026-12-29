@@ -6,7 +6,7 @@ import math
 import sys
 import warnings
 from pathlib import Path
-from typing import NoReturn
+from typing import NamedTuple, NoReturn
 
 import click
 
@@ -728,8 +728,8 @@ def docs_open(output_dir, project_dir):
         validate_cli_paths(path_args, shell_env, auto_confirm=True)
 
     project_given = project_dir
-    project_dir = resolve_project_dir(project_dir)
-    index_path = (project_dir / Path(output_dir) / "index.html").resolve()
+    project_dir = _enclosing_project(project_dir)
+    index_path = (project_dir / _from_here(output_dir, "output_dir", project_given, project_dir) / "index.html").resolve()
 
     if not index_path.is_file():
         if not (project_dir / "catalog.toml").is_file():
@@ -822,7 +822,8 @@ def _render_site(
 
     # The project, before anything is asked or written: with no manifest
     # there is nothing to render, as `chartbook docs build` says it
-    project_dir = resolve_project_dir(project_dir)
+    project_given = project_dir
+    project_dir = _enclosing_project(project_dir)
     if not (project_dir / "chartbook.toml").is_file() and not (project_dir / "catalog.toml").is_file():
         from chartbook.errors import no_manifest_said
 
@@ -834,6 +835,11 @@ def _render_site(
     # trusted is rendered as a build of files from a store is
     untrusted = _require_trust_to_render(project_dir)
     _say_site_look()
+    output_dir = _from_here(output_dir, "output_dir", project_given, project_dir)
+    docs_build_dir = _from_here(docs_build_dir, "docs_build_dir", project_given, project_dir)
+    temp_docs_src_dir = _from_here(temp_docs_src_dir, "temp_docs_src_dir", project_given, project_dir)
+    if publish_dir is not None:
+        publish_dir = _from_here(publish_dir, "publish_dir", project_given, project_dir)
 
     if untrusted:
         for given in (output_dir, docs_build_dir, temp_docs_src_dir):
@@ -1530,9 +1536,12 @@ def publish(
     from chartbook.manifest import load_manifest
     from chartbook.publish import in_a_source, links_not_staged, publish_pipeline, staged_asset_summary
 
-    project_dir = resolve_project_dir(project_dir)
+    project_given = project_dir
+    project_dir = _enclosing_project(project_dir)
     if not (project_dir / "catalog.toml").is_file():  # a catalog is refused below, by what it is
         _stop_without_a_manifest(project_dir)
+    if publish_dir is not None:
+        publish_dir = _from_here(publish_dir, "publish_dir", project_given, project_dir)
     # Publishing copies the files the manifest names: in a folder the user
     # has not trusted, as a build of files from a store, nothing outside it
     from chartbook.store import StoreError
@@ -1623,18 +1632,18 @@ def resolve_project_dir(project_dir: Path | None):
 
 
 def _enclosing_project(project_dir=None, *, say: bool = True) -> Path:
-    """The project a command that reads one pipeline works on.
+    """The project a command of one pipeline works on: every command does, so that none refuses where another goes on.
 
     With ``--project-dir``, that folder, whether or not it holds a
     ``chartbook.toml`` (the command then says none is found there). Without
     it, the current folder or the nearest folder above it with a
-    ``chartbook.toml``, as ``claims get`` and ``path`` find it, said in one
+    ``chartbook.toml``, as git finds its repository, said in one
     line on stderr where it is not the current folder (*say*); the current
     folder itself where none is.
     """
     import os
 
-    from chartbook.errors import ManifestNotFoundError
+    from chartbook.errors import ManifestNoFileError, ManifestNotFoundError
     from chartbook.missing import _quoted
     from chartbook.resolve import find_manifest_dir
 
@@ -1643,6 +1652,8 @@ def _enclosing_project(project_dir=None, *, say: bool = True) -> Path:
         return base
     try:
         found = find_manifest_dir(base)
+    except ManifestNoFileError as error:  # the nearest project's, damaged: one further up is another project
+        raise click.ClickException(_said(error)) from None
     except (ManifestNotFoundError, OSError):
         return base
     try:
@@ -1656,6 +1667,45 @@ def _enclosing_project(project_dir=None, *, say: bool = True) -> Path:
             shown = str(found)
         click.echo(f"Using the project in {_quoted(shown)}, found above the current folder.", err=True)
     return found
+
+
+def _project_named(project_dir, *, say: bool = True) -> Path:
+    """The project a command that reads or writes one asset works on: :func:`_enclosing_project`, and with ``--project-dir`` never one above that folder.
+
+    The functions such a command calls (``claims.load``, ``tables.write``)
+    look above the folder they are given, as a script inside a project
+    needs; a folder that a person named is that one, and a write to
+    another project's file is not theirs.
+    """
+    base = _enclosing_project(project_dir, say=say)
+    if project_dir is not None and not (base / "catalog.toml").is_file():
+        _stop_without_a_manifest(base)
+    return base
+
+
+def _from_here(typed, name: str, project_given, project_dir):
+    """An output folder as the project in *project_dir* names it: one typed on the command line in a folder inside the project is from that folder, where the shell completes it.
+
+    A default is the project's (``./docs``), and so is one typed beside
+    ``--project-dir``. Given from the project's folder, so that a path
+    inside it is still seen to be (:func:`_refuse_a_link_out`).
+
+    :param name: The parameter's name in the command.
+    """
+    import os
+
+    from click.core import ParameterSource
+
+    context = click.get_current_context(silent=True)
+    if project_given is not None or context is None or context.get_parameter_source(name) is not ParameterSource.COMMANDLINE:
+        return typed
+    here = Path.cwd()
+    if os.path.isabs(typed) or here == Path(project_dir):
+        return typed
+    try:
+        return Path(os.path.relpath(here / typed, project_dir))
+    except ValueError:  # another drive, on Windows
+        return here / typed
 
 
 def _as_named(path=None) -> Path:
@@ -1687,13 +1737,12 @@ def _resolve_active_policy(manifest: dict, project_dir: Path, policy_path=None):
     """
     from chartbook.check import read_policy
     from chartbook.config import get_default_catalog_path
-    from chartbook.manifest import _read_manifest_file
 
     if policy_path is not None:
         return read_policy(policy_path)[0], f"the policy in {policy_path}"
     if manifest["project"]["type"] == "catalog":
         return manifest.get("policy"), "the catalog policy"
-    if "policy" in _read_manifest_file(project_dir):
+    if manifest["_policy_declared"]:
         return manifest.get("policy"), "the pipeline's policy"
     machine_catalog = get_default_catalog_path()
     if machine_catalog is not None:
@@ -1730,16 +1779,20 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, as_read, display_path, not_built_hint, nothing_is_built, run_checks
+    from chartbook.check import Recommended, UnreadInputs, as_read, display_path, not_built_hint, nothing_is_built, run_checks, shown_file
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
         load_manifest,
     )
 
+    # Typed in a folder of the project: the project above it, as the other commands find it
+    above = _enclosing_project(project_dir)
+    if project_dir is None and above != Path.cwd():
+        project_dir = above
     # A catalog is read from its folder as named too, links and all (_as_named)
     named_dir = _as_named(project_dir)
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = above
     manifest_path = project_dir / "chartbook.toml"
     # An installed Claude Code skill written for an older ChartBook teaches
     # the wrong commands: said first, before anything can stop the check,
@@ -1800,9 +1853,12 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         )
 
     recommended = [one.message for one in unchecked if isinstance(one.message, Recommended)]
-    for warning in [*caught, *(one for one in unchecked if one.message not in recommended)]:
+    # The files a paper reads in that are not written yet: to a person the cause once, and to --json each note
+    unread = [one.message for one in unchecked if isinstance(one.message, UnreadInputs)] if _answer else []
+    for warning in [*caught, *(one for one in unchecked if one.message not in recommended and one.message not in unread)]:
         _say.warning(f"{warning.message}")
     if _answer:
+        _answer.warn([text for one in unread for text in one.each])
         _answer.warn([str(one) for one in recommended])
         _answer.checked(manifest_path, problems, not_built)
     for line in as_read(problems, relative_to=Path.cwd()):
@@ -1853,10 +1909,9 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     _echo_recommended(recommended)
     if problems:
         files = len({p.file for p in problems})
-        # The one file as its lines above name it: within the project with forward slashes on every system
-        only = display_path(problems[0].file, relative_to=Path.cwd())
+        only = shown_file(problems[0].file, relative_to=Path.cwd())  # as its lines above name it
         click.echo(
-            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {(only if only.is_absolute() else only.as_posix()) if files == 1 else _counted(files, 'file')}."
+            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {only if files == 1 else _counted(files, 'file')}."
             + (f" {outputs}, which is no problem." if outputs else ""),
             err=True,
         )
@@ -2132,7 +2187,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     """
     from chartbook.create_data_glimpses import main as create_data_glimpses_main
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     if not any((project_dir / name).is_file() for name in ("chartbook.toml", "catalog.toml")):
         from chartbook.errors import no_manifest_said
 
@@ -3487,9 +3542,9 @@ def _refuse_an_empty_site(catalog_path, site):
 
 def _no_catalog_there(path) -> None:
     """The settings name a catalog, and there is no file."""
-    _say.error(f"There is no catalog at {_near(path)}, where the settings say it is.")
-    _say.to_type("To point at another:", "chartbook config", err=True)
-    _say.to_type("Or to make one:", "chartbook catalog init", err=True)
+    from chartbook.config import catalog_not_there_said
+
+    _say.error(catalog_not_there_said(path))  # as every other command says it: `catalog init` makes this machine's own, which the settings then still pass over
     raise SystemExit(1)
 
 
@@ -4250,7 +4305,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
     if getattr(report, "companions_now", None):
         _say.line(lock.companions_now_said(report.companions_now))
     if getattr(report, "folders_now", None):
-        _say.line(lock.folders_now_said(report.folders_now))
+        _say.line(lock.folders_now_said(report.folders_now, report.lockfile.parent))
     for asset, why in getattr(report, "not_hashed_now", ()):
         # The other outcome of a snapshot made again: a table that cannot be hashed says why, and the lockfile with it
         click.echo(f"{asset}: its rows are not hashed ({why}): it stays pinned by its file alone.")
@@ -4259,7 +4314,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         _say.line(lock.floor_said(floor, _near(floor.manifest), report.lockfile.name, lock.where_to_pin(floor)))
     if report.written:
         if only is None:
-            click.echo(f"Wrote {shown}.")
+            click.echo(f"Wrote {shown}." if report.lockfile.exists() else f"Removed {shown}, which held nothing else.")
     elif not moving and only is None and report.lockfile.exists() and not (listed and all(event.dependency in listed for event in report.events)):
         # With everything on the list of what is not in the store, the list says what there is to say
         click.echo(f"{shown} is unchanged.")
@@ -4299,7 +4354,7 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     from chartbook import lock
     from chartbook.store import StoreError
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     try:
         # The two commands a person runs to change what the project pins: they see to the manifest's
         # requires_chartbook as well, which a build and a read never write
@@ -4591,7 +4646,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
     from chartbook import lock
     from chartbook.store import StoreError
 
-    folder = resolve_project_dir(project_dir)
+    folder = _enclosing_project(project_dir)
     inputs_failed = False
     lock_corrupt = None
     said, in_report, loop = "", None, None
@@ -4684,7 +4739,7 @@ def lock_inputs(names, project_dir, moving, check_only):
     from chartbook.resolve import locate_pipeline
     from chartbook.store import StoreError
 
-    folder = resolve_project_dir(project_dir)
+    folder = _enclosing_project(project_dir)
     if names:
         try:
             _, deps = lock._read_pipeline(folder)
@@ -4807,7 +4862,7 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
             raise click.UsageError(f"--check cannot be used with {', '.join(conflict)}.")
     from chartbook import lock
 
-    folder = resolve_project_dir(project_dir)
+    folder = _enclosing_project(project_dir)
     if clear_flag:
         try:
             report = lock.clear_outputs(folder, names=list(names) or None)
@@ -4937,8 +4992,9 @@ def _run_check(project_dir):
     from chartbook import lock
     from chartbook.store import StoreError
 
+    folder = _enclosing_project(project_dir)
     try:
-        report = lock.verify(resolve_project_dir(project_dir), note=False)
+        report = lock.verify(folder, note=False)
     except (lock.LockError, StoreError, ValueError, OSError) as e:
         _say.error(_explain_os_error(e))
         raise SystemExit(1)
@@ -4952,14 +5008,13 @@ def _run_check(project_dir):
     loop = pipeline_id = None
     if not report.stops:
         try:
-            folder = resolve_project_dir(project_dir)
             loop, pipeline_id = lineage.cycle(folder), pipeline_in(folder)
         except (SnapshotError, ValueError, OSError):
             loop = None
     if loop is None:
         _echo_frozen_report(None, report)
         if _answer:
-            _answer.lock_checked(resolve_project_dir(project_dir), report, None, bool(report.problems), False)
+            _answer.lock_checked(folder, report, None, bool(report.problems), False)
     if report.problems and loop is None:
         raise SystemExit(1)
     if loop is not None:
@@ -5114,12 +5169,13 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
     """
     from chartbook.lock import _one_at_a_time
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     with _one_at_a_time(Path(project_dir) / "chartbook.toml"):
         _add_dependency_now(project_dir, pipeline, key, commit)
 
 
 def _add_dependency_now(project_dir, pipeline, key, commit):
+    from chartbook import lock
     from chartbook.identity import validate_pipeline_id
     from chartbook.manifest import dependency_line, validate_dependencies, with_dependency
     from chartbook.missing import _quoted
@@ -5139,6 +5195,13 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
 
         if manifest_file.is_file():
             require_chartbook(_read_manifest_file(project_dir), str(manifest_file))
+            # An entry in an emptied file reads as "this project depends on that alone", and the other pins would go
+            try:
+                pins = lock.read_lock(project_dir)
+            except (lock.LockError, ValueError, OSError):
+                pins = None  # refused by the pin below, which also says that nothing was added
+            if pins is not None:
+                lock._refuse_an_emptied_manifest(project_dir, pins)
         repository = None
         if "://" in pipeline or pipeline.startswith("git@"):
             from chartbook.identity import id_from_address, remote_to_web_url
@@ -5203,7 +5266,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         # A bare name left by an older `chartbook add`, which code naming the bare name reads instead
         bare = pipeline.rsplit("/", 1)[-1]
         stale = _unpinnable_bare_name(declared, bare, stored) if bare != pipeline and bare != key else None
-    except (ValueError, OSError, StoreError) as e:
+    except (ValueError, OSError, StoreError, lock.LockError) as e:
         _say.error(_explain_os_error(e))
         raise SystemExit(1)
     try:
@@ -5411,7 +5474,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     from chartbook import snapshot as snapshots
     from chartbook.store import ReadOnlyStoreError, StoreError
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     here = _in_its_folder(project_dir)
     if not as_is:
         _refuse_inside_its_own_build(project_dir, here)
@@ -5485,33 +5548,40 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
 
 
 def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
-    """Say, in one warning, that the snapshot just made has numbers in its pages or its paper that are not the stored ones.
+    """Say, in one warning, that the snapshot just made has numbers in its pages or its paper that are not the stored ones, or that nothing checks.
 
     `chartbook run` looks after its build, and stops. Nothing else looks
     before a snapshot of a pipeline with no `build` script, of one built
     another way (--as-is), or of one whose text changed after its build:
     the catalog would show the number, and nobody would have been told.
     """
-    from chartbook.check import display_path, wrong_numbers
+    from chartbook.check import shown_file, wrong_numbers
     from chartbook.manifest import load_manifest
 
+    unlisted: list = []
     try:
         folder = Path(project_dir or ".").resolve()
-        wrong = wrong_numbers(load_manifest(folder), folder, tex=True)
+        wrong = wrong_numbers(load_manifest(folder), folder, tex=True, unlisted=unlisted)
     except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; the snapshot is made
         return
-    if not wrong:
+    if not wrong and not unlisted:
         return
-    pages = list(dict.fromkeys(str(display_path(problem.file, folder)) for problem in wrong))
+    said = []
     one = len(wrong) == 1
-    _say.warning(
-        _say.then(
+    if wrong:
+        pages = list(dict.fromkeys(shown_file(problem.file, folder) for problem in wrong))
+        said.append(
             f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if one else 'are'} not the stored "
-            f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written.\n"
-            f"To see {'it' if one else 'each'}:",
-            f"chartbook run --check{here}",
+            f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written."
         )
-    )
+    if unlisted:
+        # A paper that git tracks and tex_files does not reach: its numbers look checked, and are not
+        papers = list(dict.fromkeys(shown_file(problem.file, folder) for problem in unlisted))
+        said.append(
+            f"Citations in {_say.a_few(papers)} are not checked, since {'it is' if len(papers) == 1 else 'they are'} "
+            f"not in tex_files, and the snapshot has their numbers as written."
+        )
+    _say.warning(_say.then("\n".join([*said, f"To see {'it' if one and not unlisted else 'each'}:"]), f"chartbook run --check{here}"))
 
 
 def _refuse_inside_its_own_build(project_dir, here: str) -> None:
@@ -5766,7 +5836,7 @@ def lineage_command(ctx, project_dir, check, rehash):
             "`chartbook lineage` is of the whole pipeline: the snapshots it is pinned to, and theirs. For what one asset rests on:\n"
             f"  chartbook audit {' '.join(_quoted(one) for one in ctx.args)}{_in_its_folder(project_dir) if project_dir else ''}"
         )
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     _stop_without_a_manifest(project_dir, code=2)
     try:
         found = lineage.walk(project_dir, rehash=rehash)
@@ -5799,7 +5869,7 @@ def lineage_command(ctx, project_dir, check, rehash):
 @click.option(
     "--project-dir",
     type=_Path(),
-    help="Path to the pipeline, or to a catalog (default: the current directory)",
+    help="Path to the pipeline, or to a catalog (default: the project the current folder is in)",
 )
 @click.option(
     "--force",
@@ -5884,6 +5954,11 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     It makes no snapshot, which is what other pipelines read of this one
     and what the catalog shows: its last lines name the command that
     does, `chartbook snapshot`, typed once the work is committed.
+
+    Where the build leaves reviews out of date, or a review rule of the
+    policy is not met, one line after `Built` says how many, as
+    `chartbook audit` counts them, and names that command. The run
+    still exits 0: a run builds, and the audit judges.
 
     SCRIPT is a name from [scripts] in chartbook.toml, `build` unless you
     name another. Another script is only run: nothing is pinned for it or
@@ -5987,7 +6062,7 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
         raise click.UsageError("--frozen pins nothing and writes no object, and --snapshot writes a snapshot. One or the other.")
     if frozen and upstream:
         raise click.UsageError("--frozen writes nothing, and --upstream builds and snapshots upstream pipelines. One or the other.")
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     if _is_catalog_folder(project_dir):
         raise click.ClickException("A catalog lists stored snapshots. Run `chartbook run` in a pipeline, or orchestrate pipelines with doit.")
     from chartbook.manifest import BUILD_SCRIPT
@@ -6241,6 +6316,8 @@ def _in_its_folder(folder) -> str:
 
 def _as_a_run_says(said: str = "") -> None:
     """A line of a run as it goes on: a warning or a note goes to standard error, and looks as every other does."""
+    if _answer and isinstance(said, _say.AsOne):
+        return _answer.warn(said.each)
     for word, say in (("Warning: ", _say.warning), ("Note: ", _say.note)):
         if said.startswith(word):
             return say(_plain(said.removeprefix(word)))
@@ -6349,13 +6426,20 @@ def _run_script(
             )
         )
         raise SystemExit(report.exit_code or 1)
+    # How the reviews of what was built stand, as `chartbook audit` would say it now: a run builds, and the audit judges
+    to_see = {step.id: _reviews_to_see(step.directory, report.manifests[step.id]) for step in report.ran if step.id in report.manifests}
+    to_see = {pipeline: stand for pipeline, stand in to_see.items() if stand is not None}
     if _answer:
-        _answer.ran(report, pinned)
+        _answer.ran(report, pinned, to_see)
     for step in report.to_snapshot:
         click.echo(f"{_say.good('Built')} {step.id}.")
     others = [step.id for step in report.ran if step not in report.to_snapshot]
     if others:
         click.echo(f"{_say.good('Ran')} {script} in {_say.a_few(others)}.")
+    for step in report.ran:
+        said = _reviews_said(to_see.get(step.id, _ReviewsStand()))
+        if said:
+            _say.to_type(f"{step.id}: {said}" if len(to_see) > 1 else said, f"chartbook audit{_in_its_folder(step.directory)}")
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
         _say_where_a_snapshot_shows()
@@ -6402,6 +6486,61 @@ def _run_script(
             _say.to_type("For other pipelines to read it, commit, then:", f"chartbook snapshot{there}")
 
 
+class _ReviewsStand(NamedTuple):
+    """How the reviews of a pipeline stand after its build, as `chartbook audit` would say it."""
+
+    out_of_date: "int | None" = 0
+    rules_not_met: "int | None" = 0
+    problem: str = ""  # why neither is known
+    unreadable: bool = False  # whether that is a review file that cannot be read
+
+
+def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
+    """After a build: how many reviews `chartbook audit` would say are out of date, and how many review rules it would say are not met; None where it has nothing to ask.
+
+    The audit itself is asked (:func:`chartbook.audit.reviews_to_see`),
+    with the policy it would be held to, so the run's line and the audit
+    cannot differ. Not where the pipeline records no review and its policy
+    asks for none: there is nothing to say, and nothing is read for it but
+    the policy. Where no review can be counted, a review file with the marks
+    of a merge in it or a policy that cannot be read, that is what is said:
+    the build succeeded all the same, and `chartbook audit` says what is
+    wrong.
+
+    :param manifest: The pipeline's manifest, as the check after the build loaded it.
+    """
+    import warnings
+
+    from chartbook import audit as audit_mod
+
+    try:
+        policy, _ = _resolve_active_policy(manifest, Path(folder), None)
+        if not audit_mod.may_say_of_reviews(manifest, folder, policy):
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # the audit's own warnings are the audit's to say
+            # The outputs were held against chartbook.lock a moment ago, and an auditor of one's own is run by the audit
+            found = audit_mod.audit_assets(folder, policy=policy, allow_auto_auditors=False, outputs=False)
+    except Exception as error:  # noqa: BLE001 - it never fails a build that succeeded, and is said
+        return _ReviewsStand(None, None, _said(error) or type(error).__name__)
+    if found.reviews_not_read:
+        return _ReviewsStand(None, None, found.reviews_not_read, unreadable=True)
+    return _ReviewsStand(*audit_mod.reviews_to_see(found))
+
+
+def _reviews_said(stand: _ReviewsStand) -> str:
+    """The one line a run says of reviews after a build: ``2 reviews are out of date, and 1 review rule is not met. To see which:``; empty where all is well."""
+    if stand.problem:
+        # The cause itself, with the file it names: `chartbook audit` would say no more
+        return f"The reviews could not be {'read' if stand.unreadable else 'checked'}: {' '.join(stand.problem.split())}\nTo check them again:"
+    parts = [
+        f"{_counted(stand.out_of_date, 'review is', 'reviews are')} out of date" if stand.out_of_date else "",
+        f"{_counted(stand.rules_not_met, 'review rule is', 'review rules are')} not met" if stand.rules_not_met else "",
+    ]
+    said = ", and ".join(filter(None, parts))
+    return f"{said}. To see which:" if said else ""
+
+
 def _all_committed(directory) -> bool:
     """Whether git has all of a pipeline's folder as it is, so that a snapshot asks for no commit; False where git does not say."""
     from chartbook import snapshot
@@ -6414,7 +6553,7 @@ def _all_committed(directory) -> bool:
 
 @main.command("restore", short_help="Put back files marked `keep = true` from a snapshot")
 @click.argument("names", nargs=-1)
-@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the project the current folder is in)")
 def restore_command(names, project_dir):
     """Put this pipeline's own assets back on disk, from its snapshots in the store.
 
@@ -6467,7 +6606,7 @@ def restore_command(names, project_dir):
     from chartbook import snapshot as snapshots
     from chartbook.store import StoreError, default_store
 
-    directory = resolve_project_dir(project_dir)
+    directory = _enclosing_project(project_dir)
     # Named as `chartbook path` names them: with their kind (design §2.1)
     from chartbook.missing import _quoted
 
@@ -6515,7 +6654,7 @@ def restore_command(names, project_dir):
 
 
 @main.command("upgrade", short_help="Rewrite an older chartbook.toml for this ChartBook")
-@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the project the current folder is in)")
 @click.option("--write", is_flag=True, help="Make the changes (by default they are only shown)")
 @click.option("--private-notebooks", is_flag=True, help="Write publish = false on each notebook with neither publish nor publishable")
 @click.option("--publish-notebooks", is_flag=True, help="Write publish = true on each notebook with neither publish nor publishable")
@@ -6558,7 +6697,7 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
         _newer.not_now()  # it would say the same line again
         click.echo(f"To upgrade ChartBook itself: {install_line(upgrade=True)}", err=True)
 
-    directory = resolve_project_dir(project_dir)
+    directory = _enclosing_project(project_dir)
     notebooks = "private" if private_notebooks else "publish" if publish_notebooks else None
     try:
         plan = upgrading.plan(directory, notebooks)
@@ -9841,6 +9980,10 @@ def ls_versions(ctx):
         if not resolved.is_file():
             raise click.ClickException(f"Catalog file not found: {resolved}")
     stores = Stores.configured(resolved)
+    try:
+        stores.refuse_a_missing_catalog()
+    except ValueError as error:
+        raise click.ClickException(str(error)) from None
     with stores.reading():
         found, unreadable = readable_snapshots(stores)  # a store that is not read is said by the group (_Ls)
         if _answer:
@@ -9873,9 +10016,11 @@ def _echo_valued(data, facts) -> None:
         click.echo(line)
 
 
-def _cell_said(value) -> str:
-    """A value for a person or a script: an empty cell of a CSV is empty, as in the file."""
-    return "" if value is None else str(value)
+def _cell_said(value, exact: bool = True) -> str:
+    """A value for a script (*exact*, every digit it is stored with) or for a person: an empty cell of a CSV is empty, as in the file."""
+    from chartbook import units
+
+    return "" if value is None else str(value) if exact else units.as_stored(value)
 
 
 def _echo_values(data, most: int = 25) -> None:
@@ -9886,7 +10031,7 @@ def _echo_values(data, most: int = 25) -> None:
     elif data.table is not None:
         click.echo("")
         keys = data.table.keys()
-        rows = [[_cell_said(data.table.rows_by_key[key].get(column)) for column in data.table.columns] for key in keys[:most]]
+        rows = [[_cell_said(data.table.rows_by_key[key].get(column), exact=False) for column in data.table.columns] for key in keys[:most]]
         for line in _table([data.table.columns, *rows]):
             click.echo(line)
         if len(keys) > most:
@@ -9905,7 +10050,7 @@ def claims_show(ref, project_dir):
     """Display a claim's body, metadata, values/table, depends_on, and hashes."""
     from chartbook import claims as claims_mod
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir)
     try:
         data = claims_mod.load(ref, project_dir=base)
     except Exception as error:  # noqa: BLE001
@@ -9933,7 +10078,7 @@ def claims_get(ref, as_unit, project_dir):
     """Print a single #part value from a claim (script-friendly for shell/R/Stata)."""
     from chartbook import claims as claims_mod
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir, say=False)
     try:
         cv = claims_mod.get(ref, project_dir=base)
         assert isinstance(cv, claims_mod.ClaimValue)
@@ -10050,7 +10195,7 @@ def claims_write(name, sets, from_json, project_dir):
     if sets and from_json is not None:
         raise click.UsageError("Use either --from-json or --set, not both.")
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir)
     try:
         if from_json is not None:
             payload = _payload_in(from_json)
@@ -10122,6 +10267,7 @@ def tables_group():
 
 def _echo_claim_items(items, indent: str = "  ") -> None:
     from chartbook import claims as claims_mod
+    from chartbook import units as units_mod
     from chartbook.assets import precision_said
 
     for k in sorted(items):
@@ -10131,10 +10277,10 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
             _echo_claim_items(item, indent + "  ")
         elif isinstance(item, claims_mod.ClaimValue):
             u = f" {item.unit}" if item.unit else ""
-            click.echo(f"{indent}{k} = {item.value}{u}{precision_said(vars(item))}")
+            click.echo(f"{indent}{k} = {units_mod.as_stored(item.value)}{u}{precision_said(vars(item))}")
         else:
             u = f" [{item.unit}]" if item.unit else ""
-            click.echo(f"{indent}{k}{u} = {item.values}")
+            click.echo(f"{indent}{k}{u} = {units_mod.as_stored(item.values)}")
 
 
 @tables_group.command("show", short_help="Show a table's files, hashes and values")
@@ -10144,7 +10290,7 @@ def tables_show(ref, project_dir):
     """Display a table's files (display, data, or both), hashes, and its values or rows."""
     from chartbook import tables as tables_mod
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir)
     try:
         data = tables_mod.load(ref, project_dir=base)
     except Exception as error:  # noqa: BLE001
@@ -10171,7 +10317,7 @@ def tables_get(ref, as_unit, project_dir):
     from chartbook import claims as claims_mod
     from chartbook import tables as tables_mod
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir, say=False)
     try:
         cv = tables_mod.get(ref, project_dir=base)
         if not isinstance(cv, claims_mod.ClaimValue):
@@ -10207,7 +10353,7 @@ def tables_write(name, sets, from_json, project_dir):
         raise click.UsageError("Provide --from-json PATH or at least one --set KEY=VALUE.")
     if sets and from_json is not None:
         raise click.UsageError("Use either --from-json or --set, not both.")
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir)
     try:
         if from_json is not None:
             payload = _payload_in(from_json)
@@ -10239,10 +10385,10 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     The names that \\cbval, \\cbtable and \\cbchart use are checked too.
     """
     from chartbook import claims as claims_mod
-    from chartbook.check import display_path, tex_problem
+    from chartbook.check import shown_file, tex_problem
     from chartbook.manifest import load_manifest
 
-    base = _enclosing_project(project_dir)
+    base = _project_named(project_dir)
     tex_files: list[Path] = [Path(p).resolve() for p in paths]
     for given, path in zip(paths, tex_files):
         kind = claims_mod.not_latex_source(path)
@@ -10293,15 +10439,14 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
         ) if macro_manifest is not None else []
         macro_problems += old_values
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
-    writing = {Path(a).resolve() for a in appendices}
-    for note in tex_notes:
-        if note.target in writing:
-            continue  # an appendix this very check writes, below
-        try:
-            where = note.file.relative_to(base).as_posix()
-        except ValueError:
-            where = str(note.file)
-        _say.note(f"{where}:{note.line}: {note.message}")
+    writing = {Path(a).resolve() for a in appendices}  # an appendix this very check writes, below, is no file to note
+    builds = bool(macro_manifest and (macro_manifest.get("scripts") or {}).get("build"))
+    # The files that a build has not written yet are one note, with the line that builds; --json has each
+    for said, each in claims_mod.notes_said([note for note in tex_notes if note.target not in writing], base, builds=builds):
+        if _answer:
+            _answer.warn(each)
+        else:
+            _say.note(said)
     from chartbook.replacing import write_whole
 
     for appendix_path in appendices:
@@ -10328,7 +10473,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     nothing = None
     refused = False
     if not results and not macro_problems:
-        names = ", ".join(display_path(one, Path.cwd()).as_posix() for one in tex_files)
+        names = ", ".join(shown_file(one, Path.cwd()) for one in tex_files)
         holds = "holds" if len(tex_files) == 1 else "hold"
         if macros_seen:
             others = "its 1 other macro was" if len(macros_seen) == 1 else f"its {len(macros_seen)} other macros were"
@@ -10384,6 +10529,67 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
                 )
     if failures or macro_problems or refused:
         raise SystemExit(1)
+
+
+@claims_group.command("unlinked", short_help="List the numbers typed without a link beside a cited value")
+@click.argument("paths", nargs=-1, type=_Path(exists=True, dir_okay=False))
+@click.option("--all", "every", is_flag=True, default=False, help="List every number typed without a link, beside a cited value or not")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
+def claims_unlinked(paths, every, project_dir):
+    """List the numbers that are typed and not linked, and sit beside a cited value.
+
+    A number is checked only where it is linked. One typed again without
+    its link, in a title or a caption, goes stale unseen. This reads what
+    `chartbook run --check` reads: the claims' text, the notes and pages,
+    and the LaTeX files with what they read in; or only PATHS. It lists
+    each number that a citation in its file writes too, or that has its unit
+    and is within 5% of its value. It is a report, and fails nothing.
+    """
+    from chartbook import units, unlinked
+    from chartbook.check import Problem, shown_file
+    from chartbook.manifest import load_manifest
+
+    base = _enclosing_project(project_dir)
+    try:
+        report = unlinked.find(load_manifest(base_dir=base), base, only=[Path(one) for one in paths], every=every)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    here = Path.cwd()
+    for one in report.unread:
+        _say.warning(f"{shown_file(one, here)} cannot be read, so its numbers are not listed.")
+    if report.no_value:
+        from chartbook.run import in_its_folder
+
+        _say.warning(
+            f"{_counted(report.no_value, 'citation')} {'has' if report.no_value == 1 else 'have'} no stored value, so no number is set beside "
+            f"{'it' if report.no_value == 1 else 'them'}.\n" + "".join(f"  {why}\n" for why in _say.first(report.why_no_value, 3))
+            + f"To see each:\n  chartbook run --check{in_its_folder(base)}"
+        )
+    if _answer:
+        _answer.unlinked(report)
+        return
+    for one in report.numbers:
+        said = " ".join(one.typed.split())  # its unit may be on the next line
+        if one.beside is not None:
+            cited = one.beside
+            stored = f"{units.as_stored(cited.stored_value)} {cited.stored_unit or ''}".strip()
+            said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
+            if cited.line is not None:
+                linked = "" if cited.file == one.file else f" of {shown_file(cited.file, here)}"
+                scale = f" with ?scale={cited.query['scale']}" if cited.query and "scale" in cited.query else ""
+                said += f" (linked on line {cited.line}{linked}{scale})"
+        click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))
+    beside = [one for one in report.numbers if one.beside is not None]
+    read = f"({_counted(len(report.files), 'file')} read, {_counted(report.cited, 'cited number')})"
+    if not report.numbers:
+        click.echo(f"No number {'is typed without a link' if every else 'typed without a link sits beside a cited value'} {read}.")
+        return
+    click.echo("")
+    differ = sum(1 for one in beside if not one.matches)
+    said = f"{len(beside)} beside a cited value" if every else "beside a cited value"
+    click.echo(f"{_counted(len(report.numbers), 'number')} typed without a link{', ' if every else ' '}{said}: {differ or 'none'} {'differ' if differ > 1 else 'differs'} from it {read}.")
+    if beside:
+        click.echo("Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.")
 
 
 def _audit_command(*arguments):
@@ -10795,12 +11001,20 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         words += ["--project-dir", str(typed_folder)] if typed_folder else []
         return "  " + " ".join(_quoted(word) for word in [*words, *more])
 
+    def asked_for(what: str) -> click.ClickException:
+        """What the review lacks, unless its asset is no asset or its date no date: that is said first, since the line to type has them again."""
+        try:
+            reviews_mod.check_target(base, asset_ref, scope, extra.get("reviewed_at"))
+        except Exception as error:  # noqa: BLE001
+            return click.ClickException(_said(error))
+        return click.ClickException(what)
+
     if verdict is not None:
         if "verdict" in extra and extra["verdict"] != verdict:
             raise click.UsageError(f"--verdict {verdict} and --set verdict={extra['verdict']} say two things: give one.")
         extra["verdict"] = verdict
     if not (isinstance(extra.get("verdict"), str) and extra["verdict"].strip()):
-        raise click.ClickException(
+        raise asked_for(
             "A review says what its reviewer found, and this one has no verdict. Give one:\n"
             + to_type("--verdict", "approved")
             + "\n`--verdict rejected`, or a word of your own, says otherwise."
@@ -10809,7 +11023,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
     if not (isinstance(extra.get("reviewer"), str) and extra["reviewer"].strip()):
         name = config.get_person_name(base)
         if not name:
-            raise click.ClickException(
+            raise asked_for(
                 "A review says who it is by, and git has no name for you here (`git config user.name`). Name the reviewer:\n"
                 + to_type(*(word for pair in named for word in pair), "--set", "reviewer=NAME")
             )
@@ -10887,7 +11101,7 @@ def link_command(pipeline, folder, project_dir):
     """Read a dependency's working files until chartbook.links.toml is removed."""
     from chartbook.links import add
     try:
-        path = add(resolve_project_dir(project_dir), pipeline, folder)
+        path = add(_enclosing_project(project_dir), pipeline, folder)
     except (ValueError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"{pipeline} is read from {_near(folder)} now, and not as chartbook.lock pins it.")

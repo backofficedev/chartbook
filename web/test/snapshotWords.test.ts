@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -58,6 +58,17 @@ test("a review's verdict is words, and a dependency's review names the commit", 
 test("a verdict is coloured by what it says, and only an approval as one", () => {
   for (const [verdict, tone] of [["approved", "good"], ["Verified", "good"], ["rejected", "bad"], ["not_approved", "bad"], ["changes_requested", "warn"], ["changes requested", "warn"], ["needs work", "warn"], ["approved with changes", "warn"], ["accepted with changes", "warn"], ["passed with minor revisions", "warn"], ["ok but fix the unit", "warn"], ["Approved.", "good"], ["approved with no changes", "good"], ["see my note", "neutral"], ["", "neutral"], [undefined, "neutral"]] as const)
     assert.equal(verdictTone(verdict), tone, String(verdict));
+});
+
+// verdict_cases.json: one table of which verdicts approve. tests/test_which_verdicts_approve.py asks Python the same.
+test("a verdict is read as the table of cases says, which Python is held to as well", () => {
+  const table = JSON.parse(readFileSync(new URL("verdict_cases.json", import.meta.url), { encoding: "utf8" }));
+  assert.ok(table.cases.length > 100);
+  for (const { verdict, approves, tone, taken_back_by } of table.cases) {
+    assert.equal(verdictTone(verdict), tone, verdict);
+    assert.equal(verdictTone(verdict) === "good", approves, verdict);
+    assert.equal(takenBackBy(verdict) ?? null, taken_back_by, verdict);
+  }
 });
 
 test("the newest review with a verdict is the one a page's top says", () => {

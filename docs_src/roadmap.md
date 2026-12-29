@@ -271,3 +271,38 @@ Found by reviews and by the first runs on Windows, and left for a later version:
   makes git trust it, and a list made again before that is typed says to clone once more.
 - `chartbook init` from a source checkout of ChartBook that is on a network share names the
   checkout's own path in its `safe.directory` command, and not the form git writes for a share.
+- Kept outputs: two outputs that swap names are restored swapped; a subfolder of a kept folder
+  that is a link is left out and nothing says so; an older commit's snapshot that is made later
+  counts as the newest; a kept output that is an empty file is built again, where only a missing
+  one stops.
+- The Sphinx and MkDocs sites show neither how an asset's reviews stand nor "Used by"; the React
+  site shows both.
+- `chartbook ls` in a project lists the project's own assets only once it has a snapshot.
+- A snapshot holds no list of what the paper cites, so the owner of an upstream claim cannot see
+  that a paper cites it.
+- `chartbook lineage` prints a gap and exits 0; `chartbook audit` exits 1 for one.
+- A review of a value goes out of date when its number is typed again with another rounding.
+- Search: a link's address is searched in two forms by the site and by the command; an excerpt
+  can show a raw `<a href>`; the command's excerpt keeps Markdown marks that the site removes.
+- An upstream table that nobody reviewed is passed over by the whole audit, where an upstream
+  claim is named.
+- On Windows a run hashes each source file that git tracks three times.
+- A test that builds a catalog and reads a snapshot's site needs the fixture
+  `shell_in_other_processes`; a test without it passes only where a site shell is built.
+- Past editions of a paper that stay in git with their `\cbcheck` citations fail
+  `chartbook run --check`: they are not in `tex_files`, and listed there their numbers would be
+  held to today's values. Until a project can name its finished papers, take their macros out or
+  do not track them. With many such files, each line repeats the whole `tex_files` list.
+- An `\input` that git ignores and no build writes (a `local.tex` of one's own) keeps the check
+  from naming a paper that `tex_files` does not reach. After a run, what a paper reads is known.
+- A paper in the same repository and outside the pipeline's folder is not mentioned, and
+  `tex_files` refuses a path that leaves the folder.
+- `chartbook claims unlinked` compares every typed number with every citation: 14 seconds for
+  1,800 numbers and 3,800 citations.
+- A dependency that a manifest names by a key of its own can be cited by the last part of its ID
+  in LaTeX, and not in a note.
+- `publish = false` holds a file back from every `[files]` entry that has it, and not from an entry
+  of another kind (`[dataframes.x]`) with the same path. A site names the files of a published
+  folder that are kept back, without their contents.
+- `chartbook trust` typed in a folder inside a project trusts that folder, and not the project
+  above it that `chartbook run` would build.

@@ -749,9 +749,8 @@ def _docs_info(
     if manifest.get("stores") is not None:
         import tomli
 
-        from chartbook import tomlfile
-
-        from chartbook import snapshot
+        from chartbook import snapshot, tomlfile
+        from chartbook.manifest import with_normal_paths
 
         stores, taken = newest if newest is not None else _newest_snapshot(manifest, pipeline_key)
         if not taken.documents:
@@ -762,7 +761,7 @@ def _docs_info(
             if manifest_file is None:
                 raise KeyError(f"The newest snapshot of {pipeline_key} keeps no chartbook.toml among its documents")
             try:
-                raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT)))
+                raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT))))
             except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError) as error:
                 raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml that cannot be read: {error}") from None
 
@@ -788,9 +787,9 @@ def _docs_info(
                         if rel_doc == norm_pat or path_matches(rel_doc, norm_pat):
                             seen_inc.add(rel_doc)
                             try:
-                                inc_data = tomlfile.loads(
+                                inc_data = with_normal_paths(tomlfile.loads(
                                     tomlfile.text_of(snapshot._read_regular_file(Path(kept[rel_doc]), WRITE_UP_LIMIT))
-                                )
+                                ))
                             except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError):
                                 continue
                             if not isinstance(inc_data, dict):
@@ -1123,28 +1122,32 @@ def claim_lines(body, values) -> list:
 
 def precision_said(item: dict) -> str:
     """What a value, as index.json holds it, has beside it, in brackets behind it: `` (se=0.15, ci=[4.7, 5.3], p=0.001, n=600)``; empty for none."""
+    from chartbook.units import as_stored
+
     ci = item.get("ci")
-    said = {"se": item.get("se"), "ci": f"[{', '.join(map(str, ci))}]" if ci else None, "p": item.get("p_value"), "n": item.get("n")}
-    shown = ", ".join(f"{label}={value}" for label, value in said.items() if value is not None)
+    said = {"se": item.get("se"), "ci": as_stored(list(ci)) if ci else None, "p": item.get("p_value"), "n": item.get("n")}
+    shown = ", ".join(f"{label}={as_stored(value)}" for label, value in said.items() if value is not None)
     return f" ({shown})" if shown else ""
 
 
 def _values_said(values: dict, indent: str = "") -> list:
     """A claim's values as index.json holds them, as Markdown list lines: ``- peak = 4.98 pct``."""
+    from chartbook.units import as_stored
+
     lines = []
     for key in sorted(values):
         item = values[key]
         if isinstance(item, dict) and "value" in item:
             unit = f" {item['unit']}" if item.get("unit") else ""
-            lines.append(f"{indent}- {key} = {item['value']}{unit}{precision_said(item)}")
+            lines.append(f"{indent}- {key} = {as_stored(item['value'])}{unit}{precision_said(item)}")
         elif isinstance(item, dict) and "values" in item:
             unit = f" [{item['unit']}]" if item.get("unit") else ""
-            lines.append(f"{indent}- {key}{unit} = {item['values']}")
+            lines.append(f"{indent}- {key}{unit} = {as_stored(item['values'])}")
         elif isinstance(item, dict):
             lines.append(f"{indent}- {key}:")
             lines.extend(_values_said(item, indent + "  "))
         else:
-            lines.append(f"{indent}- {key} = {item}")
+            lines.append(f"{indent}- {key} = {as_stored(item)}")
     return lines
 
 

@@ -263,8 +263,17 @@ def compare(taken, records: Mapping, store, *, pinned_pipeline: Optional[str] = 
     return found
 
 
+def _between(period: str) -> str:
+    """A period of a rows hash as a line says it: ``between 2024-01-02 and 2024-12-31``, or ``of 2024-01-02`` for one day."""
+    first, _, last = period.partition("/")
+    return f"between {first} and {last}" if last and last != first else f"of {first}"
+
+
 def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", yours: str = "your build's table", earlier: bool = False) -> str:
-    """Where a table's rows are not a pin's, in one line: ``the rows of 2024-01-02 to 2024-12-31 differ``.
+    """Where a table's rows are not a pin's, in one line: ``some rows between 2024-01-02 and 2024-12-31 differ``.
+
+    Some, since a hash is of a whole period: that one of its rows differs
+    is what is known, and not how many.
 
     :param than: What the table is beside: the pin, or an earlier record of it.
     :param yours: What the table is called: your build's, or ``it``.
@@ -275,7 +284,7 @@ def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", y
     has, had_not, had_none = ("the earlier one had", "it does not have", "it has none") if earlier else ("it has", f"{than} did not have", f"{than} had none")
     if compared.undated:
         return f"{yours} has no column {record.get('date_col')!r} that holds dates, which {than}'s rows are dated by"
-    periods = [key.replace("/", " to ") for key in compared.differ if key not in (rowhash.NO_DATE, rowhash.ALL)]
+    periods = [_between(key) for key in compared.differ if key not in (rowhash.NO_DATE, rowhash.ALL)]
     parts = []
     if rowhash.ALL in compared.differ:
         # One hash of all its rows: with no date column, a row more is a difference like any other
@@ -284,10 +293,10 @@ def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", y
         shown = periods[:3]
         more = len(periods) - len(shown)
         listed = ", ".join(shown[:-1]) + (" and " if len(shown) > 1 else "") + shown[-1]
-        further = f", and of {more} more period{'' if more == 1 else 's'}" if more else ""
-        parts.append(f"the rows of {listed}{further} differ")
+        further = f", and in {more} more period{'' if more == 1 else 's'}," if more else ""
+        parts.append(f"some rows {listed}{further} differ")
     if rowhash.NO_DATE in compared.differ:
-        parts.append("the rows with no date differ")
+        parts.append("some rows with no date differ")
     if compared.outside:
         one = compared.outside == 1
         through = f" up to {record['as_of']}" if record.get("as_of") else ""
@@ -322,7 +331,7 @@ def since(before: Mapping, after: Mapping, taken, store, read: bool = True, at_h
     """What a dataframe's rows are beside an earlier record of them, in a few words; None where they are the same file, or there is nothing to tell them by.
 
     ``24 new rows, through 2026-11-11; earlier rows unchanged``, or
-    ``earlier rows changed: the rows of 2025-09-26 to 2025-12-31 differ; 24
+    ``earlier rows changed: some rows between 2025-09-26 and 2025-12-31 differ; 24
     new rows, through 2026-11-11``. For a pin that moves (``chartbook lock inputs
     --update``), beside the pin it had; and for a snapshot (``chartbook
     snapshot``), beside the snapshot before it. The earlier record's

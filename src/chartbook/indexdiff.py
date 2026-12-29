@@ -342,6 +342,12 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
             # is worked out otherwise by the ChartBook that made the later one (0.9.0 leaves the checked numbers
             # out of it), and nothing of the claim or table changed
             a, b = {**a, "spec_hash": None}, {**b, "spec_hash": None}
+        if key[0] == "Model" and a.get("metrics") != b.get("metrics"):
+            from chartbook.reviews import same_scores
+
+            # Scores that differ in binary noise alone (0.3 and 0.30000000000000004) are the same scores, as a review reads them
+            if same_scores(a.get("metrics"), b.get("metrics")):
+                b = {**b, "metrics": a.get("metrics")}
         if a == b:
             continue
         fields = {

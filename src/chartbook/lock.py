@@ -111,6 +111,7 @@ from chartbook.manifest import (
     raised_to,
     resolve_project_type,
     validate_dependencies,
+    with_normal_paths,
     with_requires_chartbook,
 )
 from chartbook.refs import KIND_TABLES, AssetRef
@@ -120,7 +121,7 @@ from chartbook.snapshot import asset_record as _asset_record
 from chartbook.store import LINKS as STORE_LINKS
 from chartbook.store import (
     COMPANIONS, record_companions, without_companions,
-    ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, TidyError, default_store, increment_note,
+    ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, StoreNotAvailableError, TidyError, default_store, increment_note,
     where_said,
 )
 from chartbook.utils import and_also
@@ -905,6 +906,20 @@ def still_pinned(
     return kept
 
 
+def kept_here_only(project_dir: Union[str, Path], what: str = "pins") -> str:
+    """Why nobody is told to commit a project's lockfile, in words to follow a clause or stand in brackets; empty where git takes the file, or nothing can tell.
+
+    Each sentence that ends in "commit chartbook.lock" asks this: a file
+    that git ignores is not one to commit, and what it holds is then no
+    record for anyone else.
+
+    :param what: What the lockfile was to hold: ``pins``, or ``locks`` of outputs.
+    """
+    if snapshot.ignored_by_git(Path(project_dir) / LOCK_FILE) is not True:
+        return ""
+    return f".gitignore leaves {LOCK_FILE} out, so the {what} hold on this computer only"
+
+
 def written_again_said(shown: str, left_out: dict, kept: int = 0) -> str:
     """What to say, once, when a lockfile of an earlier version is written again in this one.
 
@@ -1161,7 +1176,7 @@ def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str =
     """
     why = f"since a ChartBook from before {SINCE} cannot read this {lockfile}"
     if floor.written:
-        return f'{shown} now has requires_chartbook = "{floor.now}" (it was "{floor.was}"), {why}. Commit both files.'
+        return f'{shown} now has requires_chartbook = "{floor.now}" (it was "{floor.was}"), {why}.{"" if kept_here_only(floor.manifest.parent) else " Commit both files."}'
     if floor.asked or not floor.by_pin:
         return (
             f'{shown}: write requires_chartbook = "{floor.now}" under [project], in place of "{floor.was}", {why}. '
@@ -1298,13 +1313,13 @@ def folders_shortened_now(after: Lock, before: Lock) -> list[str]:
     )
 
 
-def folders_now_said(now: list) -> str:
+def folders_now_said(now: list, project_dir: Union[str, Path]) -> str:
     """What to say, when a lockfile is written, of the folders whose files it no longer lists (:func:`folders_shortened_now`)."""
     one = len(now) == 1
     return (
         f"{len(now)} folder{' has one hash' if one else 's have one hash each'} in the lockfile now, in place of a list of "
-        f"{'its files. The store keeps the list, and the pin is' if one else 'their files. The store keeps the lists, and their pins are'} the same. "
-        f"git shows a list as deleted lines: commit the lockfile."
+        f"{'its files. The store keeps the list, and the pin is' if one else 'their files. The store keeps the lists, and their pins are'} the same."
+        + ("" if kept_here_only(project_dir) else " git shows a list as deleted lines: commit the lockfile.")
     )
 
 
@@ -2089,6 +2104,29 @@ def _read_pipeline(project_dir: Path) -> tuple[str, dict]:
     return derive_pipeline_id(raw.get("project", {}), project_dir), dependencies
 
 
+def _refuse_an_emptied_manifest(project_dir: Path, locked: Optional[Lock]) -> None:
+    """Stop before a lockfile's pins are let go for a ``chartbook.toml`` that lost what it said: one with nothing in it, or with no ``[project]`` and no ``[dependencies]``.
+
+    A file cut to nothing by an editor or a sync reads as a project that
+    depends on nothing any more. One that says ``[project]`` is taken at
+    its word: a dependency taken out of it lets its pins go.
+
+    :raises LockError: Saying what the lockfile holds, and what to do.
+    """
+    if locked is None:
+        return
+    raw = _read_manifest_file(project_dir)
+    if "project" in raw or "dependencies" in raw or not (locked.has_inputs or (locked.outputs and not raw)):
+        return
+    names = [entry["id"] for entry in locked.dependencies]
+    held = f"pins what this project reads from {_say.a_few(names, 3)}" if names else "locks what this project builds"
+    raise LockError(
+        f"{project_dir / MANIFEST_NAME} {'has nothing in it' if not raw else 'has no [project] and no [dependencies]'}, and {LOCK_FILE} {held}: "
+        f"nothing was changed. Put {MANIFEST_NAME} back as it was, from git or a copy. If the project is to read no other pipeline now, "
+        f"write [project] in it, and `chartbook lock inputs` lets the pins go."
+    )
+
+
 def _dependency_entry(key: str, entry: dict) -> dict:
     """A dependency as the lockfile lists it: no absolute path, no password."""
     extra = {"mode": entry["mode"]} if entry.get("mode") else {}
@@ -2416,7 +2454,9 @@ def _sync_now(
         return read[0]
 
     lock_path = project_dir / LOCK_FILE
-    before, renamed = _under_new_names(read_lock(lock_path) or Lock(root=root), dependencies, only)
+    there_now = read_lock(lock_path)
+    _refuse_an_emptied_manifest(project_dir, there_now)
+    before, renamed = _under_new_names(there_now or Lock(root=root), dependencies, only)
     if before_writing is None:
         before_writing = _refuse_a_cycle(project_dir, root, the_store, git_cache, read, before)
 
@@ -2654,7 +2694,8 @@ def _sync_body(
                 git_cache = default_git_cache()
             report.git.add(key)
             records, listed = _sync_results_only_git(
-                key, entry, was, listed, had_assets, may_move, project_dir, git_cache, store, report, claim_staging
+                key, entry, was, listed, had_assets, may_move, project_dir, git_cache, store, report, claim_staging,
+                found=snapshots_in_store,
             )
             for asset_id, record in sorted(had_labels.items()):
                 report.events.append(
@@ -3260,7 +3301,15 @@ def in_trash_said(store, pipeline: str, commit: str) -> str:
 
 
 def on_its_way(store: Store, pipeline: str, commit: str) -> str:
-    """That a snapshot of the commit pinned is in the store and cannot be read yet, where it is (:class:`chartbook.snapshot.CannotTell`): it is waited for, and not built again. Else empty."""
+    """That a snapshot of the commit pinned is in the store and cannot be read yet, where it is (:class:`chartbook.snapshot.CannotTell`): it is waited for, and not built again. Else empty.
+
+    So is one that a catalog's stores may have, where the settings name the catalog and it is not there.
+    """
+    missing = getattr(store, "missing_catalog", None)
+    if missing is not None:
+        from chartbook.config import catalog_not_there_said
+
+        return snapshot.CannotTell(catalog_not_there_said(missing).rstrip("."))
     said = snapshot.unreadable_newer(store, pipeline, commits={commit[:12]}, holding=True, passes=True) if pipeline and commit else ""
     return snapshot.CannotTell(said) if said else ""
 
@@ -3872,6 +3921,7 @@ def verify(
     lock_path = project_dir / LOCK_FILE
     report = FrozenReport(lockfile=lock_path, dependencies=len(dependencies))
     locked = read_lock(lock_path)
+    _refuse_an_emptied_manifest(project_dir, locked)
     if not dependencies and (locked is None or not locked.has_inputs):
         if note:
             report.noted, report.unrooted = note_other_branches(project_dir, root, store)
@@ -3883,13 +3933,14 @@ def verify(
     store = with_dependencies(project_dir, store)
     if locked is None:
         if dependencies:
+            here_only = kept_here_only(project_dir)
             report.problems.append(
                 FrozenProblem(
                     "",
                     None,
                     f"{lock_path} does not exist, and {MANIFEST_NAME} declares "
                     f"{len(dependencies)} dependenc{'y' if len(dependencies) == 1 else 'ies'}. "
-                    f"Run `chartbook lock inputs{there}` and commit the lockfile.",
+                    + (f"{here_only}. Run `chartbook lock inputs{there}`." if here_only else f"Run `chartbook lock inputs{there}` and commit the lockfile."),
                 )
             )
         return report
@@ -4369,7 +4420,10 @@ def displays_said(gone: Iterable[tuple[str, str]], of: str = "") -> list[str]:
 
 def _taken_by_an_update(entry: dict, declared: dict, store: Store, every: list) -> Optional["snapshot.Snapshot"]:
     """The snapshot ``chartbook lock inputs --update`` would take of a dependency now; None where there is none, or that cannot be told here."""
+    from chartbook.multi_store import refuse_a_missing_catalog
+
     try:
+        refuse_a_missing_catalog(store)
         if declared.get("_resolved_path"):
             return snapshot.newest_for(declared["_resolved_path"], store)[0]
         if not declared.get("_store") or declared.get("rev"):
@@ -5117,6 +5171,10 @@ def _newest_in_store(
         pipeline under another ID, when it is newer than any of this one
         (``under_another_id``, see :func:`_under_another_id`).
     """
+    from chartbook.multi_store import refuse_a_missing_catalog
+
+    if not quiet:  # what is pinned and stays is found by its hash, and takes no newest
+        refuse_a_missing_catalog(store)
     if found is None:
         found, _ = snapshot.readable_snapshots(store)
     every = [t for t in found if t.pipeline == pipeline_id]
@@ -5626,6 +5684,30 @@ def _redrawn_said(which: list[str]) -> str:
     return f"its {' and '.join(which)} file{'s' if len(which) > 1 else ''}, and not its data"
 
 
+def _against_newer(record: dict, theirs: dict, drawn: dict, of_which: str = "the newest snapshot here", at_a_commit: bool = False) -> tuple[str, str]:
+    """What a newer snapshot has of a pinned asset: ``stale``, with why where there is more to say than that it changed, or ``kept``.
+
+    One rule for a pin from the store and for one from git with ``mode =
+    "results"``, so that both are told in the same words.
+
+    :param theirs: The newer snapshot's hashes (:meth:`chartbook.snapshot.Snapshot.content`).
+    :param drawn: The hashes of its display files and previews (``companion_content``).
+    """
+    if not in_lockfile(record):
+        return "kept", ""  # a chart is other bytes in every build: only what code reads is said to have changed
+    name = snapshot.local_name(record)
+    now = theirs.get(name)
+    if now is None:
+        # One the newer snapshot no longer has, or has not built, has changed too: an update would let it go
+        return "stale", (
+            f"{of_which} did not build it" if name in theirs else f"{of_which} {'does not declare' if at_a_commit else 'no longer declares'} it"
+        )
+    if now != record.get("content_hash"):
+        return "stale", ""
+    redrawn = [which for which, part in record_companions(record) if drawn.get(f"{name}#{which}") != part["content_hash"]]
+    return ("stale", _redrawn_said(redrawn)) if redrawn else ("kept", "")
+
+
 def _sync_from_snapshots(
     key: str,
     directory: Optional[Path],
@@ -5817,18 +5899,7 @@ def _sync_from_snapshots(
             elif unsynced := _incomplete(store, record, report.pipelines.get(key)):
                 report.events.append(PinEvent("unsynced", key, record["id"], old=old, new=old, detail=unsynced))
             else:
-                name = snapshot.local_name(record)
-                now = theirs.get(name)
-                # A chart is other bytes in every build: only what code reads is said to have changed. One the
-                # newer snapshot no longer has, or has not built, has changed too: an update would let it go
-                status = "stale" if newer and now != old and in_lockfile(record) else "kept"
-                gone = "" if now is not None or status != "stale" else (
-                    f"{of_which} did not build it" if name in theirs else f"{of_which} {'does not declare' if at_a_commit else 'no longer declares'} it"
-                )
-                if newer and status == "kept" and in_lockfile(record):
-                    redrawn = [which for which, part in record_companions(record) if drawn.get(f"{name}#{which}") != part["content_hash"]]
-                    if redrawn:
-                        status, gone = "stale", _redrawn_said(redrawn)
+                status, gone = _against_newer(record, theirs, drawn, of_which, at_a_commit) if newer else ("kept", "")
                 report.events.append(PinEvent(status, key, record["id"], old=old, new=old, detail=gone))
         for asset_id, record in sorted(had_labels.items()):
             # A label the owner has since moved is stale, like changed data
@@ -6180,7 +6251,7 @@ def _read_claims_from_tree(
     manifest_blobs = read_blobs([MANIFEST_NAME])
     if MANIFEST_NAME not in manifest_blobs:
         raise ValueError(f"{origin} has no readable {MANIFEST_NAME}")
-    raw = tomlfile.loads(tomlfile.text_of(manifest_blobs[MANIFEST_NAME], origin))
+    raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(manifest_blobs[MANIFEST_NAME], origin)))
     if not isinstance(raw, dict):
         raise ValueError(f"{origin}: {MANIFEST_NAME} did not parse to a table")
 
@@ -6235,7 +6306,7 @@ def _read_claims_from_tree(
             blob = inc_blobs.get(rel_path)
             if blob is None:
                 continue
-            parsed = tomlfile.loads(tomlfile.text_of(blob, f"{origin}:{rel_path}"))
+            parsed = with_normal_paths(tomlfile.loads(tomlfile.text_of(blob, f"{origin}:{rel_path}")))
             bad_sections = sorted(k for k in parsed if k not in ENTITY_SECTIONS)
             if bad_sections:
                 raise ValueError(
@@ -6658,8 +6729,19 @@ def _sync_results_only_git(
     store: Store,
     report: PinReport,
     claim_staging: Path,
+    found: Optional[Callable[[], list]] = None,
 ) -> tuple[dict[str, dict], dict]:
-    """Pin a ``git`` dependency declared with ``mode = "results"`` using zero-checkout bare-git blob reads."""
+    """Pin a ``git`` dependency declared with ``mode = "results"`` using zero-checkout bare-git blob reads.
+
+    A pin that stays is told what a newer snapshot in the store changes, in
+    the words of a pin from the store (:func:`_against_newer`). Its
+    repository is not asked, since a pin that stays fetches nothing
+    (:func:`_newer_in_store`): a commit that is in no store is not known of.
+
+    :param found: What lists the snapshots of the store, for a pin in a
+        project: with none, nothing is said of a newer snapshot (a check, or
+        a fill of the store from git, pins nothing).
+    """
     url = local_url(entry["git"], project_dir)
     shown = strip_url_credentials(entry["git"])
     rev = entry.get("rev")
@@ -6753,15 +6835,138 @@ def _sync_results_only_git(
     commit_was = (was or {}).get("location", {}).get("commit")
     # Hashed anew ("rehashed") only at the same commit of the same repository: another is a move
     commit_moved = bool(commit_was and commit != commit_was) or _source_moved(was, listed)
+    said_before = len(report.events)
     records = _pin_claims_from_tree(
         key, merged, file_blobs, outside_claims, had_assets, may_move, store, report, claim_staging, commit_moved
     )
+    if found is not None and commit_was:
+        newer, unpushed = _newer_in_store(key, was, url, rev, commit, git_cache, store, found, just_asked=may_move)
+        taken = newer or unpushed
+        theirs, drawn = (taken.content(), taken.companion_content()) if taken is not None else ({}, {})
+        changed = {}
+        for position, event in enumerate(report.events[said_before:], said_before):
+            record = records.get(event.asset or "")
+            # One that could not be pinned, or whose bytes are lost, has more pressing things said of it
+            if taken is not None and record is not None and record.get("content_hash") and event.status in ("kept", "restored", "moved", "redrawn", "rehashed", "pinned"):
+                status, why = _against_newer(record, theirs, drawn)
+                if status == "stale":
+                    changed[position] = why
+        if newer is not None:
+            for position, why in changed.items():
+                if report.events[position].status == "kept":
+                    report.events[position] = dataclasses.replace(report.events[position], status="stale", detail=why)
+        elif unpushed is not None and changed:
+            # No line that moves the pin: the repository was asked since, and an update would find nothing there
+            report.events.append(PinEvent("behind", key, detail=(
+                f"the store has a newer snapshot of it, at {unpushed.commit[:7]}, and its repository did not have that commit when it was "
+                f"last asked. Once its owner pushes it, an update moves the pin"
+            )))
     if raw is not None and (fetched_now or records != had_assets):
         of_clone = _derive_pipeline_id_from_raw(raw, entry, project_dir, key)
         listed = {k: v for k, v in listed.items() if k != "pinned_from"}
         if of_clone:
             listed["pinned_from"] = of_clone
     return records, listed
+
+
+def _newer_in_store(
+    key: str, was: Optional[dict], url: str, rev: Optional[str], commit: str, git_cache: GitCache, store: Store, found: Callable[[], list],
+    just_asked: bool = False,
+) -> tuple[Optional["snapshot.Snapshot"], Optional["snapshot.Snapshot"]]:
+    """The newest snapshot the store holds of a ``mode = "results"`` dependency pinned from git that an update would move its pin to.
+
+    Nothing is fetched. The store says which snapshots there are, and the
+    repository's clone in the git cache says how their commits stand to
+    *commit*, the one pinned. Each snapshot is asked about, the newest
+    first, and passed over where it is no news to this pin:
+
+    - one of another repository that gives itself the same ID
+      (:func:`_newest_in_store`);
+    - one of the commit pinned or of an earlier one, or one made before the
+      pinned commit was;
+    - one of a commit on another branch than the pin follows, as the clone
+      has them: an update would not move to it.
+
+    One of a commit the clone lacks is news until the repository is asked
+    again. Where it was asked since the snapshot was made, and still lacks
+    the commit, an update finds nothing: that snapshot is given apart, for
+    the pin to say so.
+
+    :param rev: The branch the pin follows, None for the default one. A tag
+        or a commit is a version somebody chose, and nothing is newer than it.
+    :param just_asked: Whether the repository was fetched for this very pin.
+    :returns: The snapshot an update would move to, or would ask for; and
+        the newest whose commit the repository did not have when last asked.
+    """
+    from chartbook.gitcache import _FULL_COMMIT, DEFAULT_REF
+
+    nothing = None, None
+    if not _FULL_COMMIT.match(commit):
+        return nothing  # only a full commit hash reaches git
+    environment = {k: v for k, v in os.environ.items() if k not in _GIT_LOCATION_VARIABLES}
+    clone = git_cache.repo_path(url)
+
+    def ask(*arguments: str) -> Optional[str]:
+        """What git says of the clone; None where it says no."""
+        try:
+            done = subprocess.run(
+                [*_GIT, f"--git-dir={clone}", *arguments],
+                capture_output=True, text=True, timeout=60, env={**environment, "GIT_OPTIONAL_LOCKS": "0"}, encoding="utf-8", errors="replace",
+            )
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    repository = strip_url_credentials(url)
+    location = (was or {}).get("location") or {}
+    # Told by its address, which tells it from a fork; a repository on this disk has none, and is told by its first commit
+    named = bool(repository_key(repository))
+    tip = committed = first = None
+    asked = 0.0
+    unpushed = None
+    passed: set = set()
+    try:
+        every = found()
+        pipeline = (was or {}).get("pinned_from") or key
+        while True:
+            left = [one for one in every if one.commit not in passed]
+            if not any(one.pipeline == pipeline for one in left):
+                return None, unpushed
+            if first is None:
+                first = location.get("first_commit") or _first_commit_of(git_cache, url, commit)
+            newest, _, _ = _newest_in_store(
+                pipeline, None, store, repository, found=left, first_commit=None if named else first or None, named=named, quiet=True,
+            )
+            if newest is None:
+                return None, unpushed
+            passed.add(newest.commit)
+            if not _FULL_COMMIT.match(newest.commit) or newest.commit == commit:
+                continue
+            if tip is None:
+                follows = f"refs/heads/{rev}" if rev else DEFAULT_REF
+                if rev and ask("rev-parse", "--verify", "--quiet", f"refs/tags/{rev}") is not None:
+                    return nothing
+                tip = ask("rev-parse", "--verify", "--quiet", f"{follows}^{{commit}}")
+                dated = ask("show", "-s", "--format=%ct", commit)
+                if not tip or not dated:
+                    return nothing
+                committed = int(dated)
+                # git writes this file on each fetch, and leaves it empty where the fetch failed
+                head = clone / "FETCH_HEAD"
+                asked = head.stat().st_mtime if head.is_file() and head.stat().st_size else 0.0
+            made = snapshot._made_at(newest).timestamp()
+            if made <= committed:
+                return None, unpushed
+            if ask("cat-file", "-e", f"{newest.commit}^{{commit}}") is None:
+                if not just_asked and made > asked:
+                    return newest, None
+                unpushed = unpushed or newest
+            elif ask("merge-base", "--is-ancestor", newest.commit, commit) is None and ask("merge-base", "--is-ancestor", newest.commit, tip) is not None:
+                return newest, None
+    except StoreNotAvailableError:
+        raise  # as for a pin from the store: what it has is not known, and that is said
+    except (StoreError, snapshot.SnapshotError, OSError, ValueError, AttributeError, TypeError):
+        return nothing
 
 
 def _results_paths(parsed: object) -> tuple[set[str], bool]:
@@ -6848,7 +7053,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
             continue
         read_here.add(rel)
         try:
-            found, declares = _results_paths(tomlfile.read(wf))
+            found, declares = _results_paths(with_normal_paths(tomlfile.read(wf)))
         except (OSError, ValueError):
             unread.add(rel)
             continue
@@ -6871,7 +7076,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
                 )
                 for rel_p, blob in head_blobs.items():
                     try:
-                        found, declares = _results_paths(tomlfile.loads(tomlfile.text_of(blob, rel_p)))
+                        found, declares = _results_paths(with_normal_paths(tomlfile.loads(tomlfile.text_of(blob, rel_p))))
                     except ValueError:
                         unread.add(rel_p)
                         continue
@@ -6886,7 +7091,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
         elif rel not in read_here and rel.endswith(".toml") and any(_posix_glob_match(rel, g) for g in include_globs):
             # An included manifest the merged read did not reach (it refused the manifest): read alone
             try:
-                if _results_paths(tomlfile.read(dep_dir / rel))[1]:
+                if _results_paths(with_normal_paths(tomlfile.read(dep_dir / rel)))[1]:
                     dirty.append(rel)
             except FileNotFoundError:
                 continue  # deleted: what HEAD had of it is read above
@@ -6909,7 +7114,7 @@ def _safe_read_head_raw(code: snapshot.Code) -> Optional[dict]:
         blobs = read_blobs_in_repo(code.top, code.commit, [MANIFEST_NAME], subdirectory=code.subdirectory)
         if MANIFEST_NAME not in blobs:
             return None
-        return tomlfile.loads(tomlfile.text_of(blobs[MANIFEST_NAME], MANIFEST_NAME))
+        return with_normal_paths(tomlfile.loads(tomlfile.text_of(blobs[MANIFEST_NAME], MANIFEST_NAME)))
     except (GitError, OSError, ValueError):
         return None
 
@@ -9280,7 +9485,7 @@ def _output_manifest(project_dir: Path, manifest: Optional[dict] = None) -> tupl
                 f"{source} is a catalog. A catalog has no output dataframes to lock; "
                 f"run this in a pipeline directory."
             )
-        manifest = load_manifest(project_dir)
+        manifest = load_manifest(project_dir, raw)
     root = manifest.get("project", {}).get("id") or derive_pipeline_id(manifest.get("project", {}), project_dir)
     return root, manifest
 
@@ -9295,7 +9500,7 @@ def _effective_require_outputs(manifest: dict, require_outputs: Optional[bool], 
     if require_outputs is not None:
         return bool(require_outputs)
     policy = manifest.get("policy") or {}
-    if project_dir is not None and "policy" not in _read_manifest_file(project_dir) and not _is_a_clone(project_dir):
+    if project_dir is not None and not manifest.get("_policy_declared", "policy" in manifest) and not _is_a_clone(project_dir):
         from chartbook.check import read_policy
         from chartbook.config import get_default_catalog_path
 

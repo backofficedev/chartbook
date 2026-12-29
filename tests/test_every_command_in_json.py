@@ -159,6 +159,7 @@ LINES = [
     does("tables show table/fit"), refused("tables show table/nothing"),
     does("tables get table/fit#ols/beta"), refused("tables get table/fit#nothing"),
     does("claims check-tex paper.tex"), refused("claims check-tex nothing.tex", 2),
+    does("claims unlinked"), does("claims unlinked paper.tex --all"), refused("claims unlinked nothing.md", 2), refused("claims unlinked", folder="wrong"),
     does("audit"), does("audit --impact dataframe/copy"), refused("audit claim/nothing"),
     does("audit --impact acme/up:dataframe/returns", folder="empty"), refused("audit --impact dataframe/returns", folder="empty"),
     does("claims audit"), does("claims audit --impact dataframe/copy"), refused("claims audit claim/nothing"),

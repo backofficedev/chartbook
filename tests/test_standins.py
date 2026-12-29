@@ -271,7 +271,7 @@ class TestTheSourceChangedItsPast:
         assert result.exit_code == 1
         assert (
             f"acme/rates: your build of {_said(built)}, does not match the pin\n"
-            f"  treasury: the rows of 2025-12-01 to 2025-12-31 differ\n"
+            f"  treasury: some rows between 2025-12-01 and 2025-12-31 differ\n"
             f"  To read your build instead: chartbook lock inputs --update acme/rates\n" in result.output
         )
         assert "1 problem" in result.output and "does not have it" not in result.output
@@ -280,7 +280,7 @@ class TestTheSourceChangedItsPast:
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
         assert result.exit_code == 1
         assert "acme/rates: 2 already pinned, 1 not met by your own build" in result.output
-        assert "  differs: treasury: the rows of 2025-12-01 to 2025-12-31 differ" in result.output
+        assert "  differs: treasury: some rows between 2025-12-01 and 2025-12-31 differ" in result.output
         assert (
             f"  Your build of {_said(built)}, does not match the pin. To read your build instead: "
             f"chartbook lock inputs --update acme/rates" in result.output
@@ -288,7 +288,7 @@ class TestTheSourceChangedItsPast:
 
     def test_lineage_says_it_in_one_gap(self, report, built, student):
         (gap,) = snapshot.lineage_gaps(report, student)
-        assert gap.startswith(f"acme/rates: your build of {_said(built)}, does not match the pin; treasury: the rows of ")
+        assert gap.startswith(f"acme/rates: your build of {_said(built)}, does not match the pin; treasury: some rows between ")
         assert gap.endswith("To read your build instead: chartbook lock inputs --update acme/rates") and "\n" not in gap
 
     def test_a_read_stops_with_the_period(self, report, built, student):
@@ -296,7 +296,7 @@ class TestTheSourceChangedItsPast:
             assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "differs"
         said = str(raised.value)
-        assert f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: the rows of 2025-12-01 to 2025-12-31 differ" in said
+        assert f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: some rows between 2025-12-01 and 2025-12-31 differ" in said
         assert "`chartbook lock inputs --update acme/rates`" in said
 
     def test_update_reads_your_build(self, report, built, student):
@@ -311,7 +311,7 @@ class TestOtherDifferences:
         late = pl.DataFrame({"ds": [date(2025, 12, 5)], "unique_id": ["T9"], "y": [1.0]}, schema=_yields(1).schema)
         _rebuild(rates, student, pl.concat([_yields(48), late]))
         (problem,) = lock.verify(report, student).problems
-        assert "treasury: the rows of 2025-12-01 to 2025-12-31 differ" in problem.message
+        assert "treasury: some rows between 2025-12-01 and 2025-12-31 differ" in problem.message
 
     def test_a_row_on_a_day_the_pin_did_not_have(self, report, rates, student, work, monkeypatch):
         """Between two of its periods: in no period, and so a row the pin did not have."""
@@ -363,7 +363,7 @@ class TestOtherDifferences:
         (rates / "_output" / "curve.html").write_bytes(b"<html>the student's</html>")
         snapshot.make(rates, store=student)
         (problem,) = lock.verify(report, student).problems
-        assert "treasury: the rows of 2025-12-01 to 2025-12-31 and 2026-01-01 to 2026-01-09 differ" in problem.message
+        assert "treasury: some rows between 2025-12-01 and 2025-12-31 and between 2026-01-01 and 2026-01-09 differ" in problem.message
         assert "treasury: has the column pandas makes of an index with no name (__index_level_0__)" in problem.message
         assert "to_parquet(index=False)" in problem.message and "reset_index()" in problem.message
         # `chartbook lock inputs` and a read say it too
@@ -513,8 +513,8 @@ class TestAStandInIsWholeOrNotAtAll:
             resolve_module.resolve("acme/rates:codes", start_dirs=[report])
         assert raised.value.reason == "differs"
         assert (
-            f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: treasury: the rows of "
-            f"2025-12-01 to 2025-12-31 differ. To read your build instead: `chartbook lock inputs --update acme/rates`" in str(raised.value)
+            f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: treasury: some rows between "
+            f"2025-12-01 and 2025-12-31 differ. To read your build instead: `chartbook lock inputs --update acme/rates`" in str(raised.value)
         )
         assert "read from your own build" not in capsys.readouterr().err
 
@@ -953,8 +953,8 @@ class TestWhatTheSecondReviewFound:
         said = str(raised.value)
         assert "'acme/rates:chart/curve' is not in " in said and "a chart is drawn anew by every build" in said
         assert (
-            f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: treasury: the rows of "
-            f"2025-12-01 to 2025-12-31 differ. To read your build instead: `chartbook lock inputs --update acme/rates`" in said
+            f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: treasury: some rows between "
+            f"2025-12-01 and 2025-12-31 differ. To read your build instead: `chartbook lock inputs --update acme/rates`" in said
         )
         result = CliRunner().invoke(main, ["path", "acme/rates:chart/curve", "--project-dir", str(report)])
         assert result.exit_code == 1

@@ -40,6 +40,7 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 ## Key CLI Commands
 
 ```bash
+# A command of a project may be typed in any folder inside it: it finds the project above, and says which. --project-dir FOLDER is that folder and no other
 chartbook init              # Scaffold new project from the cookiecutter template
 chartbook init --git        # ...and git init + initial commit
 chartbook init --github     # ...and create a private GitHub repo with gh, then push (--public to override)
@@ -57,12 +58,16 @@ chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken pa
 # each of result.problems with a `fault` has `file`, `line`, `position`, `cited` (the text as written) and `expected` (the stored value
 # written the same way: `61 bps`, `4.37\%`, `March 31, 2026`). Put `expected` for `cited` at each place (from the right on a line),
 # READ every sentence you changed (a slope that changed sign needs new words; ChartBook rewrites none), and run the check again.
-# `expected` is null where no number would be right: `fault` and the message say why
+# `expected` is null where no number would be right: `fault` and the message say why.
+# No check reads a number typed without a link (in a title, a caption): `chartbook claims unlinked`, before you correct the linked ones and again
+# after, lists those beside a cited value. One that `differs from` it is an old copy or another quantity: read its sentence, then correct and link it, or leave it
 # A number is checked only where its link names a value: `[4.26%](#key)` in a claim's own body, `[4.26%](cb:claim/NAME#KEY)` in a note or
 # notebook, `[4.26%](cb:PIPELINE:claim/NAME#KEY)` for a dependency's (in a claim's body too). A link that reads as one and is none fails,
-# with the form to write: `[9.9%](year_ago)` (no #), `[9.9%](claim/growth#latest)` (no cb:), `[8.8%](#latest)` in a note.
+# with the form to write: `[9.9%](year_ago)` (no #), `[9.9%](claim/growth#latest)` (no cb:), `[8.8%](#latest)` in a note,
+# `[9.9%](cb:claim/growth)` (a whole claim, no #KEY). `<a href="cb:claim/NAME#KEY">4.26%</a>` is checked as the Markdown link is.
 # A new claim: write its sentence with placeholders, `[0.0%](#key)` and `[January 1, 2000](#as_of)`; after the first `chartbook run`,
 # `chartbook run --check` says the value to write for each. A round figure takes a tolerance: `[2,300](#jobs?tol=50)` for 2344.
+# A page that cannot be read (a notebook cut short, a note that is no UTF-8 text) fails `run --check` and `audit`.
 chartbook trust             # Say this folder's pipeline is yours to build (at a terminal, the first `run` or `docs build` asks instead: y trusts, Enter stops; `docs build` also offers r, which renders without its code). Until then `docs` renders it as a store build (no query run, nothing read from outside the folder, a warning) and `run` REFUSES to run its script. A project `chartbook init` made is trusted already; CI trusts its checkout; CHARTBOOK_TRUST=all trusts every folder
 chartbook trust --render    # ...to render only: queries run and files it names are read, no build script
 chartbook path dataframe/<name>  # Print the path chartbook.toml declares for a dataframe (the kind is always named)
@@ -134,16 +139,23 @@ chartbook claims write <name> --set k=v      # Atomically write a claim's TOML d
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH). LaTeX source only: a Word file or
                                              # PDF is refused; a file with no \cbcheck answers "nothing was checked" (exit 1 when you named it,
                                              # 0 for tex_files); \cbchek and other near-miss macros fail
+chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
+                                             # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link
+# A git-tracked .tex file that uses \cbcheck or \cbval must be in [project] tex_files or be read in by one of them (\input): else
+# `chartbook run --check`, `run` and `audit` fail with the tex_files line to write, since its numbers are not checked. Sections that a
+# build puts together into a file the paper reads in are checked in that file, and need not be listed
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
 chartbook ls tables         # Every pipeline's tables; this project's own first (`no data`: a file to show, with no value to cite)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
 chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
 chartbook audit [KIND/NAME]                  # Audit any asset (table/x, claim/y, ...) or every claim and table; exits 1 where it prints FAILED
+                                             # `chartbook run` exits 0 beside reviews out of date or a review rule not met, and says so in one line after `Built` (`2 reviews are out of date, and 1 review rule is not met. To see which:`, then `chartbook audit`); `run --json` has reviews_out_of_date_count and review_rules_not_met_count in each of `ran`
 chartbook audit --impact REF                 # What rests on REF: this project's assets and its paper's citations, then the assets of the catalog's other pipelines, by the newest snapshot of each (no newer, and no paper of theirs). Type it in the project that makes REF before changing it; outside any project, `--impact PIPELINE:KIND/NAME` answers from the catalog alone
 chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
-chartbook review add <asset> --verdict approved  # Append a hash-bound [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH); the reviewer is git's user.name unless --set reviewer=NAME
+chartbook review add <asset> --verdict approved  # Append a hash-bound [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH); the reviewer is git's user.name unless --set reviewer=NAME, the date is now unless --set reviewed_at=2026-12-01 (an ISO date or time)
 chartbook review ls                          # Each asset with how its reviews stand: ✓ they hold, ! one is out of date or no approval, · not reviewed
+                                             # An approval begins with an approving word and has nothing that negates or qualifies it: `Approved: all good` is one, `approved in principle` and `checked and wrong` are none, and both commands say so once
                                              # value: stale when a number moves; definition: stands through a data refresh, stale when a word, a link's key or depends_on changes
                                              # a value review of a model is of its scores too (metrics_path): scored again, it is out of date and the audit says which score
 chartbook get-docs <pipeline>                # A pipeline's README
@@ -189,7 +201,7 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 - Every kind of asset takes `depends_on` (what it was made from; each reference names its kind: `["dataframe/yields", "chart/curve", "dep:dataframe/x"]`), `publish = false` (left out of `chartbook publish` and shared catalogs, still snapshotted), `verified_by`, `keep = true`, `lock = true` (downstream pin), `lock_output` (`true`/`false` on file-backed assets, `"bytes"` on dataframes only; disallowed on claims/tables — own output lock in `chartbook.lock`; only dataframes are locked without it, and `lock = true` does not lock an output), `name`, `description`, `tags`. The pre-0.7.0 keys `dataframe` (charts), `trained_on` (models), `inputs` (dataframes), `derived_from` (claims) and `publishable` (notebooks) are refused with the line to write; `chartbook upgrade` shows every change for the whole manifest (a v1 one too) and `chartbook upgrade --write` makes them, comments kept
 - `[models]`: Trained models (`path`, `depends_on`, `metrics_path`, a write-up), with `[models.<id>.aliases]` for labelled versions
 - `[files]`: Files that are not tables, whatever is inside (gzipped JSON lines, text, HTML, PDFs, images, arrays, a SQLite file, a vendor's zip): `path` (a file, a folder or a glob) and a dataframe's governance fields (`description`, a write-up, `sources`, `providers`, `license`, `restrictions`, `tags`, `keep`). Addressed `file/<name>`. One file that is a document (`.pdf`, `.docx`, `.xlsx`, `.pptx`; up to 40 MB) is copied into a React site and opened or downloaded from its page; a folder, a glob or any other type is listed and never copied.
-- `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "results"` to pin committed plain-text claims and tables with data directly from a bare git repo or store without running upstream builds or reading restricted data (`mode = "claims"`, its old name, is refused)
+- `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "results"` to pin committed plain-text claims and tables with data directly from a bare git repo or store without running upstream builds or reading restricted data (`mode = "claims"`, its old name, is refused). `run` and `lock inputs` say `changed upstream` of it only where a store has a newer snapshot; they never ask the network
 - `[sources]`: Named database connections (DuckDB; Databricks, experimental) that a dataframe's `table` or `query` is read from
 - `[charts]`: Chart definitions with metadata
 - `[dataframes]`: Data source definitions with governance info and optional `[dataframes.<id>.series.<col>]` dimensional units
@@ -291,7 +303,7 @@ last = data.as_of("fed_yield_curve:treasury_rates")           # the pin's last d
 # (`git checkout <commit>`, `chartbook run --snapshot` there). That build STANDS IN, for the
 # dependency whole, when it holds the pinned rows of every dataframe (and the same file of every
 # model); new rows after the pin's last date are fine, a revised old value is not
-# ("the rows of 2024-01-02 to 2024-12-31 differ"; `chartbook lock inputs --update <dep>` pins your build).
+# ("some rows between 2024-01-02 and 2024-12-31 differ"; `chartbook lock inputs --update <dep>` pins your build).
 # Then data.load()/data.sql() give the PINNED rows (nothing after data.as_of); data.path() is
 # the file as it is, newer rows and all. A store that HAS the pinned snapshot (a shared store)
 # has the pin itself: a missing file of it is lost or still syncing, and nothing stands in. For this the upstream declares date_col on each

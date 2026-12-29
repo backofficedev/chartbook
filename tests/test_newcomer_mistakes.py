@@ -490,3 +490,80 @@ class TestAPathThatIsEmpty:
             assert said.exit_code == 2 and "it is empty, and a path belongs here" in said.output, said.output
             assert "Errno" not in said.output
         assert sorted(p.name for p in tmp_path.rglob("*")) == before
+
+
+class TestAProjectTableCalledPipeline:
+    """``[pipeline]`` with an ``id`` and a ``name``, by a guess: it was "the old v1 format", and ``chartbook upgrade`` showed both lines going."""
+
+    GUESSED = '# my study\n[pipeline] # the project\nid = "acme/study"\nname = "A study" # its name\ndescription = "Words"\n\n[dataframes.few]\npath = "few.csv"\n'
+
+    def test_it_is_told_what_the_table_is_called_and_upgrade_renames_it(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "chartbook.toml").write_text(self.GUESSED, encoding="utf-8", newline="\n")
+        ended = CliRunner().invoke(main, ["run", "--check"])
+        assert ended.exit_code == 1 and "is called [project]" in ended.output and "v1" not in ended.output, ended.output
+        assert ended.output.rstrip().endswith("\n  chartbook upgrade")
+        assert CliRunner().invoke(main, ["upgrade", "--write"]).exit_code == 0
+        # Every key and comment is where it was, under the table's name
+        assert (tmp_path / "chartbook.toml").read_text(encoding="utf-8") == self.GUESSED.replace("[pipeline]", "[project]")
+        project = load_manifest(tmp_path)["project"]
+        assert (project["id"], project["name"], project["description"]) == ("acme/study", "A study", "Words")
+
+    @pytest.mark.parametrize("within", ["\n[pipeline.scripts]\nbuild = 'true'\n", "\n[[pipeline.people]]\nname = 'Ann'\n\n[pipeline.people.at]\nx = 1\n"])
+    @pytest.mark.parametrize("before_the_data", [True, False])
+    def test_a_table_inside_it_is_renamed_with_it(self, tmp_path, monkeypatch, within, before_the_data):
+        """Found by a review: ``[pipeline.scripts]`` kept its heading, so the upgraded file was refused as of format v1, and a second upgrade was a traceback."""
+        monkeypatch.chdir(tmp_path)
+        guessed = self.GUESSED.replace("\n[dataframes.few]", within + "\n[dataframes.few]") if before_the_data else self.GUESSED + within
+        (tmp_path / "chartbook.toml").write_text(guessed, encoding="utf-8", newline="\n")
+        assert CliRunner().invoke(main, ["upgrade", "--write"], catch_exceptions=False).exit_code == 0
+        assert (tmp_path / "chartbook.toml").read_text(encoding="utf-8") == guessed.replace("[pipeline", "[project")
+        assert "Nothing to change" in CliRunner().invoke(main, ["upgrade"], catch_exceptions=False).output
+
+    def test_one_beside_a_project_is_said_to_be_and_no_upgrade_is_named(self, tmp_path, monkeypatch):
+        """Found by a review: with both tables the file was "the old v1 format", and the `chartbook upgrade` it said to type was a traceback."""
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "chartbook.toml").write_text(self.GUESSED + '\n[project]\nname = "Mine"\n', encoding="utf-8", newline="\n")
+        for typed in (["run", "--check"], ["upgrade"], ["upgrade", "--write"]):
+            ended = CliRunner().invoke(main, typed)
+            assert ended.exit_code == 1 and isinstance(ended.exception, SystemExit), ended.output
+            assert "has a [project] table and [pipeline] too." in " ".join(ended.output.split()) and "v1" not in ended.output, ended.output
+            assert "chartbook upgrade" not in ended.output
+
+    def test_upgrade_of_a_v1_file_names_the_id_and_the_name_that_it_leaves_out(self, tmp_path, monkeypatch):
+        """v1's ``[pipeline] id`` was a short code, and the ID comes from the folder now: said, and no longer only in the diff."""
+        monkeypatch.chdir(tmp_path)
+        v1 = '[pipeline]\nid = "EX"\nname = "Other"\npipeline_name = "Example"\n\n[site]\ntitle = "Example"\n'
+        (tmp_path / "chartbook.toml").write_text(v1, encoding="utf-8", newline="\n")
+        assert "old v1 format" in CliRunner().invoke(main, ["run", "--check"]).output
+        said = CliRunner().invoke(main, ["upgrade"]).output
+        left = said[said.index("Left for you to do by hand:"):]
+        assert "[pipeline] id 'EX' was dropped" in left and "[pipeline] name 'Other' was dropped for 'Example'" in left, said
+        # A [pipeline] with none of v1's own keys, over an asset that has one: the file is v1's all the same
+        guessed = self.GUESSED.replace('path = "few.csv"', 'path_to_parquet_data = "few.csv"')
+        (tmp_path / "chartbook.toml").write_text(guessed, encoding="utf-8", newline="\n")
+        assert "old v1 format" in CliRunner().invoke(main, ["run", "--check"]).output
+        said = CliRunner().invoke(main, ["upgrade"]).output
+        assert '+path = "few.csv"' in said and "[pipeline] id 'acme/study' was dropped" in said, said
+        # A name that v1 gave no other of is the project's name
+        (tmp_path / "chartbook.toml").write_text(v1.replace('pipeline_name = "Example"\n', "").replace('title = "Example"', 'author = "Ann"'), encoding="utf-8", newline="\n")
+        said = CliRunner().invoke(main, ["upgrade"]).output
+        assert '\n name = "Other"\n' in said and "name 'Other' was dropped" not in said, said
+
+
+def test_a_file_that_is_not_there_is_named_from_the_project_and_the_readme_as_the_default(tmp_path, monkeypatch):
+    """``[project] readme: file not found: /Users/.../README.md``, of a readme nobody declared, beside ``not built yet: gone.pdf``."""
+    monkeypatch.chdir(tmp_path)
+    toml = '[project]\nid = "acme/p"\n\n[notes.n]\npath = "words/nope.md"\n\n[files.f]\npath = "gone.pdf"\n\n[dataframes.d]\npath = "d.csv"\ndocs_path = "d.md"\n\n[dataframes.d.series.a]\ndocs_path = "a.md"\n'
+    (tmp_path / "chartbook.toml").write_text(toml, encoding="utf-8", newline="\n")
+    (tmp_path / "d.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["run", "--check"]).output
+    assert "[notes.n] path: file not found: words/nope.md\n" in said, said
+    assert "[project] readme: file not found: README.md (the default: [project] readme names no other)\n" in said
+    assert "[dataframes.d] docs_path: file not found: d.md\n" in said
+    assert "[dataframes.d.series.a] docs_path: file not found: a.md\n" in said
+    assert "[files.f] path: not built yet: gone.pdf\n" in said
+    assert str(tmp_path) not in said and str(tmp_path.resolve()) not in said
+    # One that is declared is named as it is declared, and is no default
+    (tmp_path / "chartbook.toml").write_text(toml.replace('id = "acme/p"', 'id = "acme/p"\nreadme = "docs/ABOUT.md"'), encoding="utf-8", newline="\n")
+    assert "[project] readme: file not found: docs/ABOUT.md\n" in CliRunner().invoke(main, ["run", "--check"]).output

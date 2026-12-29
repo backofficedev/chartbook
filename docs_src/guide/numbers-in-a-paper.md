@@ -65,26 +65,30 @@ Write them in, as after a refresh below, and run again.
 
 ### A link that only looks like one fails
 
-A number is checked only where its link names a value. A link that reads as a reference and is none was passed over in silence, and now fails with the form to write:
+A number is checked only where its link names a value. A link that reads as a reference and is none was passed over in silence, and so was a number linked to a whole claim. Both now fail, with the form to write:
 
 | Where | Written | To write |
 |---|---|---|
 | a claim's body | `[4.31%](ten_year)`: the key, with no `#` | `[4.31%](#ten_year)` |
 | a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| anywhere | `[4.31%](cb:claim/forecast_band)`: the claim, and none of its values | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| a `.tex` file that git tracks | `\cbcheck{4.31\%}{claim/forecast_band\#ten_year}`, in a file that is not in `tex_files` and that no file there reads in | `tex_files = ["paper/outlook.tex"]` under `[project]` in `chartbook.toml` (step 4 below) |
 
 ```console
 $ chartbook run --check
 notes/outlook.md:5: [9.9%](claim/growth#latest): this reads as a reference, and without cb: it is no link to one: nothing is checked. Write [9.9%](cb:claim/growth#latest).
 ```
 
-A link to a file that is there, to a heading of the page (`[Growth](#growth)`), to a web address or a footnote is left alone. A name mistyped, `cb:claim/grwoth#latest`, is one problem, and names the claim you may have meant.
+A link to a file that is there, to a heading of the page (`[Growth](#growth)`), to a web address or a footnote is left alone. A name mistyped, `cb:claim/grwoth#latest`, is one problem, and names the claim you may have meant. Words linked to a whole claim, `[the forecast](cb:claim/forecast_band)`, are a reference to it, and pass.
+
+A link written in HTML, `<a href="cb:claim/forecast_band#ten_year">4.31%</a>`, is read as the Markdown link is: checked against the stored value, and refused where the Markdown link would be.
 
 A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.
 
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
 
-Every command names a stale number the same way, by the file and the line it is on: `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`. The message gives the stored value rounded as you wrote it (`expected`), the value in full where that says more (`exact`), and the value as it is stored where its unit is another (`stored 0.6073 pp` of a slope written in bps).
+Every command names a stale number the same way, by the file and the line it is on: `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`. They list them in one order: `chartbook.toml`, then the notes and pages, then the paper. The message gives the stored value rounded as you wrote it (`expected`), the value in full where that says more (`exact`), and the value as it is stored where its unit is another (`stored 0.6073 pp` of a slope written in bps).
 
 ### After a refresh: bring the numbers up to date
 
@@ -101,9 +105,30 @@ A refresh of the data can move dozens of numbers at once. `chartbook run --check
 
 1. Put `expected` in place of `cited` at each `file`, `line` and `position`. On a line with several, start from the right.
 2. Read every sentence you changed. A slope that changed sign, or a forecast that no longer beats its benchmark, needs new words, and no check reads words.
-3. Run `chartbook run --check` again.
+3. Look for the copies you typed without a link, in a title or a caption, which no check reads: `chartbook claims unlinked`, below.
+4. Run `chartbook run --check` again.
 
 `expected` is null where no number would be right: a unit that cannot be converted, a key that is not there. `fault` says which, and the message says what to do. `chartbook claims check-tex --json` and `chartbook audit --json` give the same fields.
+
+### Numbers you typed without a link
+
+A number is checked only where it is linked. Type it again without the link, in a section title or a caption, and the next refresh leaves it as it was while the linked one is corrected. `chartbook claims unlinked` lists such numbers in the claims' text, the notes and pages, and the paper of `tex_files`:
+
+```console
+$ chartbook claims unlinked
+chartbook.toml:13: [claims.curve_slope] body: 95.2 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 13)
+notes/outlook.md:47: 4.26%: matches claim/curve_slope#ten_year, now 4.2631 pct (linked on line 12)
+paper/main.tex:40: 95.2 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 46)
+paper/main.tex:63: 92 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 80)
+...
+
+11 numbers typed without a link beside a cited value: 4 differ from it (4 files read, 30 cited numbers).
+Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.
+```
+
+After a refresh, read the lines that say `differs from` first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is: only you can tell the two apart, so this is a report, it exits 0, and no other command repeats it.
+
+A number is listed when it is written as a citation in the same file is (anywhere in the paper, for LaTeX), or has the same unit and is within 5% of the stored value. Run it before you correct the linked numbers as well: a copy is then still written as its citation is, and is listed however far the value has moved. After the correction, a copy more than 5% away is only in `chartbook claims unlinked --all`, which lists every number typed with a unit or decimals and no link. Name files to read only those: `chartbook claims unlinked paper/main.tex`.
 
 `chartbook snapshot` looks too, and warns: a pipeline with no build script, or one built another way and snapshotted with `--as-is`, never passes `chartbook run`. Each way of writing a number, and what the check makes of it, is in {doc}`../reference/claims-and-tables`.
 
@@ -161,6 +186,16 @@ When a paper cites results from another pipeline whose underlying data you do no
 
 `chartbook lock inputs` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
 
+A pin stays where it is until you move it. Where a store of yours has a snapshot of that pipeline which is newer than the commit pinned, `chartbook run` and `chartbook lock inputs` say what changed and the line that moves the pin:
+
+```text
+backofficedev/us_treasury_curve: 3 already pinned, 1 changed upstream (claim/curve_at_end)
+To move the pins to what is newest:
+  chartbook lock inputs --update
+```
+
+Only the store is asked, never the network. A commit pushed upstream that is in no store of yours is not known of until you type `chartbook lock inputs --update`. A snapshot whose commit its owner has not pushed cannot be moved to yet, and the update says so. A dependency with a `rev` that is a tag or a commit is told nothing, since that version was chosen.
+
 A number of that pipeline is linked with `cb:`, the pipeline's name and the claim, in a note, a notebook's Markdown and a claim's body alike:
 
 ```markdown
@@ -192,6 +227,26 @@ Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and 
 $ chartbook claims check-tex
 OK: 54 \cbcheck citations verified.
 ```
+
+A `.tex` file that git tracks and that uses `\cbcheck`, `\cbval`, `\cbtable` or `\cbchart` has to be one of `tex_files`, or be read in by one. Otherwise nothing checks its numbers, and they would look checked. So `chartbook run --check`, `chartbook run` and `chartbook audit` fail on it, once for the file, with the line to write, and `chartbook snapshot` warns of it:
+
+```console
+$ chartbook run --check
+paper/outlook.tex:3: 2 \cbcheck citations here are not checked: the file is not in tex_files, and no file there reads it in. To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex"]
+```
+
+A paper may be put together by the build: git tracks `sections/intro.tex` and others, the build writes `_output/sections_01.tex` of them, and `paper/main.tex` reads that in. The sections need not be in `tex_files`. A citation of theirs that is also in a file that is read, the same macro with the same number and the same reference, is checked there. A section the build leaves out is said, once the build has run.
+
+In a clone that is not built yet, the files that the build writes are not there. That is a note and no failure, and until then no other `.tex` file fails for being outside `tex_files`:
+
+```console
+$ chartbook run --check
+Warning: paper/main.tex reads in 6 files that git ignores and the build has not written yet, so their citations are unchecked: _output/sections_01.tex, _output/sections_02.tex, _output/t1.tex, _output/t2.tex and 2 more.
+To build:
+  chartbook run
+```
+
+To keep an old draft out of the check, do not track it in git, or take the macros out of it. A macro in a comment or in a `\newcommand` is no use of it, and the file `chartbook export tex` writes is passed over. A project that is not in git is checked as far as `tex_files` reaches, as before.
 
 The check also fails where `paper/chartbook-values.tex` is older than the values it holds: run the build again.
 

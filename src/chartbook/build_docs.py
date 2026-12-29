@@ -513,7 +513,7 @@ def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True, 
     :param broken: Whether links that lead nowhere are looked for too.
     :param tex: Whether the paper's ``\\cbcheck`` numbers are looked at too, as for a snapshot, which is of the paper as well.
     """
-    from chartbook.check import LINKS_NAMED, broken_links, display_path, wrong_numbers
+    from chartbook.check import LINKS_NAMED, broken_links, shown_file, wrong_numbers
     from chartbook.run import in_its_folder
 
     nowhere = broken_links(manifest, project_dir) if broken else []
@@ -523,7 +523,7 @@ def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True, 
     except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; it stops no site
         wrong = []
     if wrong:
-        pages = list(dict.fromkeys(str(display_path(problem.file, Path(project_dir).resolve())) for problem in wrong))
+        pages = list(dict.fromkeys(shown_file(problem.file, Path(project_dir).resolve()) for problem in wrong))
         said.append(
             f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if len(wrong) == 1 else 'are'} not the stored "
             f"{'one' if len(wrong) == 1 else 'ones'}."

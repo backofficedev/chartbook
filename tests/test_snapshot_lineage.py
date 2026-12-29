@@ -187,7 +187,7 @@ class TestWhatTheReviewFound:
         path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
         with pytest.raises(snapshot.SnapshotError, match="which its snapshot at .* does not hold") as raised:
             snapshot.make(forecast)
-        assert "commit chartbook.lock" in str(raised.value)
+        assert "Then snapshot again (.gitignore leaves chartbook.lock out" in str(raised.value)  # this project ignores its lockfile
 
     def test_a_snapshot_the_store_does_not_have(self, two):
         import json

@@ -58,6 +58,7 @@ KEYS = {
     "auditor": ("text", "The name of an auditor of your own"),
     "auditors": ("list", "What the pipeline's own auditors found"),
     "before": ("any", "The value in the first index"),
+    "beside": ("object", "The citation the number sits beside: one that writes the same number, or one whose unit it has and whose stored value it is within 5% of; null, with `--all`, for a number beside none"),
     "body": ("text", "What the claim says, as the manifest has it"),
     "bounds": ("any", "The lowest and the highest that the value could be"),
     "builds_on": ("text", "The complete snapshot, by its folder's name, that keeps the rest of an increment's files"),
@@ -79,6 +80,7 @@ KEYS = {
     "citation_count": ("count", "How many `\\cbcheck` citations were read; with none, nothing was checked, and `warnings` says so"),
     "citations": ("list", "Each citation in the LaTeX files"),
     "cited": ("text", "The value as the text writes it, character for character: `4.26%`, `4.26\\%`, `December 31, 2025`"),
+    "cited_count": ("count", "How many citations that write a number the files hold"),
     "claims": ("list", "The claims"),
     "clearable": ("object", "What `chartbook store gc` would move to the trash; null where there is nothing, or it cannot be told"),
     "code": ("text", "The auditor's own code for the finding"),
@@ -131,7 +133,8 @@ KEYS = {
     "fault": (
         "text",
         "What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, "
-        "`link`, `key` or `load`; null for any other problem",
+        "`link`, `key`, `load`, or `unlisted` (a `.tex` file with citations that nothing checks, since it is not in `tex_files`); "
+        "null for any other problem",
     ),
     "field": ("text", "The key in the manifest or the index"),
     "fields": ("any", "The fields the reviewer wrote"),
@@ -187,6 +190,7 @@ KEYS = {
     "manifest_date_col": ("text", "The `date_col` in the manifest"),
     "manifests": ("list", "The files that the upgrade is of"),
     "match_count": ("count", "How many matches there are, those not listed included"),
+    "matches": ("flag", "Whether the number is right for the value stored now, as a link would be checked"),
     "message": ("text", "What a person is told"),
     "missing": ("text", "The first of the files that are missing"),
     "missing_count": ("count", "How many files are missing"),
@@ -246,6 +250,7 @@ KEYS = {
     "ran_at": ("time", "When the gc ran whose files were put back; null where there was none"),
     "range": ("any", "The range the value lies in"),
     "reachable": ("flag", "Whether the store can be read now"),
+    "read_files": ("paths", "The files that were read, in the order their numbers are listed"),
     "read_only": ("flag", "Whether the catalog only reads from the store"),
     "ref": ("text", "What the citation names, as `PIPELINE:claim/NAME#KEY`"),
     "refused": ("list", "Snapshots that were not copied"),
@@ -261,8 +266,12 @@ KEYS = {
     "restored": ("list", "What was put back"),
     "results": ("list", "The matches, the best first"),
     "review": ("text", "The review's ID"),
+    "review_count": ("count", "How many current reviews say it"),
+    "review_rules_not_met_count": ("count", "How many review rules of the policy are not met, as `chartbook audit` says; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known"),
     "reviews_not_staged": ("ids", "What has reviews that are not in the folder"),
     "reviews_out_of_date": ("list", "Assets no audited claim or table rests on that have a review out of date and none current"),
+    "reviews_out_of_date_count": ("count", "How many reviews are out of date, as `chartbook audit` counts them; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known"),
+    "reviews_problem": ("text", "Why the reviews could not be read or checked, after a build that succeeded; null where they were"),
     "root": ("object", "The project, at the top of the lineage"),
     "routed": ("texts", "The pipelines whose next snapshots the catalog sends to the store"),
     "row_count": ("count", "How many rows the dataframe has; null where no snapshot says it"),
@@ -312,6 +321,7 @@ KEYS = {
     "table": ("any", "The table's rows"),
     "tables": ("list", "The tables"),
     "tags": ("texts", "The tags"),
+    "taken_back_by": ("text", "The words of the verdict that take its approval back; `?` for a question mark"),
     "target": ("text", "What it points at"),
     "target_hash": ("text", "The hash of what was reviewed"),
     "template_commit": ("text", "The commit of the project template; null where it is not known"),
@@ -325,10 +335,12 @@ KEYS = {
     "tool": ("text", "The verifier's name"),
     "trash": ("object", "What `chartbook store gc` moved, and can put back"),
     "trusted": ("flag", "Whether the new folder is trusted to run"),
-    "unbuilt": ("list", "Reviews of something that is not built now"),
+    "typed": ("text", "The number as the text has it, character for character, with its sign and unit: `95.2 basis points`"),
+    "unbuilt": ("list", "Reviews of something that is not built now, or of a dependency that `chartbook.lock` does not pin yet"),
     "unchecked": ("flag", "Whether there is no stored value to compare with"),
     "undecided_notebooks": ("list", "Notebooks of which a person has to say whether they are shown"),
     "unit": ("text", "The unit of the value"),
+    "unlinked": ("list", "Each number that is typed and is in no link, in the order of the files"),
     "unlocked": ("list", "Outputs that are not in the lockfile"),
     "unprovenanced": ("flag", "Whether nothing says what it was made from"),
     "unprovenanced_ids": ("ids", "What it is made from, and nothing says from what that was made"),
@@ -342,6 +354,8 @@ KEYS = {
     "value_refreshed_since_review": ("flag", "Whether its definition is reviewed and its value has changed since"),
     "value_review": ("text", "How the reviews of its numbers stand: `current`, `out of date` or `none`"),
     "values": ("any", "The values, by their keys"),
+    "verdict": ("text", "A review's verdict, as its reviewer wrote it"),
+    "verdicts_not_counted": ("list", "Verdicts of current reviews that begin with a word of approval and are not counted as one, each once"),
     "verified_by": ("any", "The verifiers the manifest names"),
     "verifiers": ("list", "What each verifier said"),
     "version": ("text", "The version of ChartBook"),
@@ -410,7 +424,7 @@ OBJECTS = {
     "new_version": "id version_name",
     "about_asset": "id message",
     "document": "name message",
-    "step": "pipeline path origin to_snapshot outputs_check{outputs_check}?",
+    "step": "pipeline path origin to_snapshot outputs_check{outputs_check}? reviews_out_of_date_count? review_rules_not_met_count? reviews_problem?",
     "skipped_step": "pipeline path? message",
     "manifest_problem": "file line? position? section? field? message fault? ref? cited? expected? stored_value? stored_unit?",
     "restored_asset": "id path commit made_at size_bytes message?",
@@ -420,6 +434,8 @@ OBJECTS = {
     "citation": "macro number? file line position? cited? ref? passed unchecked message? fault? expected? stored_value? stored_unit? content_hash? warnings",
     "impacted_asset": "id kind via? depth snapshot{snapshot}?",
     "impacted_citation": "file line macro cited? id",
+    "unlinked_number": "file line? position? section typed beside{cited_beside}?",
+    "cited_beside": "ref cited file line? stored_value stored_unit? matches",
     "message": "message",
     "violation": "id? rule severity message",
     "auditor": "auditor passed summary? data? findings[finding]",
@@ -434,6 +450,7 @@ OBJECTS = {
     ),
     "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? fields",
     "review_state": "+reviews value_review definition_review",
+    "verdict_not_counted": "verdict taken_back_by review_count",
     "shared_source": "id shared_by",
     "verifier": "tool target? status message? exit_code? stdout? stderr? note?",
     "license": "id expiration? expired message",
@@ -451,7 +468,7 @@ _VALUE = "id value? unit? se? ci? p_value? n? bounds? range? note? source_value?
 _WROTE = "id path changed"
 _AUDIT = (
     "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] numbers[manifest_problem] "
-    "outputs_check{outputs_check}? reviews_out_of_date[reviews]"
+    "outputs_check{outputs_check}? reviews_out_of_date[reviews] verdicts_not_counted[verdict_not_counted]"
 )
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
@@ -478,6 +495,7 @@ RESULTS = {
     "claims check-tex": "passed citation_count citations[citation] tex_files appendices",
     "claims get": _VALUE,
     "claims show": _VALUES.format("body?"),
+    "claims unlinked": "unlinked[unlinked_number] read_files cited_count",
     "claims write": _WROTE,
     "config": "catalog catalog_before?",
     "create-data-glimpses": "path changed asset_ids",
@@ -511,7 +529,7 @@ RESULTS = {
     "push": None,  # it was removed, and says so: always an error
     "restore": "restored[restored_asset] not_restored[about_asset] arriving",
     "review add": "id review scope target_hash scores_hash? path changed",
-    "review ls": "pipeline assets[review_state] problems[message]",
+    "review ls": "pipeline assets[review_state] problems[message] verdicts_not_counted[verdict_not_counted]",
     "run": "script ran[step] skipped[skipped_step] inputs[pipeline_pins] outputs[output] snapshots[made_snapshot]",
     "run --check": "path passed problems[manifest_problem] not_built[manifest_problem]",
     "search": "query match_count results[match] by_kind by_pipeline",

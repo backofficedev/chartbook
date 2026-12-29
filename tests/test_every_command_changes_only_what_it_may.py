@@ -39,6 +39,32 @@ def test_every_command_has_a_line():
     assert not set(NEW_EACH_TIME) - every
 
 
+#: Those that look above the folder that --project-dir names, as their --help says
+LOOKS_ABOVE = {"path"}
+
+
+def test_a_folder_that_is_named_is_that_folder_and_no_other(computer):
+    """Found by a review: `chartbook claims write claim/x --set v=1 --project-dir FOLDER`, of a folder inside a project, wrote that project's file."""
+    inside = next(folder.name for folder in sorted(computer.study.iterdir()) if folder.is_dir() and not folder.name.startswith("."))
+    wrong, tried = [], 0
+    for line in LINES:
+        name = _command(line)
+        command = main
+        for word in name.split():
+            command = command.commands[word]
+        if name in LOOKS_ABOVE or line.args == "lock" or not any(parameter.name == "project_dir" for parameter in command.params):
+            continue
+        tried += 1
+        ended = computer.run(line._replace(args=f"{line.args} --project-dir {{here}}/study/{inside}"))
+        if ended.crash or not ended.code or "No chartbook.toml in " not in ended.said:
+            wrong.append(f"chartbook {line.args} --project-dir FOLDER: exit {ended.code}, {ended.crash or ended.said[-300:]}")
+        if computer.changed():
+            wrong.append(f"chartbook {line.args} --project-dir FOLDER: changed {computer.changed()[:5]}")
+        computer.put_back()
+    assert not wrong, "\n".join(wrong)
+    assert tried > 30
+
+
 def test_each_changes_only_what_it_may(computer):
     wrong = []
     for line in LINES:
@@ -161,3 +187,27 @@ def test_the_computer_is_put_back_with_what_git_had_staged(computer):
     computer.put_back()
     left = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=computer.up, capture_output=True, text=True, check=True).stdout
     assert left == ""
+
+
+def test_a_run_of_the_tests_that_goes_past_midnight_finds_the_same(computer, monkeypatch):
+    """A store's note says the day it was last used, and is written again on the first use of another day: by a command that only reads, too.
+
+    The checks above failed in a run that went past midnight, and so did those that compare what a command says on two computers made on two
+    days. The day is held for the whole run (``_the_day_does_not_turn`` of tests/conftest.py); here the clock says tomorrow halfway.
+    """
+    import datetime
+
+    real = datetime.date
+
+    class Tomorrow(datetime.date):
+        @classmethod
+        def today(cls):
+            return real.today() + datetime.timedelta(days=1)
+
+    reads = Line("path acme/up:dataframe/returns")
+    assert reads in LINES
+    monkeypatch.setattr(datetime, "date", Tomorrow)
+    ended = computer.run(reads)
+    monkeypatch.undo()
+    assert not ended.crash and ended.code == 0, ended.crash or ended.said
+    assert not ended.wrote_outside_the_cache and not computer.changed(), "a command that only reads wrote, for the day is another"

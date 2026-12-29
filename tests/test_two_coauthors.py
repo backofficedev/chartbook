@@ -424,7 +424,7 @@ class TestAColleaguesSnapshotTakesThePlace:
         (_csv(3), "it ends sooner, at 2024-01-03, and ended at 2024-01-06 (6 rows before, 3 now); the rows up to there are unchanged"),
         (_csv(6, "z"), "its columns changed: 'y' is gone; 'z' is new (6 rows before, 6 now); whether earlier values of its other columns"),
         (_csv(3, "z"), "its columns changed: 'y' is gone; 'z' is new; whether earlier values of its other columns changed was not compared; it ends sooner"),
-        (_csv(6).replace("02,2", "02,9"), "earlier rows changed: the rows of"),
+        (_csv(6).replace("02,2", "02,9"), "earlier rows changed: some rows between"),
     ])
     def test_what_an_update_says_of_the_rows(self, work, now, said):
         folder = _project(work / "one", {

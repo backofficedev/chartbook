@@ -409,6 +409,34 @@ def _display_number(value: Fraction) -> str:
             return f"{Decimal(value.numerator) / Decimal(value.denominator):.6g}"
 
 
+def as_stored(value: Any) -> str:
+    """A stored value as a message shows it: a float in its shortest honest form, anything else as it is.
+
+    A value that a script computed can carry the noise of binary
+    arithmetic: ``0.1 + 0.2`` is stored as ``0.30000000000000004``, and
+    ``3.5746000000000007`` is 3.5746. A message shows ``0.3`` and
+    ``3.5746``: the float rounded to 12 significant digits, where that
+    changes it by less than one part in ten million million. Real digits
+    are never dropped: a float that fifteen digits or fewer write exactly
+    (``1.00000000000001``) is shown whole, and so is one whose digits
+    past the twelfth are no noise (``0.3333333333333333``). Each number of
+    a vector is shown so.
+    """
+    return str(_without_noise(value))
+
+
+def _without_noise(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _without_noise(one) for key, one in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_without_noise(one) for one in value]
+    if not isinstance(value, float) or not math.isfinite(value):
+        return value
+    digits = repr(abs(value)).partition("e")[0].replace(".", "").lstrip("0")
+    short = float(f"{value:.12g}")
+    return short if len(digits) > 15 and abs(value - short) <= abs(value) * 1e-13 else value
+
+
 def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:
     """Convert any finite numeric value to an exact :class:`Fraction`.
 
@@ -575,21 +603,21 @@ def check_bounds(
     if bounds is not None:
         if bounds == "nonnegative":
             if frac < 0:
-                return f"value {value} violates bounds = 'nonnegative' (< 0)"
+                return f"value {as_stored(value)} violates bounds = 'nonnegative' (< 0)"
         elif bounds in ("probability", "correlation"):
             # Convert to base decimal ratio if a ratio unit is declared (e.g. pct -> [0, 100])
             base_val = frac * spec.scale if (spec is not None and spec.dimension == "ratio") else frac
             lo = Fraction(0) if bounds == "probability" else Fraction(-1)
             hi = Fraction(1)
             if base_val < lo or base_val > hi:
-                unit_note = f" (stored as {value} {spec.canonical})" if spec is not None else ""
-                return f"value {value}{unit_note} violates bounds = {bounds!r} (expected in [{lo}, {hi}])"
+                unit_note = f" (stored as {as_stored(value)} {spec.canonical})" if spec is not None else ""
+                return f"value {as_stored(value)}{unit_note} violates bounds = {bounds!r} (expected in [{lo}, {hi}])"
 
     if range_spec is not None:
         if "min" in range_spec and frac < _to_fraction(range_spec["min"]):
-            return f"value {value} is below range.min ({range_spec['min']})"
+            return f"value {as_stored(value)} is below range.min ({range_spec['min']})"
         if "max" in range_spec and frac > _to_fraction(range_spec["max"]):
-            return f"value {value} exceeds range.max ({range_spec['max']})"
+            return f"value {as_stored(value)} exceeds range.max ({range_spec['max']})"
 
     return None
 
@@ -655,6 +683,7 @@ FAULTS = {
     "link": "the address is no link to a value, though it reads as one: nothing is checked",
     "key": "the claim has no such key, or the table no such row or column",
     "load": "the claim or the table could not be read",
+    "unlisted": "the file that cites it is not in tex_files, no file there reads it in, and no file that is read has the same citation: nothing checks it",
 }
 
 
@@ -1288,7 +1317,7 @@ def _prose_match(
             )
         return MatchResult(
             ok=False,
-            message=f"Type mismatch: prose wrote date '{label}', but stored value {stored_value!r} is not a date.",
+            message=f"Type mismatch: prose wrote date '{label}', but stored value {as_stored(stored_value) if isinstance(stored_value, float) else repr(stored_value)} is not a date.",
             fault="type",
         )
 
@@ -1442,7 +1471,7 @@ def _prose_match(
 
     rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
     unit_hint = f" {disp_unit}" if disp_unit else ""
-    stored_hint = f"{stored_value} {src_spec.canonical}" if src_spec is not None else f"{stored_value}"
+    stored_hint = f"{as_stored(stored_value)} {src_spec.canonical}" if src_spec is not None else as_stored(stored_value)
     meant = ""
     if src_spec is None and parsed.unit is not None and "scale" not in q:
         # A share kept as 0.05, with no unit to say so, and written as 5%
@@ -1451,13 +1480,13 @@ def _prose_match(
         except UnitError:
             as_share = None
         if as_share is not None and abs(number - as_share) <= half_ulp:
-            meant = f" If {stored_value} is a share, store its unit with it: {{ value = {stored_value}, unit = \"decimal\" }}."
+            meant = f" If {as_stored(stored_value)} is a share, store its unit with it: {{ value = {as_stored(stored_value)}, unit = \"decimal\" }}."
     # Beside what was expected, only what adds to it: the exact value where rounding changed it, and the
     # stored one where its unit or its scale is another, or where it has more digits than are shown
     exact = _display_number(expected)
     more = [f"exact {exact}{unit_hint}"] if Fraction(exact) != Fraction(rounded) else []
     try:
-        as_shown = Fraction(exact if more else rounded) == _to_fraction(stored_value)
+        as_shown = Fraction(exact if more else rounded) == _to_fraction(_without_noise(stored_value))
     except UnitError:
         as_shown = False
     if not as_shown or (src_spec.canonical if src_spec is not None else "") != disp_unit:

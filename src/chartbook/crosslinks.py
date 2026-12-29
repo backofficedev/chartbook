@@ -10,12 +10,13 @@ inversion (``docs_src/design/cross-links.md``).
 
 from __future__ import annotations
 
+import functools
 import html
 import re
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional, Union
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
@@ -40,6 +41,8 @@ _SKIP_DIRECTIVES = frozenset({
     "math",
     "raw",
 })
+#: What a fence of backquotes or tildes names in braces where it is a cell of code, as Quarto and R Markdown write one: ```{python}
+_CODE_CELLS = frozenset({"python", "r", "julia", "ojs", "bash", "sh", "sql", "stata", "mermaid", "dot"})
 
 _COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 _FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})([^\n]*)\Z")
@@ -67,6 +70,12 @@ _REF_DEF_RE = re.compile(
 _REF_USE_RE = re.compile(
     r"(?<!!)\[(?P<label>" + _LABEL + r")\]\[(?P<id>[^\]\n]*)\]"
 )
+#: An HTML anchor, <a href="...">text</a>: the tag that opens it, whose attributes may hold a quoted >, and the one that closes it
+_HTML_ANCHOR_RE = re.compile(r"(?<!\\)<a(?=[\s>])(?P<attrs>(?:[^<>\"']|\"[^\"]*\"|'[^']*')*)>", re.I)
+_HTML_ANCHOR_END_RE = re.compile(r"</a\s*>", re.I)
+_HREF_ATTR_RE = re.compile(r"""(?:^|\s)href\s*=\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\s"'=<>`]+))""", re.I)
+#: The tags that change how a number looks and not what it says: <b>4.26%</b> is read as 4.26%
+_HTML_MARKS_RE = re.compile(r"</?(?:b|strong|i|em|u|code|span|mark|small|tt|font)(?:\s[^<>]*)?>", re.I)
 #: A shortcut reference, [id] alone, whose definition [id]: ... is elsewhere
 _REF_SHORTCUT_RE = re.compile(r"(?<![!\]\\])\[(?P<label>(?:\\.|[^\[\]\\\n])+)\](?![\[(:])")
 
@@ -90,8 +99,10 @@ class ProseLink:
     href_start: int
     href_end: int
     is_local_shorthand: bool = False
-    style: str = "inline"  # "inline" | "reference" | "autolink"
+    style: str = "inline"  # "inline" | "reference" | "autolink" | "html"
     error: Optional[str] = None
+    #: An HTML anchor as the text has it, ``<a href="#ten_year">4.26%</a>`` ("" for every other link)
+    written: str = ""
     #: Where the label is in the Markdown it was read from (-1 for ``<cb:...>``, whose label is its address)
     label_start: int = -1
     label_end: int = -1
@@ -177,7 +188,7 @@ class _FirstAtLeast:
 
 
 def _blank_fences(text: str) -> str:
-    """Blank code/math fenced blocks while preserving non-code MyST directive bodies.
+    """Blank code/math fenced blocks while preserving the bodies of non-code MyST directives and of Quarto's divs.
 
     A directive's body is read as the text around it is, nested fences in
     it included. That is done with a list of the stretches still to read,
@@ -224,8 +235,12 @@ def _blank_fences(text: str) -> str:
             j = closing(m.group(2)[0], len(m.group(2)), i + 1, stop)
             has_close = j < stop
             end_idx = j + 1 if has_close else stop
-            dir_match = re.match(r"^\{([^}\s]+)\}", info)
-            if dir_match and dir_match.group(1).lower() not in _SKIP_DIRECTIVES:
+            # A fence of colons is never code, whatever is in its braces: ::: {.callout-note title="Rates"}, ::: warning.
+            # One of backquotes is code unless it names a directive, and {.python} is a class
+            colons = m.group(2)[0] == ":"
+            dir_match = re.match(r"^\{([^}\s]+)" if colons else r"^\{(?!\.)([^}\s]+)\}", info)
+            name = dir_match.group(1).lower() if dir_match else ""
+            if (colons or dir_match) and name not in _SKIP_DIRECTIVES and (colons or name not in _CODE_CELLS):
                 # Keep opening/closing fence lines blanked (so markdown-it parses inner prose),
                 # and read the body as any text, its own code fences blanked
                 blank[i] = True
@@ -352,6 +367,24 @@ def text_shown(label: str) -> str:
     return "".join(" " if tok.type.endswith("break") else tok.content for tok in tokens)
 
 
+def text_of(link: Union["ProseLink", "NearLink"]) -> str:
+    """The text of *link* as its reader sees it: :func:`text_shown` of a Markdown link's label, and of an HTML anchor its text without the marks.
+
+    ``<a href="#k"><b>4.26%</b></a>`` and ``<a href="#k">4.26&#37;</a>`` show
+    ``4.26%``. One with any other HTML in it is given as it is written, as
+    a Markdown link's is.
+    """
+    if link.style != "html":
+        return text_shown(link.label)
+    # Markdown is read within an anchor too: <a href="#k">**4.26%**</a>
+    return " ".join(html.unescape(text_shown(_HTML_MARKS_RE.sub("", link.label))).split())
+
+
+def as_written(link: Union["ProseLink", "NearLink"]) -> str:
+    """*link* as the text has it, for a message, on one line: ``[4.26%](#ten_year)``, or the HTML anchor."""
+    return re.sub(r"\s*\n\s*", " ", link.written or f"[{link.label}]({link.raw_href})")
+
+
 #: A backslash before a sign of punctuation, which Markdown takes for the sign alone
 _ESCAPED_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
 
@@ -401,7 +434,9 @@ class NearLink:
     raw_href: str
     line: int
     shape: str
-    style: str = "inline"
+    style: str = "inline"  # "inline" | "html"
+    #: An HTML anchor as the text has it ("" for a Markdown link)
+    written: str = ""
 
 
 def _shape_of_near_link(href: str, owner_claim: Optional[str]) -> Optional[str]:
@@ -425,30 +460,33 @@ def _shape_of_near_link(href: str, owner_claim: Optional[str]) -> Optional[str]:
 
 
 def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[NearLink]:
-    """The inline links of *markdown* that are no ``cb:`` links and read as if one was meant (:class:`NearLink`).
+    """The links of *markdown*, inline ones and HTML anchors, that are no ``cb:`` links and read as if one was meant (:class:`NearLink`).
 
     Read as :func:`extract_links` reads: nothing in a comment, in code or in
     math, and only what a Markdown parser takes for a link.
     """
-    if not markdown or "](" not in markdown:
+    if not markdown or ("](" not in markdown and "<a" not in markdown.lower()):
         return []
     blanked = blank_non_prose(markdown)
-    found = []
+    links = [
+        (found.start, NearLink(label=markdown[found.label_start : found.label_end], raw_href=found.raw_href,
+                               line=_line_number(markdown, found.start), shape=shape, style="html", written=markdown[found.start : found.end]))
+        for found in _anchors_in_html(markdown, blanked)
+        if (shape := _shape_of_near_link(found.raw_href, owner_claim)) is not None
+    ]
+    inline = []
     for m in _INLINE_LINK_RE.finditer(blanked):
         raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
         shape = _shape_of_near_link(raw_href, owner_claim)
         if shape is not None:
-            found.append((m, raw_href, shape))
-    if not found:
-        return []
-    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT))
-    links = []
-    for m, raw_href, shape in found:
+            inline.append((m, raw_href, shape))
+    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT)) if inline else set()
+    for m, raw_href, shape in inline:
         if html.unescape(raw_href).strip() not in ast_hrefs and raw_href not in ast_hrefs:
             continue
         label = re.sub(r"\\([\[\]\\])", r"\1", markdown[m.start("label") : m.end("label")])
-        links.append(NearLink(label=label, raw_href=raw_href, line=_line_number(markdown, m.start()), shape=shape))
-    return links
+        links.append((m.start(), NearLink(label=label, raw_href=raw_href, line=_line_number(markdown, m.start()), shape=shape)))
+    return [link for _at, link in sorted(links, key=lambda one: one[0])]
 
 
 _HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(?P<text>.*?)[ \t#]*$", re.M)
@@ -473,8 +511,14 @@ def is_anchor(fragment: str, anchors: set[str]) -> bool:
     return _as_anchor(name) in anchors or _as_anchor(re.sub(r"-\d+\Z", "", name)) in anchors
 
 
-def _ast_verified_hrefs(blanked: str) -> set[str]:
-    """Use ``markdown-it-py`` (CommonMark + tables) to confirm genuine Markdown link hrefs."""
+@functools.lru_cache(maxsize=2048)
+def _ast_verified_hrefs(blanked: str) -> frozenset[str]:
+    """Use ``markdown-it-py`` (CommonMark + tables) to confirm genuine Markdown link hrefs.
+
+    One command reads the same text several times (the check after a build,
+    the hash of a claim, the audit), and parsing it is most of the time
+    each takes: the answer for a text is kept.
+    """
     md = MarkdownIt("commonmark").enable("table")
     tokens = md.parse(blanked)
     found: set[str] = set()
@@ -491,7 +535,104 @@ def _ast_verified_hrefs(blanked: str) -> set[str]:
                 walk(tok.children)
 
     walk(tokens)
-    return found
+    return frozenset(found)
+
+
+def _ast_html(as_text: str) -> list[tuple[int, int, Optional[set[str]]]]:
+    """Where a Markdown parser finds HTML in a text: the lines of each block that has some (from, up to), and the tags in its sentences.
+
+    The tags are None for a block that is all HTML. No code is among them,
+    indented or fenced, and no tag that a backslash makes text. No two
+    blocks share a line but the cells of a table's row, which are one here.
+    """
+    found: dict[tuple[int, int], Optional[set[str]]] = {}
+    for tok in MarkdownIt("commonmark").enable("table").parse(as_text):
+        if tok.map is None:
+            continue
+        lines = (tok.map[0], tok.map[1])
+        if tok.type == "html_block":
+            found[lines] = None
+        for child in tok.children or ():
+            if child.type == "html_inline":
+                tags = found.setdefault(lines, set())
+                if tags is not None:
+                    tags.add(child.content)
+    return sorted(((first, after, tags) for (first, after), tags in found.items()), key=lambda one: one[:2])
+
+
+@dataclass(frozen=True)
+class _HtmlAnchor:
+    """One HTML anchor of a text: its address, and where it, its address and what it shows are written."""
+
+    raw_href: str
+    start: int
+    end: int
+    href_start: int
+    href_end: int
+    label_start: int
+    label_end: int
+
+
+def _anchors_in_html(markdown: str, blanked: str) -> Iterator[_HtmlAnchor]:
+    """Each HTML anchor of *markdown* that a reader can follow: none in code, in a comment or behind a backslash, where it is text.
+
+    An anchor ends at its ``</a>``, or where the next one opens, as a
+    browser reads it: an old ``<a name="top">`` that nothing closes does
+    not hide the link after it.
+    """
+    opened = list(_HTML_ANCHOR_RE.finditer(blanked)) if "<a" in blanked.lower() else []
+    if not any(_HREF_ATTR_RE.search(m.group("attrs")) for m in opened):
+        return
+    as_text = blank_non_prose(markdown, fill=_AS_TEXT)
+    blocks = _ast_html(as_text)
+    first_lines = [first for first, _after, _tags in blocks]
+    line_starts = [0, *(m.end() for m in re.finditer("\n", as_text))]
+    closed = [m.span() for m in _HTML_ANCHOR_END_RE.finditer(blanked)]
+    close_starts = [start for start, _end in closed]
+    for m, following in zip(opened, [*opened[1:], None]):
+        attr = _HREF_ATTR_RE.search(m.group("attrs"))
+        if attr is None:
+            continue
+        line = bisect_right(line_starts, m.start()) - 1
+        k = bisect_right(first_lines, line) - 1
+        if k < 0 or line >= blocks[k][1]:
+            continue
+        tags = blocks[k][2]
+        if tags is not None and as_text[m.start() : m.end()] not in tags:
+            continue
+        at = bisect_right(close_starts, m.end() - 1)
+        label_end, end = closed[at] if at < len(closed) else (len(blanked), len(blanked))
+        if following is not None and following.start() < label_end:
+            label_end = end = following.start()
+        elif at == len(closed):
+            continue  # nothing closes it: no text is known to be its own
+        group, begin = str(attr.lastgroup), m.start("attrs")
+        yield _HtmlAnchor(
+            raw_href=html.unescape(attr.group(group)).strip(), start=m.start(), end=end,
+            href_start=begin + attr.start(group), href_end=begin + attr.end(group), label_start=m.end(), label_end=label_end,
+        )
+
+
+def _html_links(markdown: str, blanked: str, owner_claim: Optional[str], require_kind: bool) -> list[ProseLink]:
+    """The HTML anchors whose address is a ``cb:`` link (or ``#key`` in a claim's own text), each as the Markdown link of that address and text."""
+    links = []
+    for found in _anchors_in_html(markdown, blanked):
+        raw_href = found.raw_href
+        if not _is_cb_or_local(raw_href, owner_claim):
+            continue
+        common: dict[str, Any] = dict(
+            label=markdown[found.label_start : found.label_end], raw_href=raw_href, line=_line_number(markdown, found.start),
+            start=found.start, end=found.end, href_start=found.href_start, href_end=found.href_end,
+            style="html", written=markdown[found.start : found.end], label_start=found.label_start, label_end=found.label_end,
+        )
+        try:
+            parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
+            assert parsed is not None
+            ref, query, ref_text, is_local = parsed
+            links.append(ProseLink(ref_text=ref_text, ref=ref, query=query, is_local_shorthand=is_local, **common))
+        except CrosslinkError as err:
+            links.append(ProseLink(ref_text="", ref=None, query={}, is_local_shorthand=raw_href.startswith("#"), error=str(err), **common))
+    return links
 
 
 def extract_links(
@@ -502,6 +643,9 @@ def extract_links(
     Skips HTML comments, code spans, code fences, ``$...$`` / ``$$...$$`` math,
     and ``{math}`` blocks, while descending into non-code MyST directive fences
     such as ``{note}``, ``{admonition}``, and ``{tip}``.
+
+    An HTML anchor, ``<a href="cb:claim/x#k">4.26%</a>``, is read as the
+    Markdown link of the same address and text (its ``style`` is ``"html"``).
     """
     if not markdown:
         return []
@@ -511,7 +655,8 @@ def extract_links(
         return []
 
     ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT))
-    links: list[ProseLink] = []
+    # A Markdown link in an HTML anchor's text is read as a link of its own
+    links: list[ProseLink] = _html_links(markdown, blanked, owner_claim, require_kind)
 
     # 1. Inline links: [label](href)
     for m in _INLINE_LINK_RE.finditer(blanked):
@@ -571,7 +716,7 @@ def extract_links(
 
     # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above, nor a
     # reference definition's, [id]: <cb:...>, which step 3 reads
-    inline_spans = [(link.start, link.end) for link in links]
+    inline_spans = [(link.start, link.end) for link in links if link.style != "html"]
     inline_spans += [
         (m.start("angle") - 1, m.end("angle") + 1) for m in _REF_DEF_RE.finditer(blanked) if m.group("angle") is not None
     ]
@@ -700,6 +845,13 @@ def is_its_own_label(link: ProseLink) -> bool:
     return link.label.strip() == link.raw_href
 
 
+def is_a_number_of_no_key(link: ProseLink) -> bool:
+    """Whether *link* shows a number and is to a whole claim, ``[4.26%](cb:claim/curve)``: it looks checked, and is held to nothing."""
+    if link.error is not None or link.ref is None or link.ref.kind != "claim" or link.ref.part is not None or is_its_own_label(link):
+        return False
+    return units.parse_prose_value(text_of(link)).kind == "numeric"
+
+
 def label_is_checked(link: ProseLink) -> bool:
     """Whether ``chartbook run --check`` holds what *link* shows to the stored value it names.
 
@@ -708,7 +860,7 @@ def label_is_checked(link: ProseLink) -> bool:
     typed; the check refuses it when the stored value is another. Words
     alone (``[the slope](#slope)``) are held to nothing.
     """
-    return names_a_value(link) and not is_its_own_label(link) and units.held_to_the_value(units.parse_prose_value(text_shown(link.label)))
+    return names_a_value(link) and not is_its_own_label(link) and units.held_to_the_value(units.parse_prose_value(text_of(link)))
 
 
 def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) -> str:
@@ -732,6 +884,37 @@ def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) ->
         kept.append(markdown[at:max(at, start)])
         at = max(at, end)
     return "".join(kept) + markdown[at:]
+
+
+#: A picture, ``![caption](address)`` or ``![caption][id]``
+_PICTURE_RE = re.compile(r"!\[(?P<caption>" + _LABEL + r")\](?:\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)|\[[^\]\n]*\])")
+#: An address written out, a tag of HTML, and a line that sets an option of a directive (``:width: 80%``)
+_ADDRESS_RE = re.compile(r"(?:https?|ftp)://[^\s<>\]]+|\bwww\.[^\s<>\]]+|<[A-Za-z/!][^<>\n]*>")
+_OPTION_LINE_RE = re.compile(r"^[ \t]*:[A-Za-z][\w-]*:[^\n]*$", re.M)
+
+
+def prose_alone(markdown: str) -> str:
+    """*markdown*, as long as it was and with its lines where they were, with all but its words blanked.
+
+    Code, comments and mathematics go, as for every reading of a page
+    (:func:`blank_non_prose`), and with them every link, its text and its
+    address, the address of a picture, the definition of a reference, an
+    address written out, a tag of HTML and a directive's options. What is
+    left is what a person typed as a title, a sentence, a caption or a cell
+    of a table: a number in it is in no link.
+    """
+    text = blank_non_prose(markdown)
+    # An HTML link goes whole, as a Markdown one does; the text keeps its length
+    for anchor in _anchors_in_html(markdown, text):
+        text = text[: anchor.start] + _filled(text[anchor.start : anchor.end], " ") + text[anchor.end :]
+    names = {found.group("id").strip().lower() for found in _REF_DEF_RE.finditer(text) if not found.group("id").startswith("^")}
+    text = _REF_DEF_RE.sub(lambda found: found.group(0) if found.group("id").startswith("^") else _filled(found.group(0), " "), text)
+    text = _PICTURE_RE.sub(lambda found: "  " + found["caption"] + _filled(found.group(0)[2 + len(found["caption"]):], " "), text)
+    for pattern in (_INLINE_LINK_RE, _REF_USE_RE, _ADDRESS_RE, _OPTION_LINE_RE):
+        text = pattern.sub(lambda found: _filled(found.group(0), " "), text)
+    if names:  # [label] alone, whose definition is elsewhere on the page
+        text = _REF_SHORTCUT_RE.sub(lambda found: _filled(found.group(0), " ") if found.group("label").strip().lower() in names else found.group(0), text)
+    return text
 
 
 def _tracked_image(state, silent: bool) -> bool:
@@ -975,6 +1158,23 @@ def extract_embeds(
     return embeds
 
 
+def by_its_key(ref: AssetRef, dependencies: Optional[dict[str, Any]]) -> AssetRef:
+    """*ref* with a dependency's pipeline ID put back as the key ``[dependencies]`` gives it; any other reference as it is.
+
+    ``chartbook add ann/rates --as rates`` writes ``"rates" = { id =
+    "ann/rates" }``. A link names that dependency by either,
+    ``cb:rates:claim/x#k`` or ``cb:ann/rates:claim/x#k``: the lockfile and
+    the store know it by its key, so a reference by its ID is read as one
+    by its key (the rule of :func:`chartbook.reviews.as_the_lock_names_it`).
+    """
+    if ref.is_local or not dependencies or ref.pipeline_id in dependencies:
+        return ref
+    from chartbook.reviews import as_the_lock_names_it
+
+    key = as_the_lock_names_it(str(ref.pipeline_id), dependencies)
+    return ref if key == ref.pipeline_id else ref.in_pipeline(key)
+
+
 def qualify_ref(
     ref: AssetRef,
     pipeline_id: str,
@@ -992,6 +1192,7 @@ def qualify_ref(
     if ref.is_local:
         return ref.in_pipeline(pipeline_id), None
 
+    ref = by_its_key(ref, dependencies)
     dep_keys = list((dependencies or {}).keys())
     target_pipe = ref.pipeline_id
     assert target_pipe is not None
@@ -1003,10 +1204,12 @@ def qualify_ref(
         except (KeyError, ValueError) as err:
             return None, str(err)
         if matched is not None:
-            # If the catalog knows this pipeline under a scoped ID, prefer it
-            if known_pipeline_ids:
+            # If the catalog knows this pipeline, by its key or by its ID, prefer the name it has there
+            from chartbook.reviews import ids_of_a_dependency
+
+            for name in (matched, *ids_of_a_dependency((dependencies or {}).get(matched))) if known_pipeline_ids else ():
                 try:
-                    cat_match = match_pipeline_ref(known_pipeline_ids, matched)
+                    cat_match = match_pipeline_ref(known_pipeline_ids or (), name)
                     if cat_match is not None:
                         return ref.in_pipeline(cat_match), None
                 except (KeyError, ValueError):
@@ -1061,7 +1264,15 @@ def rewrite_sphinx_links(
             continue
         target, as_raw_html = resolved[0], resolved[1]
         title = resolved[2] if len(resolved) > 2 and isinstance(resolved[2], str) and resolved[2] else None
-        if target is None:
+        if link.style == "html":
+            if target is None:
+                # Its text alone; what is within it is left as it is, a Markdown link of its own among it
+                edits[(link.start, link.label_start)] = edits[(link.label_end, link.end)] = ""
+            else:
+                # In HTML an address leads to a built page, where a Markdown link names the page's source
+                page = target if as_raw_html else re.sub(r"\.(?:md|ipynb)(?=#|\Z)", ".html", target)
+                edits[(link.href_start, link.href_end)] = html.escape(page, quote=True)
+        elif target is None:
             # Degrade to plain text (no dead link)
             plain_label = link.ref_text if link.style == "autolink" else link.label
             edits[(link.start, link.end)] = plain_label
@@ -1283,16 +1494,23 @@ def build_react_cb_embeds(
     return table
 
 
-def extract_notebook_markdown(notebook_path: Path) -> list[tuple[int, str]]:
-    """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``."""
+def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None) -> list[tuple[int, str]]:
+    """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``.
+
+    :param unread: A list to append the notebook to where it cannot be read.
+    """
     from chartbook.utils import current_notebook
 
     try:
         data = current_notebook(jsonfile.loads(notebook_path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
+        if unread is not None:
+            unread.append(notebook_path)
         return []
     cells = data.get("cells") if isinstance(data, dict) else None
     if not isinstance(cells, list):
+        if unread is not None:
+            unread.append(notebook_path)  # JSON, and no notebook: null, or a list
         return []
     out: list[tuple[int, str]] = []
     for idx, cell in enumerate(cells, start=1):

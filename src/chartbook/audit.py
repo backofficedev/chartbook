@@ -497,6 +497,7 @@ class AssetReviewSummary:
     current_value: list[dict[str, Any]] = field(default_factory=list)
     stale_definition: list[dict[str, Any]] = field(default_factory=list)
     stale_value: list[dict[str, Any]] = field(default_factory=list)
+    #: Of what is not there to compare with: not built, or of a dependency that nothing pins
     unbuilt: list[dict[str, Any]] = field(default_factory=list)
     #: Reviews of the whole dependency that are not current, each with why (``why``)
     stale_pipeline: list[dict[str, Any]] = field(default_factory=list)
@@ -676,13 +677,22 @@ class AuditReport:
     numbers: list = field(default_factory=list)
     #: Assets no audited claim or table rests on (a chart, a model, a note) that have a review out of date and none current
     reviews_out_of_date: list[AssetReviewSummary] = field(default_factory=list)
+    #: Every reviewed asset of the project that no audited claim or table rests on, those above among them
+    reviewed_besides: list[AssetReviewSummary] = field(default_factory=list)
     # For what a person reads; ``--json`` has none of these:
-    #: Those of ``problems`` that are a value written in the text that is not the stored one
+    #: Those of ``problems`` that are a value written in the text that is not the stored one, in the order they are listed
     not_as_stored: list[str] = field(default_factory=list)
     #: Whether there is no chartbook.lock while the manifest declares dependencies, and how many it declares
     no_lockfile: int = 0
+    #: Where git ignores the lockfile that is not there, why nobody is told to commit it (:func:`chartbook.lock.kept_here_only`)
+    pins_kept_here_only: str = ""
     #: The dependencies that nothing pins yet, by their ID: what is said of their assets follows from that
     not_pinned: frozenset = frozenset()
+    #: Why no review was counted, where a review file cannot be read; it is among ``problems`` too
+    reviews_not_read: str = ""
+    #: ``warnings`` with the files a paper reads in that are not written yet said once (:func:`chartbook.claims.notes_said`);
+    #: None where it is ``warnings`` as they are
+    warnings_said: Optional[list] = None
 
     @property
     def ok(self) -> bool:
@@ -704,6 +714,7 @@ class AuditReport:
             "problems": list(self.problems),
             "numbers": list(self.numbers),
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
+            "verdicts_not_counted": verdicts_not_counted([*_every_summary(self), *self.reviewed_besides]),
         }
         if self.output_locks is not None:
             out["output_locks"] = self.output_locks
@@ -1586,16 +1597,21 @@ def audit_assets(
     within_days: int = check_mod.DEFAULT_WITHIN_DAYS,
     today: Optional[_dt.date] = None,
     allow_untracked: bool = True,
+    outputs: bool = True,
 ) -> AuditReport:
     """Run the Layer 1 audit over one asset of any kind, or every claim and table of a pipeline/catalog.
 
     A target names its kind: ``claim/headline``, ``table/returns``,
     ``dataframe/rates``, ``acme/rates:claim/spread``.
+
+    :param outputs: Whether the outputs are held against ``chartbook.lock``,
+        which hashes each of them. A run has just done so, and asks only
+        how the reviews stand (:func:`reviews_to_see`).
     """
     return _audit(
         project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
         auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
-        within_days=within_days, today=today, allow_untracked=allow_untracked,
+        within_days=within_days, today=today, allow_untracked=allow_untracked, outputs=outputs,
     )
 
 
@@ -1616,23 +1632,20 @@ def _project_relative(path, base: Path) -> str:
         return str(path)
 
 
-def _links_not_read(manifest: dict, base: Path, of_claims: Sequence[Any]) -> list:
-    """The problems of the links in a claim's or a table's own text that name nothing that can be read.
+def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) -> list:
+    """The problems of the project's links and numbers as ``chartbook run --check`` lists them: one for each mistake, in its order.
 
-    A kind misspelled (``cb:claims/peak#latest``), a pipeline that is no
-    dependency, a part that is none: ``chartbook run --check`` fails each
+    *of_claims* (:func:`chartbook.check.check_claims`) with the ``cb:``
+    links that name nothing that can be read, wherever the project has
+    text: a claim's or a table's own, a note, a page, the README, a
+    notebook, an asset's write-up. A kind misspelled
+    (``cb:claims/peak#latest``), a pipeline that is no dependency, a part
+    that is none: ``chartbook run --check`` fails each
     (:func:`chartbook.check.check_crosslinks`), and the number behind such
-    a link was held to nothing, so the claim's numbers are not known to
-    match. A link to an asset that is not there is left to *of_claims*,
-    the claims' own problems, where they say it as a value that cannot be
-    loaded.
+    a link was held to nothing, so the numbers are not known to match. A
+    link to an asset that is not there is said once, as the check says it.
     """
-    loads = {(one.file, one.table, one.field, one.line, one.text_line) for one in of_claims if one.fault == "load"}
-    return [
-        one for one in check_mod.check_crosslinks(manifest, base)
-        if one.table.partition(".")[0] in ("claims", "tables")
-        and not (one.message.startswith("broken ") and (one.file, one.table, one.field, one.line, one.text_line) in loads)
-    ]
+    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *of_claims])
 
 
 def _audit(
@@ -1650,6 +1663,7 @@ def _audit(
     within_days: int,
     today: Optional[_dt.date],
     allow_untracked: bool,
+    outputs: bool = True,
 ) -> AuditReport:
     base = Path(project_dir).resolve()
 
@@ -1708,6 +1722,10 @@ def _audit(
                 no_lockfile = len(declared) if locked is None else 0
                 pinned = {entry.get("id") for entry in locked.dependencies} if locked is not None else set()
                 not_pinned = frozenset(key for key in declared if key not in pinned)
+                # A review of what nothing pins is compared with nothing: neither current nor out of date
+                for aid, given in reviews_by_asset.items():
+                    if aid in not_pinned or aid.rpartition(":")[0] in not_pinned:
+                        reviews_by_asset[aid] = [{**rec, "status": "unbuilt", "current": False} for rec in given]
             try:
                 lreport = lock.verify(base, store, read_results=True)  # a results pin is read from git, nothing written
                 for prob in lreport.stops:  # a display file the store cannot give is no part of what is audited
@@ -1780,12 +1798,14 @@ def _audit(
     prose_problems: list[str] = []
     #: Those of the report's problems that are a value written in the text that is not the stored one
     not_as_stored: list[str] = []
+    #: Where each of them stands in the order every command lists problems in (:meth:`chartbook.check.Problem.in_order`)
+    order_of: dict[str, tuple] = {}
     #: Each number cited in the text that is not the stored one, as `chartbook run --check` gives it
     numbers: list[check_mod.Problem] = []
     if is_pipeline:
         # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
         of_claims = check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False)
-        for prob in (*_links_not_read(manifest, base, of_claims), *of_claims):
+        for prob in _as_the_check_finds(manifest, base, of_claims):
             # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
             section, _, cname = prob.table.partition(".")
             if section in ("claims", "tables") and cname:
@@ -1794,13 +1814,15 @@ def _audit(
                     said = prob.format(base)
                     if prob.fault in _NOT_AS_STORED:
                         not_as_stored.append(said)
+                        order_of.setdefault(said, prob.in_order())
                 else:
                     said = f"{prob.field}: {prob.told()}" if section == "tables" and prob.field else prob.told()
                 inline_problems_by_claim.setdefault(cid, []).append(said)
                 if prob.fault is not None and (target is None or cid in target_ids):
                     numbers.append(prob)
-            elif prob.table == "tex" and prob.fault is None:
-                # A \cbval, \cbtable or \cbchart that names nothing, a macro that is not ChartBook's: no asset owns it
+            elif prob.table == "tex" and prob.fault in (None, "unlisted"):
+                # A \cbval, \cbtable or \cbchart that names nothing, a macro that is not ChartBook's, a file with
+                # citations that tex_files does not reach: no asset owns it
                 # (a \cbcheck that fails has its fault, and is said below, by the asset it cites)
                 tex_macro_problems.append(prob.format(base))
             elif prob.table != "tex":
@@ -1808,14 +1830,18 @@ def _audit(
                 # Under the claim or table it cites, as one in the paper is, where that is one of those audited
                 link = re.search(r"\]\(cb:([^)\s#?]+)", prob.message)
                 owner = _cited(link[1]) if link else ""
+                if prob.ref and prob.ref.partition("#")[0] in target_ids:  # the value it cites, however the link is written
+                    owner = prob.ref.partition("#")[0]
                 if prob.line is not None and owner in target_ids and Path(prob.file).suffix != ".toml":
                     inline_problems_by_claim.setdefault(owner, []).append(prob.format(base))
                     if prob.fault in _NOT_AS_STORED:
                         not_as_stored.append(prob.format(base))
+                        order_of.setdefault(not_as_stored[-1], prob.in_order())
                 else:
                     prose_problems.append(prob.format(base))
                     if prob.fault in _NOT_AS_STORED:
                         not_as_stored.append(prose_problems[-1])
+                        order_of.setdefault(not_as_stored[-1], prob.in_order())
                 if prob.fault is not None and (target is None or owner in target_ids):
                     numbers.append(prob)
         try:
@@ -1935,6 +1961,7 @@ def _audit(
                 numbers.append(check_mod.tex_problem(tr))
                 if numbers[-1].fault in _NOT_AS_STORED:
                     not_as_stored.append(c_tex_errs[-1])
+                    order_of.setdefault(not_as_stored[-1], numbers[-1].in_order())
             # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
             tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
 
@@ -2026,16 +2053,20 @@ def _audit(
     # What fails and no audited asset owns: a \cbcheck of no declared claim or table (a typo), one not read,
     # a tex_files pattern refused. Said and failed, as `chartbook run --check` fails them
     report_problems: list[str] = [f"tex_files: {said}" for said in inline_problems_by_claim.get("*", ())]
+    if target is None:
+        # In the order every command lists them: chartbook.toml and the notes (as the check sorted them), then the paper below
+        report_problems.extend(prose_problems)
     # Reviews that cannot be read are of every asset; one of an asset that is not declared is of the whole pipeline
     report_problems.extend(said for whole, said in review_problems if whole or target is None)
     tex_of_dependencies = 0
     # A review that lapsed on an asset no claim or table above rests on: a chart, a model, a note, a dataframe
     lapsed: list[AssetReviewSummary] = []
+    besides: list[AssetReviewSummary] = []
     if target is None and is_pipeline:
         for aid in sorted(reviews_by_asset):
             if aid in audited_ids or aid not in records_by_id:
                 continue
-            of = _summarize_reviews(aid, records_by_id[aid], reviews_by_asset)
+            besides.append(of := _summarize_reviews(aid, records_by_id[aid], reviews_by_asset))
             if (of.stale_value and not of.current_value) or (of.stale_definition and not of.current_definition):
                 lapsed.append(of)
     if target is None:
@@ -2050,16 +2081,19 @@ def _audit(
                     numbers.append(check_mod.tex_problem(tr))
                     if numbers[-1].fault in _NOT_AS_STORED:
                         not_as_stored.append(report_problems[-1])
+                        order_of.setdefault(not_as_stored[-1], numbers[-1].in_order())
                 tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
         report_problems.extend(_tex_said(tr) for tr in tex_unattributed)
         numbers.extend(check_mod.tex_problem(tr) for tr in tex_unattributed if tr.hit.problem is None)
         report_problems.extend(tex_macro_problems)
-        report_problems.extend(prose_problems)
 
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = list(tex_warned)
     # An \input not read (an export git ignores and the build has not written; a file outside the project)
-    report_warnings.extend(f"{_rel(note.file)}:{note.line}: {note.message}" for note in tex_notes)
+    # To a person, the files that a build has not written yet are one warning with the line that builds; --json has each
+    notes_said = claims_mod.notes_said(tex_notes, base, builds=bool((manifest.get("scripts") or {}).get("build")))
+    notes_each = [text for _, each in notes_said for text in each]
+    report_warnings.extend(notes_each)
     if is_pipeline:
         left_behind = reviews_mod.unread_old_reviews(manifest, base)
         if left_behind:
@@ -2110,7 +2144,7 @@ def _audit(
         plugin_results.append(res)
 
     output_locks_data: Optional[dict[str, Any]] = None
-    if is_pipeline:
+    if is_pipeline and outputs:
         req_outputs = bool((active_policy.get("locks") or {}).get("require_outputs", False))
         try:
             over = lock.verify_outputs(base, manifest=manifest, require_outputs=req_outputs)
@@ -2210,7 +2244,18 @@ def _audit(
                 "skipped_sources": [],
             }
 
+    warnings_said: Optional[list] = None
+    if notes_each:
+        as_one = [said for said, _ in notes_said]
+        warnings_said = []
+        for said in report_warnings:
+            if said not in notes_each:
+                warnings_said.append(said)
+            elif as_one:
+                warnings_said.extend(as_one)
+                as_one = []
     return AuditReport(
+        warnings_said=warnings_said,
         numbers=sorted(check_mod.placed(numbers), key=check_mod.Problem.in_order),
         tex_checks_of_dependencies=tex_of_dependencies,
         root=root_id,
@@ -2221,9 +2266,12 @@ def _audit(
         problems=report_problems,
         output_locks=output_locks_data,
         reviews_out_of_date=lapsed,
-        not_as_stored=not_as_stored if target is None else [],
+        reviewed_besides=besides,
+        not_as_stored=sorted(dict.fromkeys(not_as_stored), key=order_of.__getitem__) if target is None else [],
         no_lockfile=no_lockfile,
+        pins_kept_here_only=lock.kept_here_only(base) if no_lockfile else "",
         not_pinned=not_pinned,
+        reviews_not_read=next((said for whole, said in review_problems if whole), ""),
     )
 
 
@@ -2284,8 +2332,9 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Se
     listed = [r for of in assets for r in _recorded_before(of)]
     lines += _to_look_at(assets, root, listed)
     lines += _to_record_again(listed, there)
+    lines += _not_counted_said(assets)
     if problems:
-        lines.append((f"{_say.count(len(problems), 'review')} of nothing {root} declares:", 0))
+        lines.append((f"{_say.count(len(problems), 'review')} of an asset that is not there:", 0))
         lines += [(f"  ! {said}", 4) for said in problems]
     return _folded(lines, wide)
 
@@ -2295,8 +2344,8 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
 
     A file that cannot be read (git's conflict marks after a merge, a key
     that is not one) leaves no review counted, of any asset. A review of an
-    asset the pipeline does not declare, renamed or removed since, counts
-    for nothing.
+    asset that there is not, the pipeline's own or a dependency's, renamed
+    or removed since, counts for nothing (:func:`chartbook.reviews.of_no_asset`).
     """
     found: list[tuple[bool, str]] = []
     listed = {r.get("id") for r in records if isinstance(r, Mapping) and r.get("kind") != "Review"}
@@ -2307,9 +2356,8 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
         except ValueError as err:
             said = str(err).replace(f"{base}{os.sep}", "").replace(f"{base.as_posix()}/", "")
             found.append((True, f"{said.rstrip('.')}. No review of {root_id} is counted until it can be read."))
-    for rec in read:
-        if reviews_mod.is_of_no_asset(rec.get("asset"), root_id, listed):
-            found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {reviews_mod.of_no_asset_said(rec, root_id)}"))
+    for rec, said in reviews_mod.of_no_asset(read, root_id, listed, manifest.get("dependencies") or {}, base):
+        found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {said}"))
     return found
 
 
@@ -2589,7 +2637,7 @@ def _of_other_scores(review: Mapping[str, Any]) -> bool:
     return bool(review.get("scores_hash") and review.get("why") and not review.get("current") and not _from_before_0_9(review))
 
 
-def _reviews_said(of) -> str:
+def _reviews_said(of: AssetReviewSummary) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
     said = []
     if of.current_value:
@@ -2602,6 +2650,8 @@ def _reviews_said(of) -> str:
         said.append("the review of its numbers is out of date" + _what_changed(of.stale_value, "its definition" if same else "they"))
     if of.stale_definition and not of.current_definition:
         said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "it"))
+    if not said and of.unbuilt:
+        return f"the review by {_format_review_tags(of.unbuilt)} cannot be checked until this is built or pinned"
     return "; ".join(said) or "not reviewed"
 
 
@@ -2781,6 +2831,57 @@ def _to_look_at(summaries: Sequence, root: str, listed: Sequence[Mapping[str, An
     return lines
 
 
+def verdicts_not_counted(summaries: Iterable[Any]) -> list[dict[str, Any]]:
+    """The verdicts that begin with a word of approval and are no approval, each once, of the current reviews of *summaries*.
+
+    ``verdict`` as its reviewer wrote it, ``taken_back_by`` the words that
+    take the approval back (:func:`chartbook.reviews.taken_back_by`), and
+    ``review_count`` how many reviews say it. Said once for each such
+    verdict, not for each asset: a rule of the policy counts none of them,
+    and the reader of ``approved in principle`` beside a name is told so.
+    """
+    found: dict[str, dict[str, Any]] = {}
+    seen: set = set()
+    for of in summaries:
+        for r in _by_reviewer([*of.current_value, *of.current_definition]):
+            verdict = (r.get("fields") or {}).get("verdict")
+            back = reviews_mod.taken_back_by(verdict)
+            if back is None or (r.get("id") or id(r)) in seen:
+                continue
+            seen.add(r.get("id") or id(r))
+            written = " ".join(verdict.split())
+            one = found.setdefault(written.casefold(), {"verdict": written, "taken_back_by": back, "review_count": 0})
+            # Written in other capitals it is one verdict, said as one of them whichever asset is read first
+            one.update(verdict=max(one["verdict"], written), review_count=one["review_count"] + 1)
+    return [found[said] for said in sorted(found)]  # in one order, whichever asset is read first
+
+
+def _not_counted_said(summaries: Iterable[Any]) -> list:
+    """The lines for :func:`verdicts_not_counted`: how many, what counts, and each verdict with the words that take it back."""
+    found = verdicts_not_counted(summaries)
+    if not found:
+        return []
+    many = len(found)
+    lines: list = [(
+        f"{_say.count(many, 'verdict')} {'begins' if many == 1 else 'begin'} as an approval and {'is' if many == 1 else 'are'} not counted as one. "
+        "A plain approval counts: `--verdict approved`.", 0,
+    )]
+    for one in found:
+        why = "its question mark" if one["taken_back_by"] == "?" else f'"{one["taken_back_by"]}"'
+        lines.append((f'  ! "{_say.printable(one["verdict"])}": {why} takes it back ({_say.count(one["review_count"], "review")})', 4))
+    return lines
+
+
+def _every_summary(report: Any) -> list:
+    """Each asset's reviews once, of an :class:`AuditReport`: those audited, what they rest on, and what no claim or table rests on."""
+    summaries: dict = {}
+    unread_ids = {aid for c in report.claims for aid in c.unresolved_ids}  # nothing is known of what could not be read
+    for of in (*(c.own_reviews for c in report.claims), *(a for c in report.claims for a in c.cone_assets), *report.reviews_out_of_date):
+        if of is not None and of.asset_id not in unread_ids:
+            summaries.setdefault(of.asset_id, of)
+    return list(summaries.values())
+
+
 def _from_before_0_9(review: Mapping[str, Any]) -> bool:
     """Whether a review is out of date for what 0.9.0 changed alone: how a definition is hashed, or that a model's scores are kept (:func:`chartbook.reviews.why_out_of_date`)."""
     return review.get("hashed_before") == reviews_mod.BEFORE_0_9
@@ -2820,6 +2921,34 @@ def _out_of_date(report: "AuditReport") -> int:
     """How many reviews the report says are out of date, each counted once."""
     of_each = [of for c in report.claims for of in (c.own_reviews, *c.cone_assets) if of is not None]
     return len({one for of in (*of_each, *report.reviews_out_of_date) for one in _lapsed(of)})
+
+
+def reviews_to_see(report: "AuditReport") -> tuple[int, int]:
+    """How many reviews a report says are out of date, and how many review rules of the policy are not met.
+
+    What ``chartbook run`` says in one line after a build, counted here
+    from the audit's own report so that the two cannot differ: the reviews
+    as the audit's first line counts them (:func:`_out_of_date`), and the
+    ``[[policy.reviews]]`` rules with a finding that fails the audit, each
+    rule once, however many assets it is not met for.
+    """
+    rules = {v.rule for v in report.policy_violations if v.severity == "error" and not v.rule.startswith(("policy.units", "locks."))}
+    return _out_of_date(report), len(rules)
+
+
+def may_say_of_reviews(manifest: Mapping[str, Any], project_dir: Union[str, Path], policy: Optional[Mapping[str, Any]]) -> bool:
+    """Whether an audit of a pipeline could say anything of reviews: it records one, or its policy asks for one or adopts those of what it depends on.
+
+    Where none of that is so, no review is out of date and no review rule
+    is unmet, and a run asks the audit nothing.
+    """
+    policy = policy or {}
+    if policy.get("reviews") or (policy.get("dependencies") or {}).get("reviews") == "adopt":
+        return True
+    try:
+        return bool(reviews_mod.discover_review_files(manifest, project_dir))
+    except (ValueError, OSError):
+        return True  # review files that cannot be found as they are declared: the audit says what is wrong
 
 
 def _here(asset_id: str, root: str) -> str:
@@ -2945,7 +3074,7 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
     for v in c.verifiers:
         mark = "✓" if v.status in ("passed", "static_ok") else "✗" if v.status in ("failed", "static_error") else "-"
         lines.append(f"{mark} [{v.tool}] {v.target}: {v.status}" + (f", {v.message}" if v.message else ""))
-    behind, not_reviewed, no_origin = [], [], []
+    behind, not_here, not_reviewed, no_origin = [], [], [], []
     for a in c.cone_assets:
         if a.asset_id in c.unresolved_ids:
             continue  # said with what could not be read
@@ -2955,11 +3084,16 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
             behind.append(shown)  # how, its own line says: among those audited, or among the other assets below
         elif _not_approved(a):
             lines.append(f"! {shown}: {_reviews_said(a)}")
+        elif a.unbuilt and not a.current_value and not a.current_definition:
+            not_here.append(shown)
         elif a.open_hole:
             not_reviewed.append(shown)
         if a.unprovenanced:
             no_origin.append(shown)
-    notes = (("!", behind, "with a review out of date"), ("-", not_reviewed if reviewed else [], "not reviewed"), ("-", no_origin, "with no `depends_on`"))
+    notes = (
+        ("!", behind, "with a review out of date"), ("-", not_here, "with a review that cannot be checked until it is built or pinned"),
+        ("-", not_reviewed if reviewed else [], "not reviewed"), ("-", no_origin, "with no `depends_on`"),
+    )
     for mark, which, what in notes:
         if which:
             more = f" and {len(which) - 3} more" if len(which) > 3 else ""
@@ -3027,11 +3161,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     rows = {c.claim_id for c in report.claims}
     drawn = any(any(c.rests_on.values()) for c in report.claims)
     # Each asset's reviews once: those audited, what they rest on, and what no claim or table rests on
-    summaries: dict = {}
     unread_ids = {aid for c in report.claims for aid in c.unresolved_ids}  # nothing is known of what could not be read
-    for of in (*(c.own_reviews for c in report.claims), *(a for c in report.claims for a in c.cone_assets), *report.reviews_out_of_date):
-        if of is not None and of.asset_id not in unread_ids:
-            summaries.setdefault(of.asset_id, of)
+    summaries: dict = {of.asset_id: of for of in _every_summary(report)}
     # The reviews recorded before a version, each once: an asset's own, and the one a rule of the policy would count
     again: dict = {}
     for r in (*(r for of in summaries.values() for r in _recorded_before(of)), *(v.recorded_before for v in report.policy_violations if v.recorded_before)):
@@ -3063,7 +3194,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         if pins and report.no_lockfile:
             lines += [
                 (f"chartbook.lock does not exist, and chartbook.toml declares {_say.count(report.no_lockfile, 'dependency')}, so nothing is pinned.", 0),
-                ("What rests on them or cites them is not checked. To pin them, and then commit chartbook.lock:", 0),
+                ("What rests on them or cites them is not checked. "
+                 + (f"To pin them ({report.pins_kept_here_only}):" if report.pins_kept_here_only else "To pin them, and then commit chartbook.lock:"), 0),
                 (f"  chartbook lock inputs{there}", None),
             ]
         elif pins:
@@ -3091,7 +3223,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             # With no review of anything, what is upstream is not reviewed either: once, and not under each line
             bare = list(dict.fromkeys(
                 _here(a.asset_id, root) for c in report.claims for a in c.cone_assets
-                if a.open_hole and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
+                if a.open_hole and not a.unbuilt and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
             ))
             if bare:
                 lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed either: {_say.a_few(bare, 6)}", 2))
@@ -3110,9 +3242,9 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         lines += [(line, 4) for line in _output_locks_said(report.output_locks)]
 
     # What to do, the most urgent first. A value in the text that is not the stored one: each line says what to write
-    wrong = list(dict.fromkeys(
-        said for said in (*(one for c in report.claims for one in (*c.inline_errors, *c.tex_errors)), *report.problems) if said in moved
-    ))
+    # In one order in every command: chartbook.toml, then the notes and pages, then the paper, each in the order of the file
+    listed_above = {*(one for c in report.claims for one in (*c.inline_errors, *c.tex_errors)), *report.problems}
+    wrong = [said for said in dict.fromkeys(report.not_as_stored) if said in listed_above]
     if wrong:
         lines.append((f"{_say.count(len(wrong), 'value')} written in the text {'is not the stored one' if len(wrong) == 1 else 'are not the stored ones'}:", 0))
         lines += [(f"  ✗ {said}", 4) for said in wrong]
@@ -3137,6 +3269,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     # Reviews: those to look at, since what they reviewed changed; then those to record again as they are
     lines += _to_look_at(list(summaries.values()), root, listed)
     lines += _to_record_again(listed, there)
+    lines += _not_counted_said([*summaries.values(), *report.reviewed_besides])
     # What the policy asks beyond that; and what it asks that is met once those reviews are recorded again, counted
     findings = [v for v in report.policy_violations if v not in settled]
     if findings:
@@ -3162,7 +3295,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     for pr in report.plugin_results:
         lines.append((f"Auditor {pr.auditor}: {'OK' if pr.ok else 'FAILED'}. {pr.summary}", 0))
         lines += [(f"  [{f.severity}] ({f.code}) {f'{f.asset}: ' if f.asset else ''}{f.message}", 4) for f in pr.findings]
-    lines += _warnings_said(report.warnings, pinned_above=bool(report.no_lockfile))
+    lines += _warnings_said(report.warnings if report.warnings_said is None else report.warnings_said, pinned_above=bool(report.no_lockfile))
     return _folded(lines, wide)
 
 

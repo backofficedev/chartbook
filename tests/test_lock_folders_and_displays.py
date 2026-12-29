@@ -124,7 +124,7 @@ class TestFromALockfileOf080:
         after = of([("up:a", "sha256:1", short), ("up:b", "sha256:2", short), ("up:moved", "sha256:5", short), ("up:one", "sha256:6", {})])
         assert lock.folders_shortened_now(after, before) == ["up:a", "up:b"]
         assert lock.folders_shortened_now(after, after) == []
-        said = lock.folders_now_said(["up:a", "up:b"])
+        said = lock.folders_now_said(["up:a", "up:b"], tmp_path)
         assert said.startswith("2 folders have one hash each in the lockfile now") and "their pins are the same" in said
         report = lock.PinReport(tmp_path / lock.LOCK_FILE, written=True, folders_now=["up:a"])
         resolve._pinned_now(report, "up")

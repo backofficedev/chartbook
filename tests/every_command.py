@@ -82,6 +82,7 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "claims check-tex": (Line("claims check-tex paper.tex"),),
     "claims get": (Line("claims get claim/slope#slope"),),
     "claims show": (Line("claims show claim/slope"),),
+    "claims unlinked": (Line("claims unlinked"), Line("claims unlinked paper.tex --all")),
     "claims write": (Line("claims write claim/slope --set slope=0.43", "project"),),
     "config": (Line("config", "home", typed="{here}/home/user/.chartbook/catalog.toml\n"),),
     "create-data-glimpses": (Line("create-data-glimpses", "project"),),
@@ -327,6 +328,7 @@ keep = true
 MANIFEST_STUDY = """[project]
 id = "acme/study"
 name = "Study"
+tex_files = ["paper.tex"]
 [scripts]
 build = "python build.py"
 [dependencies]
@@ -899,8 +901,10 @@ def locked(*args):
 setattr(module, name, locked)
 webbrowser.open = lambda url: True
 from pathlib import Path
+from chartbook import store
 from chartbook.writers import react
 react.shell_path = lambda: Path(os.environ["SHELL_FILES"])
+store.today = lambda: os.environ["TESTS_DAY"]  # the day of the whole run, as in the tests' own process (tests/conftest.py)
 from chartbook.cli import main
 main.main(args=sys.argv[1:], prog_name="chartbook")
 """

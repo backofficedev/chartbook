@@ -194,10 +194,26 @@ def test_a_first_reader_with_no_store_is_told_how_to_name_one(tmp_path, monkeypa
         data.load("acme/rates:yields")
 
 
-def test_a_folder_not_in_git_says_what_to_type(tmp_path):
+def test_a_folder_with_no_commit_says_what_to_type(tmp_path, monkeypatch):
     (tmp_path / "chartbook.toml").write_text("[project]\n", encoding="utf-8")
-    with pytest.raises(SnapshotError, match="Type `git init`"):
+    from chartbook.missing import _quoted
+
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SnapshotError, match="is not in a git repository") as raised:
         require_committed(tmp_path, "x")
+    assert str(raised.value).splitlines()[-4:] == [
+        "To commit the project's files, all but what .gitignore names:", "  git init", "  git add .", '  git commit -m "First commit"',
+    ]
+    # From another folder, the lines name the project's; and in a repository, it is not begun again
+    subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)
+    (tmp_path / "src").mkdir()
+    monkeypatch.chdir(tmp_path / "src")
+    with pytest.raises(SnapshotError, match="has no commit yet") as raised:
+        require_committed(tmp_path, "x")
+    there = f"git -C {_quoted(tmp_path)}"
+    assert str(raised.value).splitlines()[1:] == [
+        "To commit the project's files, all but what .gitignore names:", f"  {there} add .", f'  {there} commit -m "First commit"',
+    ]
 
 
 def test_an_id_that_changed_with_the_remote_or_the_folder_is_said_once(walks):

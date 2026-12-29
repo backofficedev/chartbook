@@ -590,6 +590,9 @@ class RunReport:
     reason: str = ""
     output_locks: list = field(default_factory=list)
     output_verify: list = field(default_factory=list)
+    #: By ID, the manifest of each pipeline asked for as the check after its build loaded it: `chartbook run` asks it
+    #: whether the pipeline records a review or has a policy, and reads no file again for that
+    manifests: dict = field(default_factory=dict)
     #: How many pipelines it was to run in: with one, nothing was to come after it
     steps: int = 1
 
@@ -674,7 +677,8 @@ def _said_of_checks(recorded: list) -> list[str]:
         except (OSError, ValueError, TypeError):
             from_here = False
         if issubclass(one.category, UserWarning) and from_here:
-            ours.append(str(one.message))
+            each = getattr(one.message, "each", None)  # one warning of many things (check.UnreadInputs)
+            ours.append(str(one.message) if each is None else _say.AsOne(str(one.message), each))
         else:
             # A library's DeprecationWarning, ResourceWarning...: not the run's to say, and not swallowed
             warnings.warn_explicit(one.message, one.category, one.filename, one.lineno, source=one.source)
@@ -2287,9 +2291,10 @@ def run(
                         remedies = [f"chartbook run{there}"] + (
                             [f"chartbook lock outputs --update{there}"] if out_pre.orphans or out_pre.date_col_drift else []
                         )
+                        here_only = lock.kept_here_only(step.directory, "locks")
                         report.reason = (
                             f"{'; '.join(parts)}. --frozen locks nothing.\n"
-                            + _say.then("To put it right, and then commit chartbook.lock:", *remedies)
+                            + _say.then(f"To put it right ({here_only}):" if here_only else "To put it right, and then commit chartbook.lock:", *remedies)
                         )
                         break
             elif building and step.has_dependencies:
@@ -2585,12 +2590,13 @@ def run(
                                 *_check.check_csv_columns(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
-                                *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
+                                *_check.check_claims(_step_manifest, step.directory, allow_untracked=True, built=True),
                             ])
                     finally:
                         # Said whether or not a check raised after them
                         for _one in _said_of_checks(_said):
-                            echo(f"Warning: {step.id}: {_one}")
+                            _told = f"Warning: {step.id}: {_one}"
+                            echo(_say.AsOne(_told, [f"{step.id}: {text}" for text in _one.each]) if isinstance(_one, _say.AsOne) else _told)
                 except Exception as error:  # noqa: BLE001 - said, never passed over: a check that could not run vouches for nothing
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
@@ -2609,6 +2615,8 @@ def run(
                             f"\n  chartbook run --check{in_its_folder(step.directory)}"
                         )
                     break
+                if _step_manifest is not None and step.source == "asked":
+                    report.manifests[step.id] = _step_manifest
 
             left = None
             not_kept = None
@@ -2724,9 +2732,11 @@ def run(
                             break
                         if (snapshot or step.snapshot_first) and step.source != "git":
                             report.failed, report.exit_code = step, 1
+                            here_only = lock.kept_here_only(step.directory, "locks")
                             report.reason = (
                                 f"what it built is not what {lock.LOCK_FILE} has, so no snapshot was made.\n"
-                                f"If the change is meant, lock it, commit {lock.LOCK_FILE}, and snapshot again:\n"
+                                f"If the change is meant, lock it{'' if here_only else f', commit {lock.LOCK_FILE},'} and snapshot again"
+                                f"{f' ({here_only})' if here_only else ''}:\n"
                                 f"  {lock_command} --update"
                             )
                             break

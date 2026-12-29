@@ -18,13 +18,14 @@ import fnmatch
 import itertools
 import importlib.resources
 import os
+import posixpath
 import re
 import subprocess
 import sys
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
-from typing import Iterable, Mapping, Optional, Union
+from typing import Any, Iterable, Mapping, Optional, Union
 
 import tomli
 
@@ -106,13 +107,71 @@ _V1_HINT = (
 )
 
 
-class V1FormatError(ValueError):
-    """Raised when a v1-format chartbook.toml is loaded."""
+#: The keys of v1's ``[pipeline]`` that ``[project]`` never had: one of them says that a ``[pipeline]`` is v1's own
+_V1_PIPELINE_KEYS = (
+    "pipeline_name", "pipeline_description", "lead_pipeline_developer", "git_repo_URL", "README_file_path",
+    "software_modules_command", "build_commands", "runs_on", "runs_on_grid_or_windows_or_other",
+)
 
-    def __init__(self, source: Union[str, Path], project_dir: Optional[Union[str, Path]] = None):
+_PROJECT_CALLED_PIPELINE = "The table that holds a project's id and name is called [project], and this file calls it [pipeline]."
+
+
+class V1FormatError(ValueError):
+    """Raised when a v1-format chartbook.toml is loaded.
+
+    :param raw: The file as it was parsed: one whose ``[pipeline]`` is a
+        ``[project]`` under a guessed name (:func:`project_called_pipeline`)
+        is told that, and not that it is of an old format.
+    """
+
+    def __init__(self, source: Union[str, Path], project_dir: Optional[Union[str, Path]] = None, raw: Optional[dict] = None):
         from chartbook.upgrade import upgrade_said
 
-        super().__init__(f"{source}: {_V1_HINT} {upgrade_said(project_dir or Path(source).parent)}")
+        both = beside_a_project(raw) if raw is not None else ""
+        if both:
+            super().__init__(f"{source} {both}")  # nothing an upgrade can choose between
+            return
+        hint = _PROJECT_CALLED_PIPELINE if raw is not None and project_called_pipeline(raw) else _V1_HINT
+        super().__init__(f"{source}: {hint} {upgrade_said(project_dir or Path(source).parent)}")
+
+
+def beside_a_project(raw_manifest: dict) -> str:
+    """What to say of a manifest with a ``[project]`` and a table that ``[project]`` took the place of (``[pipeline]``, v1's ``[config]`` and ``[site]``); empty where it has not both."""
+    if "project" not in raw_manifest:
+        return ""
+    olds = [f"[{name}]" for name in ("pipeline", "config", "site") if detect_v1_format({name: raw_manifest[name]} if name in raw_manifest else {})]
+    if not olds:
+        return ""
+    return (
+        f"has a [project] table and {' and '.join(olds)} too. [project] is the one that is read: move into it what "
+        f"{olds[0] if len(olds) == 1 else 'the others'} {'says' if len(olds) == 1 else 'say'}, and delete {'it' if len(olds) == 1 else 'them'} there."
+    )
+
+
+def project_called_pipeline(raw_manifest: dict) -> bool:
+    """Whether the one thing of v1 in a manifest is a ``[pipeline]`` with none of v1's own keys: a ``[project]`` under a guessed name.
+
+    A newcomer who writes ``[pipeline]`` with an ``id`` and a ``name`` has
+    written no v1 manifest. ``chartbook upgrade`` renames the table and
+    keeps every key (:func:`chartbook.upgrade.plan`).
+    """
+    from chartbook.upgrade import RENAMES  # the keys of v1's assets: one of them says that the file is v1's
+
+    pipeline = raw_manifest.get("pipeline")
+    entries = ((section, raw_manifest.get(section)) for section in RENAMES)
+    if any(
+        key in RENAMES[section]
+        for section, table in entries if isinstance(table, dict)
+        for entry in table.values() if isinstance(entry, dict)
+        for key in entry
+    ):
+        return False
+    return (
+        isinstance(pipeline, dict)
+        and not any(key in raw_manifest for key in ("config", "project", "webpage_URL"))
+        and not ("site" in raw_manifest and not _is_look_table(raw_manifest["site"]))
+        and not any(key in pipeline for key in _V1_PIPELINE_KEYS)
+    )
 
 
 def detect_v1_format(raw_manifest: dict) -> bool:
@@ -701,7 +760,7 @@ def _read_manifest_file(base_dir: Path) -> dict:
         raise FileNotFoundError(no_manifest_said(base_dir))
     raw_manifest = _parse_toml_file(chartbook_toml_path)
     if detect_v1_format(raw_manifest):
-        raise V1FormatError(chartbook_toml_path)
+        raise V1FormatError(chartbook_toml_path, raw=raw_manifest)
     if chartbook_toml_path.name == "catalog.toml":
         project = raw_manifest.get("project", {})
         if not isinstance(project, dict):
@@ -718,9 +777,30 @@ def _parse_toml_file(path: Path) -> dict:
     """What a TOML file holds; a syntax error is a ValueError that names the file."""
     try:
         # A byte-order mark at its start is read past, and a file that is not UTF-8 says so, by name
-        return tomlfile.read(path)
+        parsed = tomlfile.read(path)
     except tomli.TOMLDecodeError as error:
         raise ValueError(f"{path} is not valid TOML: {error}.") from None
+    return with_normal_paths(parsed)
+
+
+def with_normal_paths(raw_manifest: dict) -> dict:
+    """A manifest as it was parsed, with each path that climbs and stays inside the project as the file it names: ``paper/../a/x.pdf`` is ``a/x.pdf``.
+
+    Done as a manifest is read, from a folder, a commit or a snapshot, so that every command has the one form: a run and
+    a snapshot took such a path, and the site of that snapshot, which reads no path with a ``..``, could not be built. One that leaves the folder is left
+    as it is written, and refused where a path outside is; so is one written with backslashes, and a glob with a
+    pattern before its ``..``, which no text alone says the meaning of.
+    """
+    for _, holder, key, value, rest in _paths_named_in(raw_manifest):
+        if not isinstance(value, str) or ".." not in value.split("/") or "\\" in value or posixpath.isabs(value) or PureWindowsPath(value).drive:
+            continue
+        parts = value.split("/")
+        climbs = max(n for n, part in enumerate(parts) if part == "..")
+        normal = posixpath.normpath(value)
+        if normal == ".." or normal.startswith("../") or is_glob_pattern("/".join(parts[:climbs])):
+            continue
+        holder[key] = normal + rest
+    return raw_manifest
 
 
 #: The word TOML has for what a value is, by its Python type.
@@ -1686,6 +1766,9 @@ def validate_files(manifest: dict, base_dir: Path) -> dict:
     Each entry gains ``_resolved_path``, the path joined to the pipeline's
     folder, and ``_is_glob``.
 
+    A file declared twice, once with ``publish = false``, is not published
+    (:func:`keep_back_what_is_declared_twice`).
+
     :param manifest: The pipeline's manifest, with its fields checked
         (:func:`_check_entity_fields`).
     :param base_dir: The pipeline's root directory.
@@ -1710,7 +1793,25 @@ def validate_files(manifest: dict, base_dir: Path) -> dict:
         entry["_is_glob"] = is_glob_pattern(declared_path)
         if "tags" in entry:
             entry["tags"] = tags_as_written(entry["tags"])
+    keep_back_what_is_declared_twice(entries)
     return entries
+
+
+def keep_back_what_is_declared_twice(entries: dict) -> None:
+    """Of ``[files]`` entries with one ``path``, one with ``publish = false`` speaks for them all: each other is given it, and ``_kept_back_by``, its name.
+
+    Its owner said that the file is not to be published, and by the other
+    entry it was. ``chartbook run --check`` says so.
+    """
+    by_path: dict[str, list] = {}
+    for name, entry in entries.items():
+        if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+            by_path.setdefault(posixpath.normpath(entry["path"]), []).append((name, entry))
+    for same in by_path.values():
+        kept_back = [name for name, entry in same if entry.get("publish") is False]
+        for _, entry in same if kept_back else ():
+            if entry.get("publish") is not False:
+                entry.update(publish=False, _kept_back_by=kept_back[0])
 
 
 def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
@@ -2109,19 +2210,24 @@ def _refuse_long_names(raw_manifest: dict, base_dir: Path) -> None:
 
 def _named_paths(raw_manifest: dict) -> list:
     """Each path a pipeline's manifest names, in ``[project]`` and every asset table, with where it is."""
+    return [(where, value) for where, _, _, value, _ in _paths_named_in(raw_manifest)]
+
+
+def _paths_named_in(raw_manifest: dict) -> list:
+    """Each path a pipeline's manifest names: where it is, the table or list that holds it, its key there, the path, and what follows it."""
     from chartbook.resolve import ASSET_TABLES
 
-    named: list[tuple[str, object]] = []
+    named: list[tuple[str, Any, Any, object, str]] = []
     project = raw_manifest.get("project")
     if isinstance(project, dict):
         for key in _PROJECT_PATH_KEYS:
             if key in project:
-                named.append((f"[project] {key}", project[key]))
+                named.append((f"[project] {key}", project, key, project[key], ""))
         for list_key in ("includes", "claims", "reviews", "tex_files"):
             patterns = project.get(list_key)
             if isinstance(patterns, list):
                 for idx, pat in enumerate(patterns):
-                    named.append((f"[project] {list_key}[{idx}]", pat))
+                    named.append((f"[project] {list_key}[{idx}]", patterns, idx, pat, ""))
     for table in ASSET_TABLES:
         entries = raw_manifest.get(table)
         if not isinstance(entries, dict):
@@ -2131,14 +2237,14 @@ def _named_paths(raw_manifest: dict) -> list:
                 continue
             for key, value in entry.items():
                 if key == "path" or key.endswith("_path"):
-                    named.append((f"[{table}.{name}] {key}", value))
+                    named.append((f"[{table}.{name}] {key}", entry, key, value, ""))
             series = entry.get("series")
             if isinstance(series, dict):
                 for s_name, s_entry in series.items():
                     if isinstance(s_entry, dict):
                         for s_key, s_value in s_entry.items():
                             if s_key == "path" or s_key.endswith("_path"):
-                                named.append((f"[{table}.{name}.series.{s_name}] {s_key}", s_value))
+                                named.append((f"[{table}.{name}.series.{s_name}] {s_key}", s_entry, s_key, s_value, ""))
             verifiers = entry.get("verified_by")
             if isinstance(verifiers, list):
                 for v_idx, vspec in enumerate(verifiers):
@@ -2146,11 +2252,11 @@ def _named_paths(raw_manifest: dict) -> list:
                         continue
                     vfile = vspec.get("file")
                     if isinstance(vfile, str) and vfile.strip():
-                        named.append((f"[{table}.{name}] verified_by[{v_idx}].file", vfile))
+                        named.append((f"[{table}.{name}] verified_by[{v_idx}].file", vspec, "file", vfile, ""))
                     if vspec.get("tool") == "pytest" and isinstance(vspec.get("target"), str):
-                        target_file = vspec["target"].split("::", 1)[0].strip()
-                        if target_file:
-                            named.append((f"[{table}.{name}] verified_by[{v_idx}].target", target_file))
+                        target_file, colons, test = vspec["target"].partition("::")
+                        if target_file.strip():
+                            named.append((f"[{table}.{name}] verified_by[{v_idx}].target", vspec, "target", target_file.strip(), colons + test))
     return named
 
 
@@ -2761,6 +2867,7 @@ def _load_pipeline_manifest(raw_manifest):
     if working:
         _refuse_an_unportable_id(raw_manifest, manifest["project"]["id"], base_dir)
     manifest["_site_keys_said"] = _site_keys_said(raw_manifest, base_dir)
+    manifest["_policy_declared"] = "policy" in raw_manifest  # where there is none, the default one is in its place below
     _resolve_site_dir(manifest["project"], base_dir)
     if "policy" in raw_manifest:
         # A pipeline's own policy: what it holds itself to when it is
@@ -3707,10 +3814,13 @@ def validate_depends_on(
                     except PipelineNotFoundError:
                         if stored_version:
                             continue
+                        from chartbook.missing import _quoted
+                        from chartbook.run import in_its_folder
+
                         raise ValueError(
                             f"{where}: depends_on names {text!r}, but pipeline {reference.pipeline_id!r} "
-                            f"is not declared in [dependencies]. Say where that pipeline is: add "
-                            f'"{reference.pipeline_id}" = {{ path = "../{reference.pipeline}" }} under [dependencies].'
+                            f"is not declared in [dependencies]. To declare it, and pin its newest snapshot:\n"
+                            f"  chartbook add {_quoted(reference.pipeline_id)}{in_its_folder(Path(default_source).parent)}"
                         ) from None
                     except KeyError as err:
                         raise ValueError(f"{where}: depends_on: {err.args[0]}") from None
@@ -4491,7 +4601,7 @@ def _load_catalog_manifest(raw_manifest):
     return manifest
 
 
-def load_manifest(base_dir=BASE_DIR):
+def load_manifest(base_dir=BASE_DIR, raw_manifest: Optional[dict] = None):
     """Load and process a chartbook.toml manifest (pipeline or catalog).
 
     For catalogs, each registered pipeline's manifest is loaded recursively.
@@ -4500,12 +4610,15 @@ def load_manifest(base_dir=BASE_DIR):
 
     :param base_dir: The directory where the chartbook.toml file is located.
     :type base_dir: Union[str, Path]
+    :param raw_manifest: The file as :func:`_read_manifest_file` has just read it, for a caller that looked at it
+        first; it is changed. Read here where none is given.
     :returns: The processed manifest dictionary.
     :rtype: dict
     """
     base_dir = Path(base_dir)
     manifest_name = "catalog.toml" if (base_dir / "catalog.toml").is_file() else "chartbook.toml"
-    raw_manifest = _read_manifest_file(base_dir)
+    if raw_manifest is None:
+        raw_manifest = _read_manifest_file(base_dir)
     project_type = resolve_project_type(
         raw_manifest, source=str(base_dir / manifest_name)
     )
