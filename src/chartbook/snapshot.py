@@ -2509,13 +2509,16 @@ def unreadable_newer(
         return made_at[:10] + "T" + made_at[11:19].replace(":", "")
 
     after = stamp(newest.made_at) if newest is not None else ""
+    # A folder's name says when to the second, and a quick machine makes two snapshots in one: another folder of the
+    # newest's own second may be the later of the two, so it is asked about too. Only the newest's own is not
+    own_folder = newest.path.parent.parent.name if newest is not None and newest.path is not None else ""
     # One dated after now is never the newest, read or not
     until = stamp((datetime.now(timezone.utc) + timedelta(seconds=FUTURE_SLACK_SECONDS)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     store = vars(store).get("_store", store)  # what a pin wraps the store in, until its lockfile is written
 
     def wanted(name: str) -> bool:
         commit = name.rpartition("_")[2]
-        return after < name[:17] <= until and commit.startswith(at[:12]) and (commits is None or commit in commits)
+        return after <= name[:17] <= until and name != own_folder and commit.startswith(at[:12]) and (commits is None or commit in commits)
 
     folder = pipeline_folder(pipeline_id)
     stores = [one for one in (store.in_order() if hasattr(store, "in_order") else [store]) if isinstance(one, FolderStore)]

@@ -197,8 +197,9 @@ class TestTheOnlySnapshotHasNoRecord:
     @pytest.mark.filterwarnings("always")
     def test_an_older_version_is_still_put_back_with_a_warning(self, p, work, a_day_later):  # noqa: F811
         """Where another snapshot has the output, the one with no record is passed over, as before: nothing is made again."""
+        before = set(_snapshot_folders(work))
         _trained(p, "two")
-        newest = max(_snapshot_folders(work), key=lambda folder: folder.name)
+        (newest,) = set(_snapshot_folders(work)) - before  # not by its name, which says when only to the second
         os.replace(newest / "_chartbook" / "snapshot.json", work / "record.json")
         _gone(p)
         told = _chartbook(p, "run")
