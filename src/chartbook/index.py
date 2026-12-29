@@ -1195,9 +1195,7 @@ def _asset_records(
             if data_format == "toml" and payload_rel is not None:
                 p = base_dir / payload_rel
                 if p.is_file():
-                    from chartbook import tomlfile as _tomlfile
-
-                    items = claims_mod.parse_toml_payload(_tomlfile.read(p), where=str(p))
+                    items = claims_mod.parse_toml_payload(claims_mod.read_data_file(p), where=str(p))
                     cdata = claims_mod.ClaimData(
                         ref=str(ref), name=record.get("name", name), body=body_text,
                         data_format=data_format, items=items,

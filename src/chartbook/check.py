@@ -1426,6 +1426,10 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
     )
 
 
+#: Of a dependency that is not pinned: the check ends in OK, and a reader took that for the numbers too
+NOT_COMPARED = "Until then, no number that the text cites from it is checked."
+
+
 def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
     """Report every declared dependency that cannot be found.
 
@@ -1479,7 +1483,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                         f"snapshot of {location.pipeline} in the store, as the first read of it does, "
                         f"and so does `chartbook run{there}` (the build). With a rev, it takes the newest "
                         f"at or before it; with no snapshot and a [resolve] default_host set, its "
-                        f"repository there.",
+                        f"repository there. {NOT_COMPARED}",
                         UserWarning,
                         stacklevel=2,
                     )
@@ -1568,7 +1572,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 )
                 warnings.warn(
                     f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs{there}` {what}, "
-                    f"as the first read of it does, and so does `chartbook run{there}` (the build).",
+                    f"as the first read of it does, and so does `chartbook run{there}` (the build). {NOT_COMPARED}",
                     UserWarning,
                     stacklevel=2,
                 )
