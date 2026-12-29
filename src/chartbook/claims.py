@@ -2320,6 +2320,97 @@ def _who_writes_it(shown: str) -> str:
     )
 
 
+def _from_here(folder: Path) -> str:
+    """`` --project-dir FOLDER`` for a command to type where the person does not stand in the project's folder; else empty (:func:`chartbook.run.in_its_folder`)."""
+    from chartbook.missing import _quoted
+
+    try:
+        if os.path.samefile(folder, Path.cwd()):
+            return ""
+    except OSError:
+        pass
+    return " --project-dir " + _quoted(folder)
+
+
+def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: bool, at: str = ":{}: ") -> list[tuple[str, list[str]]]:
+    """What a person is told of the notes of a paper, and with each text one text for every note it is of, as ``--json`` lists them.
+
+    A paper in a clone that is not built yet reads in a file for each table
+    and each section the build writes, and a note for each said the same
+    advice. Those of files not written yet are one text: the cause once,
+    the files (a few, then how many more), and one line to type. Where the
+    pipeline has a build script that line is ``chartbook run``, which
+    writes what a build writes, and each note's own text names it too. One
+    such file in a pipeline with no build script keeps the commands that
+    write it, with its path. Every other note (a path made of a macro, a
+    file outside the project, a macro round ``\\cbcheck``) is said as it
+    is, after its file and line.
+
+    :param builds: Whether the pipeline has a ``[scripts] build``.
+    :param at: How the line follows the file in a note said alone: ``paper.tex:3: ``.
+    """
+    base = Path(base_dir).resolve()
+
+    def shown(path: Path) -> str:
+        try:
+            return path.relative_to(base).as_posix()
+        except ValueError:
+            return str(path)
+
+    def a_few(names: list) -> str:
+        return ", ".join(names[:4]) + (f" and {len(names) - 4:,} more" if len(names) > 4 else "")
+
+    def alone(note: TexNote) -> str:
+        """A note after its file and line; of a file that the build writes, its first sentence, which says what is not there."""
+        said = note.message
+        if builds and note.unwritten:
+            said = said[: said.index("unchecked.") + len("unchecked.")]
+        return f"{shown(note.file)}{at.format(note.line)}{said}"
+
+    run = f"chartbook run{_from_here(base)}"
+    said: list[tuple[str, list[str]]] = []
+    told: set[str] = set()
+    for note in notes:
+        if not note.unwritten:
+            said.append((alone(note), [alone(note)]))
+            continue
+        if note.cause in told:
+            continue
+        told.add(note.cause)
+        alike = [one for one in notes if one.cause == note.cause]
+        files = list(dict.fromkeys(one.shown for one in alike))
+        one_file = len(files) == 1
+        # Git says what a build writes, by what it ignores; with no git, a name that is not there may be misspelled
+        correct = "" if note.cause == "ignored" else f"correct the {'path' if one_file else 'paths'}"
+        if builds:
+            lead = f"To build, where the build writes {'it' if one_file else 'them'} (else {correct}):" if correct else "To build:"
+            each = [f"{alone(one)} {lead} `{run}`" for one in alike]
+        else:
+            each = [alone(one) for one in alike]
+        if one_file and not builds:
+            said.append((each[0], each))
+            continue
+        if one_file:
+            what = alone(note)
+        else:
+            papers = list(dict.fromkeys(shown(one.file) for one in alike))
+            which = "git ignores and the build has not written yet" if note.cause == "ignored" else "are not there yet"
+            what = (
+                f"{a_few(papers)} {'reads' if len(papers) == 1 else 'read'} in {len(files):,} files that {which}, so their citations "
+                f"are unchecked: {a_few(files)}."
+            )
+        if builds:
+            said.append((f"{what}\n{lead}\n  {run}", each))
+        else:
+            said.append((
+                f"{what}\nNo build writes them, since chartbook.toml has no [scripts] build. The export of this pipeline's values is "
+                f"written by `chartbook export tex` and the fact-checker's appendix by `chartbook claims check-tex --appendix`, each with "
+                f"the file's path; either goes in a build script, so `chartbook run` makes it.{f' Else {correct}.' if correct else ''}",
+                each,
+            ))
+    return said
+
+
 def _as_written(path: Path) -> list[Path]:
     """The files a name in an ``\\input`` may be of: the name with ``.tex``, and as it is where it has an ending."""
     if path.suffix.lower() == ".tex":

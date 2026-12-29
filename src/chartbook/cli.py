@@ -1730,7 +1730,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, as_read, display_path, not_built_hint, nothing_is_built, run_checks
+    from chartbook.check import Recommended, UnreadInputs, as_read, display_path, not_built_hint, nothing_is_built, run_checks
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1800,9 +1800,12 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         )
 
     recommended = [one.message for one in unchecked if isinstance(one.message, Recommended)]
-    for warning in [*caught, *(one for one in unchecked if one.message not in recommended)]:
+    # The files a paper reads in that are not written yet: to a person the cause once, and to --json each note
+    unread = [one.message for one in unchecked if isinstance(one.message, UnreadInputs)] if _answer else []
+    for warning in [*caught, *(one for one in unchecked if one.message not in recommended and one.message not in unread)]:
         _say.warning(f"{warning.message}")
     if _answer:
+        _answer.warn([text for one in unread for text in one.each])
         _answer.warn([str(one) for one in recommended])
         _answer.checked(manifest_path, problems, not_built)
     for line in as_read(problems, relative_to=Path.cwd()):
@@ -10300,15 +10303,14 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
         ) if macro_manifest is not None else []
         macro_problems += old_values
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
-    writing = {Path(a).resolve() for a in appendices}
-    for note in tex_notes:
-        if note.target in writing:
-            continue  # an appendix this very check writes, below
-        try:
-            where = note.file.relative_to(base).as_posix()
-        except ValueError:
-            where = str(note.file)
-        _say.note(f"{where}:{note.line}: {note.message}")
+    writing = {Path(a).resolve() for a in appendices}  # an appendix this very check writes, below, is no file to note
+    builds = bool(macro_manifest and (macro_manifest.get("scripts") or {}).get("build"))
+    # The files that a build has not written yet are one note, with the line that builds; --json has each
+    for said, each in claims_mod.notes_said([note for note in tex_notes if note.target not in writing], base, builds=builds):
+        if _answer:
+            _answer.warn(each)
+        else:
+            _say.note(said)
     from chartbook.replacing import write_whole
 
     for appendix_path in appendices:

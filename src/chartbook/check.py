@@ -367,6 +367,14 @@ class WrongNumber(Problem):
     """A number cited in the text of a page, by a link to its value, that is not the stored one."""
 
 
+class UnreadInputs(UserWarning):
+    """What is said of the files a paper reads in that were not read: to a person the cause of many once, and ``each`` a text for every note, as ``--json`` lists them."""
+
+    def __init__(self, said: str, each: list):
+        super().__init__(said)
+        self.each = list(each)
+
+
 class Recommended(UserWarning):
     """A field that the policy recommends and an entry does not have: one warning each, which a person is shown an entry a line."""
 
@@ -3498,13 +3506,11 @@ def check_claims(
                 # A file that the paper reads in is not written yet, as the sections a build puts together are in a fresh
                 # clone: what is read is not known whole, so no file is said to be outside it. The note above stands
                 tex_read = None
-            # An \input not read (an export not written yet, a file outside the project) is no failure: said
-            for note in tex_notes if tex_warnings else ():
-                warnings.warn(
-                    f"{display_path(note.file, base_dir)}: line {note.line}: {note.message}",
-                    UserWarning,
-                    stacklevel=2,
-                )
+            # An \input not read (an export not written yet, a file outside the project) is no failure: said, and the
+            # files that a build has not written yet in one warning, with the one line that builds
+            builds = bool((pm.get("scripts") or {}).get("build"))
+            for said, each in claims_mod.notes_said(tex_notes, pipeline_dir, builds=builds, at=": line {}: ") if tex_warnings else ():
+                warnings.warn(UnreadInputs(said, each), stacklevel=2)
             for res in tex_results:
                 # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
                 # One not checked for want of a pin: its dependency's warning says so once
