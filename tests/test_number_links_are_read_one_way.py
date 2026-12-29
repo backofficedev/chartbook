@@ -126,6 +126,18 @@ def test_a_number_linked_to_a_claim_that_is_not_there_is_one_problem(project, li
     assert _run("audit").exit_code == 1
 
 
+def test_a_number_that_two_values_or_any_value_would_fit_is_given_no_key(project):
+    """The first of the keys by the alphabet was named, as the link to write: written, it held the number to a value it was never of, and passed."""
+    folder = project("The yields were [4.3%](cb:claim/curve_slope). See [4](cb:claim/curve_slope).")
+    manifest = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(manifest.replace("[claims.curve_slope.data]\n", '[claims.curve_slope.data]\nask = { value = 4.31, unit = "pct" }\n'), encoding="utf-8", newline="\n")
+    said = _run("run", "--check").output
+    assert "Write [4.3%](cb:claim/curve_slope#KEY)." in said and "Write [4](cb:claim/curve_slope#KEY)." in said, said
+    (folder / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    said = _run("run", "--check").output
+    assert "Write [4.3%](cb:claim/curve_slope#ten_year)." in said and "Write [4](cb:claim/curve_slope#KEY)." in said, said
+
+
 def test_a_number_linked_to_its_own_whole_claim_fails_in_the_claim_s_text(project):
     project(body="The yield was [4.26%](cb:claim/curve_slope).")
     checked = _run("run", "--check")

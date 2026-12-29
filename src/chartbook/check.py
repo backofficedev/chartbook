@@ -3297,7 +3297,7 @@ def check_claims(
         """
         shown = crosslinks.text_of(link)
         keys: list[str] = []
-        meant = None
+        right_for: list[str] = []
         try:
             data = _load_target_claim(str(qref.pipeline_id), qref.name, pipeline_dir, ref)
             keys = [str(key) for key in data.keys()] if data is not None and data is not _DISPLAY_ONLY else []
@@ -3308,19 +3308,20 @@ def check_claims(
                 return None
             data = None
         for key in keys:
-            try:  # the key whose value the number is, where one is: the link to write names it
+            try:  # the one key whose value the number is: the link to write names it. Of two, which is meant is not known
                 value = data.get_part(key)
                 if units_mod.check_prose_match(value.value, shown, stored_unit=value.unit, query=None, latex=False).ok:
-                    meant = key
-                    break
+                    right_for.append(key)
             except Exception:  # noqa: BLE001 - a key that holds a group of values, or a value that is no number
                 continue
+        # One digit, [1], is right for any value near it, and may be the number of a note: no key is named for it
+        meant = right_for[0] if len(right_for) == 1 and len(re.findall(r"\d", shown)) > 1 else "KEY"
         address = link.raw_href.partition("#")[0]
         label = link.label if link.style != "html" else shown
         said = "a number linked to a whole claim is checked against nothing: name the value it is, with #KEY after the claim's name."
         if keys:
             said += f" Its keys: {', '.join(keys[:10])}{', ...' if len(keys) > 10 else ''}."
-        return f"{said} Write [{label}]({address}#{meant or 'KEY'})."
+        return f"{said} Write [{label}]({address}#{meant})."
 
     def _check_prose_claim_values(
         source_file: Path,
