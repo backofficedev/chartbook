@@ -680,6 +680,10 @@ class NoSinglePathError(ValueError):
         super().__init__(f"{ref!r} is {what} of {count} file{'s' if count != 1 else ''}, {where}. {how}")
 
 
+#: Where the Quickstart says how a folder that has scripts already gets its chartbook.toml
+OWN_FOLDER_URL = "https://backofficedev.github.io/chartbook/getting-started.html#own-folder"
+
+
 def no_manifest_said(directory) -> str:
     """Why a folder a command was pointed at holds no pipeline, and where one is, as far as can be told.
 
@@ -710,7 +714,10 @@ def no_manifest_said(directory) -> str:
             return f"{said} The folders in it that hold a pipeline: {shown}. Run the command in one of them."
     except OSError:
         pass
-    return f"{said} Go to your project's folder, or name it with --project-dir. To begin a project: `chartbook init`"
+    return (
+        f"{said} Go to your project's folder, or name it with --project-dir.\nTo begin with a folder that has your scripts "
+        f"already, write a chartbook.toml in it:\n  {OWN_FOLDER_URL}\nTo begin a new project from the template: `chartbook init`"
+    )
 
 
 #: For each kind of missing file, the manifest table and key that name it.

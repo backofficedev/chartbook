@@ -1999,18 +1999,20 @@ def _kindless_ref_said(text, start_dir, command):
     # This pipeline's own name, or a dependency's (up:chart_0_0): as its manifest, its pins or its snapshot declare it
     pipeline_text = text.split("#", 1)[0].split("@", 1)[0].rsplit(":", 1)[0] if ":" in text.split("#", 1)[0] else None
     allowed = ("claim", "table") if bare.part else tuple(KIND_TABLES)
-    try:
-        from chartbook.resolve import declared_kinds
-
-        kinds = [kind for kind in declared_kinds(bare.name, pipeline_text, start_dir) if kind in allowed]
-    except Exception:  # noqa: BLE001 - nothing to read there: the kinds are listed
-        kinds = []
     from dataclasses import replace
 
+    try:
+        from chartbook.resolve import declared_kinds, names_this_pipeline
+
+        kinds = [kind for kind in declared_kinds(bare.name, pipeline_text, start_dir) if kind in allowed]
+        if kinds and pipeline_text and names_this_pipeline(bare, start_dir):
+            bare = replace(bare, scope=None, pipeline=None, registry=None)  # its own assets are read by their own names
+    except Exception:  # noqa: BLE001 - nothing to read there: the kinds are listed
+        kinds = []
     said = f"Reference {text!r} must include an explicit asset kind."
     if not kinds and bare.part:
         lines = [command(replace(bare, kind=kind).explicit_str()) for kind in allowed]
-        return f"{said} A #part names a value, which a claim or a table holds; write one of: " + "; ".join(lines)
+        return f"{said}\nA #part names a value, which a claim or a table holds. One of these:\n" + "\n".join(f"  {line}" for line in lines)
     if not kinds:
         prefix = f"{pipeline_text}:" if pipeline_text else ""
         return (
@@ -2019,8 +2021,8 @@ def _kindless_ref_said(text, start_dir, command):
         )
     lines = [command(replace(bare, kind=kind).explicit_str()) for kind in kinds]
     if len(lines) == 1:
-        return f"{said} Write: {lines[0]}"
-    return f"{said} {bare.name!r} is declared as {len(lines)} kinds; write one of: " + "; ".join(lines)
+        return f"{said} Type:\n  {lines[0]}"
+    return f"{said}\n{bare.name!r} is declared as {len(lines)} kinds. One of these:\n" + "\n".join(f"  {line}" for line in lines)
 
 
 @main.command("path", short_help="Print the path of an asset's file")
