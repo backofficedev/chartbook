@@ -34,6 +34,8 @@ After you rename the output, the store has it under its old name until your next
 
 The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again. A folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names, and that is not there, is such a store, also on a computer that never saw it: a drive that is not mounted looks the same as a new store. So is a catalog that your settings name and that is not there. To start a new one there, make the folder, and then build. An empty folder that this computer never saw a store in is taken for a new store. Another store of your catalog, which this computer never saw and which does not list this pipeline, stops nothing: a warning says that it is away.
 
+If a `chartbook snapshot` is killed before it ends, type it again: on the same computer `chartbook restore` and `chartbook run` pass over what it left, and say so. On another computer that shares the store they wait for it, a day at most, since from there it looks like a snapshot that is still being made.
+
 In a shallow clone, as most CI services make, git lacks the older commits, and their snapshots are not found by them. The run stops where the store has the output from such a commit. `git fetch --unshallow` gets the history, and then `chartbook restore` finds it. In GitHub Actions, give `actions/checkout` the option `fetch-depth: 0`.
 
 ## 2. Restore on a fresh clone

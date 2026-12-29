@@ -681,6 +681,14 @@ broke it three times.)*
   until the note has gone (the snapshot written, or let go) or is a day old. A note never kept a
   snapshot's record: a gc may still take the record of a snapshot that nothing else keeps, and
   an increment that was to build on it is then written complete, or stopped, as above.
+- **A snapshot that was killed is told at once on the machine that was making it.** *2026-12-28; before, what
+  it left stopped `chartbook restore` and `chartbook run` for a day, as a snapshot being made does, and the way
+  on was to make a costly output again.* The note's name says who writes it: six hex digits of the machine, the
+  number of the process in base 36, and twelve at random (`1c533f-1sje-984946564b76.pending`), the marks that
+  `chartbook restore` gives what it is still writing. A note of this machine whose process is gone keeps
+  nothing, and the folder it names, with files and no record, is a leftover there and then: readers pass over
+  it with a warning. `store gc` still clears it a day after its last change, as any leftover. On another
+  machine nothing can be asked about that process, and the note counts for its day.
 - **Only `chartbook store gc` removes,** as before.
 - **`chartbook store migrate` moves every file once.** As the move from 0.2 did.
 
