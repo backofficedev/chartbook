@@ -335,3 +335,38 @@ def test_a_diff_of_two_indexes_does_not_call_the_words_a_declaration(model):
     _score(model, {"rmse": 9})
     (said,) = ["; ".join(one.words) for one in diff(before, build_index(load_manifest(model))).changed if one.kind == "Review"]
     assert said == "review became historical"
+
+
+# --- What the audit says of a model whose reviews are several ------------------------
+
+
+def test_a_review_of_the_whole_dependency_is_of_the_scores_in_its_snapshot(model, work):
+    """Scored again upstream and reviewed whole since: the model's line has the check mark, as any other asset's has."""
+    snapshot = ["snapshot", "--as-is", "--no-gc-reminder"]
+    _run(model, *snapshot)
+    down = work / "down"
+    down.mkdir()
+    _manifest(down, {"project": {"id": "acme/down", "name": "Down"}, "dependencies": {"up": {"id": "acme/up"}}})
+    (down / "README.md").write_text("# Down\n", encoding="utf-8")
+    _git(down, "init", "-q", "-b", "main")
+    _run(down, "lock", "inputs")
+    _add(down, "reviewer=bob", "verdict=approved", asset="up:model/net")
+    _score(model, {**FEW, "rmse": 0.3})
+    _commit(model)
+    _run(model, *snapshot)
+    _run(down, "lock", "inputs", "--update")
+    assert "  ! up:model/net   the review by bob (approved) is out of date: its scores changed since: rmse was 0.214 and is 0.3\n" in _run(down, "audit", "up:model/net")
+    _run(down, "review", "add", "up", "--set", "reviewer=desk", "--set", "verdict=approved")
+    said = _run(down, "audit", "up:model/net")
+    assert "  ✓ up:model/net   numbers reviewed by desk (approved); definition reviewed by desk (approved)\n" in said and "out of date" not in said
+
+
+def test_the_audit_says_once_that_a_reviewers_word_is_out_of_date(model):
+    """Approved with no record of the scores, then again with one, then scored again: one line, of the scores."""
+    _add(model, "reviewer=ann", "verdict=approved", "reviewed_at=2026-12-01T10:00:00Z")
+    _without_the_record(model)
+    _add(model, "reviewer=ann", "verdict=approved", "reviewed_at=2026-12-02T10:00:00Z")
+    _score(model, {**FEW, "rmse": 0.3})
+    said = _run(model, "audit", "model/net")
+    assert "  ! model/net   the review by ann (approved) is out of date: its scores changed since: rmse was 0.214 and is 0.3\n" in said
+    assert said.count("out of date") == 1 and reviews.SCORES_REVIEWED_SINCE not in said, said

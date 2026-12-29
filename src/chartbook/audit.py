@@ -2191,8 +2191,11 @@ def _stale_pipeline_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 def _of_other_scores(of) -> Optional[Mapping[str, Any]]:
-    """The last review of a model that was of other scores than it has now, where none that is current is of these; None where there is none."""
-    if any(r.get("scores_hash") for r in of.current_value):
+    """The last review of a model that was of other scores than it has now, where none that is current is of these; None where there is none.
+
+    A current review of the whole dependency is of these scores: they are in the snapshot it is of.
+    """
+    if any(r.get("scores_hash") or r.get("scope") == reviews_mod.PIPELINE_SCOPE for r in of.current_value):
         return None
     return next((r for r in reviews_mod.newest_first(of.stale_value) if r.get("scores_hash") and r.get("why")), None)
 
@@ -2231,8 +2234,12 @@ def _of_one_audited(c) -> list[str]:
     lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
     own = c.own_reviews
     if own is not None:
-        # A review recorded before 0.7.0 is out of date for that alone: said, with the line that records it again
-        old = [r for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why") and not r.get("scores_hash")]
+        # A review recorded before 0.7.0 is out of date for that alone: said, with the line that records it again.
+        # Not one that its writer's later review of the scores replaced: the line above says that the later one is out of date
+        old = [
+            r for r in [*own.stale_value, *own.stale_definition][:1]
+            if not own.current_value and r.get("why") and not r.get("scores_hash") and r["why"] != reviews_mod.SCORES_REVIEWED_SINCE
+        ]
         lines += [f"! the review by {_format_review_tags([r])} is out of date: {r['why']}" for r in old]
         if own.open_hole:
             lines += [f"! {said}" for said in _stale_pipeline_said(own.stale_pipeline)]

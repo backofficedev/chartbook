@@ -525,6 +525,8 @@ def _scores_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str
 
 #: What is said of a review of a model that keeps no record of its scores, as 0.8.0 wrote it
 NO_SCORES_RECORDED = "it was given without a record of the scores"
+#: Why such a review no longer counts, where its writer has reviewed the scores since and they have changed again
+SCORES_REVIEWED_SINCE = "its writer reviewed the scores since, and they are others now"
 
 
 def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]]) -> dict[str, Any]:
@@ -606,7 +608,7 @@ def replaced_by_later(revs: Sequence[dict]) -> None:
                 later.get("scores_hash") and not later.get("current") and (role is None or (later.get("fields") or {}).get("role") in (None, role))
                 for later in in_order[i + 1:]
             ):
-                earlier.update(current=False, status="stale", why="its writer reviewed the scores since, and they are others now")
+                earlier.update(current=False, status="stale", why=SCORES_REVIEWED_SINCE)
                 earlier.pop("note", None)
 
 
