@@ -94,7 +94,7 @@ class Results:
         ])
 
     def versions(self, stores, catalog, found) -> None:
-        self.give(catalog=catalog, snapshots=[snapshot_line(taken, stores.name_of(taken.path)) for taken in found])
+        self.give(catalog=catalog, snapshots=[{**snapshot_line(taken, stores.name_of(taken.path)), "let_through": list(taken.let_through)} for taken in found])
 
     def searched(self, query: str, found: dict, shown: list) -> None:
         extra = ("snippet", "collection", "lead_id", "note_count")
@@ -654,4 +654,4 @@ def lineage_node(found: dict) -> dict:
 
 def snapshot_line(taken, store: Optional[str] = None) -> dict:
     """A snapshot, as every list and report has it."""
-    return {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": store or None, "let_through": list(taken.let_through)}
+    return {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": store or None}

@@ -27,7 +27,7 @@ build = "echo x > out.csv"
 [dataframes.rates]
 path = "./out.csv"
 """
-NOT_BUILT = "acme/rates has not been built by `chartbook run` here."
+NOT_BUILT = "acme/rates has not been built by chartbook run here."
 FAILED = "its last build here failed, was stopped, or is still running (it began "
 
 
@@ -75,7 +75,7 @@ def _fails(work):
 def test_one_of_files_that_no_run_built_here(work):
     put(work, "out.csv", "x\n")
     refused = _typed("snapshot", code=1)
-    assert NOT_BUILT in refused
+    assert NOT_BUILT in refused.replace("`", "")  # a page is no place to type it
     said = _typed("snapshot", "--as-is")
     assert _record(work)["let_through"] == [NOT_BUILT] and _record(work)["run"] is False
     assert f"Taken with --as-is: {NOT_BUILT}" in said
