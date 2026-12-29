@@ -119,3 +119,14 @@ def test_a_snapshot_whose_numbers_cite_a_key_that_is_gone(two):
     assert _typed(note, "run", "--check").exit_code == 1
     said = " ".join(_typed(note, "snapshot").output.split())
     assert "1 number cited in n.md has no stored value here to be compared with, and the snapshot has it as written. To see it:" in said, said
+
+
+def test_of_a_linked_folder_the_numbers_are_compared(two):
+    """The check said that no number is checked of a dependency that is linked and not pinned, and named the wrong one below."""
+    note = _project(two / "note", {
+        "project": {"id": "acme/note"}, "dependencies": {"acme/alpha": {}}, "notes": {"n": {"path": "./n.md"}},
+    }, **{"n.md": "Alpha is [9.9%](cb:alpha:claim/now#x).\n"})
+    linked = _typed(note, "link", "acme/alpha", str(two / "alpha"))
+    assert linked.exit_code == 0, linked.output
+    said = " ".join(_typed(note, "run", "--check").output.split())
+    assert "not pinned yet" in said and "expected 1.5 pct" in said and "Until then" not in said, said
