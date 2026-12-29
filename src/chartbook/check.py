@@ -3270,9 +3270,12 @@ def check_claims(
         label = units_mod.parse_prose_value(crosslinks.text_shown(near.label))
         if near.shape in ("ref", "word"):
             path = unquote(address.partition("#")[0])
-            if any((folder / path).exists() for folder in (source_file.parent, pipeline_dir)):
+            # os.path.exists answers False for a name no folder could hold; Path.exists raises for one before Python 3.12
+            if any(os.path.exists(folder / path) for folder in (source_file.parent, pipeline_dir)):
                 return None  # a file of the project, linked as a file
         if near.shape == "ref":
+            if "#" not in address and label.kind not in ("numeric", "date") and re.search(r"\.[A-Za-z][A-Za-z0-9]{1,7}\Z", address):
+                return None  # words linked to `chart/curve.html`: a file, there or not, or a page of the built site
             return (
                 f"this reads as a reference, and without cb: it is no link to one: nothing is checked. "
                 f"Write {written}(cb:{href})."

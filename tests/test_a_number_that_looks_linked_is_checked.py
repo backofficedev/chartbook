@@ -52,6 +52,7 @@ RIGHT_NOTE = """\
 (my-target)=
 Growth was [2.5%](cb:claim/growth#latest); see [Growth](#growth), [1](#growth), [2](#methods), [2.5](#my-target) and [1.5](#fn1).
 <a id="fn1"></a>Mail [me](mailto:a@example.invalid), a footnote[^1], a [file](../claims/readme.md), a [folder's file](claim/kept.md),
+a [page of the site](chart/curve.html),
 the [web](https://example.invalid/claim/growth#latest) and code: `[9.9%](claim/growth#latest)`.
 
 [^1]: A footnote.

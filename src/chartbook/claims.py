@@ -2755,8 +2755,8 @@ def check_tex_macros(
         if of_its_packages is None:
             of_its_packages = set()
             for path, text in texts.items():
-                for loaded in _LOADS_A_PACKAGE.finditer(text):
-                    for package in loaded.group(1).split(","):
+                for using in _LOADS_A_PACKAGE.finditer(text):
+                    for package in using.group(1).split(","):
                         for ending in (".sty", ".cls"):
                             with contextlib.suppress(OSError, ValueError):
                                 of_its_packages |= _cb_macros_defined((path.parent / (package.strip() + ending)).read_text(encoding="utf-8", errors="replace"))

@@ -616,9 +616,9 @@ answer["result"]["path"]
 | `target` | text | What it points at |
 | `target_hash` | text | The hash of what was reviewed |
 | `template_commit` | text | The commit of the project template; null where it is not known |
-| `tex_files` | a list of paths | The LaTeX files that were read, those the paper reads in among them |
 | `tex_check_count` | a whole number | How many times LaTeX files cite it |
 | `tex_errors` | a list of texts | The citations that are wrong |
+| `tex_files` | a list of paths | The LaTeX files that were read, those the paper reads in among them |
 | `text` | text | The documentation, in Markdown |
 | `tier` | any JSON | What the table is made of: 1 for a file to show, 2 for values, 3 for both |
 | `to_build` | a list of objects | Pipelines that have to be built and snapshotted before they can be pinned |
