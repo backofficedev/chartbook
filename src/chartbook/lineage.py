@@ -119,6 +119,7 @@ class Node:
         if self.kind == "snapshot":
             shown["checked"] = self.checked or None
             shown["tags"] = list(self.tags)
+            shown["let_through"] = list(getattr(self.taken, "let_through", ()))
         shown["gaps"] = list(self.gaps)
         shown["children"] = [child.to_dict() for child in self.children]
         return shown

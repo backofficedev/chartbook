@@ -370,7 +370,7 @@ chartbook ls [OPTIONS] [COMMAND]
 - `chartbook ls` - List each pipeline, and under it everything it declares: dataframes, charts, tables, notebooks, notes, models, files, claims. A kind it has none of takes no line
 - `chartbook ls pipelines` - List pipelines only
 - `chartbook ls dataframes`, `chartbook ls charts`, `chartbook ls tables`, `chartbook ls notebooks`, `chartbook ls notes`, `chartbook ls models`, `chartbook ls files`, `chartbook ls claims` - List one kind, of every pipeline in the catalog, as its newest snapshot has it. In a project (the current folder's, or `--project-dir`), its own come first, as `chartbook.toml` declares them now, whether or not a snapshot has them, each by its `KIND/NAME` (as the project's commands take it) and marked `this folder`; they stand for that pipeline in the list. A table marked `no data` is a file to show, with no value to cite
-- `chartbook ls stores`, `chartbook ls versions` - List the catalog's stores, or the stored snapshots
+- `chartbook ls stores`, `chartbook ls versions` - List the catalog's stores, or the stored snapshots (each made with `--as-is` where one would have been refused has the reason under it; `let_through` in `--json`)
 
 **Options:**
 - `--catalog PATH`: Path to a `catalog.toml` (overrides default)

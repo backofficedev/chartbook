@@ -79,6 +79,8 @@ export interface Snapshot {
   rendered?: boolean;
   /** Why this snapshot's index is not read: it was not recorded, or cannot be read here */
   no_index?: string;
+  /** Of one made with `--as-is` where a snapshot would have been refused: why, as every site says it */
+  let_through?: string;
   /** This snapshot's own site (notebooks, write-ups), when the catalog built one */
   href?: string;
 }

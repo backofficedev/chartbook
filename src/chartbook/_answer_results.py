@@ -562,6 +562,7 @@ def made_snapshot(report) -> dict:
     stays = not report.made or report.newer_why == "ahead"
     return {
         "pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "made": report.made, "store_names": list(report.stores),
+        "let_through": list(taken.let_through),
         "path": taken.path.parent.parent, "complete": None if kept is None else not kept.increment, "file_count": None if kept is None else kept.files,
         "size_bytes": None if kept is None else kept.size_bytes, "added_bytes": None if kept is None else kept.own_bytes,
         "asset_ids": [asset_id(one, taken.pipeline) for one, record in taken.assets.items() if record.get("content_hash")],
@@ -647,10 +648,10 @@ def lineage_node(found: dict) -> dict:
     keys = ("label", "pipeline", "commit", "made_at", "checked")
     return {
         **{key: found.get(key) or None for key in keys}, "status": found["kind"], "seen": bool(found.get("seen")), "stands_in": bool(found.get("stands_in")),
-        "tags": found.get("tags") or [], "gaps": found["gaps"], "children": [lineage_node(one) for one in found["children"]],
+        "tags": found.get("tags") or [], "let_through": found.get("let_through") or [], "gaps": found["gaps"], "children": [lineage_node(one) for one in found["children"]],
     }
 
 
 def snapshot_line(taken, store: Optional[str] = None) -> dict:
     """A snapshot, as every list and report has it."""
-    return {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": store or None}
+    return {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": store or None, "let_through": list(taken.let_through)}

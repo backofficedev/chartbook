@@ -5444,7 +5444,7 @@ def _beside(project_dir, pipeline: str) -> bool:
     "--as-is",
     "as_is",
     is_flag=True,
-    help="Take what is on disk as it is, without holding it against the last build `chartbook run` made here",
+    help="Take what is on disk as it is, without holding it against the last build `chartbook run` made here. Where that would have refused it, the snapshot says why",
 )
 @click.option("--no-gc-reminder", is_flag=True, help="Do not say what `chartbook store gc` would clear")
 def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
@@ -5509,7 +5509,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         # A store that takes no snapshot (one ChartBook 0.5 laid out, one that may only be read) says so first, as
         # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
         stores = _stores_take_a_snapshot(project_dir, store_names)
-        ran_by_chartbook = False if as_is else _held_against_its_build(project_dir, here, deep, store_names, complete)
+        ran_by_chartbook, let_through = _held_against_its_build(project_dir, here, deep, store_names, complete, as_is)
         if not as_is:
             from chartbook import built
 
@@ -5519,10 +5519,12 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
                 _say.warning(f"{one.name} is kept, and what is on disk is {one.said}.")
             if mixed:
                 _say.to_type(*snapshots.put_back_said(mixed, project_dir), "chartbook snapshot" + with_options)
+        else:
+            let_through += snapshots.another_branchs(project_dir, stores)
         # The stores the check asked, so that what it asked of each is not asked again
         report = snapshots.make(
             project_dir, store=stores, deep=deep, store_names=list(store_names) or None, complete=complete,
-            built_by_run=ran_by_chartbook,
+            built_by_run=ran_by_chartbook, let_through=tuple(let_through),
         )
     except (snapshots.SnapshotError, StoreError, ValueError, OSError) as e:
         said = _explain_os_error(e, snapshot=True)
@@ -5666,32 +5668,35 @@ def _options_typed(deep: bool, store_names, complete: bool) -> str:
     ])
 
 
-def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool) -> bool:
-    """Hold a pipeline's folder against what the last `chartbook run` built here, before a snapshot of it is made; whether ChartBook ran the build.
+def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool, as_is: bool) -> "tuple[bool, list[str]]":
+    """Hold a pipeline's folder against what the last `chartbook run` built here, before a snapshot of it is made; whether ChartBook ran the build, and what is let through.
 
     Stops the command where the files are not the build's
     (:mod:`chartbook.built`), with what differs and the two ways on. Not
     where something is uncommitted, or the folder cannot be read: the
-    snapshot itself says that, in its own words.
+    snapshot itself says that, in its own words. With ``--as-is`` nothing
+    stops, and the snapshot records why it would have been refused.
     """
     from chartbook import built
     from chartbook import snapshot as snapshots
 
     try:
         if snapshots.uncommitted(project_dir):
-            return False
+            return False, []
         if not built.built_files(project_dir):
             from chartbook import hashing
             from chartbook.resolve import declared_files
 
             if not any((found := hashing.find_files(abs_path)) and found.files for _, _, abs_path in declared_files(project_dir)):
-                return False  # not committed, or nothing built at all: the snapshot names each thing
+                return False, []  # not committed, or nothing built at all: the snapshot names each thing
         pipeline = snapshots.pipeline_in(project_dir)
     except (snapshots.SnapshotError, OSError, ValueError):
-        return False  # no pipeline there, no repository, a manifest that is no TOML: the snapshot says so
+        return False, []  # no pipeline there, no repository, a manifest that is no TOML: the snapshot says so
     try:
-        return built.check(project_dir, pipeline)
+        return built.check(project_dir, pipeline), []
     except built.NotHeld as refusal:
+        if as_is:
+            return False, built.let_through(refusal, pipeline)
         first, *rest = built.said(refusal, pipeline, here, _options_typed(deep, store_names, complete))
         _say.error(first)
         for line in rest:
@@ -5809,6 +5814,8 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     """A lineage as a tree, each gap under the pipeline it is at."""
     lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node)]
     inner = prefix + ("" if top else ("    " if last else "│   "))
+    if node.taken is not None and not node.seen:
+        lines += _let_through_lines(node.taken, f"{inner}{'│ ' if node.children else '  '} ")
     for gap in node.gaps:
         beside, wide = f"{inner}{'│ ' if node.children else '  '} ", _say.columns()
         why, *below = _say.short_hashes(gap).split("\n")  # below it, as the message has it: a command to copy is on its own line
@@ -6133,6 +6140,14 @@ _LEFT_THE_NEWEST = {
 }
 
 
+def _let_through_lines(taken, indent: str = "") -> list:
+    """What a snapshot made with --as-is was let past, as a line under it says it, folded to the terminal; none for any other."""
+    from chartbook.snapshot import let_through_said
+
+    said, wide = let_through_said(taken.let_through), _say.columns()
+    return [f"{indent}{line}" for line in _say.folded(said[0].upper() + said[1:], None if wide is None else max(wide - len(indent), 30)).split("\n")] if said else []
+
+
 def _is_a_first(report) -> bool:
     """Whether a snapshot was made with none of its pipeline before it in the store, by what the making of it found there."""
     return bool(report.made) and sum(one["count"] for one in getattr(report, "repositories", None) or ()) == 1
@@ -6155,6 +6170,8 @@ def _echo_snapshot(report, upstream=False, folder=None):
         how, sizes, rest = _kept_said(kept)
         click.echo(f"{_say.good('Snapshot made')}: {taken.pipeline} at {_short_hash(taken.commit)}{where}")
         click.echo(f"  {_counted(built, 'asset')}{'; ' + sizes if sizes else ''}{rest}")
+        for line in _let_through_lines(taken, "  "):
+            click.echo(line)
     else:
         click.echo(
             f"No new snapshot: nothing has changed since the one made {_when(taken.made_at)}, of {_short_hash(taken.commit)}{where}."
@@ -10032,11 +10049,14 @@ def ls_versions(ctx):
             several = len(stores.entries) > 1  # else the store is the only one there is, and is not said on every line
             if not found:
                 click.echo("No snapshots in what could be read of your stores." if _not_all_read(stores, unreadable) else "No snapshots yet.")
-            for line in _table(
+            rows = _table(
                 [(_printable(t.pipeline), _short_hash(t.commit), _when(t.made_at), *([stores.name_of(t.path)] if several else [])) for t in reversed(found)],
                 indent=0,
-            ):
+            )
+            for taken, line in zip(reversed(found), rows):
                 click.echo(line)
+                for under in _let_through_lines(taken, "    "):
+                    click.echo(under)
     if len(unreadable) == 1:
         _say.warning(unreadable[0][1])
     elif unreadable:

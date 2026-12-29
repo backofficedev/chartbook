@@ -100,6 +100,7 @@ export function Snapshots({ snaps, frames }: { snaps?: Snapshot[]; frames?: Rec[
               )}
             </div>
             <div className="mt-0.5 text-[13px] text-ink-2">{changeWordsGrown(s, i === snaps.length - 1, grown)}</div>
+            {s.let_through && <div className="mt-0.5 text-[13px] text-ink-2">{s.let_through}</div>}
             {inIt.length > 0 && (
               <ul className="mt-1 space-y-0.5 text-[13px] text-ink-3">
                 {inIt.slice(0, GREW).map(({ r, grown }) => (

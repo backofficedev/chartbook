@@ -150,6 +150,7 @@ KEYS = {
     "forgotten": ("list", "The notes that are gone, or were to go"),
     "freed_bytes": ("bytes", "What moving all of it to the trash frees"),
     "gap_count": ("count", "How many places the lineage could not be followed"),
+    "let_through": ("texts", "Why the snapshot would have been refused, had it not been made with `--as-is`, in the words of the refusal; empty where nothing was let through, and of a snapshot made before 0.9.0, whose record does not say"),
     "gaps": ("texts", "What could not be followed from here, and why"),
     "gc": ("object", "The answer of `chartbook store gc`, where `--gc` ran it"),
     "git": ("flag", "Whether it is a git repository with one commit"),
@@ -397,7 +398,7 @@ OBJECTS = {
     "held": "pipeline snapshot_count",
     "snapshots_size": "snapshot_count size_bytes",
     "trash": "run_count size_bytes",
-    "snapshot": "pipeline commit made_at store?",
+    "snapshot": "pipeline commit made_at store? let_through",
     "moment": "pipeline commit made_at",
     "stored_snapshot": "+snapshot path complete made_by added_bytes elsewhere_count builds_on? missing_count",
     "unread_record": "store path message",
@@ -427,7 +428,7 @@ OBJECTS = {
     "output_check": "+output_name status detail? drift_source?",
     "date_col_drift": "+output_name lock_date_col? manifest_date_col?",
     "made_snapshot": (
-        "pipeline commit made_at made store_names path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"
+        "pipeline commit made_at made store_names let_through path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"
         " new_versions[new_version] rows_not_hashed[about_asset] documents_skipped[document] index_skipped?"
         " newest_snapshot{snapshot} replaced_snapshot{snapshot}? compared_to{snapshot}? rows_changed[about_asset]"
     ),
@@ -466,7 +467,7 @@ OBJECTS = {
     "shared_source": "id shared_by",
     "verifier": "tool target? status message? exit_code? stdout? stderr? note?",
     "license": "id expiration? expired message",
-    "lineage": "label? pipeline? commit? made_at? checked? status seen stands_in tags gaps children[lineage]",
+    "lineage": "label? pipeline? commit? made_at? checked? status seen stands_in tags let_through gaps children[lineage]",
     # This machine
     "trusted_folder": "path level id? repository? since?",
     "trusted_repository": "repository level since?",

@@ -307,8 +307,9 @@ class Snapshot:
         built_with: A note of the conditions it was made under: whether the
             build ran in the same command (``run``), how its lineage was
             checked (``lineage``: ``pins`` or ``deep``), and the versions of
-            ChartBook and Python and the platform. It explains a
-            difference; no hash covers it.
+            ChartBook and Python and the platform; and, of one made with
+            ``--as-is`` where a snapshot would have been refused, why
+            (``let_through``). It explains a difference; no hash covers it.
         inputs: What the pipeline itself was pinned to when the snapshot
             was made: the dependencies of its own lockfile, each with its
             commit and its ``pinned_hash``. Empty if it has no lockfile.
@@ -373,6 +374,19 @@ class Snapshot:
     def built_by_run(self) -> bool:
         """Whether ChartBook ran the build in the command that made this."""
         return bool(self.built_with.get("run"))
+
+    @property
+    def let_through(self) -> list[str]:
+        """Why this snapshot would have been refused, had it not been made with ``--as-is``: a sentence or two, as the refusal had them.
+
+        Empty where nothing was let through, and for a snapshot made before
+        that was recorded, which says nothing. Whoever can write to the
+        store wrote them, so each is one line of text, cut short.
+        """
+        from chartbook.identity import plain_line
+
+        said = self.built_with.get("let_through") if isinstance(self.built_with, dict) else None
+        return [line for one in (said[:4] if isinstance(said, list) else []) if (line := plain_line(one, 600))]
 
     def asset_hashes(self) -> set[str]:
         """The content hash of every asset it holds: what a lockfile pinning it names."""
@@ -4414,17 +4428,28 @@ def _tags_at(directory: Path, commit: str) -> list:
     return sorted(_tag_names(listed.split()))
 
 
-def _built_with(run: bool, lineage: str = "pins") -> dict:
+def let_through_said(why: object) -> str:
+    """The one line that every page and command says of a snapshot that was let through (:attr:`Snapshot.let_through`); empty for any other."""
+    from chartbook.identity import plain_line
+
+    lines = [line for one in (why if isinstance(why, list) else []) if (line := plain_line(one, 600))]
+    return f"taken with --as-is: {' '.join(lines)}" if lines else ""
+
+
+def _built_with(run: bool, lineage: str = "pins", let_through: tuple = ()) -> dict:
     """The conditions a snapshot is being made under, as far as they are recorded.
 
     ``lineage`` says how its lineage was checked: ``pins`` (its own pins
     account for every dependency, which every snapshot now needs) or
     ``deep`` (every snapshot upstream was walked and checked too).
+    ``let_through`` is there only where a snapshot would have been refused
+    and ``--as-is`` was typed: why it would have been.
     """
     from chartbook import __version__
 
     return {
         "run": run,
+        **({"let_through": list(let_through)} if let_through else {}),
         "lineage": lineage,
         "chartbook": __version__,
         "python": platform.python_version(),
@@ -4782,6 +4807,7 @@ def make(
     store_names: Optional[list[str]] = None,
     ask: bool = True,
     complete: bool = False,
+    let_through: tuple = (),
 ) -> SnapshotReport:
     """Make a snapshot of a pipeline: what it has built, at the commit it is on.
 
@@ -4805,6 +4831,8 @@ def make(
     :param project_dir: The pipeline's folder.
     :param store: The store; this user's by default.
     :param made_at: The time to record, for a test; now by default.
+    :param let_through: Why this snapshot would have been refused, where its owner takes the folder as it is
+        (``--as-is``; :func:`chartbook.built.let_through`): its record says so.
     :param built_by_run: Whether the build was run by the command that is
         making this snapshot (``chartbook run --snapshot``).
     :param ignoring: File names that may be uncommitted; see
@@ -4900,7 +4928,7 @@ def make(
         _warn_if_derived_id_changed(directory, pipeline, code, stores)
         report = _make_in(
             directory, pipeline, code, targets[0], made_at, built_by_run, deep, stood_in, also=tuple(targets[1:]), complete=complete,
-            unchanged=unchanged,
+            unchanged=unchanged, let_through=let_through,
         )
         if len(targets) > 1:
             from chartbook.transfer import NotWholeThere, copy_snapshot
@@ -4930,7 +4958,7 @@ def make(
     store = store if store is not None else default_store()
     stood_in = _check_lineage(directory, pipeline, store, deep, displays := [])
     _warn_if_derived_id_changed(directory, pipeline, code, store)
-    report = _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged)
+    report = _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged, let_through=let_through)
     report.without_displays = displays
     return report
 
@@ -5094,7 +5122,7 @@ def _refuse_untrusted_queries(directory: Path, pipeline: str, raw: dict) -> None
 
 def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at: Optional[str],
              built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, also: tuple = (),
-             complete: bool = False, unchanged: Callable[[], None] = lambda: None) -> SnapshotReport:
+             complete: bool = False, unchanged: Callable[[], None] = lambda: None, let_through: tuple = ()) -> SnapshotReport:
     """Write the snapshot to one store, its lineage already checked (:func:`_check_lineage`); *also* are the other stores it is then sent to."""
     raw, _ = read_merged_manifest(directory)
     check_within(directory, pipeline)
@@ -5119,7 +5147,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
         try:
             report = _make(
                 directory, pipeline, code, raw, store, pending, made_at, built_by_run, deep, stood_in, staging=Path(staging), also=also,
-                complete=complete, unchanged=unchanged,
+                complete=complete, unchanged=unchanged, let_through=let_through,
             )
             report.stores = [str(store)]
             report.new_store = new_store
@@ -5286,9 +5314,14 @@ def _complete_and_reads_right(taken: Snapshot, store: Store) -> bool:
         return False
 
 
+def _said_built(snapshot: Snapshot) -> Snapshot:
+    """The same snapshot, said to hold what a run built, so with nothing let through: an earlier one of the same bytes, commit and pins says it."""
+    return dataclasses.replace(snapshot, built_with={**{key: said for key, said in snapshot.built_with.items() if key != "let_through"}, "run": True})
+
+
 def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store, pending, made_at: str,
           built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, staging: Optional[Path] = None,
-          also: tuple = (), complete: bool = False, unchanged: Callable[[], None] = lambda: None) -> SnapshotReport:
+          also: tuple = (), complete: bool = False, unchanged: Callable[[], None] = lambda: None, let_through: tuple = ()) -> SnapshotReport:
     """The rest of :func:`make`, once the snapshot is begun: what is put in it, and whether it is written.
 
     :param staging: A folder for what is staged for the snapshot, which the
@@ -5465,7 +5498,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         code.subdirectory,
         made_at,
         assets,
-        built_with=_built_with(built_by_run, "deep" if deep else "pins"),
+        built_with=_built_with(built_by_run, "deep" if deep else "pins", let_through),
         inputs=_inputs(directory, stood_in),
         labels=labels_of(raw),
         tags=_tags_at(directory, code.commit),
@@ -5519,7 +5552,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             not_whole = not_whole or holed
     if not_whole is not None and not_whole[0].built_by_run:
         # The bytes are still the ones a run built, from these same pins: the whole one says so too
-        snapshot = dataclasses.replace(snapshot, built_with=dict(snapshot.built_with, run=True))
+        snapshot = _said_built(snapshot)
     if same is not None:
         # The same bytes; made again only to say more than the one before:
         # its documents, that a run built them, or the commit's tags, since
@@ -5594,7 +5627,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         if same.built_by_run:
             # Made again for what the one before lacks: the bytes are still
             # the ones a run built, from these same pins
-            snapshot = dataclasses.replace(snapshot, built_with=dict(snapshot.built_with, run=True))
+            snapshot = _said_built(snapshot)
         # The dataframes whose rows this one records and that one said nothing of. A table whose rows
         # are not hashed is not of them: of it the command says why, and no rebuild meets a pin of it
         rows_first_count = sum(
@@ -8196,6 +8229,25 @@ def put_back_said(otherwise: list, directory: Union[str, Path]) -> tuple:
     return f"To have the {which} back, {how.format(listed)}, then:", f"chartbook restore{in_its_folder(directory)}"
 
 
+def _kept_otherwise_if_known(directory: Union[str, Path], store: Optional[Store]) -> list:
+    """:func:`kept_otherwise`; nothing where it cannot be told, which the snapshot itself, made next, says: a store that is away, a lockfile that cannot be read."""
+    from chartbook.lock import LockError
+
+    try:
+        return kept_otherwise(directory, store)
+    except (SnapshotError, LockError, StoreError, OSError, ValueError):
+        return []
+
+
+def _another_branchs_said(one) -> str:
+    return f"{one.name} is kept, and what is on disk is {one.said}"
+
+
+def another_branchs(directory: Union[str, Path], store: Optional[Store]) -> list[str]:
+    """What :func:`refuse_another_branchs` would refuse, a sentence each: what ``--as-is`` lets through."""
+    return [f"{_another_branchs_said(one)}." for one in _kept_otherwise_if_known(directory, store) if one.stops]
+
+
 def refuse_another_branchs(directory: Union[str, Path], store: Optional[Store], as_is: str = "chartbook snapshot --as-is") -> list:
     """Refuse a snapshot that would say this commit made a kept output that another branch's commit made (:func:`kept_otherwise`).
 
@@ -8206,16 +8258,11 @@ def refuse_another_branchs(directory: Union[str, Path], store: Optional[Store], 
     :param as_is: The command that takes what is on disk as it is.
     :returns: The models that are right and have the scores of another version beside them, to be said: they stop nothing.
     """
-    from chartbook.lock import LockError
-
-    try:
-        otherwise = kept_otherwise(directory, store)
-    except (SnapshotError, LockError, StoreError, OSError, ValueError):
-        return []  # the snapshot itself, made next, says what is wrong: a store that is away, a lockfile that cannot be read
+    otherwise = _kept_otherwise_if_known(directory, store)
     found = [one for one in otherwise if one.stops]
     if found:
         first, restore_ = put_back_said(found, directory)
-        said = "; ".join(f"{one.name} is kept, and what is on disk is {one.said}" for one in found)
+        said = "; ".join(_another_branchs_said(one) for one in found)
         raise SnapshotError(
             f"{said}, so no snapshot was made.\n" + _say.then(first, restore_, restore_.replace("chartbook restore", "chartbook run", 1))
             + "\n" + _say.then("If it is meant to be this branch's:", as_is)

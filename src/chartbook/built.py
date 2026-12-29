@@ -1557,3 +1557,18 @@ def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
     if refusal.outputs:
         lines.append(f"{'And' if lines else pipeline + ':'} these are not as its build left them: {_named(refusal.outputs)}.")
     return lines
+
+
+def let_through(refusal: NotHeld, pipeline: str) -> list[str]:
+    """What a snapshot made with ``--as-is`` records of what it was let past: the words of the refusal, without the pipeline's ID before them.
+
+    A catalog shows them to whoever reads it, so what is a path of this
+    computer (where its notes are) or the parser's own words is left out.
+    """
+    if refusal.why == "unreadable":
+        return ["whether a run built its files could not be told."]
+    if refusal.why == "none":
+        refusal = NotHeld("none")
+    elif refusal.former:
+        refusal = NotHeld("another", detail=f"of {refusal.former}")  # which it was, and not how to keep that ID
+    return [line.removeprefix(f"{pipeline}: ") for line in said_why(refusal, pipeline)]

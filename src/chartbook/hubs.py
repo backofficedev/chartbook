@@ -230,6 +230,8 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 entry["store"] = stores.name_of(taken.path)
                 own = next(iter(by_id[i].get(asset_id, ())), None)
                 entry["present"] = own is not None or asset_id in held[i]
+                if entry["present"] and taken.let_through:
+                    entry["let_through"] = taken.let_through
                 if own is not None:
                     entry.update(_facts(own))
                 elif entry["present"]:

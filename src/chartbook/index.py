@@ -1577,6 +1577,8 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
                 entry["store"] = store.name_of(taken.path)
             if taken.built_by_run:
                 entry["built_by_run"] = True
+            if taken.let_through:
+                entry["let_through"] = taken.let_through
             if taken.tags:
                 entry["tags"] = list(taken.tags)
             listed.append(entry)
