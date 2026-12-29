@@ -42,6 +42,7 @@ def test_more_problems_than_are_shown_end_with_the_command_that_lists_them(tmp_p
     lines = report.reason.split("\n")
     assert lines[0] == "post-build check failed:"
     assert len(lines) == 1 + 5 + 2 and all("Value mismatch" in line for line in lines[1:6])
+    assert all(line.endswith(".") for line in lines[1:6])
     assert lines[6:] == ["  and 2 more. To see them all:", "  chartbook run --check"]
 
 
@@ -58,6 +59,7 @@ def test_five_problems_or_fewer_are_all_shown_and_name_no_command(tmp_path, monk
     report = run.run(base, echo=lambda line: None)
     lines = report.reason.split("\n")
     assert len(lines) == 1 + 5 and "chartbook run --check" not in report.reason and "more" not in report.reason
+    assert all(line.endswith(".") for line in lines[1:]), "each is a sentence, the last one too"
 
 
 def test_what_is_said_after_the_reason_leaves_the_command_alone_on_its_line(tmp_path, monkeypatch):
