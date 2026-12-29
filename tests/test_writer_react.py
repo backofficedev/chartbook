@@ -1105,3 +1105,26 @@ class TestThemingFromTheManifest:
             assert result.exit_code == 0, result.output
             logo = _site(project / "docs")["brand"]["logo"]
             assert (project / "docs" / logo).read_bytes() == b"\x89PNG mine"
+
+
+@pytest.mark.parametrize("dated", [True, False])
+@pytest.mark.parametrize("firms", [1, 5])
+def test_a_small_dataframe_is_read_once_and_described_as_a_large_one_is(tmp_path, monkeypatch, dated, firms):
+    """Each of a dozen questions was asked of the file by an engine that takes 5 ms to start: a site of 120 dataframes took 2.4 times as long as with 0.8.0."""
+    import datetime as dt
+
+    import polars as pl
+
+    from chartbook.writers import react
+
+    path = tmp_path / "x.parquet"
+    days = [dt.date(2026, 1, 1) + dt.timedelta(days=i // firms) for i in range(200)]
+    pl.DataFrame({"date": days, "firm": [f"F{i % firms}" for i in range(200)], **{f"c{j}": [None if i % 7 == j else i * j / 3 for i in range(200)] for j in range(6)}}).write_parquet(path)
+    asked, collect = [], pl.LazyFrame.collect
+    monkeypatch.setattr(pl.LazyFrame, "collect", lambda self, *a, **k: (asked.append(k.get("engine")), collect(self, *a, **k))[1])
+    small = describe_frame(path, "date" if dated else None)
+    assert "streaming" not in asked, asked
+    asked.clear()
+    monkeypatch.setattr(react, "SMALL_FRAME", 0)
+    assert describe_frame(path, "date" if dated else None) == small
+    assert "streaming" in asked or not dated, "what may be large is never held whole"

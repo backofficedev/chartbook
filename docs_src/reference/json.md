@@ -575,10 +575,10 @@ answer["result"]["path"]
 | `ran_at` | a time | When the gc ran whose files were put back; null where there was none |
 | `range` | any JSON | The range the value lies in |
 | `reachable` | true or false | Whether the store can be read now |
-| `read_files` | a list of paths | The files that were read, in the order their numbers are listed |
 | `read_by` | a list of objects | Who reads which version, from the earliest made to the latest |
-| `reader` | an ID | The pipeline that reads it |
+| `read_files` | a list of paths | The files that were read, in the order their numbers are listed |
 | `read_only` | true or false | Whether the catalog only reads from the store |
+| `reader` | an ID | The pipeline that reads it |
 | `ref` | text | What the citation names, as `PIPELINE:claim/NAME#KEY` |
 | `refused` | a list of objects | Snapshots that were not copied |
 | `rehashed_count` | a whole number | How many files were hashed again; null without `--check` |
@@ -689,8 +689,8 @@ answer["result"]["path"]
 | `verifiers` | a list of objects | What each verifier said |
 | `version` | text | The version of ChartBook |
 | `version_before` | text | The version that it was of before; null where it is new, or names none |
-| `versions_apart` | a list of objects | Each pipeline that is read at two versions or more, whose data differ. It is no gap, and fails nothing |
 | `version_name` | text | What the new version is called, as a reference has it after `@` |
+| `versions_apart` | a list of objects | Each pipeline that is read at two versions or more, whose data differ. It is no gap, and fails nothing |
 | `via` | text | What leads to it |
 | `violations` | a list of objects | The rules in `[audit]` that are broken |
 | `warnings` | a list of texts | What is worth a look and is not wrong |
