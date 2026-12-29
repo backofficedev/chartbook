@@ -2085,12 +2085,14 @@ class SphinxWriter:
                     gone = now.get("present") is False and before.get("present") is True
                     if now.get("changed") or gone:
                         words = "no longer made" if gone else _as_text(now.get("words")) or "changed"
-                        self._changed.setdefault((record.get("pipeline"), now.get("name")), []).append((record, words))
+                        self._changed.setdefault((record.get("pipeline"), now.get("name")), []).append((record, words, gone))
         named = []
-        for record, words in self._changed.get((pipeline["id"], entry.get("name")), []):
+        for record, words, gone in self._changed.get((pipeline["id"], entry.get("name")), []):
             page = self.page_path(record).removesuffix(".md").removesuffix(".ipynb") + ".html"
             if self.has_page(record):
                 link = posixpath.relpath(page, posixpath.dirname(from_path) or ".")
+            elif gone:
+                link = ""  # the snapshot's own site has no page of it either
             else:  # a note or a notebook: on the snapshot's own site, where it has one
                 up = "../" * from_path.count("/")
                 link = self._site_of(pipeline["id"], entry, up, page, _react_route(record))
