@@ -125,3 +125,29 @@ class TestPublishFromAnotherDirectory:
             for name in ("base_dir", "publish_dir"):
                 parameter = inspect.signature(function).parameters.get(name)
                 assert parameter is None or parameter.default is inspect.Parameter.empty, (function.__name__, name)
+
+
+def test_a_file_of_a_published_folder_with_an_entry_that_says_publish_false_is_not_staged(tmp_path, monkeypatch):
+    """Found by a review: a file declared with ``publish = false`` was staged by the folder, or the glob, of another entry."""
+    from click.testing import CliRunner
+
+    from chartbook.cli import main
+
+    entries = {
+        "whole": "out/d", "secret": "out/d/secret.txt", "sheets": "out/*.csv", "hidden": "out/hidden.csv", "drafts": "out/drafts", "one": "out/drafts/one/a.txt",
+        "some": "out/drafts/some", "scratch": "out/**/*.tmp",
+    }
+    manifest = "[project]\nid = 'acme/kept'\n" + "".join(
+        f"[files.{name}]\npath = '{path}'\n" + ("publish = false\n" if name in ("secret", "hidden", "drafts", "scratch") else "") for name, path in entries.items()
+    )
+    files = ["out/d/secret.txt", "out/d/open.txt", "out/a.csv", "out/hidden.csv", "out/drafts/b.txt", "out/drafts/one/a.txt", "out/drafts/some/c.txt", "out/drafts/some/c.tmp", "out/d/c.tmp"]
+    for name in ("README.md", *files):
+        (tmp_path / "p" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "p" / name).write_text("x\n", encoding="utf-8", newline="\n")
+    (tmp_path / "p" / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    monkeypatch.chdir(tmp_path / "p")
+    result = CliRunner().invoke(main, ["publish", "--publish-dir", "../staged"])
+    assert result.exit_code == 0, result.output
+    staged = tmp_path / "staged" / "acme" / "kept"
+    # What is private inside a published folder stays; what is declared inside a private folder is published, as it says
+    assert [one for one in files if (staged / one).exists()] == ["out/d/open.txt", "out/a.csv", "out/drafts/one/a.txt", "out/drafts/some/c.txt"]

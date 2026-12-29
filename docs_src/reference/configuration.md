@@ -841,7 +841,7 @@ keep = true
 
 | Field | Required | Meaning |
 |---|---|---|
-| `path` | yes | A file, a folder (every file under it), or a glob (`*`, `?`, `[...]`, `**` for any depth). Where two entries name one `path` and one of them says `publish = false`, neither is published, and `chartbook run --check` says so |
+| `path` | yes | A file, a folder (every file under it), or a glob (`*`, `?`, `[...]`, `**` for any depth). Where two entries name one `path` and one of them says `publish = false`, neither is published, and `chartbook run --check` says so. A file kept back by an entry of its own is not staged with a folder or a glob that holds it |
 | `docs_path` or `docs` | no | Its write-up: what is in the files, and how to read them. Recommended by the default policy |
 | `keep` | no | `true` keeps every version of it in the store, as for a dataframe ({doc}`../guide/keeping-costly-outputs`): an archive that cost an API budget to build, or embeddings that cost GPU hours |
 | `lock` | no | `true` has a pipeline that depends on this one pin it in its `chartbook.lock`; without it a files asset is read from the snapshot the lockfile names, and not pinned ({ref}`lock = true <lock-true>`). For a file that code reads as an input |
