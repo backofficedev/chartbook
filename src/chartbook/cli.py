@@ -10708,7 +10708,7 @@ def audit_cmd(
 
 @main.group("review", short_help="Record reviews of assets")
 def review_group():
-    """Record append-only, hash-bound, free-form reviews on any ChartBook asset."""
+    """Record who reviewed an asset and what they found, and list how the reviews of each asset stand."""
 
 
 @review_group.command("add", short_help="Record a review of an asset")
@@ -10717,7 +10717,8 @@ def review_group():
     "--scope",
     type=click.Choice(["value", "definition"]),
     default=None,
-    help="Bind review to content_hash ('value', the default) or spec_hash ('definition'); none for a whole dependency",
+    help="What was reviewed. 'value' (the default): the numbers as they are now, so the review is out of date once one moves. "
+    "'definition': the words and what they rest on, so it stands when the data is refreshed. None for a whole dependency",
 )
 @click.option(
     "--file",
@@ -10748,7 +10749,7 @@ def review_group():
 )
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, project_dir):
-    """Append one hash-bound [[review]] entry for ASSET_REF.
+    """Record a review of ASSET_REF: who looked at it, and what they found.
 
     ASSET_REF names an asset, or one of the pipeline's dependencies: a review of the whole dependency at the
     commit chartbook.lock pins, which vouches for every asset of it.
