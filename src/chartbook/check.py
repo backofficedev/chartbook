@@ -3463,6 +3463,11 @@ def check_claims(
                 reading.cited.append((source_file, table, field, link, str(qref), cv.value, cv.unit))
             shown = crosslinks.text_of(link)
             match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False)
+            other = units_mod.other_unit_after(cv.value, shown, text, link.end, stored_unit=cv.unit, query=link.query)
+            if other is not None:
+                as_asked = f"[{other.number}]({link.raw_href.partition('?')[0]}?as={other.as_unit})" if other.number is not None else None
+                # No number to write in its place alone: it would still be read in the unit after it
+                match = units_mod.MatchResult(ok=False, message=other.message(as_asked), fault="unit")
             if not match.ok:
                 # What to write in its place, in the label's own marks: **4.37%** for a written **4.26%**
                 expected, found = match.expected_written, link.label.find(shown)

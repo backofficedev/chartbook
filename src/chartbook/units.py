@@ -1504,3 +1504,124 @@ def _prose_match(
         fault="missing_unit" if "is a share" in meant else "value",
         expected_written=None if "is a share" in meant else _number_as_written(label, rounded, parsed.decimals, latex=latex),
     )
+
+
+#: The words after a number that are a unit, each with what :func:`parse_unit` calls it. No other word is read as one
+_WORDS_OF_A_RATE = {"pct": r"%|(?i:per[-\s]?cent)|pct", "pp": r"(?i:percentage[-\s]points?)|pp", "bps": r"(?i:basis[-\s]points?)|bps?"}
+_WORDS_OF_A_SCALE = {"k": "thousand", "M": "million|mn", "B": "billion|bn", "T": "trillion|trn|tn"}
+_WORDS_AFTER = "|".join(
+    rf"(?P<{name}>{words})" for name, words in {**_WORDS_OF_A_RATE, **_WORDS_OF_A_SCALE}.items()
+)
+#: What may stand between them: the end of bold or of a group, a space, a hyphen, the end of a line within a paragraph
+_UNIT_AFTER = {
+    False: re.compile(rf"[*_]{{0,3}}(?:&nbsp;|[ \t\u00a0\u202f]|\n(?=[ \t]*\S)|-)*\\?(?:{_WORDS_AFTER})(?![A-Za-z])"),
+    True: re.compile(
+        rf"(?:\}}|\$|\\\)){{0,3}}(?:~|\\[,;: ]|\{{\}}|[ \t\u00a0\u202f]|\n(?=[ \t]*\S)|-)*(?:\\(?=%)|(?!%))(?:{_WORDS_AFTER})(?![A-Za-z])"
+    ),
+}
+_SAID_IN_PROSE = {"pct": "percent", "pp": "percentage points", "bps": "basis points", "k": "thousand", "M": "million", "B": "billion", "T": "trillion"}
+_SCALED = ("count", "oil_volume")
+
+
+def unit_words_after(text: str, end: int, *, latex: bool = False) -> str:
+    """The unit typed right after a number that ends at *end* of *text*: ``percent``, ``%``, ``billion``; "" for none."""
+    after = _UNIT_AFTER[latex].match(text, end)
+    return " ".join(after.group(str(after.lastgroup)).split()) if after is not None else ""
+
+
+@dataclass(frozen=True)
+class OtherUnitAfter:
+    """A cited number whose text goes on in another unit than the number's: ``[341.2](#hy) percent`` for a stored 341.2 bps."""
+
+    #: What is wrong, as one clause
+    said: str
+    #: The unit's words that would be right after the number as it is written; None where the number is wrong too, or its unit has no word
+    word: Optional[str]
+    #: The unit to ask for with ``?as=`` for the words to be right, and the number to write with it (None where that is not known)
+    as_unit: str
+    number: Optional[str]
+
+    def message(self, link: Optional[str]) -> str:
+        """The clause, and what to do: *link* is the citation with the number and the ``?as=`` that make the words right."""
+        ways = [f"write {self.word} after it"] if self.word else []
+        ways.append(link if ways and link else f"write {link}" if link else f"give the value in that unit, with ?as={self.as_unit} after the key")
+        todo = ", or ".join(ways)
+        return f"{self.said}. {todo[0].upper()}{todo[1:]}."
+
+
+def other_unit_after(
+    stored_value: Any,
+    label: Optional[str],
+    text: str,
+    end: int,
+    *,
+    stored_unit: Optional[Union[str, UnitSpec]] = None,
+    query: Optional[dict[str, str]] = None,
+    latex: bool = False,
+) -> Optional[OtherUnitAfter]:
+    """Whether the unit typed right after a citation, at *end* of *text*, is another than the number's; None where it is not, or none is typed.
+
+    A number with no unit in its label is held to the stored one as it is,
+    and its reader takes its unit from the words after it: once the stored
+    unit goes from percent to basis points, ``[341.2](#hy) percent`` has
+    the stored number and says a hundred times too much. Only what converts
+    is compared (percent, percentage points and basis points; thousands to
+    trillions), and a unit that is a label of the project's own never is.
+
+    :param label: The number as written; None for the stored one itself, as ``\\cbval`` prints it.
+    """
+    if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)) or stored_unit is None:
+        return None
+    after = _UNIT_AFTER[latex].match(text, end)
+    if after is None:
+        return None
+    name = str(after.lastgroup)
+    q = dict(query or {})
+    try:
+        stored = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
+        its = parse_unit(q["as"]) if "as" in q else stored
+        if its.custom or stored.custom or "scale" in q:
+            return None
+        if name in _WORDS_OF_A_RATE:
+            if its.dimension != "ratio":
+                return None
+            wanted = name
+        else:
+            # "3 million-dollar grants" says nothing of the 3
+            if (its.dimension not in _SCALED and its.currency is None) or text[after.end():after.end() + 1] == "-":
+                return None
+            wanted = f"{its.canonical.partition('/')[0].partition(':')[0]}:{name}"
+        target = parse_unit(f"{wanted}/{its.period}" if its.period else wanted)
+        if target.dimension != its.dimension or target.scale == its.scale:
+            return None
+        exact = convert(_without_noise(stored_value), stored, target)
+        if not exact:
+            return None  # zero is zero in every unit
+    except UnitError:
+        return None  # what is wrong with the unit, or with the ?as=, is said where the number is checked
+    parsed = parse_prose_value(label, latex=latex) if label is not None else None
+    if parsed is not None and (parsed.kind != "numeric" or parsed.unit is not None):
+        return None  # a unit in the label is the one that is checked
+    holds = label is None or _prose_match(stored_value, label, stored_unit=stored, query=q, latex=latex).ok
+    number = None
+    if "tol" not in q:
+        # As exact as the number is written, in the other unit; the stored one itself, to four figures
+        if parsed is not None and parsed.decimals is not None:
+            moved = len(str(max(target.scale / its.scale, its.scale / target.scale).numerator)) - 1 if holds else 0
+            decimals = max(0, parsed.decimals + (moved if target.scale > its.scale else -moved))
+            number = _number_as_written(str(label), _fraction_to_decimal_quantized(exact, decimals, ROUND_HALF_UP), decimals, latex=latex)
+        else:
+            whole = len(str(abs(int(exact)))) if abs(exact) >= 1 else -(len(str(int(1 / abs(exact)))) - 1) if exact else 1
+            decimals = max(0, 4 - whole)
+            number = f"{_fraction_to_decimal_quantized(exact, decimals, ROUND_HALF_UP):.{decimals}f}"
+            if "." in number:
+                number = number.rstrip("0").rstrip(".")
+        if number is not None and not _prose_match(stored_value, number, stored_unit=stored, query={"as": target.canonical}, latex=latex).ok:
+            number = None
+    words = " ".join(after.group(name).split())
+    asked = f", which ?as={q['as']} asks for in {its.canonical}" if "as" in q else ""
+    in_words = _SAID_IN_PROSE.get(its.canonical.partition("/")[0].rpartition(":")[2])
+    return OtherUnitAfter(
+        said=f"the text after the number says {words}, and the stored value is {as_stored(stored_value)} {stored.canonical}{asked}",
+        word=in_words if holds else None, as_unit=target.canonical, number=number,
+    )

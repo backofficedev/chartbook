@@ -1706,6 +1706,8 @@ class TexCheckHit:
     not_latex: bool = False
     #: Whether the problem is an ``\\input`` of a file of the project that is not there
     no_such_input: bool = False
+    #: The text that follows it, as far as a unit typed after the number goes: ``\\,\\% of GDP``
+    after: str = ""
 
 
 #: Files a paper is written in that are no LaTeX source, by their ending: no number in them is read
@@ -2270,6 +2272,7 @@ def _scan_single_tex(tex_path: Path, raw: Optional[bytes] = None) -> list[tuple[
                                 written=val_text.strip(),
                                 raw_ref=ref_clean,
                                 query=qdict,
+                                after=text[j4:j4 + _UNIT_IS_WITHIN],
                             ),
                         )
                     )
@@ -2699,6 +2702,8 @@ class TexMacroProblem:
 
 
 #: A ``\cbval{claim/fit}{r2}`` or a ``\cbvallink``: the asset, and the part
+#: How far after a citation a unit typed for its number is looked for
+_UNIT_IS_WITHIN = 40
 CBVAL_AT = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _EXHIBIT_AT = re.compile(r"\\cb(table|chart)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A macro's parameter (``#1``): an argument of a definition's body, which names nothing until the macro is used
@@ -2902,14 +2907,15 @@ def cbcheck_key(hit: TexCheckHit) -> tuple:
     is in: a section that a build copies into the file the paper reads in
     is checked there.
     """
-    return ("cbcheck", hit.raw_ref, tuple(sorted(hit.query.items())), hit.written)
+    return ("cbcheck", hit.raw_ref, tuple(sorted(hit.query.items())), hit.written, units.unit_words_after(hit.after, 0, latex=True))
 
 
 def _value_key(found: "re.Match") -> tuple:
     """What a ``\\cbval`` or ``\\cbvallink`` (a match of :data:`CBVAL_AT`) is checked by: the asset and the part, as the checker reads them."""
     from chartbook.texir import unescape_ref
 
-    return ("cbvallink" if found.group(0).startswith("\\cbvallink") else "cbval", unescape_ref(found.group(1)), found.group(2).strip())
+    return ("cbvallink" if found.group(0).startswith("\\cbvallink") else "cbval", unescape_ref(found.group(1)), found.group(2).strip(),
+            units.unit_words_after(found.string, found.end(), latex=True))
 
 
 def _exhibit_key(found: "re.Match") -> tuple:
@@ -3005,7 +3011,9 @@ def check_tex_macros(
         return name in of_its_packages
 
     for path, text in texts.items():
+        begins = 0  # where the line begins in the text: a unit may be the first word of the next one
         for number, line in enumerate(text.split("\n"), start=1):
+            begun, begins = begins, begins + len(line) + 1
             for found in _CB_MACRO_AT.finditer(line):
                 name = found.group(1)
                 if name in CB_MACROS or name in _OTHER_CB_MACROS or name in its_own or in_a_package_of_its_own(name):
@@ -3032,6 +3040,8 @@ def check_tex_macros(
                     cited.add(_value_key(found))
                 ref_text, part = unescape_ref(found.group(1)), found.group(2).strip()
                 said = _cbval_problem(ref_text, part, base_dir, loaded)
+                if not said and loaded.get(ref_text) is not None:
+                    said = _other_unit_said(ref_text, part, loaded[ref_text], text, begun + found.end())
                 if said:
                     problems.append(TexMacroProblem(path, number, found.group(0), said, "cbval", f"{ref_text}#{part}"))
                 elif exported and loaded.get(ref_text) is not None:
@@ -3285,6 +3295,19 @@ def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Op
     return None
 
 
+def _other_unit_said(ref_text: str, part: str, data: Any, text: str, end: int) -> Optional[str]:
+    """What is wrong with the unit typed after a ``\\cbval``, which prints the stored number and no unit; None where nothing is."""
+    try:
+        value = data.get_part(part)
+    except (LookupError, ValueError):
+        return None  # a check that could not read it has said so
+    other = units.other_unit_after(value.value, None, text, end, stored_unit=value.unit, latex=True)
+    if other is None:
+        return None
+    link = f"\\cbcheck{{{other.number}}}{{{_with_as(f'{ref_text}#{part}', other.as_unit)}}}" if other.number is not None else None
+    return other.message(link)
+
+
 def _not_pinned_in_a_check(error: BaseException) -> bool:
     """Whether a read failed only because a check does not pin a dependency that has no pin yet."""
     from chartbook.errors import AssetNotPinnedError
@@ -3301,6 +3324,11 @@ def _unchecked_said(error: BaseException, asset: AssetRef) -> tuple[str, str]:
         f"not checked: {asset.pipeline_id} is not pinned yet, and a check pins nothing. `chartbook lock inputs` pins it.",
         "not pinned yet",
     )
+
+
+def _with_as(ref: str, unit: str) -> str:
+    """A ``\\cbcheck`` reference that asks for the value in *unit*, as LaTeX takes it: ``claim/credit\\#hy?as=pct``."""
+    return f"{ref}?as={unit}".replace("#", "\\#").replace("_", "\\_")
 
 
 def check_tex_files(
@@ -3447,6 +3475,12 @@ def check_tex_files(
                 f"{hit.raw_ref!r} is written with significance stars, and its p-value is {units.as_stored(cv.p_value)}: "
                 f"past 0.10, where a table puts none."
             )
+        other = units.other_unit_after(cv.value, written, hit.after, 0, stored_unit=cv.unit, query=hit.query, latex=True)
+        if other is not None:
+            shown = other.number if written == hit.written else None
+            link = f"\\cbcheck{{{shown}}}{{{_with_as(hit.raw_ref, other.as_unit)}}}" if shown is not None else None
+            match = units.MatchResult(ok=False, message=other.message(link), expected_display=match.expected_display, fault="unit")
+            expected = None  # the number alone would still be read in the unit after it
         results.append(
             TexCheckResult(
                 index=idx,
