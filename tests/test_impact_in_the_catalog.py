@@ -252,3 +252,17 @@ class TestAPipelineKnownByAnotherName:
     def test_a_link_by_that_name_is_a_link_to_the_asset(self, chain, desk):
         said = _impact(chain.curve, "claim/level").stdout
         assert "acme/desk:note/view" in said and "by a link" in said, said
+
+    def test_the_catalogs_site_names_its_links_by_the_id_too(self, chain, desk, shell_in_other_processes):
+        """The site finds a linked asset by its ID: a note's link written `c:claim/level` led to no record, so the note's cited numbers were not listed."""
+        import json
+
+        from tests.fixtures import use_site
+
+        use_site(writer="react")
+        built = cli("catalog", "build", folder=chain.outside)
+        assert built.exit_code == 0, built.output
+        said = (Path.home() / ".chartbook" / "docs" / "site.js").read_text(encoding="utf-8")
+        pages = {record["id"]: record for record in json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))["records"]}
+        assert pages["acme/desk:note/view"]["links_out"] == ["acme/curve:claim/level"]
+        assert pages["acme/desk:table/sheet"]["inputs"] == ["acme/curve:yields"]
