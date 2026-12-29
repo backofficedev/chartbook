@@ -1682,7 +1682,8 @@ def prose_of(manifest: dict, folder: Path) -> Iterator[Prose]:
             if text == "body" and section != "claims":
                 continue
             if isinstance(entry.get(text), str) and entry[text]:
-                yield Prose(toml, table, text, entry[text], None, owner, publish)
+                # A description is shown as it is typed: `[y](#top)` in one names no key of its claim, and a cb: link is still held to its value
+                yield Prose(toml, table, text, entry[text], None, None if text == "description" else owner, publish)
             elif path and (file := named(entry, path)) is not None:
                 yield from read(file, table, path, owner, publish)
         if section in ("notes", "notebooks") and (file := named(entry, "path")) is not None and file.is_file():

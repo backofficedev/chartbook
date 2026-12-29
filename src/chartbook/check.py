@@ -1282,6 +1282,11 @@ def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
     return Path(link[1]) if link else None
 
 
+def _uncompared(pipeline_dir: Path, key: str) -> str:
+    """What a warning that *key* is not pinned adds: nothing of a linked folder, whose values are read, pinned or not."""
+    return "" if _linked_dir(pipeline_dir, key) is not None else f" {NOT_COMPARED}"
+
+
 def _pinned_keys(pipeline_dir: Path, dependencies: Optional[dict] = None) -> Optional[set[str]]:
     """The dependency keys a pipeline's lockfile pins something of; empty with no lockfile.
 
@@ -1476,7 +1481,6 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
         for key, entry in dependencies.items():
             table = _dependency_table(key)
             location = locate_pipeline(key, dependencies={key: entry})
-            uncompared = "" if _linked_dir(pipeline_dir, key) is not None else f" {NOT_COMPARED}"  # a linked folder's values are read, pinned or not
             if location.kind == "store":
                 # Named by its ID alone: there is no folder to look at here,
                 # only whether it is pinned
@@ -1491,7 +1495,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                         f"snapshot of {location.pipeline} in the store, as the first read of it does, "
                         f"and so does `chartbook run{there}` (the build). With a rev, it takes the newest "
                         f"at or before it; with no snapshot and a [resolve] default_host set, its "
-                        f"repository there.{uncompared}",
+                        f"repository there.{_uncompared(pipeline_dir, key)}",
                         UserWarning,
                         stacklevel=2,
                     )
@@ -1506,7 +1510,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     warnings.warn(
                         f"{toml_file}: [{table}] git: not checked. "
                         f"{strip_url_credentials(location.url)} has not been "
-                        f"fetched here; `chartbook lock inputs` fetches it.{uncompared}",
+                        f"fetched here; `chartbook lock inputs` fetches it.{_uncompared(pipeline_dir, key)}",
                         UserWarning,
                         stacklevel=2,
                     )
@@ -1580,7 +1584,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 )
                 warnings.warn(
                     f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs{there}` {what}, "
-                    f"as the first read of it does, and so does `chartbook run{there}` (the build).{uncompared}",
+                    f"as the first read of it does, and so does `chartbook run{there}` (the build).{_uncompared(pipeline_dir, key)}",
                     UserWarning,
                     stacklevel=2,
                 )
