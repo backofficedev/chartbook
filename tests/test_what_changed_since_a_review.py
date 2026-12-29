@@ -139,3 +139,28 @@ def test_a_review_that_holds_says_nothing_and_one_of_the_same_numbers_says_that(
     # the same numbers, written otherwise in the file
     _text(lapsed / "fit.csv", "sample,horizon,rmse\nfull,1,5.10\nfull,3,23.80\n")
     assert _reasons(_index(lapsed))[("table/fit", "value")] == "its files were written again since, and its numbers are the same"
+
+
+def test_a_number_that_a_claims_text_cites_from_another_is_said_too(tmp_path):
+    """It is in no value of the claim: "its numbers are the same" stood there, and the text said 1.95% where it had said 2.07%."""
+    folder = tmp_path / "outlook"
+
+    def written(cited: str, own: str = "2.06") -> None:
+        _text(folder / "chartbook.toml", f'''[project]
+id = "acme/outlook"
+name = "Outlook"
+[claims.curve]
+body = "It is [{cited}%](#ten_year)."
+data = {{ ten_year = {{ value = {cited}, unit = "pct" }} }}
+[claims.ahead]
+body = "We expect [{own}%](#mid). It stands at [{cited}%](cb:claim/curve#ten_year) today, [{cited}%](cb:claim/curve#ten_year)."
+data = {{ mid = {{ value = 2.0609, unit = "pct" }} }}
+''')
+
+    written("2.07")
+    assert cli("review", "add", "claim/ahead", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
+    assert _reasons(_index(folder)) == {("claim/ahead", "value"): None}
+    written("1.95")
+    assert _reasons(_index(folder))[("claim/ahead", "value")] == "its numbers changed since: the cited ten_year was 2.07% and is 1.95%"
+    written("2.07", own="2.1")
+    assert _reasons(_index(folder))[("claim/ahead", "value")] == "its numbers changed since: mid was written 2.06% and is written 2.1%"

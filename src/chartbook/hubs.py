@@ -472,7 +472,7 @@ def _why_out_of_date(review: dict, history: list) -> Optional[str]:
     if (review.get("scope") or "value") == "value" and not reviewed.read(review) and history[0].get("kind") in ("Claim", "Table", "Dataframe"):
         then = next((record for record in history if record.get("content_hash") == review.get("target_hash")), None)
         if then is not None:
-            given_for = {reviewed.VALUES: reviewed.values_of(then), reviewed.DATA: reviewed.data_of(then)}
+            given_for = {reviewed.VALUES: reviewed.values_of(then), reviewed.TEXT: reviewed.text_of(then), reviewed.DATA: reviewed.data_of(then)}
             change = reviewed.what_changed({**review, **{key: held for key, held in given_for.items() if held}}, history[0])
             if change.named:
                 return change.why

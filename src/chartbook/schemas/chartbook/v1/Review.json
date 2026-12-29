@@ -92,6 +92,10 @@
       "type": "object",
       "description": "On a value review of a claim or a table: each number it was given for by its part (`ten_year`, `ols/beta`, `2026-10/rate`), where they are at most 50 and short."
     },
+    "reviewed_text": {
+      "type": "object",
+      "description": "On a value review of a claim: each number its text showed, by the link that says whose it is, where they are short."
+    },
     "reviewed_data": {
       "type": "object",
       "description": "On a value review of a dataframe: how many rows it had (`rows`) and its last date (`last`)."

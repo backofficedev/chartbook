@@ -3,7 +3,8 @@
 A review names a hash, and a hash that differs says only that something is
 another. So ``chartbook review add`` writes beside it, where it is short,
 what the reviewer had before them: the numbers of a claim or a table
-(``reviewed_values``), the rows and last date of a dataframe
+(``reviewed_values``), the numbers a claim's text shows
+(``reviewed_text``), the rows and last date of a dataframe
 (``reviewed_data``), the definition of any asset (``reviewed_definition``).
 A model's scores are kept by :mod:`chartbook.reviews` (``scores``), which
 also compares them for whether the review holds; nothing here decides that.
@@ -23,8 +24,8 @@ from typing import Any, Callable, Mapping, NamedTuple, Optional
 from chartbook import jsonfile
 
 #: The fields of a review that hold what it was given for, all of which ``chartbook review add`` writes itself
-VALUES, DATA, DEFINITION = "reviewed_values", "reviewed_data", "reviewed_definition"
-KEPT_KEYS = (VALUES, DATA, DEFINITION)
+VALUES, TEXT, DATA, DEFINITION = "reviewed_values", "reviewed_text", "reviewed_data", "reviewed_definition"
+KEPT_KEYS = (VALUES, TEXT, DATA, DEFINITION)
 
 #: The most values a review lists, and the longest list of them; and how long a definition's text may be to be kept as it is
 MOST, LONGEST = 50, 2000
@@ -66,6 +67,26 @@ def values_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     }
 
 
+def text_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, str]]:
+    """Each number that a claim's text shows, as it is typed there, by the link that says whose it is; None where the text shows none.
+
+    A claim may cite a number of another claim beside its own
+    (``It stands at [1.95%](cb:claim/curve#ten_year) today``). That one is
+    in no value of the claim, and a review was given for it all the same.
+    """
+    from chartbook import crosslinks
+
+    body = record.get("body") if isinstance(record, Mapping) and record.get("kind") == "Claim" else None
+    if not isinstance(body, str):
+        return None
+    found: dict[str, str] = {}
+    for link in crosslinks.extract_links(body, owner_claim="this"):
+        if crosslinks.label_is_checked(link):
+            times = sum(1 for one in found if one.partition(" ")[0] == link.raw_href)
+            found[f"{link.raw_href} ({times + 1})" if times else link.raw_href] = crosslinks.text_of(link)
+    return found or None
+
+
 def data_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     """How many rows a dataframe's record has, and its last date; None where it says neither."""
     if not isinstance(record, Mapping) or record.get("kind") != "Dataframe":
@@ -94,8 +115,8 @@ def to_keep(record: Mapping[str, Any], scope: str, definition: Optional[Mapping[
         found = [(DEFINITION, definition_kept(definition))]
     else:
         values = values_of(record) if record.get("kind") in ("Claim", "Table") else None
-        found = [(VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (DATA, data_of(record))]
-    return [(key, jsonfile.in_words(kept)) for key, kept in found if kept]
+        found = [(VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (TEXT, text_of(record)), (DATA, data_of(record))]
+    return [(key, jsonfile.in_words(kept)) for key, kept in found if kept and _fits(kept)]
 
 
 def read(item: Mapping[str, Any]) -> dict[str, dict]:
@@ -144,10 +165,14 @@ def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definitio
         now = values_of(target)
         if VALUES in kept and now is not None:
             said = _values_changed(kept[VALUES], now)
+            shown_then, shown_now = kept.get(TEXT), text_of(target) or {}
+            said += _text_changed_numbers(shown_then or {}, shown_now, own=not said)
             if said:
                 return _sentence("its numbers and its definition" if redefined else "its numbers", said)
             if redefined:
                 return Change("its definition changed since, and its numbers did not", True)
+            if shown_now and shown_then is None:  # its text shows numbers, and nobody kept which it showed then
+                return Change("its text or its files were written again since, and its values are the same", True)
             return Change("its files were written again since, and its numbers are the same", True)
         if same_files:
             return _sentence("its definition", [])
@@ -190,6 +215,18 @@ def _values_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str
         then, now, lambda a, b: _score_said(a) == _score_said(b),  # 0.3 and 0.30000000000000004 are one number, as of a model's scores
         lambda value: _line(short_text(jsonfile.in_words(value))),
     )
+
+
+def _text_changed_numbers(then: Mapping[str, Any], now: Mapping[str, Any], own: bool) -> list[str]:
+    """The numbers of a claim's text that are typed otherwise now: another claim's that it cites, and with *own* its own, written with another rounding."""
+    said = []
+    for link in (one for one in then if one in now and then[one] != now[one]):
+        part, was, is_now = _line(link.partition(" ")[0].rpartition("#")[2]), _line(then[link]), _line(now[link])
+        if not link.startswith("#"):
+            said.append(f"the cited {part} was {was} and is {is_now}")
+        elif own:
+            said.append(f"{part} was written {was} and is written {is_now}")
+    return list(dict.fromkeys(said))  # one cited twice is said once
 
 
 def _data_changed(then: Optional[Mapping[str, Any]], now: Optional[Mapping[str, Any]]) -> Change:
