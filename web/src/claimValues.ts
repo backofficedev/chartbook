@@ -22,6 +22,18 @@ export function leaves(values: Record<string, any>, limit = Infinity, prefix = "
 /** A whole number so large that a page has it as text (a script rounds it): counted, it is grouped as any other. */
 const LONG_WHOLE = /^-?[1-9][0-9]{15,399}$/;
 
+/**
+ * A number without the noise of binary arithmetic: 310.4 for a stored 310.40000000000003, as every message of the
+ * command line and `\cbval` in a paper give it (units.py as_stored). Rounded to 12 figures only where that changes it
+ * by less than one part in ten million million and it has more than 15, so that no real digit goes; a whole one has none.
+ */
+export function withoutNoise(v: number): number {
+  if (!Number.isFinite(v) || Number.isInteger(v)) return v;
+  const figures = String(Math.abs(v)).split("e")[0].replace(".", "").replace(/^0+/, "").length;
+  const short = Number(v.toPrecision(12));
+  return figures > 15 && Math.abs(v - short) <= Math.abs(v) * 1e-13 ? short : v;
+}
+
 /** A number as a values view writes it. A whole one has its thousands grouped only where it is *counted*, or has a unit: a year or a ZIP code is no amount. */
 export function fmtNum(v: unknown, counted = false): string {
   if (v == null) return "—";
@@ -30,7 +42,7 @@ export function fmtNum(v: unknown, counted = false): string {
     if (v === 0) return "0"; // and not "-0"
     if (Number.isInteger(v)) return (counted && Math.abs(v) < 1e21 ? v.toLocaleString("en-US") : String(v));
     if (Math.abs(v) > 0 && Math.abs(v) < 1e-4) return v.toPrecision(4);
-    return String(v);
+    return String(withoutNoise(v));
   }
   if (counted && typeof v === "string" && LONG_WHOLE.test(v)) return BigInt(v).toLocaleString("en-US");
   return cellText(v);
@@ -49,7 +61,7 @@ export function cellText(v: unknown): string {
       return "—";
     }
   }
-  return String(v);
+  return String(typeof v === "number" ? withoutNoise(v) : v);
 }
 
 /** One row of a values view: its part, the value as text, its unit, and its details (SE, CI, p, n, bounds). */
@@ -119,9 +131,10 @@ export function keyColumns(table: { key_col?: unknown; key_cols?: unknown } | un
   return typeof table?.key_col === "string" ? [table.key_col] : [];
 }
 
-/** A row's part: its key columns' values joined by "/" (`full/1`), as a link names it (writers/values.py row_key). */
+/** A row's part: its key columns' values joined by "/" (`full/1`), as a link names it: each number whole (writers/values.py row_key). */
 export function rowKey(row: Record<string, any> | undefined, keyCols: string[]): string {
-  return keyCols.map((c) => cellText(own(row, c))).join("/");
+  const text = (v: unknown) => (typeof v === "number" ? String(v) : cellText(v));
+  return keyCols.map((c) => text(own(row, c))).join("/");
 }
 
 /** What a link's part lights in a keyed table: the row (`full/1`), or one cell of it (`full/1/mean`). */
