@@ -3572,9 +3572,12 @@ def not_in_store_said(
         lines += [f"  If another store has {it}, add that one:", "    chartbook store add NAME FOLDER"]
     place, at, make = to_build_it(entry, folder)
     if place:
+        here = folder is not None and _has_commit_in(folder, commit)
+        # By its hash: a clone, and a plain fetch, leave out a commit whose branch was rebased, or squashed and deleted
+        fetch = [] if here or len(commit) != 40 else [f"    git fetch origin {commit}"]
         lines += [
-            f"  To build it yourself, {place}:", f"    git checkout {at}", f"    {make}",
-            *([] if folder is not None and _has_commit_in(folder, commit) else [f"  {if_git_lacks_it('`git fetch`')}"]),
+            f"  To build it yourself, {place}:", *fetch, f"    git checkout {at}", f"    {make}",
+            *([] if here else [f"  {if_git_lacks_it('the fetch' if fetch else '`git fetch`')}"]),
             "  Then, back on its branch, make a snapshot again: the newest is the one made last.",
             # This check fetches nothing, so it names what this pipeline lacks and no more
             "  To see all there is to build, in order, with what it reads in turn:", f"    chartbook run{there}",

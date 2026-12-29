@@ -118,6 +118,9 @@ class Wanted:
             build (or any commit yet), so that it is fetched first; and
             where there is no clone here, whether its repository, which was
             fetched, does not have it: there is nothing to check out.
+        off_the_branches: Where there is no clone here, whether its repository
+            gave the commit when asked for it by its hash, and has it on
+            no branch and no tag: a ``git clone`` does not bring it.
         shallow: Whether its clone on this machine is a shallow one, which
             a plain ``git fetch`` does not deepen.
         builds: Whether its manifest, where it was read, has a ``build``
@@ -159,6 +162,7 @@ class Wanted:
     read_at: str = ""
     absent: bool = False
     lacks: bool = False
+    off_the_branches: bool = False
     shallow: bool = False
     builds: bool = True
     built: bool = False
@@ -619,6 +623,11 @@ class _Walk:
                         wanted.subdirectory = found[: -len(MANIFEST_NAME)].rstrip("/")
             return None, why
         wanted.read_at = commit
+        if wanted.clone is None and _FULL_COMMIT.match(commit):
+            try:
+                wanted.off_the_branches = not self.git_cache().on_a_branch(wanted.repository, commit)
+            except (GitError, ValueError, OSError):
+                pass  # not known: the clone may well have it
         there = 0
         if wanted.given:
             chosen = f"{wanted.subdirectory}/{MANIFEST_NAME}" if wanted.subdirectory else MANIFEST_NAME
@@ -1502,7 +1511,7 @@ def said(
             # A clone of it is here, and its files could not be read at that commit. Where it lacks the commit,
             # fetched there, it can be. Its folder in the clone is the one its reader names, or where the clone has
             # it now
-            fetch = f"git -C {word(line.clone)} fetch{' --unshallow' if line.shallow else ''}" if line.lacks else ""
+            fetch = f"git -C {word(line.clone)} fetch{' --unshallow' if line.shallow else ''}{by_its_hash(line)}" if line.lacks else ""
             where = f"{_plain(_from(line.clone, here))} (a clone of {_plain(line.repository)})"
             into = line.clone / line.subdirectory if line.subdirectory else line.clone
             if in_own and pinned:
@@ -1547,6 +1556,8 @@ def said(
             # line above has left the clone elsewhere
             if commit and (pinned or is_moved(clone)):
                 commands = at_its_commit(clone, into, commit, make)
+                if line.off_the_branches:
+                    commands.insert(0, f"git -C {word(clone)} fetch{by_its_hash(line)}")
             else:
                 commands = [make + named(into)]
             if first:  # once for a repository of several pipelines: a second clone into the same folder would only fail
@@ -1630,6 +1641,12 @@ def said(
     else:
         lines += [f"If a store that you share has {'it' if one else 'them'}, wait for its sync, or add that store:", "     chartbook store add NAME FOLDER"]
     return lines
+
+
+def by_its_hash(line: Wanted) -> str:
+    """What a ``git fetch`` ends with to bring the commit of a line: `` origin COMMIT``, whole, since a plain one leaves out a commit that is on no branch any more."""
+    commit = line.read_at or line.commit or ""
+    return f" origin {commit}" if _FULL_COMMIT.match(commit) else ""
 
 
 def _is_nowhere(line: Wanted) -> bool:

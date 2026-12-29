@@ -89,6 +89,23 @@ class TestOnePipelineReadAtTwoVersions:
         _say_in(folder, monkeypatch, "lock inputs --update acme/rates")
         assert "is read at" not in _say_in(folder, monkeypatch, "lineage")
 
+    def test_the_later_one_is_the_later_where_builds_of_your_own_stand_in(self, work, monkeypatch):  # noqa: F811
+        """Built again on another computer in the order of the list, the older commit was the later made, and the line to type moved a pin back."""
+        old = _upstream(work, "rates", 1)
+        self._built_on(work, "spreads", "rates", 10)
+        folder = _reader(work, ("rates", "spreads"))
+        new = _upstream(work, "rates", 2)
+        _say_in(folder, monkeypatch, "lock inputs --update acme/rates")
+        monkeypatch.setenv("CHARTBOOK_STORE", str(work / "mine"))
+        for name, commit, value in (("rates", new, 2), ("rates", old, 1)):
+            _git(work / name, "checkout", "-q", commit)
+            pl.DataFrame({"a": [value]}).write_parquet(work / name / "_o" / "d.parquet")
+            snapshot.make(work / name)
+        snapshot.make(work / "spreads")
+        said = _say_in(folder, monkeypatch, "lineage")
+        assert "stands in" in said and f"{old[:7]} by acme/spreads, and {new[:7]} by this pipeline." in said, said
+        assert _typed(said) == ["chartbook lock inputs --update acme/spreads"]
+
     def test_the_audit_says_it_of_the_claims_that_are_made_from_both(self, work, monkeypatch):  # noqa: F811
         """After a refresh of one of its two pins a claim compared January with a spread of December, and the audit answered OK."""
         old = _upstream(work, "rates", 1)
@@ -165,7 +182,8 @@ class TestACommitThatNobodyPushed:
     @pytest.mark.parametrize("typed", ["lock --check", "lock inputs --check"])
     def test_a_check_which_fetches_nothing_says_whom_to_ask_if_git_lacks_it(self, unpushed, work, monkeypatch, typed):  # noqa: F811
         said = " ".join(_say_in(work / "r", monkeypatch, typed, code=1).split())
-        assert f"git checkout {unpushed[:7]}" in said and said.count(f"If git does not know the commit after `git fetch`, {self.ASKS}") == 1, said
+        assert f"git fetch origin {unpushed} git checkout {unpushed[:7]}" in said, said
+        assert said.count(f"If git does not know the commit after the fetch, {self.ASKS}") == 1, said
 
     def test_a_run_which_fetched_the_repository_gives_no_lines_that_cannot_work(self, unpushed, work, monkeypatch):  # noqa: F811
         """`git clone`, `git checkout` of a commit that it had just seen is not there, and `chartbook run --snapshot`."""
@@ -175,6 +193,21 @@ class TestACommitThatNobodyPushed:
         # Once it is pushed, the last line gives all there is to type
         _git(work / "ann" / "a", "push", "-q", "origin", "main")
         assert f"checkout {unpushed[:7]}" in _say_in(work / "r", monkeypatch, "run", code=1)
+
+    @pytest.mark.parametrize("clone_is_here", [False, True])
+    def test_a_commit_of_a_branch_that_was_squashed_and_deleted_is_fetched_by_its_hash(self, unpushed, work, monkeypatch, clone_is_here):  # noqa: F811
+        """The host has it, and ChartBook had just read it there; the `git clone` or `git fetch`, and `git checkout`, that it said to type did not find it."""
+        ann, address = work / "ann" / "a", "https://example.org/acme/a.git"
+        _git(ann, "push", "-q", "origin", f"{unpushed}:refs/heads/hers")
+        if clone_is_here:
+            _git(work, "clone", "-q", "--no-local", "--single-branch", "--branch", "main", address, str(work / "a"))
+        _git(ann, "push", "-q", "origin", "--delete", "hers")
+        lines = _typed(_say_in(work / "r", monkeypatch, "run", code=1))
+        typed = [shlex.split(line) for line in lines if line.startswith("git ")]
+        assert [line[1] for line in typed] == [*(() if clone_is_here else ("clone",)), "-C", "-C"], lines
+        for line in typed:
+            _git(work, *line[1:])
+        assert _git(work / "a", "rev-parse", "HEAD").strip() == unpushed
 
     def test_a_folder_that_has_the_commit_needs_no_such_line(self, work, monkeypatch):  # noqa: F811
         from chartbook import config

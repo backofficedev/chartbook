@@ -103,6 +103,8 @@ class Node:
     stands_in: bool = False
     #: Those of its gaps that are a table's display file or preview the store does not have: what no read of its data meets
     of_displays: list[str] = field(default_factory=list, repr=False)
+    #: When the snapshot that the pin names was made, where one of yours, made at another time, stands in for it
+    named_at: str = field(default="", repr=False)
     #: The snapshot found, as the walk read it: what a read of its assets is handed is checked from it
     taken: object = field(default=None, repr=False, compare=False)
 
@@ -180,7 +182,7 @@ class Lineage:
             for edge in edges:
                 versions.setdefault(_data_of(edge[2]), []).append(edge)
             if len(versions) > 1:
-                in_order = sorted(versions.values(), key=lambda same: max((child.made_at, child.commit) for _, _, child in same))
+                in_order = sorted(versions.values(), key=lambda same: max((child.named_at or child.made_at, child.commit) for _, _, child in same))
                 found.append(Apart(pipeline, in_order, self.root))
         return found
 
@@ -496,6 +498,7 @@ class _Walker:
         """A snapshot found: what it is, whether its inputs are complete, and what it was pinned to."""
         node.kind = "snapshot"
         node.taken = taken
+        node.named_at = node.made_at
         node.pipeline, node.commit, node.made_at = taken.pipeline, taken.commit, taken.made_at
         recorded = (taken.built_with or {}).get("lineage") if isinstance(taken.built_with, dict) else None
         node.checked = recorded if recorded in ("pins", "deep") else ""
