@@ -126,17 +126,14 @@ def _number_at(text: str, at: re.Match, latex: bool) -> Optional[Typed]:
     """The number *at* stands for, with its sign, currency and unit; None where it is no quantity typed in prose."""
     start, end = at.span()
     if re.match(r"\.\d", text[end:end + 2]) or (latex and _LENGTH.match(text, end)):
-        return None  # 1.2.3
+        return None  # 31.12.2025, 1.2.3
     if text[max(0, start - 2):start] == "\\$":
         start -= 2
     elif text[start - 1:start] in ("$", "\u20ac", "\u00a3"):
         start -= 1
     if text[start - 1:start] in ("-", "\u2212", "+"):
-        ahead = text[start - 2:start - 1]
-        if ahead.isalpha():
-            return None  # COVID-19, t-1
-        if not re.match(r"[\d%)\-]", ahead):
-            start -= 1  # a sign; in a range, 3.78-4.74 or 3.78--4.74, it is none
+        if not re.match(r"[\w%)\-]", text[max(0, start - 2):start - 1]):
+            start -= 1  # a sign; in a range, 3.78-4.74 or 3.78--4.74, and in a name, COVID-19, it is none
     elif start and text[start - 1] not in _OPENS_A_NUMBER:
         return None  # k10, v2.5, #4
     parsed = None
@@ -256,7 +253,12 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
 
     # Each text with the citations it is set beside: those of its file, and for the paper those of all of it
     beside: dict = {}
+    read_for: dict = {}  # a page that two entries declare is read for the first
+    for file, table, *_ in reading.pages:
+        read_for.setdefault(file, table)
     for file, table, field, link, ref, value, unit in reading.cited:
+        if file.suffix.lower() != ".toml" and table != read_for[file]:
+            continue
         at = check._at(check.Problem, file, table, field, link, "")
         beside.setdefault(file, []).extend(_cited(file, at.line, crosslinks.text_shown(link.label), ref, value, unit, link.query, False))
     paper: list = []
@@ -264,7 +266,8 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         ref = one.resolved_ref or ""
         ref = ref if ":" in ref else f"{pipeline}:{ref}"
         paper += _cited(one.hit.file, one.hit.line, one.hit.written, ref, one.stored_value, one.stored_unit, one.hit.query, True)
-    texts = [(file, table, field, text, crosslinks.prose_alone(text), beside.get(file, [])) for file, table, field, text, _ in reading.pages]
+    texts = [(file, table, field, text, crosslinks.prose_alone(text), beside.get(file, []))
+             for file, table, field, text, _ in reading.pages if file.suffix.lower() == ".toml" or table == read_for[file]]
     texts.sort(key=lambda one: one[0].suffix.lower() != ".toml")  # the manifests first
     # The build writes a table's display file, and `chartbook export tex` its own: no person types their numbers
     built = {
@@ -277,12 +280,10 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
             texts.append((file, "tex", "path", text, claims.tex_prose(text), paper))
 
     report = Report(own=next(iter(folders)) if len(folders) == 1 else "")
-    seen: set = set()
     counted: dict = {}
     for file, table, field, text, prose, pool in texts:
-        if (wanted and file not in wanted) or (file, table, field) in seen:
-            continue  # a file that two entries declare is read once
-        seen.add((file, table, field))
+        if wanted and file not in wanted:
+            continue
         counted[id(pool)] = len(pool)
         if file not in report.files:
             report.files.append(file)
@@ -290,7 +291,7 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         tables = [found.span() for found in _TABLE[latex].finditer(prose)]
         for number in numbers_in(prose, latex=latex):
             in_table = any(first <= number.start < last for first, last in tables)
-            ranked = [((rank[0], cited.file != file, *rank[1:]), at) for at, cited in enumerate(pool) if (rank := _rank(number, in_table, cited))]
+            ranked = [(rank, at) for at, cited in enumerate(pool) if (rank := _rank(number, in_table, cited))]
             if not ranked and not every:
                 continue
             typed = text[number.start:number.end]

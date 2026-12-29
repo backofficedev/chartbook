@@ -2628,7 +2628,7 @@ _NOT_PROSE_ARGUMENTS = {
         "color", "textcolor", "scalebox", "cbtable", "cbchart",
     ), 1),
     **dict.fromkeys(("fontsize", "cbcheck", "cbval", "cbvallink"), 2),
-    "cbchecklink": 3,
+    **dict.fromkeys(("cbchecklink", "definecolor"), 3),
 }
 _TEX_MATH_RE = re.compile(r"\$\$.*?\$\$|\$(?:\\.|[^\\$\n]|\n(?!\s*\n))+\$|\\\(.*?\\\)|\\\[.*?\\\]", re.S)
 
@@ -2637,9 +2637,10 @@ def tex_prose(text: str) -> str:
     """*text* with all but the words of the paper blanked, newlines kept, so that each character left stands where it does in the file.
 
     What LaTeX never typesets goes, as for the checks, and with it
-    mathematics, the preamble, the list of references, the definitions of
-    macros, addresses, labels and references, and every ``\\cbcheck`` and
-    ``\\cbval``, whose number is a checked one.
+    mathematics, the list of references, the definitions of macros,
+    addresses, labels and references, and every ``\\cbcheck`` and
+    ``\\cbval``, whose number is a checked one. The title of the paper is
+    in its preamble, which stays.
     """
     return _blank_tex_non_code(text, prose=True)
 
@@ -2674,12 +2675,6 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
         return at
 
     i = 0
-    if prose:
-        # The preamble sets the page and defines macros: none of it is typeset
-        document = re.search(r"\\begin\s*\{\s*document\s*\}", text)
-        if document is not None:
-            i = document.end()
-            blank(0, i)
     while i < n:
         ch = text[i]
         if ch == "%" and not _is_escaped(text, i):
@@ -2688,7 +2683,7 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
             blank(i, end)
             i = end
             continue
-        mathematics = _TEX_MATH_RE.match(text, i) if prose and ch in "$\\" and not _is_escaped(text, i) else None
+        mathematics = _TEX_MATH_RE.match(text, i) if prose and ch in "$\\" else None
         if mathematics is not None:
             blank(i, mathematics.end())
             i = mathematics.end()
