@@ -231,7 +231,7 @@ class TestWhatIsMissing:
         assert error.declared == ["acme/rates"]
         message = str(error)
         assert message.startswith("'macro' is not declared in [dependencies] of ")
-        assert "\nNo snapshot of it was found in your stores: its owner makes one with `chartbook snapshot`. Then, to declare it and pin it:\n" in message
+        assert "\nNo snapshot of it was found in your stores. Once its owner has made one, to declare it and pin it:\n" in message
         assert f"\n  chartbook add macro{in_its_folder(pinned)}\n" in message and "path =" not in message
         assert "Declared now: acme/rates" in message
         assert isinstance(error, LookupError)

@@ -401,7 +401,7 @@ class DependencyNotDeclaredError(LookupError):
             lines += [
                 "To declare it, and pin its newest snapshot in your store:" if in_the_store
                 # Declared before there is one, it would stop every run at the pin
-                else "No snapshot of it was found in your stores: its owner makes one with `chartbook snapshot`. Then, to declare it and pin it:",
+                else "No snapshot of it was found in your stores. Once its owner has made one, to declare it and pin it:",
                 f"  chartbook add {_quoted(key)}{in_its_folder(Path(manifest_path).parent)}",
             ]
         if self.declared:

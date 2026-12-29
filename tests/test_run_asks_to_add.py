@@ -526,5 +526,5 @@ class TestTheReadsOwnError:
         with pytest.raises(DependencyNotDeclaredError) as raised:
             data.path("acme/nowhere:out")
         said = str(raised.value)
-        assert "No snapshot of it was found in your stores: its owner makes one with `chartbook snapshot`. Then," in said
+        assert "No snapshot of it was found in your stores. Once its owner has made one," in said
         assert "\n  chartbook add acme/nowhere" in said
