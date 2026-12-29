@@ -176,6 +176,7 @@ def _world(root: Path, n_pipelines: int) -> World:
     env = {name: value for name, value in env.items() if name in kept or not name.startswith(("CHARTBOOK_", "GIT_"))}
     # The store's owner is who git says: without a name, `store gc` and what counts for it look at nothing
     _write(Path(env["HOME"]) / ".gitconfig", "[user]\n\tname = t\n\temail = t@example.invalid\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n")
+    env.pop("CLAUDE_CONFIG_DIR", None)  # the skill goes in this computer's home: two computers of one test shared a folder, and raced
     env["CHARTBOOK_STORE"] = str(store)
     env["CHARTBOOK_GIT_CACHE"] = str(root / "clones")
     env["GIT_CONFIG_GLOBAL"], env["GIT_CONFIG_NOSYSTEM"] = str(Path(env["HOME"]) / ".gitconfig"), "1"  # nothing of this computer's own
