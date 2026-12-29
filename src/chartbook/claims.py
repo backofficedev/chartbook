@@ -2873,7 +2873,8 @@ def _citations_used(path: Path) -> list[tuple[int, str]]:
         raw = path.read_bytes()
     except OSError:
         return []
-    if raw.startswith(b"% Written by `chartbook export tex`") or not_latex_source(path, raw[:8192]) is not None:
+    # Each of the macros begins \cb: a file without those bytes, as most tables are, is not read through
+    if b"\\cb" not in raw or raw.startswith(b"% Written by `chartbook export tex`") or not_latex_source(path, raw[:8192]) is not None:
         return []
     found = [(payload.line, "cbcheck") for kind, payload in _scan_single_tex(path, raw) if kind == "cbcheck"]
     text = _blank_tex_non_code(raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"))
@@ -2915,7 +2916,7 @@ def unchecked_tex(tracked: Sequence[str], base_dir: Union[str, Path], read: Sequ
     same_files: Optional[set] = None
     found: list[UncheckedTex] = []
     for name in names:
-        if name.startswith(others) if others else False:
+        if others and name.startswith(others):
             continue
         path = base / name
         try:
