@@ -290,14 +290,16 @@ def _line_of_text(path: Path, table: str, field: str, text_line: int, snippet: s
             opened = re.match(rf"\s*{re.escape(field)}\s*=\s*(\"\"\"|\'\'\')(.*)", line)
             if opened is not None and opens is None:
                 # A text of several lines: its first line is the one after the quotes, where nothing follows them
-                opens = number - 1 if opened.group(2).strip() else number
+                # (a backslash alone takes the line break out, and the text begins on the next line)
+                opens = number - 1 if opened.group(2).strip() not in ("", "\\") else number
             elif opens is None and on_one_line is None and re.match(rf"\s*{re.escape(field)}\s*=\s*[\"']", line):
                 on_one_line = number
+    if on_one_line is not None and opens is None:
+        # Its line is known, whatever other text of the table has the snippet too (a description, and the write-up under it), and
+        # whether the line has it as it is or with escapes (\" for a quote, \\ for a backslash)
+        return on_one_line
     if len(found) > 1 and opens is not None:
         found = [number for number in found if number == opens + text_line]
-    if not found and on_one_line is not None:
-        # The text has the snippet and the line does not: a string with escapes (\" for a quote, \\ for a backslash). Its line is known
-        return on_one_line
     return found[0] if len(found) == 1 else None
 
 
@@ -1282,9 +1284,19 @@ def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
     return Path(link[1]) if link else None
 
 
-def _uncompared(pipeline_dir: Path, key: str) -> str:
-    """What a warning that *key* is not pinned adds: nothing of a linked folder, whose values are read, pinned or not."""
-    return "" if _linked_dir(pipeline_dir, key) is not None else f" {NOT_COMPARED}"
+def _uncompared(pipeline_dir: Path, key: str, entry: dict, pinned: Optional[set[str]]) -> str:
+    """What a warning that *key* is not pinned, or not fetched here, adds of the numbers cited from it.
+
+    Nothing of a linked folder, whose values are read, pinned or not. Nor
+    of one that is pinned: its values are read from the store, and one that
+    is not there is a problem. But with ``mode = "results"`` that one is
+    passed over, where git here does not have the commit pinned.
+    """
+    if _linked_dir(pipeline_dir, key) is not None:
+        return ""
+    if key not in (pinned or ()):
+        return f" {NOT_COMPARED}"
+    return f" {COMPARED_FROM_THE_STORE}" if entry.get("mode") == "results" else ""
 
 
 def _pinned_keys(pipeline_dir: Path, dependencies: Optional[dict] = None) -> Optional[set[str]]:
@@ -1440,6 +1452,8 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
 
 #: Of a dependency that is not pinned: the check ends in OK, and a reader took that for the numbers too
 NOT_COMPARED = "Until then, no number that the text cites from it is checked."
+#: Of results that are pinned, at a commit that git here does not have
+COMPARED_FROM_THE_STORE = "Until then, a number that the text cites from it is checked only where the store has its value."
 
 
 def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
@@ -1495,7 +1509,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                         f"snapshot of {location.pipeline} in the store, as the first read of it does, "
                         f"and so does `chartbook run{there}` (the build). With a rev, it takes the newest "
                         f"at or before it; with no snapshot and a [resolve] default_host set, its "
-                        f"repository there.{_uncompared(pipeline_dir, key)}",
+                        f"repository there.{_uncompared(pipeline_dir, key, entry, pinned)}",
                         UserWarning,
                         stacklevel=2,
                     )
@@ -1510,7 +1524,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     warnings.warn(
                         f"{toml_file}: [{table}] git: not checked. "
                         f"{strip_url_credentials(location.url)} has not been "
-                        f"fetched here; `chartbook lock inputs` fetches it.{_uncompared(pipeline_dir, key)}",
+                        f"fetched here; `chartbook lock inputs` fetches it.{_uncompared(pipeline_dir, key, entry, pinned)}",
                         UserWarning,
                         stacklevel=2,
                     )
@@ -1584,7 +1598,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 )
                 warnings.warn(
                     f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs{there}` {what}, "
-                    f"as the first read of it does, and so does `chartbook run{there}` (the build).{_uncompared(pipeline_dir, key)}",
+                    f"as the first read of it does, and so does `chartbook run{there}` (the build).{_uncompared(pipeline_dir, key, entry, pinned)}",
                     UserWarning,
                     stacklevel=2,
                 )
@@ -1592,7 +1606,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 # Its results are read from the folder's git at the commit pinned: one git there lacks is not fetched
                 missing = _results_commit_not_here(pipeline_dir, key, location.path, dependencies)
                 if missing is not None:
-                    warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}", UserWarning, stacklevel=2)
+                    warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}{_uncompared(pipeline_dir, key, entry, pinned)}", UserWarning, stacklevel=2)
     return problems
 
 

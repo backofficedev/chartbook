@@ -130,3 +130,23 @@ def test_of_a_linked_folder_the_numbers_are_compared(two):
     assert linked.exit_code == 0, linked.output
     said = " ".join(_typed(note, "run", "--check").output.split())
     assert "not pinned yet" in said and "expected 1.5 pct" in said and "Until then" not in said, said
+
+
+@pytest.mark.parametrize("mode", ["", "results"])
+def test_of_a_pinned_repository_that_another_machine_has_not_fetched(two, tmp_path, monkeypatch, mode):
+    """The check said that no number is checked, and named the wrong one below: a value that is pinned is read from the store."""
+    note = _project(two / "note", {
+        "project": {"id": "acme/note"}, "notes": {"n": {"path": "./n.md"}},
+        "dependencies": {"acme/alpha": {"git": (two / "alpha").as_uri(), **({"mode": mode} if mode else {})}},
+    }, **{"n.md": "Alpha is [9.9%](cb:alpha:claim/now#x).\n"})
+    assert _typed(note, "lock", "inputs").exit_code == 0
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(tmp_path / "another"))
+    said = " ".join(_typed(note, "run", "--check").output.split())
+    assert "has not been fetched here" in said and "expected 1.5 pct" in said and "no number that the text cites" not in said, said
+    of_the_store = "Until then, a number that the text cites from it is checked only where the store has its value."
+    assert (of_the_store in said) == bool(mode), said
+    # And with a store that has no value: passed over for results, and said; a problem for the other
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "another store"))
+    checked = _typed(note, "run", "--check")
+    said = " ".join(checked.output.split())
+    assert (checked.exit_code == 0 and of_the_store in said) if mode else (checked.exit_code == 1 and "cannot load" in said), said

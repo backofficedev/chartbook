@@ -285,3 +285,24 @@ def test_a_file_of_text_with_a_citation_is_checked_whatever_its_name(project):
     (project / "EXAMPLE.md").write_text("Write `\\cbcheck{2.5\\%}{claim/growth\\#latest}`.\n\n\\cbcheck{2.5\\%}{claim/growth\\#latest}\n", encoding="utf-8", newline="\n")
     said = _run("claims", "check-tex", "EXAMPLE.md")
     assert said.exit_code == 0 and "\\cbcheck citation" in said.output and "verified" in said.output, said.output
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A {latest}`x` and `x`{latest}.",  # a MyST role: it was said to be a key, since the code beside the braces was blanked first
+        "It is $y^{latest}$7 more.",  # Pandoc's rule: a digit after it, and no math
+        "So\n\n\\begin{align}\ny^{latest} &= {latest}\n\\end{align}\n\nholds.",
+        "So:\n\n    print(f'{latest}')\n\nThat is all.",
+        "See https://example.invalid/{latest}/x.csv and [the data](https://example.invalid/?day={latest}).",
+        "Is {{latest}}, {{ latest }}, \\{latest\\} and [x]{latest}.",
+    ],
+)
+def test_a_key_in_braces_that_are_part_of_something_else_passes(project, text):
+    (project / "claims").mkdir(exist_ok=True)
+    (project / "claims/body.md").write_text(text, encoding="utf-8", newline="\n")
+    _put(project / "chartbook.toml", next(line for line in (project / "chartbook.toml").read_text(encoding="utf-8").splitlines() if line.startswith("body = ")), 'body_path = "claims/body.md"')
+    checked = _run("run", "--check", "--allow-untracked")
+    assert checked.exit_code == 0, checked.output
+    _put(project / "claims/body.md", text, text + "\n\nIt is {latest} now.")
+    assert "claims/body.md:" in (said := _run("run", "--check", "--allow-untracked").output) and said.count("is shown as it is typed") == 1, said

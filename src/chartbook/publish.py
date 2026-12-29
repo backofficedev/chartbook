@@ -772,11 +772,11 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
             clean.pop("verified_by", None)
             clean.pop("publish", None)
             if degrade_links:
-                # An inline write-up names no asset that is not staged (--allow-unpublished-links)
-                for field in ("docs", "body"):
+                # A text in the manifest names no asset that is not staged (--allow-unpublished-links)
+                for field in ("description", "docs", "body"):
                     if isinstance(clean.get(field), str):
                         clean[field] = _degrade_unpublished_links(
-                            clean[field], omitted, owner_claim=asset_id if section == "claims" else None,
+                            clean[field], omitted, owner_claim=asset_id if section == "claims" and field != "description" else None,
                             own_id=(manifest.get("project") or {}).get("id"),
                         )
             deps = clean.get("depends_on")
