@@ -36,7 +36,7 @@ from tests.test_lock_by_kind import _git
 #: The list's last line: the other way on
 SHARED = "If a store that you share has {}, point CHARTBOOK_STORE there, or wait for its sync."
 #: Below the commands that fetch a commit: `git checkout` of one that nobody pushed ended in git's own words, with nothing to do
-NOT_PUSHED = "     If git does not know the commit after the fetch, ask whoever made the snapshot to push it or share its store."
+NOT_PUSHED = "     If git lacks the commit after the fetch, ask whoever made the snapshot to push it or share its store."
 ONE = ["Build it first, one command at a time:", ""]
 SEVERAL = ["Build them in this order, one command at a time:", ""]
 NO_ORDER = "Error: acme/report: these pipelines depend on each other, so there is no order to build in."
