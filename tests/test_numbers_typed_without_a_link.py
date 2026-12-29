@@ -152,13 +152,16 @@ def test_a_number_written_as_a_citation_is_beside_that_one_and_not_beside_a_near
     (project / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
     note = "Then [95.21 bps](cb:claim/curve#old), now [95.2 bps](cb:claim/curve#slope).\n\nAt 95.2 bps, and [7.1 bps](cb:claim/gone#x) or 7.1 bps.\n"
     (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
-    assert _listed("notes/outlook.md") == ["notes/outlook.md:3: 95.2 bps: differs from claim/curve#slope"]
+    assert _listed("notes/outlook.md")[-1:] == ["notes/outlook.md:3: 95.2 bps: differs from claim/curve#slope"]
+    assert "Warning: 1 citation has no stored value, so no number is set beside it." in _run("notes/outlook.md").output
 
 
 def test_a_citation_with_stars_is_the_number_before_them_and_one_that_cannot_be_read_is_none(project):
     paper = r"\cbcheck{0.42***}{claim/curve\#r2} and \cbcheck{7.1 bps}{claim/gone\#x}." + "\n\nA fit of 0.42, or 7.1 bps.\n"
     (project / "paper.tex").write_text(paper, encoding="utf-8", newline="\n")
-    assert _listed("paper.tex") == ["paper.tex:3: 0.42: matches claim/curve#r2"]
+    assert _listed("paper.tex")[-1:] == ["paper.tex:3: 0.42: matches claim/curve#r2"]
+    assert "Warning: 1 citation has no stored value, so no number is set beside it." in _run("paper.tex").output
+    assert "no stored value" not in _run("notes/outlook.md").output  # of the files that are listed
 
 
 def test_the_lines_are_in_the_order_of_the_file_and_a_file_that_two_entries_declare_is_read_once(project):
@@ -323,6 +326,26 @@ def test_a_page_that_cannot_be_read_is_named(project):
     for name in ("nb.ipynb", "old.md", "paper.tex"):
         assert f"Warning: {name} cannot be read, so its numbers are not listed.\n" in said.output
     assert "nb.ipynb cannot be read" in _run("nb.ipynb").output and "old.md" not in _run("nb.ipynb").output
+
+
+def test_before_the_values_are_there_it_says_that_nothing_could_be_set_beside_them(project):
+    """In a clone not built yet it said that no typed number sits beside a cited value, of a page where one does."""
+    manifest = MANIFEST + '\n[claims.later]\nname = "Later"\nbody = "It is [1.23%](#x)."\ndata_path = "later.toml"\n\n[notes.new]\nname = "New"\npath = "new.md"\n'
+    (project / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    (project / "new.md").write_text("At 1.23%, or [1.23%](cb:claim/later#x).\n", encoding="utf-8", newline="\n")
+    said = _run("new.md")
+    assert said.exit_code == 0 and "1 citation has no stored value, so no number is set beside it. To see why:" in " ".join(said.output.split()), said.output
+    assert "\n  chartbook run --check\n" in said.output, said.output
+    assert "2 citations have no stored value, so no number is set beside them." in _run().output  # the claim's own text has one
+    (project / "later.toml").write_text('x = { value = 1.23, unit = "pct" }\n', encoding="utf-8", newline="\n")
+    said = _run("new.md")
+    assert "no stored value" not in said.output and "new.md:1: 1.23%: matches claim/later#x, now 1.23 pct" in said.output, said.output
+
+
+def test_a_word_file_is_not_told_to_be_a_note(project):
+    (project / "draft.docx").write_bytes(b"PK\x03\x04")
+    said = _run("draft.docx")
+    assert said.exit_code == 1 and "draft.docx is a Word file" in said.output and "Declare it" not in said.output, said.output
 
 
 def test_in_json_each_number_has_its_place_and_the_citation_it_is_beside(project):
