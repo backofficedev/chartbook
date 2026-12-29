@@ -404,13 +404,41 @@ class TestWhatTheReviewOfTheCodeFound:
         for key in ("pipeline", "machine", "state", "folder", "token"):
             built.note_path(demo).write_text(json.dumps({k: v for k, v in note.items() if k != key}), encoding="utf-8")
             assert built.read(demo) is None, key
-            assert "has not been built by `chartbook run` here." in _snapshot().output
+            said = " ".join(_snapshot().output.split())
+            assert "acme/demo: whether `chartbook run` built it here cannot be told: the note that a run leaves, " in said
+            assert f"{built.note_path(demo).name}, cannot be read as one, and the next run writes it anew." in said
         built.note_path(demo).write_text("{ half a no", encoding="utf-8")
         assert built.read(demo) is None
         built.note_path(demo).write_text(json.dumps({**note, "schema": "chartbook/built/v0"}), encoding="utf-8")
         assert built.read(demo) is None
         built.note_path(demo).write_text(json.dumps(note), encoding="utf-8")
         assert built.read(demo) == note
+
+    @pytest.mark.parametrize("made", ["a folder", "cut short", "a link to itself"])
+    def test_something_else_where_the_note_belongs_is_named_and_is_no_folder_never_built(self, demo, store, made):
+        """A snapshot said "has not been built by `chartbook run` here" of a folder that a run had built, with its note damaged and not named."""
+        from tests.fixtures import symlinks_work
+
+        assert _run().exit_code == 0
+        note = built.note_path(demo)
+        if made == "cut short":
+            note.write_bytes(note.read_bytes()[: note.stat().st_size // 2])
+        else:
+            note.unlink()
+            if made == "a folder":
+                note.mkdir()
+            elif not symlinks_work():
+                pytest.skip("this user may not make a symlink here (Windows without Developer Mode)")
+            else:
+                note.symlink_to(note.name)
+        result = _snapshot()
+        said = " ".join(result.output.split())
+        assert result.exit_code == 1 and _snapshots(store) == []
+        assert "has not been built" not in said and f"cannot be told: the note that a run leaves, {note}, " in said, result.output
+        assert {"a folder": "is a folder, and a file belongs there.", "cut short": "cannot be read as one", "a link to itself": "is a link that leads to no file."}[made] in said
+        assert result.output.splitlines()[-4:] == BUILD_IT
+        if made == "cut short":  # the next run writes it anew, and says nothing of it
+            assert _run().exit_code == 0 and _snapshot().exit_code == 0
 
     def test_the_list_says_as_is_only_of_a_folder_as_it_stands(self, work, store):
         """The choice was made at the commit the folder was on, for a line that checks another out first."""

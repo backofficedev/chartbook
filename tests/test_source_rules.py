@@ -214,6 +214,85 @@ def test_a_stores_file_is_opened_as_a_regular_file_or_not_at_all():
     assert not wrong, "\n".join(wrong)
 
 
+# --- Whether one of ChartBook's own files is there -------------------------------
+
+#: What gives the place of a file that ChartBook keeps for itself: the catalog, the settings, the trust record, a store's
+#: marker, the note a run leaves and a store's note of where a commit's snapshots were made
+_OWN_FILE = re.compile(
+    r"get_(global_catalog|default_catalog|trust|global_settings|system_settings)_path\(|\bMARKER_FILE\b|['\"]store\.json['\"]|\bnote_path\(|\borigins_file\("
+)
+_ASKS_IF_THERE = {"is_file", "exists", "is_symlink"}
+_OS_ASKS_IF_THERE = {"os.path.isfile", "os.path.exists", "os.path.lexists", "os.path.islink"}
+#: Where one is asked all the same, and why it is no question of whether the file is there
+_MAY_ASK = {
+    ("migrate_0_5.py", "_tells_case_apart"): "whether the disk tells STORE.JSON from store.json, of a marker that has been read",
+}
+
+
+def _own_nodes(tree):
+    """Each function of a module, and the module, with the nodes that are its own: not those of a function inside it."""
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+    for scope in [tree, *(node for node in ast.walk(tree) if isinstance(node, functions))]:
+        nodes, waiting = [], list(ast.iter_child_nodes(scope))
+        while waiting:
+            node = waiting.pop()
+            nodes.append(node)
+            if not isinstance(node, functions):
+                waiting.extend(ast.iter_child_nodes(node))
+        yield getattr(scope, "name", ""), nodes
+
+
+def _asked_if_there(tree) -> list:
+    """The questions of whether a file of ChartBook's own is there: of what gives its place, or of a name that was given it in the same function."""
+    found = []
+    for function, nodes in _own_nodes(tree):
+        own = set()
+        for node in nodes:
+            if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and node.value is not None and _OWN_FILE.search(ast.unparse(node.value)):
+                own |= {target.id for target in (node.targets if isinstance(node, ast.Assign) else [node.target]) if isinstance(target, ast.Name)}
+        for node in nodes:
+            if not isinstance(node, ast.Call):
+                continue
+            if isinstance(node.func, ast.Attribute) and node.func.attr in _ASKS_IF_THERE and not node.args:
+                asked = node.func.value
+            elif ast.unparse(node.func) in _OS_ASKS_IF_THERE and node.args:
+                asked = node.args[0]
+            else:
+                continue
+            if _OWN_FILE.search(ast.unparse(asked)) or own & {one.id for one in ast.walk(asked) if isinstance(one, ast.Name)}:
+                found.append((function, node))
+    return found
+
+
+def test_whether_a_file_of_chartbooks_own_is_there_is_asked_in_one_place():
+    """``catalog.is_file()`` says no of a folder in the catalog's place, and of a link that leads to no file: a command
+    then answered as if the computer had no catalog, exit 0, without a word. So did ``os.path.isfile(root / MARKER_FILE)``
+    of a store, which was then one with nothing in it yet (175 command lines, with every fault tried on every file).
+
+    ``chartbook.jsonfile.is_file(path)`` says no only where nothing is there, and raises, naming the file, for what is
+    there and is no file; ``chartbook.store.marker_there(root)`` asks it of a store's marker.
+    """
+    wrong = [
+        _at(path, node) for path in SOURCE for function, node in _asked_if_there(_tree(path))
+        if (path.name, function) not in _MAY_ASK and (path.name, function) not in {("jsonfile.py", "is_file"), ("store.py", "marker_there")}
+    ]
+    assert not wrong, "ask `jsonfile.is_file(path)` (or `store.marker_there(root)`), which tell a folder in the file's place from no file:\n" + "\n".join(wrong)
+    asked = {(path.name, function) for path in SOURCE for function, _ in _asked_if_there(_tree(path))}
+    assert not set(_MAY_ASK) - asked, "a line in _MAY_ASK that can go"
+
+
+def test_the_rule_for_own_files_finds_a_wrong_one():
+    def asked(source):
+        return sorted(ast.unparse(node) for _, node in _asked_if_there(ast.parse(source)))
+
+    assert asked("def f():\n    path = get_global_catalog_path()\n    if not path.is_file():\n        return {}") == ["path.is_file()"]
+    assert asked("os.path.isfile(root / MARKER_FILE)\n(folder / 'store.json').exists()\nget_trust_path().is_symlink()") == [
+        "(folder / 'store.json').exists()", "get_trust_path().is_symlink()", "os.path.isfile(root / MARKER_FILE)",
+    ]
+    # A name that another function gave one's place is not this function's; and a file of a person's project is not ChartBook's own
+    assert not asked("path = get_trust_path()\ndef g(path):\n    return path.is_file()\n(project / 'chartbook.toml').is_file()\njsonfile.is_file(get_trust_path())")
+
+
 # --- What ChartBook tells a person to type --------------------------------------
 
 #: Written in backticks, on one line or folded over two: `chartbook store add NAME FOLDER`

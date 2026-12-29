@@ -3031,11 +3031,15 @@ def _load_raw_catalog(catalog_toml_path):
     :returns: The raw catalog dictionary.
     :rtype: dict
     :raises click.UsageError: If the file is not a catalog-type manifest.
+    :raises ValueError: If it is not TOML; the message names the file.
     """
     from chartbook import tomlfile
     from chartbook.manifest import detect_v1_format, resolve_project_type
 
-    data = tomlfile.read(catalog_toml_path)
+    try:
+        data = tomlfile.read(catalog_toml_path)
+    except tomlfile.TOMLDecodeError as error:  # which names no file
+        raise ValueError(f"{catalog_toml_path} is not valid TOML: {error}") from None
     if detect_v1_format(data):
         from chartbook.upgrade import upgrade_said
 
@@ -3087,15 +3091,8 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
         would show.
     :returns: The catalog's path; None when it was declined and not required.
     """
-    import os
-
     path = _default_catalog_path()
     if path is not None:
-        if required and path.is_symlink() and not os.path.exists(path):
-            from chartbook.multi_store import a_link_to_no_catalog
-
-            _say.error(_said(a_link_to_no_catalog(path)))
-            raise SystemExit(1)
         return path
     from chartbook.config import get_store_url, make_default_catalog, shown_store_url
 
@@ -3288,14 +3285,13 @@ def catalog_init(title):
         if _answer:
             _answer.give(catalog=named, made=False)
         return
-    if get_global_catalog_path().is_file():
+    try:
+        catalog_path = create_global_catalog(title=title)
+    except FileExistsError:  # this machine's own, where the settings name another that is not there
         click.echo(f"There is a catalog already: {_near(get_global_catalog_path())}")
         if _answer:
             _answer.give(catalog=get_global_catalog_path(), made=False)
         return
-
-    try:
-        catalog_path = create_global_catalog(title=title)
     except (ValueError, OSError) as e:
         _say.error(_said(e))
         raise SystemExit(1)
@@ -7962,14 +7958,12 @@ def _not_made_yet(entry) -> bool:
 
     Asked of a store whose notes can be read (:func:`chartbook.multi_store.why_unread`).
     """
-    import os
-
-    from chartbook.store import MARKER_FILE, FolderStore, _any_length, holds_v1, holds_v2
+    from chartbook.store import FolderStore, holds_v1, holds_v2, marker_there
 
     if not isinstance(entry.store, FolderStore):
         return False
     root = entry.store.root
-    return not os.path.isfile(_any_length(root / MARKER_FILE)) and not holds_v2(root) and not holds_v1(root)
+    return not marker_there(root) and not holds_v2(root) and not holds_v1(root)
 
 
 def _this_person() -> str:
@@ -9324,7 +9318,7 @@ def trust(path, render_only, repository, list_, forget):
         if removed:
             click.echo(f"No longer trusted: {named if repository else _near(named)}")
         else:
-            click.echo(f"{named if repository else _near(named)} has no entry of its own: nothing to take out.")
+            click.echo(f"{named if repository else _near(named)} has no entry of its own in {_near(config.get_trust_path())}: nothing to take out.")
         if _answer:
             _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder))
         _say_what_still_trusts(folder, None)
@@ -10415,15 +10409,9 @@ def _others_in_the_catalog() -> tuple:
     try:
         path = _default_catalog_path()
     except click.ClickException as error:
-        return None, f"the settings that name the catalog are faulty ({error.message})", []
+        # The settings that name it are faulty, or a folder is in its place: not "none yet"
+        return None, f"the catalog cannot be read ({_say.paths_near(error.message).rstrip('.')})", []
     if path is None:
-        import os
-
-        from chartbook.config import get_global_catalog_path
-
-        place = get_global_catalog_path()
-        if os.path.lexists(place):  # a folder in its place, or a file that may not be read: not "none yet"
-            return None, f"{_near(place)} is no file that can be read", []
         return None, "there is no catalog on this computer yet", []
     found = []
     try:
@@ -10932,7 +10920,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             # is written absolute: in catalog.toml a relative folder is read against the catalog's own folder
             url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
-        from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore
+        from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore, marker_there
         if isinstance(candidate, FolderStore) and candidate.root.exists() and not candidate.root.is_dir():
             raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
@@ -10940,7 +10928,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
                 f"There is no folder {candidate}. Make it first. Where it is a shared one, its drive may not be mounted, "
                 "or its sync not done."
             )
-        if isinstance(candidate, FolderStore) and not (candidate.root / "store.json").is_file() and any(
+        if isinstance(candidate, FolderStore) and not marker_there(candidate.root) and any(
             not found.name.startswith(".") and found.name.lower() not in _LEFT_BY_A_DESKTOP for found in candidate.root.iterdir()
         ):
             from chartbook.multi_store import NamedStore, why_unread

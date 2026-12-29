@@ -343,6 +343,18 @@ class TestTheCheck:
         assert "--allow-untracked" in problems[0].message
         assert self._problems(paper, allow_untracked=True) == []
 
+    @pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0, reason="every file may be read here")
+    def test_data_that_may_not_be_read_is_a_problem_and_no_traceback(self, paper):
+        """`chartbook run --check` ended in a traceback, ``PermissionError``, where a claim's data in the same state is a problem said."""
+        data = paper / "tables" / "t2.toml"
+        os.chmod(data, 0o000)
+        try:
+            problems = self._problems(paper, allow_untracked=True)
+        finally:
+            os.chmod(data, 0o644)
+        assert [(p.table, p.field) for p in problems] == [("tables.t2", "data")]
+        assert problems[0].message.startswith(f"{data} cannot be read (")
+
     def test_a_typo_in_the_data_is_said(self, paper):
         (paper / "tables" / "t2.toml").write_text('beta = { value = 1, units = "pct" }\n', encoding="utf-8", newline="\n")
         problems = self._problems(paper, allow_untracked=True)

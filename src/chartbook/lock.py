@@ -4176,7 +4176,7 @@ def verify(
             report.not_in_store[key] = not_in_store_said(key, entry, absent, pinned, store, movable, named_here, in_part, folder, there)
     for key in sorted(set(entries) - set(dependencies)):
         report.problems.append(
-            FrozenProblem(key, None, f"is in the lockfile and no longer in [dependencies]. Run `chartbook lock inputs{there}`.")
+            FrozenProblem(key, None, f"is in the lockfile and no longer in [dependencies] of chartbook.toml. Run `chartbook lock inputs{there}`.")
         )
     if locked.read_as == EVERY_ASSET_SCHEMA:
         report.left_out, report.kept_earlier = _left_out(locked, set(kept_earlier)), len(kept_earlier)
@@ -9745,7 +9745,7 @@ def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Seque
     said = {id(one) for one in (*fine, *waiting)}
     wrong = [f"  {format_output_check(one)}" for one in checks if id(one) not in said]
     wrong += [
-        f"  ✗ {name} ({kind}): locked, and no longer declared. {orphan_remedy(kind, name, report.lockfile.parent)}"
+        f"  ✗ {name} ({kind}): locked, and no longer declared in chartbook.toml. {orphan_remedy(kind, name, report.lockfile.parent)}"
         for kind, name in report.orphans
     ]
     wrong += [

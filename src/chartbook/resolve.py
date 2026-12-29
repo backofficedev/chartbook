@@ -2497,7 +2497,7 @@ def resolve(
     try:
         if (in_pipeline or batch()) and catalog_path is None:
             candidate = get_default_catalog_path()
-            if candidate is None or not candidate.is_file():
+            if candidate is None or not jsonfile.is_file(candidate):
                 raise FileNotFoundError(candidate or "catalog.toml")
             catalog = candidate
         else:
@@ -2801,7 +2801,7 @@ def _catalog_notes() -> tuple[dict, Optional[Path]]:
 
     try:
         catalog = get_default_catalog_path()
-        if catalog is None or not Path(catalog).is_file():
+        if catalog is None or not jsonfile.is_file(catalog):
             return {}, None
         from chartbook import tomlfile
 

@@ -395,23 +395,16 @@ def _read_toml(path: Path, what: str, required: bool = False) -> dict:
         or is named and not there.
     """
     # Not there is one thing, and something else in the file's place another: a folder, or a link that leads to no
-    # file, read as "no file" made a command answer as if nothing had ever been set, without a word. One look at the
-    # path itself tells them apart, and costs a missing file and a whole one no more than asking whether it is a file
+    # file, read as "no file" made a command answer as if nothing had ever been set, without a word
     try:
-        mode = os.lstat(path).st_mode
-    except (FileNotFoundError, NotADirectoryError):  # not there, or under a file where a folder would be
-        mode = None
-    except OSError as error:
-        raise ValueError(f"{path}, {what}, cannot be read: {error.strerror or error}.") from None
-    if mode is not None and stat.S_ISLNK(mode):
-        mode = None if not os.path.exists(path) else os.stat(path).st_mode
-        if mode is None and not required:
-            raise ValueError(f"{path}, {what}, cannot be read: it is a link that leads to no file.")
-    if mode is None or not stat.S_ISREG(mode):
+        there = jsonfile.is_file(path, what)
+    except jsonfile.NoFileError:
+        if required:
+            raise ValueError(f"{path}, named as {what}, is not a file.") from None
+        raise
+    if not there:
         if required:
             raise ValueError(f"{path}, named as {what}, is not a file.")
-        if mode is not None:
-            raise ValueError(f"{path}, {what}, is {'a folder' if stat.S_ISDIR(mode) else 'no file'}, and a file belongs there.")
         return {}
     try:
         return tomlfile.read(path)
@@ -419,6 +412,22 @@ def _read_toml(path: Path, what: str, required: bool = False) -> dict:
         raise ValueError(f"{path}, {what}, is not valid TOML: {error}.") from None
     except OSError as error:
         raise ValueError(f"{path}, {what}, cannot be read: {error.strerror or error}.") from None
+
+
+def no_catalog_said(error: jsonfile.NoFileError) -> str:
+    """What to say where something that is no file is in a catalog's place: the stores it lists are not known, so no command answers from the rest."""
+    path = Path(error.path)
+    if path.is_symlink():
+        target = os.readlink(path)
+        there = os.path.lexists(os.path.join(path.parent, target))
+        return (
+            f"{path} is a link to {target}, which {'is no file' if there else 'is not there'}, so the stores the catalog lists are not known. "
+            f"If that is on a synced or network folder, mount it and try again; else delete the link."
+        )
+    return (
+        f"{error} The stores it lists are not known. Put the catalog back there; or move what is there away, "
+        f"and `chartbook catalog init` makes a new one."
+    )
 
 
 def get_default_catalog_path() -> Optional[Path]:
@@ -430,23 +439,41 @@ def get_default_catalog_path() -> Optional[Path]:
     2. ``~/.chartbook/catalog.toml`` if it exists (global catalog).
     3. ``None`` if neither is available.
 
-    :returns: The resolved catalog path, or ``None`` if not found.
+    :returns: The resolved catalog path, or ``None`` if not found. One the
+        settings name is returned where it is not there too (a drive that
+        is not mounted), for the commands that need it to say.
     :rtype: Optional[Path]
+    :raises ValueError: If something that is no file is in the catalog's
+        place: a folder, a link that leads to no file
+        (:func:`chartbook.jsonfile.is_file`).
     """
     settings = read_settings()
     raw = (settings.get("catalog") or {}).get("path")
     if raw:
         path = Path(raw).expanduser()
-        return path / "catalog.toml" if path.is_dir() else path
+        try:
+            mode = os.stat(path).st_mode
+        except (OSError, ValueError):
+            mode = None
+        if mode is not None and stat.S_ISDIR(mode):
+            path = path / "catalog.toml"  # the catalog's folder names it too
+        elif mode is None or not stat.S_ISREG(mode):
+            # Not there is a drive that is not mounted, which the commands that need the catalog say; a link that
+            # leads to no file, or a pipe, is something else in its place, and stops here
+            try:
+                jsonfile.is_file(path, "the catalog your settings name ([catalog] path)")
+            except jsonfile.NoFileError as error:
+                raise ValueError(no_catalog_said(error)) from None
+        return path
 
-    # Fall back to the global catalog if it exists
+    # Fall back to the global catalog if it exists. Something else in its place, a folder or a link that leads to no
+    # file, is no "no catalog": every command then read the store of the settings alone, and said nothing of the rest
     global_catalog = get_global_catalog_path()
     try:
-        # A link that leads nowhere is a catalog all the same: taken for none, its stores were unknown to every command
-        if global_catalog.is_file() or global_catalog.is_symlink():
+        if jsonfile.is_file(global_catalog, "your catalog"):
             return global_catalog
-    except PermissionError:
-        return None
+    except jsonfile.NoFileError as error:
+        raise ValueError(no_catalog_said(error)) from None
 
     legacy = get_global_config_dir() / "chartbook.toml"
     try:
@@ -925,9 +952,7 @@ def read_trust() -> list:
         if cached is not None and cached[0] == stamp:
             return [dict(e) for e in cached[1]]
     except FileNotFoundError:
-        if not path.is_symlink():
-            _trust_cache.pop(key, None)
-            return []
+        _trust_cache.pop(key, None)  # not there, or a link that leads nowhere: the reader below says which
     except OSError:
         pass
     raw = _read_toml(path, "the trust record")
@@ -1767,20 +1792,19 @@ def write_global_settings(settings: dict) -> None:
 
     # Through a link (a dotfiles repository's copy), to the file itself
     path = Path(os.path.realpath(get_global_settings_path()))
-    if path.exists() and not path.is_file():
-        raise ValueError(f"{path} is not a file; ChartBook's settings file is a TOML file there.")
+    there = jsonfile.is_file(path, "the user's settings")  # a folder in its place stops here, and is named
     import uuid
 
     # Edited in place, so the comments and the order a person wrote are kept
-    document = tomlfile.parse_for_edit(path) if path.is_file() else tomlkit.document()
+    document = tomlfile.parse_for_edit(path) if there else tomlkit.document()
     _keep_in_step(document, settings)
     text = tomlkit.dumps(document)
-    if path.is_file() and path.read_bytes() == text.encode("utf-8"):
+    if there and path.read_bytes() == text.encode("utf-8"):
         return
     staged = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         staged.write_text(text, encoding="utf-8", newline="\n")
-        if path.is_file():
+        if there:
             shutil.copymode(path, staged)  # a file kept private stays so
         replace_when_let(staged, path)
     except BaseException:
@@ -1875,13 +1899,14 @@ def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
     :returns: Path to the created ``catalog.toml``.
     :rtype: Path
     :raises FileExistsError: If ``~/.chartbook/catalog.toml`` already exists.
+    :raises ValueError: If something that is no file is in its place.
     """
     config_dir = get_global_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)
     get_global_artifacts_dir().mkdir(exist_ok=True)
 
     catalog_path = get_global_catalog_path()
-    if catalog_path.is_file():
+    if jsonfile.is_file(catalog_path, "your catalog"):  # a folder in its place is said as that, and is no catalog that exists
         raise FileExistsError(f"Global catalog already exists: {catalog_path}")
 
     url = get_store_url()

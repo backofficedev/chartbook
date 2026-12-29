@@ -35,12 +35,12 @@ class NamedStore:
 
     @property
     def reachable(self):
-        from chartbook.store import MARKER_FILE
+        from chartbook.store import marker_there
 
         if self.unavailable:
             return False
         # Its marker is asked for first, and alone where a store is there: a list of versions asks for each pipeline
-        if not isinstance(self.store, FolderStore) or os.path.isfile(self.store.root / MARKER_FILE):
+        if not isinstance(self.store, FolderStore) or marker_there(self.store.root):
             return True
         if self.store.root.is_dir():
             return not emptied(self.store)
@@ -135,9 +135,9 @@ def emptied(store) -> bool:
 
 def _nothing_of_a_store_in(root: Path) -> bool:
     """Whether a folder is missing, or is there with nothing of a store in it: what a mount point is while its drive is not mounted."""
-    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, _any_length
+    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, _any_length, marker_there
 
-    if os.path.isfile(root / MARKER_FILE):  # a folder that may not be opened raises of a Path, and says no here
+    if marker_there(root):  # a folder that may not be opened says no here
         return False
     try:
         held = {name.casefold() for name in os.listdir(_any_length(root))}
@@ -304,11 +304,11 @@ def _remember(root: Path) -> None:
     note is in the cache, which may be cleared: the catalog's routing and
     the folder the store is in are then what is gone by. Never an error.
     """
-    from chartbook.store import MARKER_FILE
+    from chartbook.store import marker_there
 
     try:
         note = _seen_file(root)
-        if note.is_file() or not (root / MARKER_FILE).is_file():
+        if note.is_file() or not marker_there(root):
             return
         note.parent.mkdir(parents=True, exist_ok=True)
         note.write_text(f"{root}\n", encoding="utf-8", newline="\n")
@@ -566,8 +566,14 @@ class Stores:
         raw = {}
         # Named by the settings, and not there (a synced or network folder not mounted): reads go on from the
         # settings' store, and a write, or a listing of the stores, stops (:meth:`refuse_a_missing_catalog`)
-        missing = path if path and not catalog and not path.is_file() else None
-        if path and path.is_file():
+        try:
+            there = bool(path) and jsonfile.is_file(path, "the catalog")
+        except jsonfile.NoFileError as error:
+            from chartbook.config import no_catalog_said
+
+            raise ValueError(no_catalog_said(error)) from None
+        missing = path if path and not catalog and not there else None
+        if there:
             try:
                 raw = tomlfile.read(path)
             except tomlfile.TOMLDecodeError as error:
@@ -673,8 +679,6 @@ class Stores:
             return
         from chartbook.config import get_global_settings_path
 
-        if missing.is_symlink():
-            raise ValueError(a_link_to_no_catalog(missing))
         raise ValueError(
             f"{missing}, the catalog your settings name ([catalog] path), is not there, so the stores it lists "
             f"are not known. If it is on a synced or network folder, mount it and try again. `chartbook config` "
@@ -705,6 +709,14 @@ class Stores:
             if entry.name == name:
                 return entry
         self.refuse_a_missing_catalog()  # which may well list it
+        if self.from_settings and self.catalog is not None:
+            from chartbook.missing import _quoted
+
+            # A catalog that is there and lists none: the one store is the settings' own, under the name every store has there
+            raise ValueError(
+                f"No store is named {name!r}. {self.catalog} lists no store, so the only one is the store of your settings, "
+                f"{self.entries[0].name!r}.\nTo list one in the catalog:\n  chartbook store add {_quoted(name)} FOLDER"
+            )
         raise ValueError(f"No store is named {name!r}. You have: {', '.join(e.name for e in self.entries)}.")
 
     def for_writing(self, pipeline, names=None):
@@ -1082,14 +1094,6 @@ class Stores:
 
     def __str__(self):
         return ", ".join(f"{entry.name}: {entry.store}" for entry in self.entries)
-
-
-def a_link_to_no_catalog(path: Path) -> str:
-    """What to say of a ``catalog.toml`` that is a link to a file that is not there."""
-    return (
-        f"{path} is a link to {os.readlink(path)}, which is not there, so the stores the catalog lists are not known. "
-        f"If that is on a synced or network folder, mount it and try again; else delete the link."
-    )
 
 
 def with_dependencies(folder, store=None):
