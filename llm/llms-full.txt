@@ -70,7 +70,7 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 Every command takes `--json`, after the command. Standard output is then one JSON document, and what the command says on the way goes to standard error:
 
 ```json
-{"schema": "chartbook/cli/v1", "command": "ls dataframes", "chartbook": "0.9.0", "ok": true, "result": {"catalog": "/home/ana/.chartbook/catalog.toml", "dataframes": [{"id": "acme/rates:dataframe/returns", "kind": "dataframe", "pipeline": "acme/rates", "name": "Returns", "description": "Daily returns", "commit": "0000000000000000000000000000000000000005", "made_at": "2026-01-05T12:00:00Z", "store": "default", "content_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555", "row_count": 2500, "columns": [{"column": "day", "dtype": "date"}, {"column": "ret", "dtype": "float64"}]}]}, "warnings": []}
+{"schema": "chartbook/cli/v1", "command": "ls dataframes", "chartbook": "0.9.0", "ok": true, "result": {"catalog": "/home/ana/.chartbook/catalog.toml", "pipeline": null, "dataframes": [{"id": "acme/rates:dataframe/returns", "kind": "dataframe", "pipeline": "acme/rates", "name": "Returns", "description": "Daily returns", "commit": "0000000000000000000000000000000000000005", "made_at": "2026-01-05T12:00:00Z", "store": "default", "content_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555", "folder": null, "row_count": 2500, "columns": [{"column": "day", "dtype": "date"}, {"column": "ret", "dtype": "float64"}]}]}, "warnings": []}
 ```
 
 A command that failed has `"error": {"code": "not_found", "message": "...", "hint": null}` in place of `result`; `code` is one of `usage`, `question`, `not_trusted`, `not_found`, `store_unavailable`, `script_failed`, `no_tool`, `interrupted`, `internal`, `failed`. A check that finds something wrong has `ok: false` and a `result`. `ok` is true exactly where the exit code is 0, and the exit code is the same without `--json`. Paths are absolute, times are ISO 8601 with a zone, sizes are bytes, and what is not there is null. Nothing is asked: the error names the option that answers. The keys of every answer are at https://backofficedev.github.io/chartbook/reference/json.html
@@ -148,7 +148,13 @@ chartbook link ID FOLDER [--project-dir PATH]
 chartbook lock [--check] [--strict-dates] [--strict-bytes] [--project-dir PATH]
 chartbook lock inputs [NAMES] [-y, --update] [--check] [--project-dir PATH]
 chartbook lock outputs [NAMES] [-y, --update] [--clear] [--as-is] [--check] [--strict-dates] [--strict-bytes] [--project-dir PATH]
-chartbook ls [--catalog PATH]            # also `ls pipelines`, `ls dataframes`, `ls charts`, `ls stores`, `ls versions`
+chartbook ls [--catalog PATH]            # also `ls pipelines`, `ls stores`, `ls versions`, and one for each kind:
+chartbook ls dataframes [--project-dir PATH]
+chartbook ls charts [--project-dir PATH]
+chartbook ls notebooks [--project-dir PATH]
+chartbook ls notes [--project-dir PATH]
+chartbook ls models [--project-dir PATH]
+chartbook ls files [--project-dir PATH]
 chartbook path REF [--kind KIND] [--files] [--project-dir PATH]
 chartbook publish [--publish-dir DIR] [--allow-unpublished-links] [-v, --verbose] [--project-dir PATH]
 chartbook restore [NAMES] [--project-dir PATH]
@@ -359,14 +365,12 @@ chartbook ls [OPTIONS] [COMMAND]
 **Subcommands:**
 - `chartbook ls` - List each pipeline, and under it everything it declares: dataframes, charts, tables, notebooks, notes, models, files, claims. A kind it has none of takes no line
 - `chartbook ls pipelines` - List pipelines only
-- `chartbook ls dataframes` - List all dataframes across pipelines
-- `chartbook ls charts` - List all charts across pipelines
-- `chartbook ls tables`, `chartbook ls claims` - List the tables or claims
+- `chartbook ls dataframes`, `chartbook ls charts`, `chartbook ls tables`, `chartbook ls notebooks`, `chartbook ls notes`, `chartbook ls models`, `chartbook ls files`, `chartbook ls claims` - List one kind, of every pipeline in the catalog, as its newest snapshot has it. In a project (the current folder's, or `--project-dir`), its own come first, as `chartbook.toml` declares them now, whether or not a snapshot has them, each by its `KIND/NAME` (as the project's commands take it) and marked `this folder`; they stand for that pipeline in the list. A table marked `no data` is a file to show, with no value to cite
 - `chartbook ls stores`, `chartbook ls versions` - List the catalog's stores, or the stored snapshots
 
 **Options:**
 - `--catalog PATH`: Path to a `catalog.toml` (overrides default)
-- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name`, `description`, the snapshot they are read from (`commit`, `made_at`, `store`), `content_hash`; `ls dataframes` has each one's `row_count` and `columns` (`column`, `dtype`) too
+- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name`, `description`, the snapshot they are read from (`commit`, `made_at`, `store`), `content_hash`; `ls dataframes` has each one's `row_count` and `columns` (`column`, `dtype`) too. A list of one kind has `pipeline`, the project it was typed in (null outside one), and each of that project's own has the `folder` that declares it, with no `commit`
 
 **Examples:**
 ```bash
@@ -385,6 +389,10 @@ acme/sales
 $ chartbook ls dataframes
 acme/marketing:dataframe/campaigns   Campaign Data
 acme/sales:dataframe/transactions    Sales Transactions
+
+$ cd ~/projects/sales && chartbook ls dataframes
+dataframe/transactions               Sales Transactions   this folder
+acme/marketing:dataframe/campaigns   Campaign Data
 
 $ chartbook ls --catalog /path/to/other/catalog
 ```
@@ -1177,6 +1185,8 @@ chartbook export tex OUTPUT [--relative-to DIR] [--catalog-url URL] [--project-d
 chartbook review add ASSET_REF --verdict WORD [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
 chartbook review ls [--project-dir PATH]
 ```
+
+`chartbook audit --impact REF` lists what rests on REF, directly or through another asset. First this project's own assets and the citations in its paper, read from the folder. Then the assets of every other pipeline in the catalog, under a line for each pipeline that names its newest snapshot (`acme/outlook at 8a4c751, made 2026-12-29 04:25 UTC`): the same `depends_on` and `cb:` lines the catalog's Lineage page draws. That part is as old as those snapshots: a project that changed since and made no snapshot is known as it was, and the citations in another pipeline's paper are in no snapshot (type the command in that project for them). With no catalog, or one that cannot be read, the last line says that other pipelines were not looked at; a pipeline whose newest snapshot has no index that can be read is named as not looked at, with the store it is in. With `--json`, `assets` has the project's own first (`snapshot` null) and then the others, each with `snapshot` (`pipeline`, `commit`, `made_at`, `store`); `catalog` is the catalog that was read, or null, and `pipeline_count` how many other pipelines were looked at. The project's own assets are named by `KIND/NAME`, as `chartbook audit` names them, and another pipeline's with its ID. Outside any project, `chartbook audit --impact PIPELINE:KIND/NAME` answers from the catalog alone: its first line is `No project was looked at: there is no chartbook.toml in this folder.`, the asset's own pipeline is read from its newest snapshot like the rest, no paper is read, and `pipeline` is null with `--json` (in a project it is the project's pipeline). A bare `KIND/NAME` there is an error that gives the line to type. `chartbook lineage` is the other direction: the snapshots upstream of this pipeline.
 
 `chartbook audit` exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, or a finding of a policy. Each line starts with a mark: `✓` its checks pass and its reviews hold, `!` its checks pass and a review of it is out of date or is no approval, `·` its checks pass and nobody reviewed it, `✗` a check failed. A review out of date fails only where a `[[policy.reviews]]` rule asks for that review; the first line counts them (`OK, 1 review out of date`). A review says who it is by and what they found: `--verdict` is required (`approved`, `rejected`, or a word of your own), and the reviewer is the name git has (`git config user.name`) unless `--set reviewer=NAME` names another. An agent names itself: `--set reviewer=NAME --set reviewer_type=ai`. `chartbook audit KIND/NAME` is of one asset, and draws what it rests on as a tree, with the commit each dependency is pinned at (`chartbook lineage` is of the whole pipeline's snapshots, and takes no asset). `chartbook review ls` lists each asset of the pipeline with how its reviews stand, those out of date first.
 

@@ -116,16 +116,55 @@ Before editing an upstream table or dataset, ask what downstream claims and tabl
 
 ```console
 $ chartbook audit --impact table/rmse_by_horizon
-3 assets and 5 citations in the paper depend on backofficedev/us_rates_outlook:table/rmse_by_horizon:
-  backofficedev/us_rates_outlook:chart/rmse_by_horizon
-  backofficedev/us_rates_outlook:claim/mae_to_rmse_ratio
-  backofficedev/us_rates_outlook:note/yield_outlook        by a link
+3 assets and 5 citations in the paper depend on table/rmse_by_horizon:
+  chart/rmse_by_horizon
+  claim/mae_to_rmse_ratio
+  note/yield_outlook        by a link
   paper/main.tex:168   \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
   paper/main.tex:169   \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
   paper/main.tex:171   \cbcheck{0.757}{claim/mae_to_rmse_ratio#ratio_20d}
   paper/main.tex:183   \cbtable{rmse_by_horizon}
   paper/main.tex:215   \cbchart[width=0.82\linewidth]{rmse_by_horizon}
+In the catalog, nothing of the 3 other pipelines depends on it, by the newest snapshot of each.
+What a pipeline changed since its snapshot is not known here, nor what its paper cites.
 ```
+
+The first part is this project, read from its folder as it is now. The second is every other pipeline in your catalog, by the same lines that the catalog's Lineage page draws. So the owner of a dataset or a claim sees who rests on it, from the project where it is made:
+
+```console
+$ cd ../us-treasury-curve
+$ chartbook audit --impact claim/curve_at_end
+Nothing in this project depends on claim/curve_at_end: no asset, no citation.
+In the catalog, 7 assets of 1 other pipeline depend on it, by the newest snapshot of each:
+  backofficedev/us_rates_outlook at 8a4c751, made 2026-12-29 04:25 UTC
+    backofficedev/us_rates_outlook:claim/curve_slope
+    backofficedev/us_rates_outlook:claim/forecast_band
+    backofficedev/us_rates_outlook:note/yield_outlook            by a link
+    backofficedev/us_rates_outlook:table/forecast_band_summary
+    backofficedev/us_rates_outlook:chart/forecast_band_visual    2 steps away
+    backofficedev/us_rates_outlook:claim/band_asymmetry_check    2 steps away
+    backofficedev/us_rates_outlook:claim/headline_risk_summary   2 steps away
+What a pipeline changed since its snapshot is not known here, nor what its paper cites.
+```
+
+That second part is as old as each pipeline's newest snapshot, and says which one. A project that has changed since and made no snapshot is known as it was. A paper is in no snapshot, so the citations in another pipeline's paper are listed only by `chartbook audit --impact` in that pipeline's own project. Where there is no catalog, or it cannot be read, the answer is of this project alone and its last line says so. A pipeline whose newest snapshot has no index that can be read is named as not looked at, with the store it is in. With `--json`, each asset of another pipeline has the `snapshot` it is known from.
+
+The project's own assets are named as the audit names them, by `KIND/NAME`; another pipeline's have its ID in front.
+
+The owner of an upstream need not be in its project, or have it on this computer. Outside any project, name the asset with its pipeline, and the catalog answers alone:
+
+```console
+$ cd ~
+$ chartbook audit --impact backofficedev/us_treasury_curve:claim/curve_at_end
+No project was looked at: there is no chartbook.toml in this folder.
+In the catalog, 7 assets of 1 pipeline depend on backofficedev/us_treasury_curve:claim/curve_at_end, by the newest snapshot of each:
+  backofficedev/us_rates_outlook at 8a4c751, made 2026-12-29 04:25 UTC
+    backofficedev/us_rates_outlook:claim/curve_slope
+    ...
+What a pipeline changed since its snapshot is not known here, nor what its paper cites.
+```
+
+There the asset's own pipeline is read from its newest snapshot like the rest, and no paper is read at all. An asset that no snapshot has is refused, never told as safe to change.
 
 On the site, the page of a claim, table, model, chart or dataframe has the same in two lists: **Used by**, what names it in `depends_on`, and **Cited by**, the notes, write-ups and tables whose text links to it.
 
@@ -142,6 +181,8 @@ No gaps.
 ```
 
 This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap. Lineage is of the whole pipeline; for what one claim or table rests on, type `chartbook audit claim/NAME`.
+
+`chartbook lineage` looks upstream only, at whole pipelines. What rests on an asset, downstream, is `chartbook audit --impact`, above.
 
 For review policies (`[[policy.reviews]]`), adopting dependency reviews (`[policy.dependencies]`), `verified_by` automated checks, and custom auditor plugins, see {doc}`../reference/claims-and-tables`.
 

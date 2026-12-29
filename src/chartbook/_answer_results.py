@@ -34,11 +34,11 @@ def listed_asset(record: dict) -> dict:
 
 
 def read_asset(record: dict) -> dict:
-    """A line of ``ls``: the asset, and the snapshot it is read from. Null for a project's folder, of which nothing is hashed."""
+    """A line of ``ls``: the asset, and the snapshot it is read from, or the project's folder that declares it, of which only a claim's and a table's values are hashed."""
     taken, content_hash = record.get("taken"), (record.get("indexed") or {}).get("content_hash")
     return {
         **listed_asset(record), "commit": taken.commit if taken else None, "made_at": taken.made_at if taken else None, "store": record.get("store") or None,
-        "content_hash": content_hash if isinstance(content_hash, str) and content_hash else None,
+        "content_hash": content_hash if isinstance(content_hash, str) and content_hash else None, "folder": record.get("folder") or None,
     }
 
 
@@ -78,19 +78,15 @@ class Results:
     def warn(self, said: Iterable[str]) -> None:
         raise NotImplementedError
 
-    def listed(self, catalog, records: Iterable[dict], kind: Optional[str] = None) -> None:
-        """``ls``: a list for each kind, or for the one asked for."""
+    def listed(self, catalog, records: Iterable[dict], kind: Optional[str] = None, **found) -> None:
+        """``ls``: a list for each kind, or for the one asked for. ``ls KIND`` gives the project's ``pipeline`` beside it."""
         from chartbook.refs import KIND_TABLES
 
         lists = {"pipeline": "pipelines", **KIND_TABLES}
-        found: dict = {lists[one]: [] for one in ([kind] if kind else lists)}
+        found.update({lists[one]: [] for one in ([kind] if kind else lists)})
         for record in records:
             found[lists[record["kind"]]].append(read_dataframe(record) if kind == "dataframe" else read_asset(record))
         self.give(catalog=catalog, **found)
-
-    def declared(self, pipeline: str, kind: str, rows: list) -> None:
-        """``ls claims`` and ``ls tables``: what one pipeline declares, with its hashes."""
-        self.give(pipeline=pipeline, **{f"{kind}s": [{**listed_asset({**row, "kind": kind, "pipeline": pipeline}), **{key: one for key, one in row.items() if key not in ("name", "description")}} for row in rows]})
 
     def stores(self, stores, catalog) -> None:
         self.give(catalog=catalog, stores=[
@@ -189,15 +185,19 @@ class Results:
         )
 
     def impact(self, found: dict, base) -> None:
-        """``audit --impact``: what depends on an asset."""
+        """``audit --impact``: what depends on an asset, in the project and then in the other pipelines of the catalog, each with the snapshot it is known from."""
         self.give(
             id=asset_id(found["source"]),
-            assets=[{"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"]} for one in found["impacted_assets"]],
+            assets=[
+                {"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"], "snapshot": one.get("snapshot")}
+                for one in found["impacted_assets"]
+            ],
             citations=[
                 {"file": Path(base) / one["file"], "line": one["line"], "macro": one["macro"], "cited": one["written"] or None, "id": asset_id(one["claim"])}
                 for one in found["impacted_tex"]
             ],
-            depth_capped=found["depth_capped"],
+            depth_capped=found["depth_capped"], catalog=Path(found["catalog"]) if found["catalog"] else None, pipeline_count=found["pipelines_read"],
+            pipeline=found["pipeline"] or None,
         )
 
     def reviews(self, pipeline: str, assets: list, problems: list) -> None:

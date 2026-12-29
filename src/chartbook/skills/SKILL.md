@@ -122,9 +122,9 @@ chartbook catalog build       # Render the global catalog's site
 chartbook catalog open           # Open the global catalog's site in the browser. AT A TERMINAL it first asks `The catalog's site is behind your stores: N snapshots are not in it yet. Build it before opening? [Y/n]` when the stores have moved on since the last build (or `has not been built yet`); Enter builds then opens. Off a terminal it opens the site as it is and says how far behind on stderr; run `chartbook catalog build` first in a script
 chartbook ls                # List all pipelines, and every asset of each
 chartbook ls pipelines      # List pipelines only
-chartbook ls dataframes     # List dataframes only
-chartbook ls charts         # List charts only
-chartbook ls claims         # List declared claims in this pipeline (--project-dir)
+chartbook ls dataframes     # One kind, of every pipeline, as its newest snapshot has it. In a project its own come first, as chartbook.toml declares them now, by KIND/NAME and marked `this folder`
+chartbook ls charts         # The same for each kind: chartbook ls notebooks, chartbook ls notes, chartbook ls models, chartbook ls files
+chartbook ls claims         # Every pipeline's claims, to cite; this project's own first
 # Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; what a command says on the way is on standard error; `ok` is true exactly where the exit code is 0, and nothing is asked
 chartbook ls --json         # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind, each with id, kind, pipeline, name, description, commit, made_at; `ls dataframes --json` has the columns too
 chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag)
@@ -135,11 +135,12 @@ chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX c
                                              # PDF is refused; a file with no \cbcheck answers "nothing was checked" (exit 1 when you named it,
                                              # 0 for tex_files); \cbchek and other near-miss macros fail
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
-chartbook ls tables         # List declared tables with tier and data format (--project-dir)
+chartbook ls tables         # Every pipeline's tables; this project's own first (`no data`: a file to show, with no value to cite)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
 chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
-chartbook audit [KIND/NAME]                  # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF); exits 1 where it prints FAILED
+chartbook audit [KIND/NAME]                  # Audit any asset (table/x, claim/y, ...) or every claim and table; exits 1 where it prints FAILED
+chartbook audit --impact REF                 # What rests on REF: this project's assets and its paper's citations, then the assets of the catalog's other pipelines, by the newest snapshot of each (no newer, and no paper of theirs). Type it in the project that makes REF before changing it; outside any project, `--impact PIPELINE:KIND/NAME` answers from the catalog alone
 chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
 chartbook review add <asset> --verdict approved  # Append a hash-bound [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH); the reviewer is git's user.name unless --set reviewer=NAME
 chartbook review ls                          # Each asset with how its reviews stand: ✓ they hold, ! one is out of date or no approval, · not reviewed

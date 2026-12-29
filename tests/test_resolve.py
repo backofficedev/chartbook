@@ -72,6 +72,29 @@ class TestFindManifestDir:
         outside.mkdir()
         assert find_manifest_dir(outside, project) == project
 
+    def test_one_that_is_a_folder_is_not_one_that_is_missing(self, tmp_path):
+        """Taken for a place outside any pipeline, another pipeline's asset was read by its newest snapshot and not by the pin."""
+        from chartbook.errors import ManifestNoFileError
+
+        inside = create_pipeline_project(tmp_path / "above").resolve() / "below"
+        (inside / "chartbook.toml").mkdir(parents=True)
+        with pytest.raises(ManifestNoFileError) as excinfo:
+            find_manifest_dir(inside)
+        assert str(excinfo.value) == f"{inside / 'chartbook.toml'} is a folder, not a file."
+        assert isinstance(excinfo.value, FileNotFoundError) and not isinstance(excinfo.value, ManifestNotFoundError)
+        with pytest.raises(ManifestNoFileError):
+            assets.path("acme/up:dataframe/returns", project_dir=inside)
+        said = CliRunner().invoke(main, ["path", "acme/up:dataframe/returns", "--project-dir", str(inside)])
+        assert said.exit_code == 1 and "chartbook.toml is a folder, not a file." in said.output, said.output
+
+    @needs_symlinks
+    def test_one_that_is_a_link_to_itself_is_not_one_that_is_missing(self, tmp_path):
+        from chartbook.errors import ManifestNoFileError
+
+        (tmp_path / "chartbook.toml").symlink_to(tmp_path / "chartbook.toml")
+        with pytest.raises(ManifestNoFileError, match="is a link that leads to no file, not a file"):
+            find_manifest_dir(tmp_path)
+
     def test_not_found_names_where_it_looked(self, tmp_path):
         outside = tmp_path / "not_a_project"
         outside.mkdir()
