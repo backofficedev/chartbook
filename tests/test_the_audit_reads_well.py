@@ -348,7 +348,7 @@ def test_no_lockfile_is_said_first_and_once(made, tmp_path):
         "What rests on them or cites them is not checked. To pin them, and then commit chartbook.lock:",
         f"  chartbook lock inputs --project-dir {lines[3].partition(' --project-dir ')[2]}",
     ], said
-    assert lines[4].startswith("  ✗ claim/band ") and said.count("chartbook.lock does not exist") == 1
+    assert lines[4].startswith("  ✗ claim/band     nothing is pinned; ") and said.count("chartbook.lock does not exist") == 1
     assert "declares no claim" not in said and "lock inputs --update" not in said  # what follows from it is not said of each claim
     # Typed, the line pins the dependency, and the audit says no more of it
     _paste(folder, [line for line in _typed(said) if line.startswith("chartbook lock inputs")])

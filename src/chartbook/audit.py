@@ -2951,11 +2951,14 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
     return lines
 
 
-def _checks_said(c, not_pinned: Collection[str] = (), below: Collection[str] = ()) -> list[str]:
-    """What the checks of one claim or table found, in the few words of its line; nothing where what failed is said under it."""
+def _checks_said(c, not_pinned: Collection[str] = (), below: Collection[str] = (), no_lockfile: bool = False) -> list[str]:
+    """What the checks of one claim or table found, in the few words of its line; nothing where what failed is said under it.
+
+    :param no_lockfile: Whether there is no ``chartbook.lock``, which the report has said first: its words are said here.
+    """
     if c.ok:
         return ["numbers match" if c.to_dict()["kind"] in ("claim", "table") else "checks pass"]
-    said = ["the pins do not hold"] if c.lock_errors else []
+    said = ["nothing is pinned" if no_lockfile else "the pins do not hold"] if c.lock_errors else []
     wrong = len({one for one in (*c.inline_errors, *c.tex_errors) if one in below})
     if wrong:
         # Which, and what to write, is with every other below
@@ -3046,7 +3049,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         widest = max(len(name) for name, _ in shown)
         for name, c in shown:
             # What the checks found is said in words beside who reviewed it, and the mark is for both (:func:`_mark`)
-            said = "; ".join([*_checks_said(c, report.not_pinned, moved), *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
+            checks = _checks_said(c, report.not_pinned, moved, no_lockfile=bool(report.no_lockfile))
+            said = "; ".join([*checks, *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
             lines.append((f"  {_mark(c)} {name.ljust(widest) if said else name}{'   ' + said if said else ''}", widest + 7))
             under = _of_one_audited(c, root, rows=rows, settled=c.claim_id not in open_to, reviewed=reviewed or drawn, below=moved)
             lines += [(f"      {said}", 8) for said in under]
