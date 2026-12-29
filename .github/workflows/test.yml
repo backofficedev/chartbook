@@ -158,6 +158,35 @@ jobs:
         TZ: America/Los_Angeles
       run: uv run --with "polars==1.33.1" --with "duckdb==1.5.6" pytest -n logical -rfE
 
+  # Each file that a command opens is made a folder, a link to itself, empty, half written and so on, and
+  # every command that opens it is typed (tests/test_every_command_with_a_broken_file.py). The matrix above
+  # tries a share of these pairs, and the share moves when a command is added: four times in one night it
+  # landed on a pair that had been wrong for months, and turned an unrelated change red. Here every pair is
+  # tried on each change. Values of a wrong type, of which there are thousands, stay a share.
+  every-fault:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up uv and Python 3.13
+      uses: astral-sh/setup-uv@v6
+      with:
+        version: "0.13.6"
+        python-version: "3.13"
+        enable-cache: true
+
+    - name: Install the project and its dev group
+      run: uv sync --locked
+
+    - name: Every command with every file broken in every way
+      env:
+        CHARTBOOK_EVERY_FAULT: "1"
+      run: uv run pytest -n logical -rfE tests/test_every_command_with_a_broken_file.py -k "not a_value_of_a_wrong_type"
+
   # The two packages as people install them: chartbook-cli once, by `uv tool`, and chartbook alone in a
   # project, with the oldest polars it takes and with the newest. The suite cannot show this: its
   # environment has the libraries of both
