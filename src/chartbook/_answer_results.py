@@ -279,13 +279,22 @@ class Results:
     def snapshotted(self, report) -> None:
         self.give(**made_snapshot(report))
 
-    def ran(self, report, pinned: list) -> None:
-        """``run``: where the script ran, what was pinned and locked for it, and the snapshots it made."""
+    def ran(self, report, pinned: list, to_see: Optional[dict] = None) -> None:
+        """``run``: where the script ran, what was pinned and locked for it, the snapshots it made, and how the reviews of what it built stand.
+
+        :param to_see: By pipeline, how many reviews are out of date and how many review rules are not met, where the audit was asked.
+        """
         checks = {step.id: verified_outputs(step.directory, one, not one.ok) for step, one in report.output_verify}
+        to_see = to_see or {}
         self.give(
             script=report.script,
             ran=[
-                {"pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot, "outputs_check": checks.get(one.id)}
+                {
+                    "pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot,
+                    "outputs_check": checks.get(one.id),
+                    "reviews_out_of_date_count": to_see[one.id][0] if one.id in to_see else None,
+                    "review_rules_not_met_count": to_see[one.id][1] if one.id in to_see else None,
+                }
                 for one in report.ran
             ],
             skipped=[{"pipeline": one.id, "path": one.directory, "message": why} for one, why in report.skipped],

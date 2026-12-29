@@ -590,6 +590,9 @@ class RunReport:
     reason: str = ""
     output_locks: list = field(default_factory=list)
     output_verify: list = field(default_factory=list)
+    #: By ID, the manifest of each pipeline asked for as the check after its build loaded it: `chartbook run` asks it
+    #: whether the pipeline records a review or has a policy, and reads no file again for that
+    manifests: dict = field(default_factory=dict)
     #: How many pipelines it was to run in: with one, nothing was to come after it
     steps: int = 1
 
@@ -2609,6 +2612,8 @@ def run(
                             f"\n  chartbook run --check{in_its_folder(step.directory)}"
                         )
                     break
+                if _step_manifest is not None and step.source == "asked":
+                    report.manifests[step.id] = _step_manifest
 
             left = None
             not_kept = None
