@@ -2100,6 +2100,8 @@ class ReactWriter(SphinxWriter):
                 self._notebook(record, view, html_dir, sizes)
             elif kind == "Model":
                 self._model(record, view)
+            elif kind == "File":
+                self._document(record, view, html_dir)
             views.append(view)
 
         catalog = next((r for r in self.records.values() if r.get("kind") == "Catalog"), None)
@@ -2313,6 +2315,8 @@ class ReactWriter(SphinxWriter):
                 files.add(view["preview_file"])
             if isinstance(view.get("download"), dict):
                 files.add(view["download"]["href"])
+            if isinstance(view.get("document"), dict) and not view["document"]["href"].startswith("versions/"):
+                files.add(view["document"]["href"])
             # the front text's links (index_toc.md's) are copies too, and swept if left out here
             linked = [view.get("docs_links") or {}, view.get("front_links") or {}, *(view.get("page_links") or {}).values()]
             for links in linked:
@@ -2474,6 +2478,47 @@ class ReactWriter(SphinxWriter):
             "format": link["download_format"],
             "size_bytes": copy.stat().st_size,
         }
+
+    def _document(self, record: dict, view: dict, html_dir: Path) -> None:
+        """A files asset that is one document (the paper as a PDF, a Word or Excel file), copied into the site for its page to offer.
+
+        ``document`` is where the copy is, the file's own name and its size.
+        A site built from a folder, and each snapshot's own site, copies the
+        file as that folder or snapshot has it; a catalog's own page offers
+        the copy in its newest snapshot's site, as it shows a chart. Nothing
+        for what is data and no document (:func:`chartbook.snapshot.is_document`:
+        a folder of files, a glob, a file of another kind, one too large),
+        nor for a file that a pipeline which is only read keeps outside its
+        own folder.
+        """
+        from chartbook import hashing
+        from chartbook.config import untrusted_source
+        from chartbook.snapshot import MAX_DOCUMENT_BYTES, is_document
+
+        location = record.get("location") or {}
+        if not is_document(record):
+            return
+        declared = location["path"]
+        suffix = Path(declared).suffix.lower()
+        name = f"files/{_local_name(record)}{suffix}"
+        if location.get("kind") == "store":
+            copy = self._stored_chart_file(record, html_dir, name)
+            if copy is None:
+                return
+        elif location.get("kind") == "file" and location.get("resolved_path"):
+            source, base = Path(location["resolved_path"]), self._base_dir(record)
+            try:
+                if not source.is_file() or source.stat().st_size > MAX_DOCUMENT_BYTES:
+                    return
+                if (untrusted_source() or bool(view.get("from_store"))) and (base is None or hashing.escapes(source, base) is not None):
+                    return
+                copy = html_dir / "_static" / _slug(record["pipeline"]) / name
+                self._copy(source, copy)
+            except OSError:
+                return
+        else:
+            return
+        view["document"] = {"href": copy.relative_to(html_dir).as_posix(), "name": Path(declared).name, "size_bytes": copy.stat().st_size}
 
     def _snapshot_sites(self, record: dict, view: dict, html_dir: Path) -> None:
         """Each snapshot's own site, as a link, where the catalog built it (``versions/``): its notebooks and write-ups."""

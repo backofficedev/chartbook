@@ -180,6 +180,8 @@ export interface Rec {
   sparks?: Record<string, number[]>;
   /** A dataframe's file, copied into the site (enable_data_download) */
   download?: { href: string; format: string; size_bytes: number };
+  /** A files asset that is one document (a PDF, a Word or Excel file), copied into the site: its page opens or downloads it */
+  document?: { href: string; name: string; size_bytes: number };
   /** A model's versions, newest first */
   versions?: ModelVersion[];
   /** A notebook's markdown, for the search */

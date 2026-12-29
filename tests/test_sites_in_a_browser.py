@@ -782,3 +782,55 @@ def test_diagnostics_says_that_nothing_fails_where_nothing_is_required(desk, bro
         assert not reader.look()
     finally:
         reader.context.close()
+
+
+@pytest.mark.parametrize("which", ["outlook", "catalog"])
+def test_a_document_under_files_is_opened_from_its_page(desk, browser, which):
+    """The paper, a PDF declared under ``[files]``, had a page that named it and its size, and no way to read it."""
+    import functools
+    import http.server
+    import threading
+
+    site = desk[which]
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    try:
+        reader.open(site, "/p/acme--outlook/file/outlook")
+        offer = page.locator("main a[data-document]")
+        assert (offer.get_attribute("data-document"), offer.get_attribute("target")) == ("open", "_blank")
+        assert "outlook.pdf" in offer.inner_text() and "Open" in offer.inner_text() and re.search(r"\d+ B\b", offer.inner_text())
+        # The site's own copy, beside its pages: there where the site is read from a disk
+        paper = offer.get_attribute("href")
+        assert not re.match(r"[a-z]+:|/", paper) and (site / paper).read_bytes() == _pdf()
+        assert not reader.look()
+        # Any other document is downloaded, under its own name
+        reader.open(site, "/p/acme--outlook/file/backup")
+        offer = page.locator("main a[data-document]")
+        assert (offer.get_attribute("data-document"), offer.get_attribute("download")) == ("download", "backup.xlsx")
+        with page.expect_download() as got:
+            offer.click()
+        assert got.value.suggested_filename == "backup.xlsx"
+        # A folder of files is data: listed, and not copied
+        reader.open(site, "/p/acme--outlook/file/filings")
+        assert "a.txt" in page.locator("main").inner_text() and not page.locator("main a[data-document]").count()
+    finally:
+        reader.context.close()
+    # And where the site is served
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *said):
+            pass
+
+    served = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site)))
+    threading.Thread(target=served.serve_forever, daemon=True).start()
+    context = browser.new_context()
+    try:
+        there = context.new_page()
+        there.goto(f"http://127.0.0.1:{served.server_port}/index.html#/p/acme--outlook/file/outlook")
+        link = there.locator("main a[data-document=open]")
+        link.wait_for(timeout=20_000)
+        answer = there.request.get(there.evaluate("(a) => a.href", link.element_handle()))
+        assert answer.status == 200 and answer.body() == _pdf() and answer.headers["content-type"] == "application/pdf"
+    finally:
+        context.close()
+        served.shutdown()
+        served.server_close()
