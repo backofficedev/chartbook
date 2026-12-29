@@ -5885,6 +5885,11 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     and what the catalog shows: its last lines name the command that
     does, `chartbook snapshot`, typed once the work is committed.
 
+    Where the build leaves reviews out of date, or a review rule of the
+    policy is not met, one line after `Built` says how many, as
+    `chartbook audit` counts them, and names that command. The run
+    still exits 0: a run builds, and the audit judges.
+
     SCRIPT is a name from [scripts] in chartbook.toml, `build` unless you
     name another. Another script is only run: nothing is pinned for it or
     looked for after it.

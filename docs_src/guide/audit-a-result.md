@@ -62,6 +62,16 @@ Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 
 The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, or a finding of a policy. That is what CI needs, with no option.
 A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review ({doc}`../reference/claims-and-tables`).
 
+A build is often what puts a review out of date, so `chartbook run` says so when it ends. After `Built`, one line counts what the audit would find, and the next is the command to type:
+
+```text
+Built backofficedev/us_rates_outlook.
+2 reviews are out of date, and 1 review rule is not met. To see which:
+  chartbook audit
+```
+
+The run still exits 0: a run builds, and the audit judges. The counts are the audit's own, and `chartbook run --json` has them for each pipeline it built, as `reviews_out_of_date_count` and `review_rules_not_met_count`. A project that records no review and whose policy asks for none is told nothing, and so is one where every review holds.
+
 A review of a model's numbers is of its scores too. Score the model again and the review is out of date, though the model's file is the same, and the line says which score:
 
 ```console

@@ -140,6 +140,7 @@ chartbook tables show <ref>                  # Show a table's tier, files, hashe
 chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
 chartbook audit [KIND/NAME]                  # Audit any asset (table/x, claim/y, ...) or every claim and table; exits 1 where it prints FAILED
+                                             # `chartbook run` exits 0 beside reviews out of date or a review rule not met, and says so in one line after `Built` (`2 reviews are out of date, and 1 review rule is not met. To see which:`, then `chartbook audit`); `run --json` has reviews_out_of_date_count and review_rules_not_met_count in each of `ran`
 chartbook audit --impact REF                 # What rests on REF: this project's assets and its paper's citations, then the assets of the catalog's other pipelines, by the newest snapshot of each (no newer, and no paper of theirs). Type it in the project that makes REF before changing it; outside any project, `--impact PIPELINE:KIND/NAME` answers from the catalog alone
 chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
 chartbook review add <asset> --verdict approved  # Append a hash-bound [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH); the reviewer is git's user.name unless --set reviewer=NAME

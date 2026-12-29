@@ -11,6 +11,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Changed
 
+- **`chartbook run` says when reviews are out of date or a review rule is not met.** After `Built`, one line counts them as `chartbook audit` does and names that command: `2 reviews are out of date, and 1 review rule is not met. To see which:`. A run said `Built` and exited 0 with no word of either, and only `chartbook audit` and `chartbook run --check` said so. It still exits 0, since a run builds and the audit judges. `--json` has `reviews_out_of_date_count` and `review_rules_not_met_count` for each pipeline in `ran`. A project with no review and no review rule is told nothing.
 - **`chartbook audit` exits 1 where it prints `FAILED` (breaking).** It exited 0 whatever it found, and `--check` made it fail. `--check` is gone from `audit` and `claims audit`, and is refused with the line to type; `--json` says `"ok": false` beside `"passed": false`.
   - A review file that cannot be read fails the audit, and is named: after a merge left its marks in one, every asset read `not reviewed` and the audit passed. A review of an asset the pipeline no longer declares is said, as `chartbook run --check` says it.
   - A review that lapsed on a chart, a model, a file or a note that no claim rests on is listed below the claims, and in `reviews_out_of_date` in JSON.
