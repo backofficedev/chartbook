@@ -275,7 +275,7 @@ export function SearchPage() {
                         <span className="shrink-0">{kindLabel(r.kind)}</span>
                       </span>
                     </div>
-                    {(r._snippet || r._column || r._key || r.description) && (
+                    {(r._snippet || r._column || r._key || r._by || r.description) && (
                       <p className="mt-0.5 line-clamp-2 text-[12.5px] text-ink-3">
                         {r._snippet ? (
                           <SnippetFound snippet={r._snippet} />
@@ -283,6 +283,8 @@ export function SearchPage() {
                           <ColumnFound column={r._column} />
                         ) : r._key ? (
                           <ColumnFound column={r._key} what="Value" />
+                        ) : r._by ? (
+                          <ColumnFound column={r._by} what={r._by.what} />
                         ) : (
                           withoutFormulas(r.description ?? "")
                         )}

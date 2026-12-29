@@ -2,6 +2,7 @@
 // write-ups, site pages and notebooks' markdown. Pure functions, tested by Node (test/search.test.ts).
 // `chartbook search` finds by the same rule (src/chartbook/search.py): test/search_cases.json asks both for one order.
 import type { Rec } from "./data";
+import { keyColumns, rowKey } from "./claimValues.ts";
 import { A_FORMULA, decodeReferences, holdsALink, withoutFormulas, withoutMarkers } from "./text.ts";
 
 export { decodeReferences };
@@ -22,11 +23,14 @@ export const RANKS = {
   name_words: 1.1, // its name has each word
   claim_says: 1.2, // a claim's body, or the key of one of its values: what a claim says is what it is
   claim_words: 1.3, // a claim's name, body and keys have each word
-  column: 1.5, // a dataset has a column of that very name
+  column: 1.5, // a dataset or a table has a column of that very name, or a table a row of that very key
   tag: 2,
   description: 3,
   id: 4,
-  column_part: 4.5, // a column's name says it
+  column_part: 4.5, // a column's name or a row's key says it
+  source: 4.6, // its source or provider is called so, or a link to one ends in that code (DGS10)
+  maintainer: 4.7, // a pipeline that this person maintains, or contributes to
+  maintained: 4.8, // and what that pipeline makes
   text: 5, // its write-up, its pipeline's pages or a notebook's markdown say it
   words: 6, // each word is somewhere in the record
   letters: 7, // the letters typed, in order and close together, in its name or the last part of its ID
@@ -110,6 +114,64 @@ export function columnHit(r: Rec, q: string): { name: string; more: number } | u
   return best && { name: best.name, more: hits.length - 1 };
 }
 
+/** What a record is found by that its own line does not say: a table's column, row or value, a source, or who maintains it. */
+type Part = { what: "Column" | "Row" | "Value" | "Source" | "Maintainer" | "Contributor"; name: string };
+/** Of a pipeline's records, by its ID: who maintains it, and who else worked on it. */
+export type Keepers = Map<string, Part[]>;
+
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && x.trim() !== "");
+
+export function keepersOf(records: Rec[]): Keepers {
+  const found: Keepers = new Map();
+  for (const r of records)
+    if (r.kind === "Pipeline")
+      found.set(r.id, [...texts(r.maintainer).map((name) => ({ what: "Maintainer" as const, name })), ...texts(r.contributors).map((name) => ({ what: "Contributor" as const, name }))]);
+  return found;
+}
+
+/** The series or file a link to a source ends in: `https://fred.stlouisfed.org/series/DGS10` is DGS10. Its site and folders are no name of the data. */
+export function codeOf(link: string): string {
+  const path = link.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "").replace(/#.*$/, "").replace(/\/+$/, "");
+  return decodeURIComponentOr(path.split(/[/=]/).pop() ?? "");
+}
+const decodeURIComponentOr = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+type Parts = { table: Part[]; sources: Part[]; tabled: string[]; sourced: string[] };
+const parts = new WeakMap<Rec, Parts>();
+/** A table's columns, the keys of its rows and of its values; and what the data of a record comes from: its sources, its providers, and the code each link to one ends in. */
+function partsOf(r: Rec): Parts {
+  let p = parts.get(r);
+  if (!p) {
+    const table: Part[] = [];
+    const t = r.kind === "Table" || r.kind === "Claim" ? (r.table as { columns?: unknown; rows?: unknown; key_col?: unknown; key_cols?: unknown } | undefined) : undefined;
+    if (t && typeof t === "object") {
+      for (const name of texts(t.columns)) table.push({ what: "Column", name });
+      const keys = keyColumns(t);
+      if (keys.length && Array.isArray(t.rows)) for (const row of t.rows) if (row && typeof row === "object") table.push({ what: "Row", name: rowKey(row, keys) });
+    }
+    if (r.kind === "Table" && r.values && typeof r.values === "object") for (const name of Object.keys(r.values)) table.push({ what: "Value", name });
+    const sources = [...new Set([...texts(r.sources), ...texts(r.providers), ...texts(r.provider_links).map(codeOf).filter(Boolean)])].map((name) => ({ what: "Source" as const, name }));
+    p = { table, sources, tabled: table.map((x) => folded(x.name)), sourced: sources.map((x) => folded(x.name)) };
+    parts.set(r, p);
+  }
+  return p;
+}
+
+const keptBy = (r: Rec, keepers?: Keepers): Part[] => keepers?.get(r.kind === "Pipeline" ? r.id : (r.pipeline ?? "")) ?? [];
+
+/** Of *among*, the one a search says where a word starts, the one it names whole first; and how many more of its kind say it. */
+function saidBy(among: Part[], s: Sought): (Part & { more: number }) | undefined {
+  const hits = among.filter((x) => s.at.test(folded(x.name)));
+  const best = hits.find((x) => folded(x.name) === s.anywhere) ?? hits[0];
+  return best && { ...best, more: hits.filter((x) => x.what === best.what).length - 1 };
+}
+
 /** A link's address, which a page does not show: `[4.26%](#ten_year)` says 4.26%. At most 300 characters, so that a `(` never closed costs little. */
 const AN_ADDRESS = /\]\([^)\n]{0,300}\)/g;
 
@@ -184,7 +246,7 @@ function abbreviates(typed: string, text: string): boolean {
 }
 
 /** How well a record matches *q* (folded), by RANKS: 0 is best; -1 is no match. */
-export function score(r: Rec, q: string, query: Query = queryOf(q)): number {
+export function score(r: Rec, q: string, query: Query = queryOf(q), keepers?: Keepers): number {
   const f = fieldsOf(r);
   // a tag as the site writes it, or with hyphens
   if (/^#\S/.test(q) && f.tags.some((t) => `#${t}`.startsWith(q) || `#${t.replace(/\s+/g, "-")}`.startsWith(q))) return RANKS.tag;
@@ -197,14 +259,18 @@ export function score(r: Rec, q: string, query: Query = queryOf(q)): number {
     if (each(f.name, f.body, f.keyed)) return RANKS.claim_words;
   }
   const columns = columnsOf(r);
-  if (q && columns.includes(`\n${q}\n`)) return RANKS.column;
+  const { tabled, sourced } = partsOf(r);
+  if (q && (columns.includes(`\n${q}\n`) || tabled.includes(q))) return RANKS.column;
   if (f.tags.some((t) => t.includes(q))) return RANKS.tag;
   if (f.description.includes(q)) return RANKS.description;
   if (f.id.includes(q)) return RANKS.id;
-  if (q && !q.includes("\n") && columns.includes(q)) return RANKS.column_part;
+  if (q && ((!q.includes("\n") && columns.includes(q)) || tabled.some((t) => query.whole.at.test(t)))) return RANKS.column_part;
+  if (q && sourced.some((t) => query.whole.at.test(t))) return RANKS.source;
+  const kept = keptBy(r, keepers).map((k) => folded(k.name));
+  if (q && kept.some((t) => query.whole.at.test(t))) return r.kind === "Pipeline" ? RANKS.maintainer : RANKS.maintained;
   const words = wordsOf(r);
   if (words.includes(q)) return RANKS.text;
-  if (each(f.name, f.tagged, f.description, f.id, columns, f.keyed, words)) return RANKS.words;
+  if (each(f.name, f.tagged, f.description, f.id, columns, f.keyed, words, ...tabled, ...sourced, ...kept)) return RANKS.words;
   const compact = q.replace(/\s+/g, "");
   if (compact.length >= 3 && (abbreviates(compact, f.name) || abbreviates(compact, f.local))) return RANKS.letters;
   return -1;
@@ -394,11 +460,16 @@ export function snippet(r: Rec, q: string, query: Query = queryOf(q)): Snippet |
   return undefined;
 }
 
-/** A record found, with what of it said so where its own line does not: the words around it, the dataset's column, or the key of a claim's value. */
-export type Found = Rec & { _snippet?: Snippet; _column?: ReturnType<typeof columnHit>; _key?: { name: string; more: number } };
+/**
+ * A record found, with what of it said so where its own line does not: the words around it, the dataset's column, the key
+ * of a claim's value, or another part of it (*_by*): a table's column or row, a source, who maintains it.
+ */
+export type Found = Rec & { _snippet?: Snippet; _column?: ReturnType<typeof columnHit>; _key?: { name: string; more: number }; _by?: Part & { more: number } };
 
-function found(r: Rec, rank: number, query: Query): Found {
-  if (rank === RANKS.column || rank === RANKS.column_part) return { ...r, _column: columnHit(r, query.q) };
+function found(r: Rec, rank: number, query: Query, keepers?: Keepers): Found {
+  if (rank === RANKS.column || rank === RANKS.column_part) return r.kind === "Dataframe" ? { ...r, _column: columnHit(r, query.q) } : { ...r, _by: saidBy(partsOf(r).table, query.whole) };
+  if (rank === RANKS.source) return { ...r, _by: saidBy(partsOf(r).sources, query.whole) };
+  if (rank === RANKS.maintainer || rank === RANKS.maintained) return { ...r, _by: saidBy(keptBy(r, keepers), query.whole) };
   if (rank !== RANKS.claim_says && rank !== RANKS.claim_words && rank !== RANKS.text && rank !== RANKS.words) return r;
   const shown = shownOf(r);
   const whole = snippetOf(r, query.whole, query, shown);
@@ -414,6 +485,8 @@ function found(r: Rec, rank: number, query: Query): Found {
     if (around) return { ...r, _snippet: around };
     const key = named(keyNames(r), s);
     if (key) return { ...r, _key: key };
+    const by = saidBy([...partsOf(r).table, ...partsOf(r).sources, ...keptBy(r, keepers)], s);
+    if (by) return { ...r, _by: by };
   }
   return r;
 }
@@ -421,12 +494,13 @@ function found(r: Rec, rank: number, query: Query): Found {
 /** The records that match *query*, best first, at most *limit*; a match in the text, a column or a key only carries what says so. */
 export function search(records: Rec[], query: string, limit = 12): Found[] {
   const asked = queryOf(query);
+  const keepers = keepersOf(records);
   return records
-    .map((r) => [score(r, asked.q, asked), r] as const)
+    .map((r) => [score(r, asked.q, asked, keepers), r] as const)
     .filter(([n]) => n >= 0)
     .sort((a, b) => a[0] - b[0])
     .slice(0, limit)
-    .map(([n, r]) => found(r, n, asked));
+    .map(([n, r]) => found(r, n, asked, keepers));
 }
 
 /** Whether a record's words hold what a list page's filter box says: its title, name, description, tags and ID, as the page shows them. */
@@ -452,6 +526,7 @@ export type AdvancedSearchResult = {
 
 export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): AdvancedSearchResult {
   const query = queryOf(opts.query ?? "");
+  const keepers = keepersOf(records);
   const kinds = opts.kinds;
   const pipeSet = opts.pipelines;
   const tag = opts.tag ?? null;
@@ -460,7 +535,7 @@ export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): A
   const textMatched: { r: Rec; rank: number }[] = [];
   for (const r of records) {
     if (r.kind === "Catalog") continue;
-    const rank = score(r, query.q, query);
+    const rank = score(r, query.q, query, keepers);
     if (rank >= 0) textMatched.push({ r, rank });
   }
 
@@ -498,7 +573,7 @@ export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): A
     return inOrder(fieldsOf(a.r).name, fieldsOf(b.r).name) || inOrder(a.r.id, b.r.id);
   });
 
-  const items = filtered.map(({ r, rank }) => found(r, rank, query));
+  const items = filtered.map(({ r, rank }) => found(r, rank, query, keepers));
 
   const tags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { items, kindCounts, pipelineCounts, tags };

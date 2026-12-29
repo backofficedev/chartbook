@@ -6,10 +6,11 @@ import type { Found } from "../search";
 export function linkOfFound(r: Found): { to: string; params: Record<string, string>; search?: Record<string, string> } {
   const link = linkOf(r);
   if (r._column) return { ...link, search: { tab: "columns", part: r._column.name } };
+  if (r._by && (r._by.what === "Row" || r._by.what === "Value")) return { ...link, search: { part: r._by.name } };
   return r._key ? { ...link, search: { part: r._key.name } } : link;
 }
 
-/** What a dataset or a claim was found by: the column or the value a search names, and how many more have it in their name. */
+/** What a record was found by: the column, value, row, source or person a search names, and how many more have it in their name. */
 export function ColumnFound({ column, what = "Column" }: { column: NonNullable<Found["_column"]>; what?: string }) {
   return (
     <>
