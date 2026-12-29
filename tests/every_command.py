@@ -327,6 +327,7 @@ keep = true
 MANIFEST_STUDY = """[project]
 id = "acme/study"
 name = "Study"
+tex_files = ["paper.tex"]
 [scripts]
 build = "python build.py"
 [dependencies]
