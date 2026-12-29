@@ -3003,6 +3003,8 @@ def check_claims(
     # Cache loaded ClaimData per (pipeline_id, claim_name) so prose checks are fast
     loaded_claims: dict[tuple[str, str], claims_mod.ClaimData] = {}
     deps_by_pipe: dict[str, dict] = {}
+    #: What git tracks in each pipeline's folder, asked once for every check of it
+    git_of: dict[str, GitFileStatus] = {}
 
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
         pm = get_pipeline_manifest(manifest, pipeline_id)
@@ -3010,7 +3012,7 @@ def check_claims(
         claims_table = pm.get("claims") or {}
         toml_file = pipeline_dir / "chartbook.toml"
         in_git = not allow_untracked and _is_git_repo(pipeline_dir)
-        git_status = GitFileStatus(pipeline_dir)
+        git_status = git_of[pipeline_id] = GitFileStatus(pipeline_dir)
 
         # 1. Warn on empty [project] includes globs, and check git-tracked invariant on included manifest files
         source_map = pm.get("_source_map") or {}
@@ -3508,7 +3510,7 @@ def check_claims(
                     problems.append(tex_problem(res))
         # 5. A paper that git tracks, with citations, that is none of those files: nothing checks its numbers, and
         # every command would say OK. Asked of the one listing of git's that the checks above read
-        tracked = git_status.tracked_names() if tex_read is not None else None
+        tracked = git_of[pipeline_id].tracked_names() if tex_read is not None else None
         if tracked:
             written = [text for text in (pm.get("project") or {}).get("tex_files") or [] if isinstance(text, str)]
             for unread in claims_mod.unchecked_tex(tracked, pipeline_dir, tex_read or []):
