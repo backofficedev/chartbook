@@ -716,7 +716,9 @@ of the machine that built it, as a model's versions are:
 - A **Model** record's `trained_from`: for each input of another pipeline it was trained on, keyed
   as `inputs` is, the snapshot of that pipeline it was trained on: the one the model's pipeline
   was pinned to when the model's bytes were first snapshotted, else the newest holding the
-  trained bytes made no later than that.
+  trained bytes made no later than that. A model that its newest snapshot was the first to hold has no
+  `trained_with` in that snapshot's own index, which was made before it: a catalog takes it from the
+  snapshot's record, and leaves `stale_inputs` out. *(2026-12-29)*
 
 In any index: a **Pipeline** record's `from_snapshot` (`commit`, `made_at`) when its folder is a
 version laid out from the store; and on a pipeline's `dependencies` entry, `key`, the name the

@@ -1596,6 +1596,12 @@ def said(
             lines.append(f"     {told}")
         elif noted and not read:
             lines.append(f"     {noted[0]}")
+        if line.lacks and pinned and commands and not read:
+            # The fetch brings what was pushed. A commit that was not, or that a rebase replaced, stays unknown to
+            # git, whose own words for it ("pathspec ... did not match") name nothing to do
+            lines.append(
+                "     If git does not know the commit after the fetch, ask whoever made the snapshot to push it, or to share the store that has it."
+            )
         if unknown:
             lines.append(f"     What it reads in turn is not known: {unknown}. Its own `chartbook run` says.")
     # With its folder, as every command above has its own: typed wherever those were, it builds this pipeline.

@@ -79,7 +79,7 @@ KEYS = {
     "children": ("list", "What it was made from"),
     "ci": ("any", "The confidence interval"),
     "ci_folder": ("path", "The checkout that is trusted because `CI` is set"),
-    "citation_count": ("count", "How many `\\cbcheck` citations were read; with none, nothing was checked, and `warnings` says so"),
+    "citation_count": ("count", "How many `\\cbcheck` citations were read; with none, `claims check-tex` checked nothing, and `warnings` says so"),
     "citations": ("list", "Each citation in the LaTeX files"),
     "cited": ("text", "The value as the text writes it, character for character: `4.26%`, `4.26\\%`, `December 31, 2025`"),
     "cited_count": ("count", "How many citations that write a number the files hold"),
@@ -90,6 +90,7 @@ KEYS = {
     "column": ("text", "The name of a column, as the data has it"),
     "columns": ("list", "The dataframe's columns, in order; null where no snapshot says them"),
     "commit": ("text", "The git commit, in full"),
+    "compared_to": ("object", "The snapshot before this one, which `rows_changed` is told beside; null where no dataframe changed"),
     "complete": ("flag", "Whether the snapshot's own folder has every file of it"),
     "cone": ("list", "The reviews of everything the asset is made from"),
     "content_hash": ("text", "The hash of the asset's data; null while it is not built"),
@@ -206,6 +207,7 @@ KEYS = {
     "new": ("text", "The content hash it is pinned to now"),
     "new_versions": ("list", "New versions of assets that are kept for good (`keep = true`)"),
     "newest": ("time", "When the newest snapshot was made"),
+    "newest_snapshot": ("object", "The snapshot that a pipeline which depends on this one gets by its next update"),
     "not_built": ("list", "What is declared and has no file yet"),
     "not_forgotten": ("list", "The notes that could not be removed"),
     "not_listed": ("list", "Records that this version of ChartBook cannot read, and folders of snapshots with no record yet"),
@@ -262,6 +264,7 @@ KEYS = {
     "relative_to": ("path", "The folder that paths in the file are written from"),
     "removed_assets": ("list", "What the first index has and the second has not"),
     "removed_count": ("count", "How many entries were taken out"),
+    "replaced_snapshot": ("object", "The newest snapshot until now, where it is of a later commit, of the main branch, or of a commit that this clone does not have, and a pipeline that depends on this one no longer gets it; null where this one comes after it"),
     "repositories": ("list", "The repositories of which every clone is trusted"),
     "repository": ("text", "The git repository's address"),
     "required": ("flag", "Whether the manifest asks for the outputs to be locked"),
@@ -280,6 +283,7 @@ KEYS = {
     "root": ("object", "The project, at the top of the lineage"),
     "routed": ("texts", "The pipelines whose next snapshots the catalog sends to the store"),
     "row_count": ("count", "How many rows the dataframe has; null where no snapshot says it"),
+    "rows_changed": ("list", "Each dataframe whose rows are not those of the snapshot before, and how they differ"),
     "rows_not_hashed": ("list", "Dataframes of which only the file was hashed, and why"),
     "rule": ("text", "The rule in `[audit]` that is broken"),
     "run_count": ("count", "How many gcs are in the trash"),
@@ -425,6 +429,7 @@ OBJECTS = {
     "made_snapshot": (
         "pipeline commit made_at made store_names path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"
         " new_versions[new_version] rows_not_hashed[about_asset] documents_skipped[document] index_skipped?"
+        " newest_snapshot{snapshot} replaced_snapshot{snapshot}? compared_to{snapshot}? rows_changed[about_asset]"
     ),
     "unbuilt_asset": "id declared_path",
     "new_version": "id version_name",
@@ -475,7 +480,7 @@ _VALUE = "id value? unit? se? ci? p_value? n? bounds? range? note? source_value?
 _WROTE = "id path changed"
 _AUDIT = (
     "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] numbers[manifest_problem] "
-    "outputs_check{outputs_check}? older_outputs[older_output] reviews_out_of_date[reviews] verdicts_not_counted[verdict_not_counted]"
+    "citation_count outputs_check{outputs_check}? older_outputs[older_output] reviews_out_of_date[reviews] verdicts_not_counted[verdict_not_counted]"
 )
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
@@ -589,7 +594,7 @@ STATUSES = {
     "output": "locked updated unchanged removed skipped_lfs skipped_source skipped_unbuilt skipped_unreadable",
     "output_check": "exact match appended mismatch unbuilt unverifiable",
     "pin": (
-        "pinned kept moved stale dropped not_built restored removed held renamed redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"
+        "pinned kept moved stale dropped not_built restored removed held renamed other_side both_sides redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"
         " unchecked id_changed let_go relocated glob_name lfs no_snapshot store_away unreachable fetched unfetched behind at_snapshot"
     ),
     "store_problem": "wrong_file no_record unreadable_record",

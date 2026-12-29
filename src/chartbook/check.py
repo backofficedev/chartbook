@@ -375,7 +375,7 @@ def as_read(problems: list, relative_to: Optional[Path] = None) -> list[str]:
             pipeline = first.field.rpartition(":")[0]
             first = dataclasses.replace(first, field=f"{pipeline}{': ' if pipeline else ''}each of {len(names):,} assets ({', '.join(names)})")
         lines[at] = first.format(relative_to)
-    return lines
+    return _say.advice_once(lines)
 
 
 def tex_problem(result) -> "Problem":
@@ -1284,7 +1284,7 @@ def _pinned_keys(pipeline_dir: Path, dependencies: Optional[dict] = None) -> Opt
     try:
         locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError as error:
-        detail = str(error).removeprefix(f"Cannot read {lock_path}: ")
+        detail = str(error).removeprefix(f"Cannot read {lock_path}: ").partition("\n")[0]  # what to do is with the problem that names the lockfile
         warnings.warn(f"{lock_path}: not checked. {detail[:1].upper()}{detail[1:]}", UserWarning, stacklevel=3)
         return None
     if locked is None:

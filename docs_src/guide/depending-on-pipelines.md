@@ -75,7 +75,7 @@ backofficedev/us_treasury_curve: 6 moved
 Wrote chartbook.lock.
 ```
 
-A snapshot that somebody makes on another branch of `us_treasury_curve` is the newest until the next one. To make `main`'s files the newest again, type `chartbook snapshot` in its folder on `main`.
+A snapshot that somebody makes on another branch of `us_treasury_curve`, or of an old commit, is the newest until the next one, and `chartbook snapshot` says so as it makes it. To make `main`'s files the newest again, type `chartbook snapshot` in its folder on `main`.
 
 Your own results were built on the old data, so build again and commit:
 
@@ -218,9 +218,21 @@ chartbook lock outputs --update
 git add chartbook.lock
 ```
 
-Resolve any conflicts in your code first, since `chartbook run` builds from it. What the other side had updated is dropped: `chartbook lock inputs --update` takes it again.
+Resolve any conflicts in your code first, since `chartbook run` builds from it.
 
-git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type `chartbook run` and `chartbook lock outputs` all the same.
+The side you take is a whole file. `chartbook lock inputs` adds what only the other side had moved, and says so:
+
+```console
+$ chartbook lock inputs
+backofficedev/us_macro_indicators: 5 already pinned
+  From the other side of the merge, which alone changed it: now at 83f3a52.
+backofficedev/us_treasury_curve: 6 already pinned
+Wrote chartbook.lock.
+```
+
+A dependency that you both moved to different snapshots stays as the side you took has it. The answer names the commit of the other side, and the two lines that take that one.
+
+git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type `chartbook run` and `chartbook lock outputs --update` all the same.
 
 ## When the build changes `uv.lock`
 

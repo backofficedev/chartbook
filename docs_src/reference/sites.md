@@ -84,7 +84,7 @@ rule that marks a line of `chartbook audit` (`✓`, `!`, `!`, `·`), and writes 
 as `review`; the shell only shows it. A review that a later one by the same reviewer replaced is
 listed under "Earlier" and is not counted. A note's page counts the numbers it cites by how the
 reviews of their claims and tables stand, in one line under its title that leads to the list of
-them, and a pipeline's page counts its claims and tables the same way. There is no badge where `show_reviews = false`, nor on
+them; a number of a pipeline that records no review is counted, and said as that. A pipeline's page counts its claims and tables the same way. There is no badge where `show_reviews = false`, nor on
 the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
 pipeline. For Sphinx and MkDocs there is one page per record:
 

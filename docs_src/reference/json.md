@@ -185,7 +185,7 @@ answer["result"]["path"]
 | Command | Keys of `result` |
 |---|---|
 | `chartbook add` | `pipeline`, `dependency`, `path`, `pins` {pins} |
-| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted] |
+| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `citation_count`, `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted] |
 | `chartbook audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count`, `pipeline`? |
 | `chartbook catalog build` | `catalog`, `site`, `url`, `gc`? {gc} |
 | `chartbook catalog disable` | `catalog`, `pipeline`, `disabled`, `changed` |
@@ -193,7 +193,7 @@ answer["result"]["path"]
 | `chartbook catalog init` | `catalog`, `made` |
 | `chartbook catalog migrate` | `catalog`, `without_snapshot` [unmoved] |
 | `chartbook catalog open` | `catalog`, `site`, `url`, `opened`, `up_to_date`? |
-| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted] |
+| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `citation_count`, `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted] |
 | `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count`, `pipeline`? |
 | `chartbook claims check-tex` | `passed`, `citation_count`, `citations` [citation], `tex_files`, `appendices` |
 | `chartbook claims get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
@@ -242,7 +242,7 @@ answer["result"]["path"]
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
 | `chartbook search` | `query`, `match_count`, `results` [match], `by_kind`, `by_pipeline` |
-| `chartbook snapshot` | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`? |
+| `chartbook snapshot` | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
 | `chartbook store add` | `store`, `url`, `read_only`, `catalog`, `routed`, `pipeline_ids`, `in_use` |
 | `chartbook store export` | `store`, `pipeline`, `path`, `snapshots` [moment], `already_there` [moment], `refused` [refused_snapshot], `size_bytes` |
 | `chartbook store forget` | `forgotten` [note], `not_forgotten` [not_forgotten] |
@@ -299,7 +299,7 @@ answer["result"]["path"]
 | listed_dataframe | `id`, `kind`, `pipeline`?, `name`?, `description`?, `commit`?, `made_at`?, `store`?, `content_hash`?, `folder`?, `row_count`?, `columns`? [column] |
 | listed_store | `store`, `url`, `reachable`, `message`? |
 | lock_problem | `status`?, `dependency`?, `id`?, `message`, `hint`? |
-| made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`? |
+| made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
 | manifest | `path`, `changed`, `by_hand` |
 | manifest_problem | `file`, `line`?, `position`?, `section`?, `field`?, `message`, `fault`?, `ref`?, `cited`?, `expected`?, `stored_value`?, `stored_unit`? |
 | match | `id`, `kind`, `pipeline`?, `name`?, `description`?, `tags`, `snippet`?, `collection`?, `lead_id`?, `note_count`? |
@@ -358,7 +358,7 @@ answer["result"]["path"]
 | old_note | `elsewhere`, `gone`, `unreadable` |
 | output | `locked`, `updated`, `unchanged`, `removed`, `skipped_lfs`, `skipped_source`, `skipped_unbuilt`, `skipped_unreadable` |
 | output_check | `exact`, `match`, `appended`, `mismatch`, `unbuilt`, `unverifiable` |
-| pin | `pinned`, `kept`, `moved`, `stale`, `dropped`, `not_built`, `restored`, `removed`, `held`, `renamed`, `redrawn`, `unlocked`, `stood_in`, `differs`, `lost`, `unsynced`, `display_away`, `outside`, `passed_over`, `unchecked`, `id_changed`, `let_go`, `relocated`, `glob_name`, `lfs`, `no_snapshot`, `store_away`, `unreachable`, `fetched`, `unfetched`, `behind`, `at_snapshot` |
+| pin | `pinned`, `kept`, `moved`, `stale`, `dropped`, `not_built`, `restored`, `removed`, `held`, `renamed`, `other_side`, `both_sides`, `redrawn`, `unlocked`, `stood_in`, `differs`, `lost`, `unsynced`, `display_away`, `outside`, `passed_over`, `unchecked`, `id_changed`, `let_go`, `relocated`, `glob_name`, `lfs`, `no_snapshot`, `store_away`, `unreachable`, `fetched`, `unfetched`, `behind`, `at_snapshot` |
 | store_problem | `wrong_file`, `no_record`, `unreadable_record` |
 | verifier | `passed`, `failed`, `skipped`, `static_ok`, `static_error` |
 
@@ -400,7 +400,7 @@ answer["result"]["path"]
 | `children` | a list of objects | What it was made from |
 | `ci` | any JSON | The confidence interval |
 | `ci_folder` | a path | The checkout that is trusted because `CI` is set |
-| `citation_count` | a whole number | How many `\cbcheck` citations were read; with none, nothing was checked, and `warnings` says so |
+| `citation_count` | a whole number | How many `\cbcheck` citations were read; with none, `claims check-tex` checked nothing, and `warnings` says so |
 | `citations` | a list of objects | Each citation in the LaTeX files |
 | `cited` | text | The value as the text writes it, character for character: `4.26%`, `4.26\%`, `December 31, 2025` |
 | `cited_count` | a whole number | How many citations that write a number the files hold |
@@ -411,6 +411,7 @@ answer["result"]["path"]
 | `column` | text | The name of a column, as the data has it |
 | `columns` | a list of objects | The dataframe's columns, in order; null where no snapshot says them |
 | `commit` | text | The git commit, in full |
+| `compared_to` | an object | The snapshot before this one, which `rows_changed` is told beside; null where no dataframe changed |
 | `complete` | true or false | Whether the snapshot's own folder has every file of it |
 | `cone` | a list of objects | The reviews of everything the asset is made from |
 | `content_hash` | text | The hash of the asset's data; null while it is not built |
@@ -522,6 +523,7 @@ answer["result"]["path"]
 | `new` | text | The content hash it is pinned to now |
 | `new_versions` | a list of objects | New versions of assets that are kept for good (`keep = true`) |
 | `newest` | a time | When the newest snapshot was made |
+| `newest_snapshot` | an object | The snapshot that a pipeline which depends on this one gets by its next update |
 | `not_built` | a list of objects | What is declared and has no file yet |
 | `not_forgotten` | a list of objects | The notes that could not be removed |
 | `not_listed` | a list of objects | Records that this version of ChartBook cannot read, and folders of snapshots with no record yet |
@@ -578,6 +580,7 @@ answer["result"]["path"]
 | `relative_to` | a path | The folder that paths in the file are written from |
 | `removed_assets` | a list of objects | What the first index has and the second has not |
 | `removed_count` | a whole number | How many entries were taken out |
+| `replaced_snapshot` | an object | The newest snapshot until now, where it is of a later commit, of the main branch, or of a commit that this clone does not have, and a pipeline that depends on this one no longer gets it; null where this one comes after it |
 | `repositories` | a list of objects | The repositories of which every clone is trusted |
 | `repository` | text | The git repository's address |
 | `required` | true or false | Whether the manifest asks for the outputs to be locked |
@@ -596,6 +599,7 @@ answer["result"]["path"]
 | `root` | an object | The project, at the top of the lineage |
 | `routed` | a list of texts | The pipelines whose next snapshots the catalog sends to the store |
 | `row_count` | a whole number | How many rows the dataframe has; null where no snapshot says it |
+| `rows_changed` | a list of objects | Each dataframe whose rows are not those of the snapshot before, and how they differ |
 | `rows_not_hashed` | a list of objects | Dataframes of which only the file was hashed, and why |
 | `rule` | text | The rule in `[audit]` that is broken |
 | `run_count` | a whole number | How many gcs are in the trash |

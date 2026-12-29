@@ -1754,6 +1754,8 @@ def populate_backlinks(
             if not scanned_any:
                 for target_id in preexisting:
                     cited_by.setdefault(target_id, set()).add(rid)
+                    # And on the asset that holds a cited #part, as for the pages read above
+                    cited_by.setdefault(target_id.split("#", 1)[0], set()).add(rid)
         elif "links_out" in r:
             r.pop("links_out", None)
 

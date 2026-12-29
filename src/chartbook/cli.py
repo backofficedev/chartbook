@@ -4218,6 +4218,13 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
             if event.status == "renamed":
                 click.echo(f"  It was {event.detail} in {report.lockfile.name}: the pins are the ones it had.")
+            if event.status == "other_side":
+                click.echo(f"  From the other side of the merge, which alone changed it: now at {_short_hash(event.detail)}.")
+            if event.status == "both_sides":
+                kept, flag, other = event.detail.removeprefix("kept at ").replace("; ", " ").replace(" has ", " ").split(" ")
+                click.echo(f"  Both sides of the merge changed it: kept at {_short_hash(kept)}, and the other side has {_short_hash(other)}. To take that one:")
+                for line in lock.other_side_lines(report.lockfile.parent, flag):
+                    click.echo(f"    {line}")
             if event.status == "relocated":
                 click.echo(f"  [dependencies] now says {event.detail}, and it stays pinned where it was. To follow it:")
                 click.echo(f"    chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}")
@@ -4963,7 +4970,7 @@ def _explain_os_error(error, snapshot: bool = False):
         `run --frozen`, which builds and writes nothing, is no way on, and is not named.
     """
     from chartbook import lock
-    from chartbook.store import ReadOnlyStoreError, default_store
+    from chartbook.store import ReadOnlyStoreError, StoreError, default_store
 
     way_on = (
         "A snapshot is made only in a store that can be written." if snapshot else
@@ -4975,22 +4982,30 @@ def _explain_os_error(error, snapshot: bool = False):
             f"{str(error).rstrip('.')}. This had to write it: a git dependency's first pin and a "
             f"snapshot both put files into the store. {way_on}"
         )
-    if isinstance(error, OSError) and lock.is_read_only(error):
+    refused = error.__cause__ if isinstance(error, StoreError) else error  # a file that could not be put in the store has why
+    if isinstance(refused, OSError) and lock.is_read_only(refused):
         try:
             the_store = default_store()
             root = str(getattr(the_store, "root", ""))
         except Exception:  # noqa: BLE001 - the store path is unreadable
             the_store, root = None, ""
-        place = str(getattr(error, "filename", "") or "")
+        place = str(getattr(refused, "filename", "") or "")
         if root and place.startswith(root):
             import os
 
             try:
                 os.listdir(place)
             except PermissionError:  # it was not to be written: it may not be read
-                return _said(f"The folder {place}, in your store, cannot be listed: its permissions keep you out ({error.strerror})")
+                return _said(f"The folder {place}, in your store, cannot be listed: its permissions keep you out ({refused.strerror})")
             except OSError:
                 pass
+            if snapshot:
+                # A colleague who may read the team's store and not write to it: whom to ask, and the way on without them
+                mine = (
+                    "or set CHARTBOOK_STORE to the folder of a store of yours." if os.environ.get("CHARTBOOK_STORE", "").strip()  # no other is seen
+                    else "or make the snapshot in a store of yours:\n  chartbook store add NAME FOLDER\n  chartbook snapshot --store NAME"
+                )
+                return _said(f"The store at {root} is read-only for you. No snapshot was made. Ask its owner to let you write to it, {mine}")
             return _said(
                 f"The store at {the_store} is read-only for you, and this had to write "
                 f"it: a git dependency's first pin and a snapshot "
@@ -5534,7 +5549,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
                 _say.to_type("Or, for this one snapshot:", f"chartbook snapshot --store {other}{here}", err=True)
         marks = _a_merge_left_marks(project_dir)
         if marks is not None:
-            click.echo(f"  {marks}", err=True)
+            click.echo(marks, err=True)
         elif _only_the_lockfile_is_uncommitted(project_dir, e):
             # A run wrote it. Its owner commits it. At a commit somebody else pinned, a commit would be one
             # nobody else has, and a snapshot of that meets no pin: there the run that passes over the lockfile
@@ -5736,13 +5751,8 @@ def _a_merge_left_marks(project_dir) -> "str | None":
     """What to do about a lockfile that holds a git merge's conflict marks; None where it holds none."""
     from chartbook import lock
 
-    path = Path(project_dir or ".") / lock.LOCK_FILE
-    try:
-        if not any(line.startswith("<<<<<<< ") for line in path.read_text(encoding="utf-8", errors="replace").splitlines()):
-            return None
-    except OSError:
-        return None
-    return f"{lock.LOCK_FILE}: {lock._not_json_remedy(path)}."
+    marks = lock.merge_marks_said(Path(project_dir or ".") / lock.LOCK_FILE)
+    return f"{lock.LOCK_FILE}: {marks}" if marks else None
 
 
 def _only_the_lockfile_is_uncommitted(project_dir, error) -> bool:

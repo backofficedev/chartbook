@@ -242,7 +242,8 @@ class Results:
                 "findings": [_about(finding, "code", "severity", "message", "details") for finding in one["findings"]],
             } for one in found["plugin_results"]],
             problems=[{"message": one} for one in found["problems"]], numbers=[problem(one) for one in found["numbers"]],
-            outputs_check=output_locks(root, found.get("output_locks")), older_outputs=older_outputs(root, found["older"]),
+            citation_count=found["tex_checks"], outputs_check=output_locks(root, found.get("output_locks")),
+            older_outputs=older_outputs(root, found["older"]),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
             verdicts_not_counted=found["verdicts_not_counted"],
         )
@@ -557,6 +558,8 @@ def made_snapshot(report) -> dict:
     def left(found: Iterable, key: str = "message") -> list:
         return [{"id": asset_id(asset, taken.pipeline), key: str(why)} for asset, why in found]
 
+    other = snapshot_line(report.newer) if report.newer is not None else None
+    stays = not report.made or report.newer_why == "ahead"
     return {
         "pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "made": report.made, "store_names": list(report.stores),
         "path": taken.path.parent.parent, "complete": None if kept is None else not kept.increment, "file_count": None if kept is None else kept.files,
@@ -566,6 +569,9 @@ def made_snapshot(report) -> dict:
         "rows_not_hashed": left([*report.not_hashed, *report.not_hashed_now]),
         "documents_skipped": [{"name": name, "message": why} for name, why in report.documents_skipped],
         "index_skipped": report.index_skipped or None,
+        "newest_snapshot": other if other is not None and stays else snapshot_line(taken),
+        "replaced_snapshot": None if stays else other,
+        "compared_to": snapshot_line(report.rows_beside) if report.rows_beside is not None else None, "rows_changed": left(report.rows_said),
     }
 
 

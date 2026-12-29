@@ -480,7 +480,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   // a box has room for a name of two lines: cut after one, two boxes read "End-of-sample c…" alike
   const NODE_H = 62;
   const ROW_GAP = 14;
-  const PAD_X = 24;
+  // room for the "+12→" button at an outer box's side, which stands half outside it: it was cut in two
+  const PAD_X = 36;
   const numLayers = Math.max(1, layers.length);
   const { box: NODE_W, gap: COL_GAP } = lineageColumns(w, numLayers, PAD_X);
   const STEP = NODE_H + ROW_GAP;
@@ -827,7 +828,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 {n.hiddenUpIds.length > 0 && (
                   <button
                     type="button"
-                    title={`Show ${n.hiddenUpIds.length} more upstream assets feeding ${n.label}`}
+                    title={`Show ${counted(n.hiddenUpIds.length, "more asset")} that ${n.label} is made from`}
                     onClick={(e) => {
                       e.stopPropagation();
                       expand(n.hiddenUpIds);
@@ -930,7 +931,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 {n.hiddenDownIds.length > 0 && (
                   <button
                     type="button"
-                    title={`Show ${n.hiddenDownIds.length} more downstream assets derived from ${n.label}`}
+                    title={`Show ${counted(n.hiddenDownIds.length, "more asset")} made from ${n.label}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       expand(n.hiddenDownIds);

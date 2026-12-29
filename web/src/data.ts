@@ -467,7 +467,13 @@ export const titleCase = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c
  */
 export function rowsRead(r: Rec, d: Rec): string | undefined {
   const pin = own(r.pinned_inputs as Record<string, unknown> | undefined, d.id);
-  if (typeof pin !== "string" || !d.content_hash || pin === d.content_hash) return d.row_count != null ? counted(d.row_count, "row") : undefined;
+  if (!readEarlier(r, d)) return d.row_count != null ? counted(d.row_count, "row") : undefined;
   const then = (d.snapshots ?? []).find((s) => s.content_hash === pin);
   return then?.row_count != null ? `${counted(then.row_count, "row")}, in an earlier snapshot` : "an earlier snapshot";
+}
+
+/** Whether *r* was made from an earlier content of *d* than the one the site shows: its lockfile pins another. */
+export function readEarlier(r: Rec, d: Rec): boolean {
+  const pin = own(r.pinned_inputs as Record<string, unknown> | undefined, d.id);
+  return typeof pin === "string" && Boolean(d.content_hash) && pin !== d.content_hash;
 }
