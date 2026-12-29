@@ -75,7 +75,7 @@ export const counted = (n: number, one: string, many = `${one}s`) => `${n.toLoca
 /** Several facts on one line, "5 charts · 3 tables": where it wraps, the dot ends a line and never begins one. */
 export const dotted = (parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join("\u00a0· ");
 
-const KIND_WORDS: Record<string, string> = { chart: "Chart", claim: "Claim", file: "File set", model: "Model", note: "Note", notebook: "Notebook", table: "Table" };
+const KIND_WORDS: Record<string, string> = { chart: "Chart", claim: "Claim", file: "Files", model: "Model", note: "Note", notebook: "Notebook", table: "Table" };
 
 /**
  * An asset of another pipeline by its ID alone, on a site that has no page of it: "macrolab/treasury_curve:yields_wide"

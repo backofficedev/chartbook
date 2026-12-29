@@ -171,6 +171,8 @@ export interface Rec {
   page_cb_links?: Record<string, Record<string, CbLink>>;
   /** Assets or site pages linking to this record via cb: links */
   cited_by?: string[];
+  /** Of a chart: the sources behind it, through models and tables too, and the pipelines whose data this site has nothing of (chartbook.provenance.drawn_from) */
+  drawn_from?: { sources: string[]; pipelines: string[] };
   links_out?: string[];
   /** Per-column series metadata (description, unit, bounds, range) */
   series_meta?: Record<string, { description?: string; unit?: string; units?: string; bounds?: string; range?: { min?: number; max?: number } }>;
@@ -259,6 +261,8 @@ declare global {
 export const site: Site = window.__CHARTBOOK__;
 /** The commit this whole site is of, where a catalog keeps it as an earlier snapshot's (chartbook.versions writes it in the line at the top). */
 export const earlierCommit = document.querySelector<HTMLElement>("[data-earlier]")?.dataset.earlier;
+/** Whether a later snapshot was made at that commit: the commit names the later one, and nothing written in a project names this. */
+export const earlierRemade = document.querySelector<HTMLElement>("[data-earlier]")?.dataset.remade !== undefined;
 /** What the newest snapshots hold: every list, count, search and drawing. What a pipeline no longer has keeps its page, by its address. */
 export const records = site.records.filter((r) => !isGone(r));
 export const byId = new Map(site.records.map((r) => [r.id, r]));
@@ -344,6 +348,23 @@ for (const r of site.records) {
 export const assetsOf = (p: Rec): Rec[] => (assetsByPipeline.get(p.id) ?? []).filter((r) => !isGone(r));
 /** What a pipeline made once and its newest snapshot does not have: its pages stay, and its Snapshots tab leads to them. */
 export const goneOf = (p: Rec): Rec[] => (assetsByPipeline.get(p.id) ?? []).filter(isGone);
+
+/**
+ * What changed in each of a pipeline's snapshots, by the snapshot's name: each asset once, with its own entry for that
+ * snapshot and for the one before. One that a snapshot no longer has, and the one before had, is among them.
+ */
+export function changedIn(p: Rec): Map<string, { r: Rec; now: Snapshot; before?: Snapshot }[]> {
+  const found = new Map<string, { r: Rec; now: Snapshot; before?: Snapshot }[]>();
+  for (const r of assetsByPipeline.get(p.id) ?? [])
+    (r.snapshots ?? []).forEach((now, i, all) => {
+      const before: Snapshot | undefined = all[i + 1];
+      if (!now.changed && !(now.present === false && before && before.present !== false)) return;
+      const list = found.get(now.name) ?? [];
+      if (!list.some((x) => x.r === r)) list.push({ r, now, before });
+      found.set(now.name, list);
+    });
+  return found;
+}
 
 let feed: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] | undefined;
 

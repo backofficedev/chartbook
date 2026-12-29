@@ -224,7 +224,7 @@ export function FilesPage() {
           ))}
         </Card>
       ) : (
-        <Nothing of={fileAssets} one="file set" />
+        <Nothing of={fileAssets} one="published file" />
       )}
     </>
   );

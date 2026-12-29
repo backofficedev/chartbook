@@ -34,7 +34,7 @@ export function TagLink({ tag }: { tag: string }) {
 
 export type Tone = "neutral" | "good" | "warn" | "bad" | "accent";
 
-export function Badge({ tone = "neutral", icon, children }: { tone?: Tone; icon?: ReactNode; children: ReactNode }) {
+export function Badge({ tone = "neutral", icon, title, children }: { tone?: Tone; icon?: ReactNode; title?: string; children: ReactNode }) {
   const tones = {
     neutral: "bg-surface-2 text-ink-2 border-line",
     good: "bg-good-soft text-good border-transparent",
@@ -43,7 +43,7 @@ export function Badge({ tone = "neutral", icon, children }: { tone?: Tone; icon?
     accent: "bg-accent-soft text-accent-ink border-transparent",
   };
   return (
-    <span className={cx("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11.5px] font-medium", tones[tone])}>
+    <span title={title} className={cx("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11.5px] font-medium", tones[tone])}>
       {icon}
       {children}
     </span>

@@ -37,8 +37,8 @@ test("the catalog's Activity names the assets that changed, and says a later sna
 test("a review's badge says what `chartbook audit` says: out of date, never historical", () => {
   assert.equal(reviewStatusLabel({ current: true, status: "fresh" }), "current");
   assert.equal(reviewStatusLabel({ current: false, status: "stale" }), "out of date");
-  assert.equal(reviewStatusLabel({ current: false, status: "unmatched" }), "unmatched");
-  assert.equal(reviewStatusLabel({ current: false, status: "unbuilt" }), "unbuilt");
+  assert.equal(reviewStatusLabel({ current: false, status: "unmatched" }), "not in this pipeline");
+  assert.equal(reviewStatusLabel({ current: false, status: "unbuilt" }), "not built");
   assert.equal(reviewStatusLabel({ current: false }), "out of date");
 });
 

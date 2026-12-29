@@ -17,7 +17,7 @@ when it is its pipeline's newest, or pinned by a pipeline of the catalog, or tag
 
 {% if p.groups %}
 <ul class="cb-versions">
-{% for g in p.groups %}<li>{{ version(g.head) }}{% if g.same %}<br>Nothing changed from {{ g.same|length }} earlier snapshot{% if g.same|length != 1 %}s{% endif %}: {% for v in g.same %}{{ version(v) }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</li>
+{% for g in p.groups %}<li>{{ version(g.head) }}{% if g.changed %}<br>{{ g.changed }}{% endif %}{% if g.same %}<br>Nothing changed from {{ g.same|length }} earlier snapshot{% if g.same|length != 1 %}s{% endif %}: {% for v in g.same %}{{ version(v) }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</li>
 {% endfor %}</ul>
 {% else %}
 No snapshot of it is in the store.

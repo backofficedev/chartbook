@@ -260,7 +260,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
           {tab.startsWith("page:") && <SitePage key={tab} p={p} page={tab.slice(5)} />}
           {tab === "snapshots" && (
             <>
-              <Snapshots snaps={p.snapshots} frames={byKind.get("Dataframe")} />
+              <Snapshots snaps={p.snapshots} of={p} />
               {gone.length > 0 && (
                 <section className="mt-10">
                   <SectionTitle>No longer made</SectionTitle>

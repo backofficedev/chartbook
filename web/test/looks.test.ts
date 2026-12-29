@@ -25,5 +25,8 @@ test("the data list keeps a size on one line and a name wide enough to read", ()
 
 test("a pipeline's card counts its notes and files too", () => {
   const home = source("pages/Home.tsx");
-  for (const kind of ["Note", "File"]) assert.ok(home.includes(`[count("${kind}"), `), kind);
+  assert.ok(home.includes('[count("Note"), '));
+  // a folder of twelve is "12 files", and one PDF "1 file": it said "1 file set" of both
+  assert.match(home, /r\.kind === "File" \? \(r\.file_count \?\? 1\)/);
+  for (const page of ["pages/Home.tsx", "pages/Lists.tsx", "pages/AssetPages.tsx"]) assert.doesNotMatch(source(page), /file set["”“.]|Spec hash|Content hash|Fingerprint|"Mnemonic"/, page);
 });
