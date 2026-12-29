@@ -520,6 +520,9 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const covBy = new Map<string, any>((r.coverage?.columns ?? []).map((c: any) => [c.name, c]));
   const docs: Record<string, string> | undefined = r.series_docs;
   const hasShape = cols.some((c) => own(r.sparks, c.name));
+  // With a column's shape and how far it is filled, its description has no room at the right: it was pushed out of
+  // sight, six words to a line. It is under the column's name then, as wide as the name's cell
+  const statsShown = hasShape || covBy.size > 0;
   const loc = r.location ?? { kind: "" };
 
   return (
@@ -661,7 +664,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                   {hasShape && <th className="px-3 py-3 font-medium">Shape</th>}
                   {covBy.size > 0 && <th className="px-3 py-3 font-medium">Filled</th>}
                   {covBy.size > 0 && <th className="px-3 py-3 font-medium">Last date with a value</th>}
-                  <th className="min-w-56 px-5 py-3 font-medium">Description</th>
+                  {!statsShown && <th className="min-w-56 px-5 py-3 font-medium">Description</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -669,11 +672,15 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                   const cv = covBy.get(c.name);
                   const meta = own(r.series_meta, c.name);
                   const spark = own(r.sparks, c.name);
+                  const described = own(docs, c.name) ?? meta?.description ?? "";
                   return (
                     <tr key={c.name} data-part-hit={c.name === activePart || undefined} className={cx("hover:bg-surface-2/60", c.name === activePart && "bg-accent-soft/40")}>
-                      <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">
-                        {c.name}
-                        {c.name === r.date_col && <span className="ml-2"><Badge tone="neutral">date index</Badge></span>}
+                      <td className={cx("px-5 py-2.5 text-ink", statsShown ? "w-full min-w-64" : "whitespace-nowrap font-mono text-[12.5px]")}>
+                        <span className={cx(statsShown && "whitespace-nowrap font-mono text-[12.5px]")}>
+                          {c.name}
+                          {c.name === r.date_col && <span className="ml-2"><Badge tone="neutral">date index</Badge></span>}
+                        </span>
+                        {statsShown && described && <span data-column-description="" className="mt-0.5 block max-w-2xl text-[12.5px] leading-snug text-ink-2">{described}</span>}
                       </td>
                       <td className="px-3 py-2.5">
                         <DtypeBadge t={shortDtype(c.dtype)} />
@@ -696,7 +703,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                         )}
                       </td>}
                       {covBy.size > 0 && <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDataDate(cv.last) : ""}</td>}
-                      <td className="px-5 py-2.5 text-ink-2">{own(docs, c.name) ?? meta?.description ?? ""}</td>
+                      {!statsShown && <td className="px-5 py-2.5 text-ink-2">{described}</td>}
                     </tr>
                   );
                 })}

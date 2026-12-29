@@ -287,6 +287,11 @@ FOUND = {
     "a note has no badge of reviews": ("own", "/p/acme--found/note/front", "() => !document.querySelector('main [data-review]')"),
     "a claim's review in the list of claims": ("catalog", "/claims", _reviewed("current", "main a")),
     "a table's review in the list of tables": ("own", "/tables", "() => document.querySelectorAll('main a [data-review=none]').length === 2"),
+    # a description beside statistics was past the window's edge, and its row five lines tall
+    "a column's description beside its statistics": ("own", "/p/acme--found/data/weekly?tab=columns", f"""() => {{
+        const said = [...document.querySelectorAll('main td, main td *')].filter((e) => e.innerText?.trim() === '{DESCRIBED}');
+        const whole = (e) => {{ const at = e.getBoundingClientRect(); return at.left >= 0 && at.right <= innerWidth; }};
+        return !!document.querySelector('main td svg') && said.length >= {len(LONG_COLUMNS)} && said.every(whole); }}"""),
     # a month alone read as where the chart's data ends
     "a chart card says what its date is": ("own", "/charts", "() => /Updated \\w{3} \\d{4}/.test(document.querySelector('main a[href$=\"/chart/pie\"]').innerText)"),
 }
