@@ -64,6 +64,7 @@ from chartbook.errors import (
     AssetNotDeclaredError,
     AssetNotPinnedError,
     DependencyNotDeclaredError,
+    ManifestNoFileError,
     ManifestNotFoundError,
     VersionNotFoundError,
 )
@@ -201,7 +202,7 @@ class TableBundleLocation(FileLocation):
         definition_path: ``definition.json`` in a pinned bundle; None locally.
         preview_path: A declared ``preview_path``, locally.
         entry: The manifest entry (locally) or the stored record.
-        spec_hash: The bundle's ``definition.json`` hash, when pinned.
+        spec_hash: The hash of the bundle's definition, its checked numbers left out, when pinned.
         key_cols: The CSV key columns, ``key_col`` given as a list of one.
     """
 
@@ -302,7 +303,7 @@ class ClaimLocation(Location):
         entry: Raw manifest entry (for local claims) or metadata dict.
         base_dir: Pipeline root directory (for local claims); None for store bundles.
         content_hash: Canonical bundle content hash when pinned from the store.
-        spec_hash: Canonical ``definition.json`` hash when known.
+        spec_hash: The hash of its definition, its checked numbers left out, when known.
         inside: Mapping of bundle relative paths to concrete files when pinned.
     """
 
@@ -512,11 +513,12 @@ def locate_in_catalog(catalog_manifest: dict, pipeline: str) -> str:
         try:
             return resolve_pipeline_ref(catalog_manifest.get("store_pipelines", []), pipeline)
         except KeyError:
-            from chartbook.snapshot import newest_unreadable
+            from chartbook.snapshot import newest_unreadable, not_read_yet
 
             wanted = "+".join(pipeline.strip().split("/")[-2:]).casefold()  # as its folder in a store is named
+            found, unreadable = catalog_manifest.get("_snapshots") or ((), ())
             of_it = [
-                why for path, why in newest_unreadable(*(catalog_manifest.get("_snapshots") or ((), ())))
+                why for path, why in newest_unreadable(found, [*unreadable, *not_read_yet(catalog_manifest["stores"])])
                 if path.parts[-4:-3] and wanted in (path.parts[-4].casefold(), path.parts[-4].casefold().rsplit("+", 1)[-1])
             ]
             if not of_it:
@@ -586,6 +588,26 @@ def resolve_catalog_path(catalog_path: Optional[Union[str, Path]] = None) -> Pat
     return path
 
 
+def _is_a_manifest(path: Path) -> bool:
+    """Whether a ``chartbook.toml`` is at *path*, looked at once; one that is there and is no file stops the search.
+
+    :raises ManifestNoFileError: If it is a folder, or a link that leads to no file.
+    """
+    from stat import S_ISDIR, S_ISREG
+
+    try:
+        mode = os.stat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return False  # none here, or a link to nothing: the usual case on the way up
+    except (OSError, ValueError):
+        if os.path.islink(path):
+            raise ManifestNoFileError(path, "a link that leads to no file") from None
+        return path.is_file()  # what cannot be looked at is passed or said as it was
+    if S_ISDIR(mode):
+        raise ManifestNoFileError(path, "a folder")
+    return S_ISREG(mode)
+
+
 def find_manifest_dir(*starts: Union[str, Path]) -> Path:
     """Find the directory of the enclosing ``chartbook.toml``.
 
@@ -597,11 +619,14 @@ def find_manifest_dir(*starts: Union[str, Path]) -> Path:
         Defaults to the current working directory.
     :returns: The absolute directory containing ``chartbook.toml``.
     :raises ManifestNotFoundError: If no starting point is enclosed by one.
+    :raises ManifestNoFileError: If a ``chartbook.toml`` on the way is a
+        folder, or a link that leads to no file: the place is a pipeline's,
+        and is not read as one outside any.
     """
     start_dirs = [Path(s).resolve() for s in starts] or [Path.cwd().resolve()]
     for start in start_dirs:
         for directory in (start, *start.parents):
-            if (directory / MANIFEST_NAME).is_file() or (directory / "catalog.toml").is_file():
+            if _is_a_manifest(directory / MANIFEST_NAME) or (directory / "catalog.toml").is_file():
                 return directory
     raise ManifestNotFoundError(start_dirs)
 
@@ -2472,7 +2497,7 @@ def resolve(
     try:
         if (in_pipeline or batch()) and catalog_path is None:
             candidate = get_default_catalog_path()
-            if candidate is None or not candidate.is_file():
+            if candidate is None or not jsonfile.is_file(candidate):
                 raise FileNotFoundError(candidate or "catalog.toml")
             catalog = candidate
         else:
@@ -2497,7 +2522,7 @@ def resolve(
 
     catalog_stores = listed["stores"] if listed is not None and catalog is not None and (catalog.parent / "catalog.toml").is_file() else None
     if catalog_stores is not None and not in_pipeline:
-        from chartbook import lock
+        from chartbook import lock, snapshot
         if why_not is not None:
             raise why_not from None
         # The same rule as a reference: a batch run outside any pipeline reads nothing
@@ -2515,6 +2540,8 @@ def resolve(
             # Another snapshot is the way only where there is none: two repositories claiming the ID are said in the catalog
             if any(taken.pipeline == key for taken in found):
                 raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {_outside_a_pipeline(why, key, catalog)}.")
+            if isinstance(why, snapshot.CannotTell):
+                raise AssetNotPinnedError(str(asset), "no_snapshot", and_also(f"{asset}: {why}"))
             raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {why}. Run `chartbook snapshot` in its pipeline.")
         if asset.local_name not in newest.assets:
             raise KeyError(f"Dataframe {asset.name!r} not found in pipeline {key!r} in its newest snapshot. Available assets: {', '.join(sorted(newest.assets))}")
@@ -2774,7 +2801,7 @@ def _catalog_notes() -> tuple[dict, Optional[Path]]:
 
     try:
         catalog = get_default_catalog_path()
-        if catalog is None or not Path(catalog).is_file():
+        if catalog is None or not jsonfile.is_file(catalog):
             return {}, None
         from chartbook import tomlfile
 
@@ -2850,7 +2877,7 @@ def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = Non
         if not ending:
             from chartbook.snapshot import unreadable_newer
 
-            unread = unreadable_newer(store, pipeline_id)
+            unread = unreadable_newer(store, pipeline_id, passes=True)
             if unread:
                 return None, unread, None, True
             other = close_to(ids, pipeline_id)

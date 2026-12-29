@@ -11,6 +11,7 @@ $ chartbook ls dataframes --json
   "ok": true,
   "result": {
     "catalog": "/home/ana/.chartbook/catalog.toml",
+    "pipeline": null,
     "dataframes": [
       {
         "id": "acme/rates:dataframe/returns",
@@ -22,6 +23,7 @@ $ chartbook ls dataframes --json
         "made_at": "2026-01-05T12:00:00Z",
         "store": "default",
         "content_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "folder": null,
         "row_count": 2500,
         "columns": [
           {
@@ -79,7 +81,7 @@ A command that was killed, or whose reader or disk could not take the answer, le
 A check that finds something wrong did what you asked: `ok` is false, and there is a `result`, which says what it found. Most have `passed`:
 
 ```bash
-chartbook audit --check --json | jq '.result | {passed, violations}'
+chartbook audit --json | jq '.result | {passed, violations}'
 ```
 
 A new version may add a key, a `code` or a word of `status`: take one you do not know as you would take `failed`. `schema` changes where one goes, or means something else.
@@ -183,17 +185,17 @@ answer["result"]["path"]
 | Command | Keys of `result` |
 |---|---|
 | `chartbook add` | `pipeline`, `dependency`, `path`, `pins` {pins} |
-| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check} |
-| `chartbook audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
+| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `outputs_check`? {outputs_check}, `reviews_out_of_date` [reviews] |
+| `chartbook audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count`, `pipeline`? |
 | `chartbook catalog build` | `catalog`, `site`, `url`, `gc`? {gc} |
 | `chartbook catalog disable` | `catalog`, `pipeline`, `disabled`, `changed` |
 | `chartbook catalog enable` | `catalog`, `pipeline`, `disabled`, `changed` |
 | `chartbook catalog init` | `catalog`, `made` |
 | `chartbook catalog migrate` | `catalog`, `without_snapshot` [unmoved] |
 | `chartbook catalog open` | `catalog`, `site`, `url`, `opened`, `up_to_date`? |
-| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check} |
-| `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
-| `chartbook claims check-tex` | `passed`, `citations` [citation], `appendices` |
+| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `outputs_check`? {outputs_check}, `reviews_out_of_date` [reviews] |
+| `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count`, `pipeline`? |
+| `chartbook claims check-tex` | `passed`, `citation_count`, `citations` [citation], `tex_files`, `appendices` |
 | `chartbook claims get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
 | `chartbook claims show` | `id`, `kind`, `pipeline`?, `name`?, `description`?, `body`?, `data_format`?, `path`?, `spec_hash`?, `content_hash`?, `depends_on`, `tags`, `verified_by`?, `values`?, `table`? |
 | `chartbook claims write` | `id`, `path`, `changed` |
@@ -219,18 +221,23 @@ answer["result"]["path"]
 | `chartbook lock outputs` | `lockfile`, `written`, `deleted`, `up_to_date`, `outputs` [output], `pending` [output], `skipped_sources`, `requires_chartbook`? |
 | `chartbook lock outputs --check` | `lockfile`, `passed`, `inputs_check`? {inputs_check}, `outputs_check`? {outputs_check} |
 | `chartbook ls` | `catalog`?, `pipelines` [listed_asset], `dataframes` [listed_asset], `charts` [listed_asset], `tables` [listed_asset], `notebooks` [listed_asset], `notes` [listed_asset], `models` [listed_asset], `files` [listed_asset], `claims` [listed_asset] |
-| `chartbook ls charts` | `catalog`?, `charts` [listed_asset] |
-| `chartbook ls claims` | `pipeline`, `claims` [declared_claim] |
-| `chartbook ls dataframes` | `catalog`?, `dataframes` [listed_dataframe] |
+| `chartbook ls charts` | `catalog`?, `pipeline`?, `charts` [listed_asset] |
+| `chartbook ls claims` | `catalog`?, `pipeline`?, `claims` [listed_asset] |
+| `chartbook ls dataframes` | `catalog`?, `pipeline`?, `dataframes` [listed_dataframe] |
+| `chartbook ls files` | `catalog`?, `pipeline`?, `files` [listed_asset] |
+| `chartbook ls models` | `catalog`?, `pipeline`?, `models` [listed_asset] |
+| `chartbook ls notebooks` | `catalog`?, `pipeline`?, `notebooks` [listed_asset] |
+| `chartbook ls notes` | `catalog`?, `pipeline`?, `notes` [listed_asset] |
 | `chartbook ls pipelines` | `catalog`?, `pipelines` [listed_asset] |
 | `chartbook ls stores` | `catalog`?, `stores` [store] |
-| `chartbook ls tables` | `pipeline`, `tables` [declared_table] |
+| `chartbook ls tables` | `catalog`?, `pipeline`?, `tables` [listed_asset] |
 | `chartbook ls versions` | `catalog`?, `snapshots` [snapshot] |
 | `chartbook path` | `path`?, `paths`? |
 | `chartbook publish` | `pipeline`, `path`, `file_count`, `asset_ids`, `not_staged`, `reviews_not_staged`, `dead_links` [dead_link] |
 | `chartbook push` | always an `error` |
 | `chartbook restore` | `restored` [restored_asset], `not_restored` [about_asset], `arriving` |
-| `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `path`, `changed` |
+| `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `scores_hash`?, `path`, `changed` |
+| `chartbook review ls` | `pipeline`, `assets` [review_state], `problems` [message] |
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
 | `chartbook search` | `query`, `match_count`, `results` [match], `by_kind`, `by_pipeline` |
@@ -266,12 +273,10 @@ answer["result"]["path"]
 | auditor | `auditor`, `passed`, `summary`?, `data`?, `findings` [finding] |
 | changed_asset | `id`, `kind`, `said`, `changes` [changed_field] |
 | changed_field | `field`, `before`?, `after`? |
-| citation | `macro`, `number`?, `file`, `line`, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
+| citation | `macro`, `number`?, `file`, `line`, `position`?, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `fault`?, `expected`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
 | column | `column`, `dtype` |
 | date_col_drift | `id`, `kind`, `in_cone`?, `lock_date_col`?, `manifest_date_col`? |
 | dead_link | `page`, `target` |
-| declared_claim | `id`, `kind`, `pipeline`?, `name`?, `description`?, `data_format`?, `spec_hash`?, `content_hash`?, `tags` |
-| declared_table | `id`, `kind`, `pipeline`?, `name`?, `description`?, `data_format`?, `spec_hash`?, `content_hash`?, `tags`, `tier`?, `key_cols` |
 | dependency | `dependency`, `linked`, `snapshot`? {snapshot} |
 | document | `name`, `message` |
 | finding | `id`?, `code`?, `severity`, `message`, `details`? |
@@ -279,7 +284,7 @@ answer["result"]["path"]
 | gc_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `size_bytes`, `message` |
 | gc_store | `store`, `url`?, `yours`, `message` |
 | held | `pipeline`, `snapshot_count` |
-| impacted_asset | `id`, `kind`, `via`?, `depth` |
+| impacted_asset | `id`, `kind`, `via`?, `depth`, `snapshot`? {snapshot} |
 | impacted_citation | `file`, `line`, `macro`, `cited`?, `id` |
 | index_asset | `id`, `kind` |
 | inputs_check | `passed`, `dependency_count`, `pin_count`, `problems` [lock_problem] |
@@ -288,13 +293,13 @@ answer["result"]["path"]
 | left_over | `store`, `size_bytes` |
 | license | `id`, `expiration`?, `expired`, `message` |
 | lineage | `label`?, `pipeline`?, `commit`?, `made_at`?, `checked`?, `status`, `seen`, `stands_in`, `tags`, `gaps`, `children` [lineage] |
-| listed_asset | `id`, `kind`, `pipeline`?, `name`?, `description`?, `commit`?, `made_at`?, `store`?, `content_hash`? |
-| listed_dataframe | `id`, `kind`, `pipeline`?, `name`?, `description`?, `commit`?, `made_at`?, `store`?, `content_hash`?, `row_count`?, `columns`? [column] |
+| listed_asset | `id`, `kind`, `pipeline`?, `name`?, `description`?, `commit`?, `made_at`?, `store`?, `content_hash`?, `folder`? |
+| listed_dataframe | `id`, `kind`, `pipeline`?, `name`?, `description`?, `commit`?, `made_at`?, `store`?, `content_hash`?, `folder`?, `row_count`?, `columns`? [column] |
 | listed_store | `store`, `url`, `reachable`, `message`? |
 | lock_problem | `status`?, `dependency`?, `id`?, `message`, `hint`? |
 | made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`? |
 | manifest | `path`, `changed`, `by_hand` |
-| manifest_problem | `file`, `section`?, `field`?, `message` |
+| manifest_problem | `file`, `line`?, `position`?, `section`?, `field`?, `message`, `fault`?, `ref`?, `cited`?, `expected`?, `stored_value`?, `stored_unit`? |
 | match | `id`, `kind`, `pipeline`?, `name`?, `description`?, `tags`, `snippet`?, `collection`?, `lead_id`?, `note_count`? |
 | message | `message` |
 | moment | `pipeline`, `commit`, `made_at` |
@@ -313,7 +318,8 @@ answer["result"]["path"]
 | pipeline_pins | `pipeline`, `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |
-| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `fields` |
+| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `scores_hash`?, `scores`?, `fields` |
+| review_state | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `value_review`, `definition_review` |
 | reviews | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced` |
 | shared_source | `id`, `shared_by` |
 | skill | `path`, `version`?, `changed`, `version_before`?, `paths`? |
@@ -386,8 +392,9 @@ answer["result"]["path"]
 | `children` | a list of objects | What it was made from |
 | `ci` | any JSON | The confidence interval |
 | `ci_folder` | a path | The checkout that is trusted because `CI` is set |
+| `citation_count` | a whole number | How many `\cbcheck` citations were read; with none, nothing was checked, and `warnings` says so |
 | `citations` | a list of objects | Each citation in the LaTeX files |
-| `cited` | text | The value as the citation writes it |
+| `cited` | text | The value as the text writes it, character for character: `4.26%`, `4.26\%`, `December 31, 2025` |
 | `claims` | a list of objects | The claims |
 | `clearable` | an object | What `chartbook store gc` would move to the trash; null where there is nothing, or it cannot be told |
 | `code` | text | The auditor's own code for the finding |
@@ -409,6 +416,7 @@ answer["result"]["path"]
 | `date_col_drift` | a list of objects | Dataframes whose `date_col` is not the lockfile's |
 | `dead_links` | a list of objects | Links in the staged pages that lead nowhere |
 | `declared_path` | text | Where the manifest says its file is |
+| `definition_review` | text | How the reviews of its definition stand: `current`, `out of date` or `none` |
 | `deleted` | true or false | Whether the lockfile was deleted, as nothing is left to lock |
 | `dependencies` | a list of objects | Each pipeline this one depends on, by its key in `[dependencies]` |
 | `dependency` | text | The key in `[dependencies]` |
@@ -433,15 +441,17 @@ answer["result"]["path"]
 | `everything` | true or false | Whether `CHARTBOOK_TRUST=all` is set, which trusts every folder |
 | `exhibit_count` | a whole number | How many charts and tables the file has |
 | `exit_code` | a whole number | The exit code of a verifier |
+| `expected` | text | What to write in place of `cited`: the stored value in the same unit, decimals and form; null where none would be right |
 | `expiration` | a day | The day the license ends |
 | `expired` | true or false | Whether that day has passed |
+| `fault` | text | What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, `link`, `key` or `load`; null for any other problem |
 | `field` | text | The key in the manifest or the index |
 | `fields` | any JSON | The fields the reviewer wrote |
 | `file` | a path | The file it is in |
 | `file_count` | a whole number | How many files there are |
 | `files` | a list of objects | The files that the manifests declare |
 | `findings` | a list of objects | What the auditor found |
-| `folder` | a path | A project's folder |
+| `folder` | a path | A project's folder; of an asset in a list, the folder whose `chartbook.toml` declares it, and null for one read from a snapshot |
 | `folders` | a list of objects | The folders that are trusted, each with the folders in it |
 | `forgotten` | a list of objects | The notes that are gone, or were to go |
 | `freed_bytes` | bytes | What moving all of it to the trash frees |
@@ -450,6 +460,7 @@ answer["result"]["path"]
 | `gc` | an object | The answer of `chartbook store gc`, where `--gc` ran it |
 | `git` | true or false | Whether it is a git repository with one commit |
 | `going` | a list of objects | The snapshots that go to the trash, or would |
+| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null |
 | `help` | text | The help, as a person reads it |
 | `hint` | text | What to do about it, a command to type on a line of its own; null where the message says it |
 | `holds` | a list of objects | The pipelines with a snapshot in the store |
@@ -472,7 +483,7 @@ answer["result"]["path"]
 | `label` | text | What a person calls it |
 | `last_used` | a day | The day the project was last run |
 | `lead_id` | text | The ID of the note a match in a collection is shown under |
-| `left_alone` | a list of objects | Pipelines of which nothing goes, as a file is missing |
+| `left_alone` | a list of objects | Pipelines of which nothing goes, as a file is missing, or a snapshot has no record yet |
 | `left_over` | a list of objects | Files in a store that no snapshot names |
 | `level` | text | `run`, `render`, or null for not trusted |
 | `licenses` | a list of objects | Licenses that end soon or have ended |
@@ -503,7 +514,7 @@ answer["result"]["path"]
 | `newest` | a time | When the newest snapshot was made |
 | `not_built` | a list of objects | What is declared and has no file yet |
 | `not_forgotten` | a list of objects | The notes that could not be removed |
-| `not_listed` | a list of objects | Records that this version of ChartBook cannot read |
+| `not_listed` | a list of objects | Records that this version of ChartBook cannot read, and folders of snapshots with no record yet |
 | `not_restored` | a list of objects | What could not be put back |
 | `not_staged` | a list of IDs | What is not in the folder, as its data is in a source and not in a file |
 | `note` | text | A remark on the value or the check |
@@ -511,6 +522,7 @@ answer["result"]["path"]
 | `notebooks` | a list of objects | The notebooks |
 | `notes` | a list of objects | The notes |
 | `number` | a whole number | The number of the `\cbcheck`, counted from 1; null for another command |
+| `numbers` | a list of objects | Each number cited in the pages or the paper that is not the stored one, as `chartbook run --check` gives it |
 | `object_count` | a whole number | How many objects the store holds, each a file or a folder by its hash |
 | `old` | text | The content hash it was pinned to before |
 | `old_catalog` | true or false | Whether it is a catalog of an earlier form, which `chartbook catalog migrate` reads |
@@ -534,10 +546,11 @@ answer["result"]["path"]
 | `person` | text | Whose the note is, by their email in git |
 | `pin_count` | a whole number | How many assets are pinned |
 | `pins` | an object | What was pinned, as `chartbook lock inputs` says it |
-| `pipeline` | text | The pipeline's ID |
-| `pipeline_count` | a whole number | How many pipelines there are |
+| `pipeline` | text | The pipeline's ID; in a list of one kind and of `audit --impact`, that of the project the command was typed in, and null outside one |
+| `pipeline_count` | a whole number | How many pipelines there are; of `audit --impact`, how many others of the catalog were looked at |
 | `pipeline_ids` | a list of texts | The pipelines with a snapshot in the store |
 | `pipelines` | a list of objects | The pipelines |
+| `position` | a whole number | Where on the line `cited` starts, counted from 1 in characters; null where the line does not have it as written |
 | `problems` | a list of objects | What is wrong |
 | `project` | text | The project, by its pipeline's ID |
 | `query` | text | What was searched for |
@@ -561,6 +574,7 @@ answer["result"]["path"]
 | `results` | a list of objects | The matches, the best first |
 | `review` | text | The review's ID |
 | `reviews_not_staged` | a list of IDs | What has reviews that are not in the folder |
+| `reviews_out_of_date` | a list of objects | Assets no audited claim or table rests on that have a review out of date and none current |
 | `root` | an object | The project, at the top of the lineage |
 | `routed` | a list of texts | The pipelines whose next snapshots the catalog sends to the store |
 | `row_count` | a whole number | How many rows the dataframe has; null where no snapshot says it |
@@ -570,9 +584,11 @@ answer["result"]["path"]
 | `said` | a list of texts | What changed, as a person is told it |
 | `same` | true or false | Whether the two are the same |
 | `scope` | text | What was reviewed: `definition`, `value` or `pipeline` |
+| `scores` | any JSON | A model's scores when it was reviewed, by name; null where the review does not list them |
+| `scores_hash` | text | The hash of a model's scores when it was reviewed; null for a review that has no record of them |
 | `script` | text | The name of the script, as `build` |
 | `se` | any JSON | The standard error |
-| `section` | text | The table in the manifest, as `dataframes.returns` |
+| `section` | text | The table in the manifest, as `dataframes.returns`; `tex` for a LaTeX file |
 | `seen` | true or false | Whether it stands elsewhere in the lineage with its children |
 | `set_by` | text | What names the store: `environment`, `user`, `system`, `default` or `catalog` |
 | `severity` | text | How serious it is: `error` or `warning` |
@@ -584,10 +600,10 @@ answer["result"]["path"]
 | `skill` | an object | The skill for Claude Code |
 | `skipped` | a list of objects | Pipelines whose script did not run, and why |
 | `skipped_sources` | a list of texts | What was not checked, as its data is in a source and not in a file |
-| `snapshot` | an object | The snapshot that is read; null where the working folder is, or there is none |
+| `snapshot` | an object | The snapshot that is read, or that it is known from; null where the working folder is, or there is none |
 | `snapshot_count` | a whole number | How many snapshots there are |
 | `snapshots` | a list of objects | The snapshots |
-| `snippet` | text | The words around the match |
+| `snippet` | text | The words around the match; or `column NAME`, `value KEY`, where it is the name of a dataset's column or the key of a claim's value |
 | `source` | text | The file the review is written in |
 | `source_unit` | text | The unit in the file with the values |
 | `source_value` | any JSON | The value in the file with the values, in `source_unit` |
@@ -613,6 +629,7 @@ answer["result"]["path"]
 | `template_commit` | text | The commit of the project template; null where it is not known |
 | `tex_check_count` | a whole number | How many times LaTeX files cite it |
 | `tex_errors` | a list of texts | The citations that are wrong |
+| `tex_files` | a list of paths | The LaTeX files that were read, those the paper reads in among them |
 | `text` | text | The documentation, in Markdown |
 | `tier` | any JSON | What the table is made of: 1 for a file to show, 2 for values, 3 for both |
 | `to_build` | a list of objects | Pipelines that have to be built and snapshotted before they can be pinned |
@@ -635,6 +652,7 @@ answer["result"]["path"]
 | `value` | any JSON | The value, in `unit` |
 | `value_count` | a whole number | How many values the file has |
 | `value_refreshed_since_review` | true or false | Whether its definition is reviewed and its value has changed since |
+| `value_review` | text | How the reviews of its numbers stand: `current`, `out of date` or `none` |
 | `values` | any JSON | The values, by their keys |
 | `verified_by` | any JSON | The verifiers the manifest names |
 | `verifiers` | a list of objects | What each verifier said |
@@ -644,7 +662,7 @@ answer["result"]["path"]
 | `via` | text | What leads to it |
 | `violations` | a list of objects | The rules in `[audit]` that are broken |
 | `warnings` | a list of texts | What is worth a look and is not wrong |
-| `why` | text | Why the review is not current |
+| `why` | text | Why the review is not current, where there is more to say than that it was changed |
 | `without_snapshot` | a list of objects | Pipelines of the old catalog with no snapshot in a store |
 | `written` | true or false | Whether the file was written |
 | `yours` | true or false | Whether the store is yours |

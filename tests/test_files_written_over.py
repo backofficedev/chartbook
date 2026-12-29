@@ -13,8 +13,10 @@ from chartbook.cli import main
 
 def test_an_appendix_that_is_a_link_is_written_where_the_link_leads(tmp_path):
     """A paper's folder links to the copy that Overleaf or Dropbox keeps: the link stayed, and its file is the one that is read."""
-    (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/paper"\nname = "Paper"\n', encoding="utf-8", newline="\n")
-    (tmp_path / "paper.tex").write_text("Nothing is cited.\n", encoding="utf-8", newline="\n")
+    manifest = '[project]\nid = "acme/paper"\nname = "Paper"\n[claims.growth]\nbody = "Growth was [2.5%](#latest)."\n[claims.growth.data]\nlatest = { value = 2.5, unit = "pct" }\n'
+    (tmp_path / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    # One citation: a paper that cites nothing is no pass, and no appendix is asked of it
+    (tmp_path / "paper.tex").write_text("Growth was \\cbcheck{2.5\\%}{claim/growth\\#latest}.\n", encoding="utf-8", newline="\n")
     kept, link = tmp_path / "synced.tex", tmp_path / "appendix.tex"
     kept.write_text("old\n", encoding="utf-8", newline="\n")
     try:

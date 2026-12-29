@@ -460,3 +460,33 @@ class TestAHomeFolderWrittenAsATilde:
         assert made.exit_code == 0, made.output
         assert (tmp_path / "public-site" / "rates" / "chartbook.toml").is_file()
         assert not (folder / "~").exists()
+
+
+class TestAPathThatIsEmpty:
+    """`chartbook export tex "$OUT"` with the variable not set read the empty name as the folder it was typed in."""
+
+    def test_every_path_the_tool_takes_refuses_it(self):
+        found = list(_paths_of(main))
+        assert len(found) > 40
+        taken = []
+        for command, name, kind in found:
+            for given in ("", " "):
+                try:
+                    kind.convert(given, None, None)
+                except click.BadParameter as refused:
+                    assert "it is empty" in refused.message
+                else:
+                    taken.append(f"chartbook {command}: {name} took {given!r}")
+        assert not taken, taken
+
+    def test_an_export_to_no_name_writes_nothing_and_says_so(self, tmp_path, monkeypatch):
+        folder = tmp_path / "rates"
+        folder.mkdir()
+        (folder / "chartbook.toml").write_text('[project]\nid = "acme/rates"\nname = "Rates"\n', encoding="utf-8", newline="\n")
+        monkeypatch.chdir(folder)
+        before = sorted(p.name for p in tmp_path.rglob("*"))
+        for words in (["export", "tex", ""], ["audit", "--project-dir", ""]):
+            said = CliRunner().invoke(main, words)
+            assert said.exit_code == 2 and "it is empty, and a path belongs here" in said.output, said.output
+            assert "Errno" not in said.output
+        assert sorted(p.name for p in tmp_path.rglob("*")) == before

@@ -318,19 +318,21 @@ def _an_earlier_one(value: str, source: str) -> str:
     command is the one to type. From 0.9 on, that command is of the
     tool's package, and with the client alone it would start the later one.
     """
-    from chartbook._installs import _from_here, has_tool, line_in, uv_project
+    from chartbook._installs import _started_by_path, has_tool, line_in, uv_project
     from chartbook._launcher import TOOL_PACKAGE, command_in
     from chartbook._surroundings import client_version
 
     package = "chartbook" if _is_before_the_tool(value) else TOOL_PACKAGE
     environment = str(_folder_of(source) / ".venv") if has_tool() else sys.prefix
     command = command_in(environment)
-    its_own = "uv run chartbook" if uv_project(environment) else _from_here(command)
+    its_own = "uv run chartbook" if uv_project(environment) else _started_by_path(command, environment, "chartbook")
+    # A path that no shell of Windows starts is given in words: "with my work\\.venv active, type: chartbook"
+    in_words = its_own.startswith("with ")
     there = client_version(environment, package)
     if there is not None and Path(command).is_file() and _admits(value, there):
-        return f"Its own environment has {there}. In place of chartbook, type: {its_own}"
+        return f"Its own environment has {there}. {f'W{its_own[1:]}' if in_words else f'In place of chartbook, type: {its_own}'}"
     if uv_project(environment) or Path(environment).is_dir():
-        return f"Install: {line_in(environment, package, version=value)}\nThen, in place of chartbook, type: {its_own}"
+        return f"Install: {line_in(environment, package, version=value)}\nThen, {its_own if in_words else f'in place of chartbook, type: {its_own}'}"
     return f'Activate the environment of that project, and install one there.\nInstall: pip install "{package}{value}"'
 
 
@@ -4429,7 +4431,7 @@ def _load_catalog_manifest(raw_manifest):
     from chartbook.snapshot import readable_snapshots
     notes = raw_manifest.get("pipelines", {})
     if not isinstance(notes, dict):
-        raise ValueError("[pipelines] must be a table of optional notes")
+        raise ValueError(f"{source}: [pipelines] must be a table of optional notes")
     for key, note in notes.items():
         try:
             validate_pipeline_id(key)

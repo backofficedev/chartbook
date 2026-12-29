@@ -72,6 +72,8 @@ In PowerShell on Windows, make it with `python -m venv .venv` and activate it wi
 
 ::::
 
+On Windows, other shells activate it with another line: Git Bash with `source .venv/Scripts/activate`, and cmd with `.venv\Scripts\activate.bat`. If PowerShell says that running scripts is disabled on this system, type `Set-ExecutionPolicy -Scope Process RemoteSigned` first, which holds for that window alone.
+
 Keep this environment active for the steps below. The last line is for this page's build script. `chartbook` there is a small package that lets a script read and place data by name. pandas, pyarrow (which pandas writes parquet with) and matplotlib are the script's own choice, at any version you like.
 
 To have everything in one environment instead, install `chartbook-cli` there in place of `chartbook`.

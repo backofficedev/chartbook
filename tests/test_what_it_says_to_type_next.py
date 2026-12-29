@@ -50,7 +50,7 @@ class TestFromAnotherFolder:
         assert self._named(computer, "link acme/lone {here}/lone") == ["chartbook add acme/lone"]
 
     def test_a_review_of_what_is_not_pinned(self, computer):
-        assert self._named(computer, "review add acme/lone:dataframe/few") == ["chartbook lock inputs"]
+        assert self._named(computer, "review add acme/lone:dataframe/few --verdict approved") == ["chartbook lock inputs"]
 
     def test_a_pipeline_that_is_not_declared(self, computer):
         manifest = computer.study / "chartbook.toml"
@@ -62,7 +62,7 @@ class TestFromAnotherFolder:
 class TestItIsTrue:
     def test_a_review_of_a_pipeline_says_the_commit_it_is_at(self, computer):
         pinned = re.search(r"acme/up at (\w{7})", _typed(computer, "lineage"))[1]
-        assert f"Added a review of all of acme/up, at {pinned}: " in _typed(computer, "review add acme/up")
+        assert f"Added a review of all of acme/up, at commit {pinned}: " in _typed(computer, "review add acme/up --verdict approved")
 
     def test_a_lockfile_that_is_gone_is_to_be_committed_when_it_is_made_again(self, computer):
         (computer.study / "chartbook.lock").unlink()
@@ -91,9 +91,14 @@ class TestItIsTrue:
 
     @staticmethod
     def _nothing_yet_is_not_said(computer) -> None:
-        for args in ("ls", "ls pipelines", "ls dataframes", "ls versions"):
+        for args in ("ls", "ls pipelines", "ls versions"):
             said = _typed(computer, args)
             assert " in what could be read of your stores.\n" in said and "Warning: " in said and " yet." not in said, said
+        # A kind's list has this folder's own, which no store holds: beside them the warning; and with none of its own, the same words as the rest
+        said = _typed(computer, "ls dataframes")
+        assert said.endswith("   this folder\n") and "Warning: " in said and " yet." not in said and " the catalog" not in said, said
+        said = _typed(computer, "ls charts", where="up")
+        assert "No charts in acme/up (this folder) or in what could be read of your stores.\n" in said and "Warning: " in said, said
 
     def test_a_manifest_that_cannot_be_read_is_named_as_every_command_names_it(self, computer):
         (computer.study / "chartbook.toml").write_text("[project\n", encoding="utf-8")
@@ -210,8 +215,10 @@ class TestAPinNoStoreHas:
         assert len(problems) == 3 and all("\n  chartbook store add NAME FOLDER\n" in one["hint"] for one in problems)
 
     def test_an_audit_says_it_once_and_not_under_every_claim(self, away):
-        said = _typed(away, "audit")
-        assert said.count(self.LACKS) == 1 and said.count("it rests on pins that do not hold: see below") > 1
+        said = _typed(away, "audit", code=1)
+        # once, above the lines of the claims and tables, each of which says it in a few words
+        assert said.count(self.LACKS) == 1 and said.count("   the pins do not hold") > 1
+        assert said.index(self.LACKS) < said.index("   the pins do not hold")
         assert "\n  chartbook lock inputs --check\n" in said
 
     def test_a_lineage_names_the_command_that_says_what_to_do(self, away):

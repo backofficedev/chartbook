@@ -49,6 +49,7 @@ import tomli
 from click.testing import CliRunner
 
 from chartbook.cli import main
+from chartbook.refs import KIND_TABLES
 from chartbook.store import FolderStore
 from tests.fixtures import kept_out_of_home, remove_tree
 from tests.test_every_command_is_fast import STAND_IN
@@ -70,7 +71,7 @@ class Line(NamedTuple):
 #: Every command, by its path in the tree of commands. ``{here}`` is the folder that everything is in
 COMMANDS: dict[str, tuple[Line, ...]] = {
     "add": (Line("add acme/lone", "project default team"),),
-    "audit": (Line("audit"), Line("audit claim/slope"), Line("audit --json")),
+    "audit": (Line("audit"), Line("audit claim/slope"), Line("audit --json"), Line("audit --impact claim/slope")),
     "catalog build": (Line("catalog build", "home"),),
     "catalog disable": (Line("catalog disable acme/lone", "home"),),
     "catalog enable": (Line("catalog enable acme/off", "home"),),
@@ -101,18 +102,16 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "lock inputs": (Line("lock inputs", "project default team"), Line("lock inputs --update", "project default team"), Line("lock inputs --check")),
     "lock outputs": (Line("lock outputs", "lone", where="lone"), Line("lock outputs --update", "lone", where="lone"), Line("lock outputs --check")),
     "ls": (Line("ls"), Line("ls --json")),
-    "ls charts": (Line("ls charts"),),
-    "ls claims": (Line("ls claims"),),
-    "ls dataframes": (Line("ls dataframes"),),
+    **{f"ls {kind}": (Line(f"ls {kind}"),) for kind in KIND_TABLES.values()},
     "ls pipelines": (Line("ls pipelines"),),
     "ls stores": (Line("ls stores"),),
-    "ls tables": (Line("ls tables"),),
     "ls versions": (Line("ls versions"),),
     "path": (Line("path dataframe/copy"), Line("path acme/up:dataframe/returns")),
     "publish": (Line("publish", "project"),),
     "push": (Line("push", code=1),),
     "restore": (Line("restore", "lone", where="lone"),),
-    "review add": (Line("review add claim/slope", "project"),),
+    "review add": (Line("review add claim/slope --verdict approved", "project"),),
+    "review ls": (Line("review ls"), Line("review ls --json")),
     "run": (
         Line("run", "project default team"), Line("run --frozen", "project"), Line("run --remake", "up", where="up"), Line("run --check"),
         Line("run", "up", where="up"),

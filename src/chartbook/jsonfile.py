@@ -48,6 +48,56 @@ _HALF = re.compile(r"\\u[dD][89a-fA-F]")
 RECORD_LIMIT = 512 * 1024 * 1024
 
 
+class NoFileError(ValueError):
+    """Raised when something that is no file is where a file of ChartBook's own belongs: a folder, a link that leads to no file.
+
+    Attributes:
+        path: The place.
+        said: What is there, as the rest of a sentence about the place: ``is a folder, and a file belongs there``.
+        seen: Whether the place could be looked at: False where the folder it is in lets nobody in.
+    """
+
+    def __init__(self, path, said: str, role: str = "", seen: bool = True):
+        self.path = path
+        self.said = said
+        self.seen = seen
+        super().__init__(f"{path}{f', {role},' if role else ''} {said}.")
+
+
+def is_file(path, role: str = "") -> bool:
+    """Whether a file of ChartBook's own is at *path*: the one place that decides that one is not there.
+
+    A file that is not there is the ordinary state of a computer that has
+    not written it yet, and is no fault. Something else in its place is
+    one: a folder, a link that leads to no file or to itself, a pipe, a
+    place that may not be looked at. Taken for "not there", each made a
+    command answer as if nothing had ever been set or stored, without a
+    word (``tests/test_every_command_with_a_broken_file.py``).
+
+    One look at the path itself, so a file that is whole and one that is
+    not there cost what asking ``os.path.isfile`` cost. A link is followed.
+
+    :param role: What the file is, for the message: ``the catalog``.
+    :raises NoFileError: If something else is there; the message names the place and says what is there.
+    """
+    try:
+        mode = os.lstat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):  # not there, or under a file where a folder would be
+        return False
+    except OSError as error:
+        raise NoFileError(path, f"cannot be looked at: {error.strerror or error}", role, seen=False) from None
+    except ValueError:  # a name that no path can be
+        return False
+    if stat.S_ISLNK(mode):
+        try:
+            mode = os.stat(path).st_mode
+        except OSError:  # it leads nowhere, to itself, or where Windows does not follow it
+            raise NoFileError(path, "is a link that leads to no file", role) from None
+    if stat.S_ISREG(mode):
+        return True
+    raise NoFileError(path, f"is {'a folder' if stat.S_ISDIR(mode) else 'a pipe or a device'}, and a file belongs there", role)
+
+
 def regular(path, flags: int, limit: Optional[int] = None) -> int:
     """The ``opener`` of an ``open()`` that reads a regular file and nothing else: a pipe is not waited on, a device not read.
 

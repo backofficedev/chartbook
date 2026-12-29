@@ -310,7 +310,7 @@ def staleness(
                 continue
             if ref.kind == "claim":
                 try:
-                    _, content = hashing.hash_claim(dep_entry, directory)
+                    _, content = hashing.hash_claim(dep_entry, directory, reviewed=False)
                 except OSError:
                     continue
                 if content is not None:

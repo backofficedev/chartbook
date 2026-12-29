@@ -244,11 +244,13 @@ normalized; leading `+` is accepted; leading `~` or `≈` is permitted only with
 
 - **Default rule (no `?tol=`):**
   Let $\epsilon = \frac{1}{2} \cdot 10^{-d}$. Using exact `Decimal` arithmetic:
-  - Strictly inside: $|v_{\text{written}} - v_{\text{expected}}| < \epsilon \implies$ **PASS**.
-  - Exact halfway tie ($|v_{\text{written}} - v_{\text{expected}}| = \epsilon$): **PASS** if
-    $v_{\text{written}}$ matches *either* `ROUND_HALF_UP` (away from zero) *or* `ROUND_HALF_EVEN`
-    (banker's rounding) of $v_{\text{expected}}$ to $d$ decimals. This prevents spurious failures
-    between Python's `round()` (half-to-even) and Excel/LaTeX/human half-up rounding!
+  - Inside, or exactly half way: $|v_{\text{written}} - v_{\text{expected}}| \le \epsilon \implies$ **PASS**.
+    At an exact half either neighbour passes, since each is one that a program prints: `2.675` is
+    `2.68` by hand, in Excel and by `ROUND_HALF_UP`, and `2.67` from Python's `round()` and
+    `f"{x:.2f}"`, from R, Stata and C, which round the binary number that is a hair under it.
+    (Until 0.9.0 only the half-up and the half-to-even neighbour passed, which refused what Python
+    prints of `2.675` and of `0.155`.) A written zero never gains a minus (`-0.0` is
+    refused for `0.03`) and may drop one (`0.0` and `-0.0` both pass for `-0.04`).
   - Outside: **FAIL**, printing stored value, stored unit, converted value, written value, and exact
     difference.
 - **Explicit tolerance (`?tol=<t>`):**

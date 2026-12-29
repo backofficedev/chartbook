@@ -48,6 +48,15 @@ RENDERED_KINDS = ("Chart", "Notebook")
 #: Kinds whose records carry their values (``values``, ``table``): a change is said value by value and cell by cell.
 VALUED_KINDS = ("Claim", "Table")
 
+
+def _words_changed(before, after) -> bool:
+    """Whether a claim's body differs in more than its checked numbers, which are typed again when its values change."""
+    from chartbook import crosslinks
+
+    if not (isinstance(before, str) and isinstance(after, str)):
+        return True
+    return crosslinks.without_checked_text(before, owner_claim="claim") != crosslinks.without_checked_text(after, owner_claim="claim")
+
 #: Fields that are worked out, not declared, with the words for a change in each.
 COMPUTED_WORDS = {
     "docs": "write-up changed",
@@ -112,7 +121,7 @@ class Change:
                 said.append("rendered differently")  # a display-only table: its file is a rendering
             elif values_changed or (content_changed and not spec_changed):
                 said.append(f"{noun} values changed")
-            if "body" in self.fields:
+            if "body" in self.fields and _words_changed(*self.fields["body"]):
                 said.append("claim prose changed")
             if "provenance" in self.fields:
                 said.append("provenance changed")
@@ -198,6 +207,7 @@ class Change:
                 else:
                     said.append("review became historical")
                 handled |= {"current", "status"}
+            handled |= {"why", "hashed_before"}  # what `status` says, in words
         rest = sorted(name for name in self.fields if name not in handled)
         if rest:
             said.append("declared differently: " + ", ".join(rest))
@@ -327,6 +337,11 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
         back = False
         if snapshots and key[0] == "Model":
             a, b, back = _of_two_snapshots(a, b)
+        if key[0] in VALUED_KINDS and isinstance(a.get("content_hash"), str) and a.get("content_hash") == b.get("content_hash"):
+            # Its files are the same, and its definition as it is written is one of them: a spec_hash that differs
+            # is worked out otherwise by the ChartBook that made the later one (0.9.0 leaves the checked numbers
+            # out of it), and nothing of the claim or table changed
+            a, b = {**a, "spec_hash": None}, {**b, "spec_hash": None}
         if a == b:
             continue
         fields = {

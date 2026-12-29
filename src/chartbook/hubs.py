@@ -365,12 +365,12 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 value = hub.get(field)
                 if value is not None:
                     hub[field] = {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(value, dict) else {}
-            aliases = {d.get("key", d["id"]): d["id"] for d in pipeline.get("dependencies", [])}
-            def canonical(value):
-                owner, separator, local = value.rpartition(":")
-                return aliases.get(owner, owner) + separator + local if separator else value  # noqa: B023 - called in this turn of the loop
+            canonical = named_in_a_catalog(pipeline.get("dependencies", []))
             hub["inputs"] = [canonical(v) for v in (hub.get("inputs") or [])]
             hub["pinned_inputs"] = {canonical(k): v for k, v in (hub.get("pinned_inputs") or {}).items()}
+            if hub.get("links_out"):
+                # A link is written by the dependency's key too (`cb:r:claim/band#low`): the part after # is not of the name
+                hub["links_out"] = [canonical(whole) + mark + part for whole, mark, part in (v.partition("#") for v in hub["links_out"])]
             hub.pop("trained_from", None)  # computed from verified snapshot identities below
             records.append(hub)
 
@@ -426,6 +426,11 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             seen_definition = raw_rec.get("spec_hash") or raw_rec.get("definition_hash")
             if scope == "value" and isinstance(seen_definition, str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", seen_definition):
                 review["spec_hash"] = seen_definition
+            # The scores a review of a model was given for: judged anew with the hub's own, below
+            if scope == "value" and isinstance(raw_rec.get("scores_hash"), str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", raw_rec["scores_hash"]):
+                review["scores_hash"] = raw_rec["scores_hash"]
+                if isinstance(raw_rec.get("scores"), dict):
+                    review["scores"] = kept_for_a_page({"metrics": raw_rec["scores"]}, depth=-1)["metrics"]
             records.append(review)
     result = []
     for entry in stores.entries:
@@ -443,6 +448,29 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                        "reachable": entry.reachable, "pipelines": counts, "routing": list(entry.pipelines),
                        "newest": held[-1].made_at if held else None, "unreadable": len(unreadable)})
     return result
+
+
+def named_in_a_catalog(dependencies):
+    """How a catalog names an asset that a pipeline's index names: by the dependency's ID, where the index has its key in ``[dependencies]``.
+
+    A pipeline's index writes what an asset is made from as its lockfile
+    does, ``KEY:KIND/NAME``; a catalog's pages, and the lines of its
+    lineage, are by the ID. The catalog's site and ``chartbook audit
+    --impact`` both read a snapshot's ``inputs`` through this.
+
+    :param dependencies: The ``dependencies`` of the pipeline's own record in its index.
+    :returns: A function of one reference, which leaves a pipeline's own (``KIND/NAME`` with no owner) as it is.
+    """
+    aliases = {
+        d.get("key", d["id"]): d["id"] for d in (dependencies if isinstance(dependencies, list) else ())
+        if isinstance(d, dict) and isinstance(d.get("id"), str) and isinstance(d.get("key", d["id"]), str)
+    }
+
+    def canonical(value):
+        owner, separator, local = value.rpartition(":")
+        return aliases.get(owner, owner) + separator + local if separator else value
+
+    return canonical
 
 
 def _own_records(taken) -> list:

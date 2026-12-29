@@ -21,6 +21,8 @@ from urllib.parse import parse_qsl, urlsplit, urlunsplit
 from chartbook import jsonfile
 from chartbook._launcher import TOOL_PACKAGE, _same_folder, has_tool, tool_places
 
+_WINDOWS = sys.platform == "win32"
+
 #: The extras that both packages have, or the tool alone: what a tool installed as `chartbook` may have had
 _TOOL_EXTRAS = frozenset({"s3", "databricks", "sphinx", "mkdocs"})
 
@@ -118,8 +120,19 @@ def _with(one: dict) -> str:
     return f"--with {_as_typed(name + one.get('specifier', ''))}"
 
 
-def _as_typed(requirement: str) -> str:
-    """A requirement as a shell takes it whole: double quotes do in every one."""
+def _as_typed(requirement: str, windows: bool = _WINDOWS) -> str:
+    """A requirement, or a path, as a shell takes it whole: double quotes do in every one.
+
+    One with a backslash is always in them on Windows: Git Bash takes a bare
+    one for an escape, and ``--project C:\\work\\one`` reached uv as
+    ``C:workone``, which it passed over, to change the project it stood in.
+    """
+    if windows and "\\" in requirement:
+        try:
+            from chartbook.missing import _quoted
+        except ImportError:  # a tool that has lost packages says how to put it in again
+            return f'"{requirement}"'
+        return _quoted(requirement, windows=True, batch=False)
     return requirement if re.fullmatch(r"[\w./\\:-]+", requirement) else f'"{requirement}"'
 
 
@@ -162,14 +175,20 @@ def line_in(
     project = uv_project(environment)
     if not project:
         return _pip_line(environment, _requirement(name, extras, version), "--reinstall" if again else "-U" if upgrade else "")
-    there = "" if _is_within(os.getcwd(), project) else f"--project {_as_typed(project)} "
+    there, where = "" if _is_within(os.getcwd(), project) else f"--project {_as_typed(project)} ", ""
+    if there and _WINDOWS:
+        from chartbook.missing import NOT_TEXT
+
+        if NOT_TEXT in there:
+            # An earlier uv passes over a project that is not there, and changes the one it is typed in: no command is given
+            there, where = "", f"in {project}, type: "
     if again:
-        return f"uv sync {there}--reinstall-package {name}"
+        return f"{where}uv sync {there}--reinstall-package {name}"
     if upgrade and not version:
         from chartbook.__about__ import __version__
 
         version = f">={to}" if to else f">{__version__}"
-    return f"uv add {there}{_kept_in(project, name)}{_requirement(name, extras, version)}"
+    return f"{where}uv add {there}{_kept_in(project, name)}{_requirement(name, extras, version)}"
 
 
 def uv_project(environment: str) -> str:
@@ -218,17 +237,49 @@ def _pip_line(environment: str, wanted: str, how: str = "") -> str:
     ``pip`` alone only where the first one that the shell finds is that
     environment's: the tool may be in conda's base and a project's own
     environment active. What a build has on its ``PATH`` is not what the
-    person's shell has, so there the environment is named too.
+    person's shell has, so there the environment is named too. On Windows
+    that is by uv's own option where there is a uv, whoever made the
+    environment: its shells take a quoted folder, and not all of them the
+    path of a program (:func:`_started_by_path`).
     """
     how = f"{how} " if how else ""
-    if _made_by_uv(environment) and _uv_is_here():
-        there = "" if _is_active(environment) else f"--python {_from_here(environment)} "
-        return f"uv pip install {there}{how}{wanted}"
-    how = how.replace("--reinstall", "--force-reinstall")
     python = _python_in(environment)
-    pip = "pip" if not python or _its_pip_is_first(environment) else f"{_from_here(python)} -m pip"
+    its_own = not python or _its_pip_is_first(environment)
     anyway = "--break-system-packages " if _is_the_systems(environment) else ""
-    return f"{pip} install {anyway}{how}{wanted}"
+    if _uv_is_here() and (_made_by_uv(environment) or _WINDOWS and not its_own):
+        there = "" if _is_active(environment) else f"--python {_from_here(environment)} "
+        if there and _WINDOWS:
+            from chartbook.missing import NOT_TEXT
+
+            if NOT_TEXT in there:
+                return _while_active(environment, f"uv pip install {anyway}{how}{wanted}")
+        return f"uv pip install {there}{anyway}{how}{wanted}"
+    rest = f"install {anyway}{how.replace('--reinstall', '--force-reinstall')}{wanted}"
+    return f"pip {rest}" if its_own else _started_by_path(python, environment, f"python -m pip {rest}")
+
+
+def _started_by_path(program: str, environment: str, line: str, windows: bool = _WINDOWS) -> str:
+    """A command that starts a program of an environment by its path, as it is typed from here.
+
+    On Windows no quotes will do for a program: PowerShell takes a path in
+    them for text, and Git Bash reads a bare backslash as an escape. Two
+    backslashes are one to each of its shells, ``cmd.exe`` too. A path that
+    has a space or a sign in it is no command in all three: what is said then
+    is :func:`_while_active`.
+
+    :param line: The command as it is typed where the environment is active, which begins with the program's name.
+    """
+    shown = _near(program)
+    if not windows:
+        return f"{_as_typed(shown, windows)}{line[len(line.split()[0]):]}"
+    if re.fullmatch(r"(?!\\\\)[\w.\\:~-]+", shown):
+        return shown.replace("\\", "\\\\") + line[len(line.split()[0]):]
+    return _while_active(environment, line)
+
+
+def _while_active(environment: str, line: str) -> str:
+    """What is said for a command that no spelling makes right in each shell of Windows, in words that run nothing if they are pasted."""
+    return f"with {_near(environment)} active, type: {line}"
 
 
 def _is_the_systems(environment: str) -> bool:
@@ -266,7 +317,9 @@ def _is_not_the_shells() -> bool:
 
 
 def _is_active(environment: str) -> bool:
-    active = os.environ.get("VIRTUAL_ENV", "")
+    from chartbook._surroundings import _named
+
+    active = _named(os.environ, "VIRTUAL_ENV")
     return bool(active) and not _is_not_the_shells() and _same_folder(active, environment)
 
 
@@ -280,10 +333,15 @@ def _is_within(folder: str, project: str) -> bool:
     return folder == project or folder.startswith(os.path.join(project, ""))
 
 
-def _from_here(path: str) -> str:
-    """A path as it is typed: from the folder the person is in, where it is within that."""
+def _near(path: str) -> str:
+    """A path from the folder the person is in, where it is within that; else in full."""
     path, here = os.path.abspath(path), os.getcwd()
-    return _as_typed(os.path.relpath(path, here) if _is_within(os.path.dirname(path), here) else path)
+    return os.path.relpath(path, here) if _is_within(os.path.dirname(path), here) else path
+
+
+def _from_here(path: str) -> str:
+    """:func:`_near`, as it is typed."""
+    return _as_typed(_near(path))
 
 
 def _only_a_floor(version: str) -> bool:
@@ -316,6 +374,11 @@ def lines_to_mend(environment: str) -> list:
     if _python_in(environment):
         return [line_in(environment, TOOL_PACKAGE, again=True)]  # the person's own, as conda's base
     return [f"uv tool install --reinstall {TOOL_PACKAGE}", f"pipx reinstall {TOOL_PACKAGE}"]
+
+
+def line_to_put_in_a_new_one(environment: str) -> str:
+    """The command that puts the tool in an environment of the person's own once they have made that again; empty for one that an installer makes again itself."""
+    return "" if installer(environment) or _installer_by_place(environment) or uv_project(environment) else line_in(environment, TOOL_PACKAGE)
 
 
 def _installer_by_place(environment: str) -> str:

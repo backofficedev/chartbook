@@ -20,7 +20,7 @@ from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 
-from chartbook import jsonfile
+from chartbook import jsonfile, units
 from chartbook.identity import match_pipeline_ref
 from chartbook.refs import AssetRef, parse_asset_ref
 
@@ -92,6 +92,13 @@ class ProseLink:
     is_local_shorthand: bool = False
     style: str = "inline"  # "inline" | "reference" | "autolink"
     error: Optional[str] = None
+    #: Where the label is in the Markdown it was read from (-1 for ``<cb:...>``, whose label is its address)
+    label_start: int = -1
+    label_end: int = -1
+    #: For ``[label]`` and ``[label][]``, whose label is also the name of their definition ``[label]: ...``:
+    #: where that name is in the definition (-1 for every other link)
+    id_start: int = -1
+    id_end: int = -1
 
 
 @dataclass(frozen=True)
@@ -345,6 +352,20 @@ def text_shown(label: str) -> str:
     return "".join(" " if tok.type.endswith("break") else tok.content for tok in tokens)
 
 
+#: A backslash before a sign of punctuation, which Markdown takes for the sign alone
+_ESCAPED_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
+
+
+def _as_markdown_reads(href: str) -> str:
+    r"""The address of a link as Markdown reads it: ``#ten\_year`` and ``\#ten_year`` are ``#ten_year``.
+
+    A backslash before a sign of punctuation is no part of an address, and
+    a page links where the address then leads. So it is read without them
+    here too: a link that a reader sees is one that the check holds.
+    """
+    return _ESCAPED_RE.sub(r"\1", href) if "\\" in href else href
+
+
 def _is_cb_or_local(href: str, owner_claim: Optional[str]) -> bool:
     raw = html.unescape(href).strip()
     if raw.startswith(CB_SCHEME):
@@ -356,6 +377,100 @@ def _is_cb_or_local(href: str, owner_claim: Optional[str]) -> bool:
 
 def _line_number(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
+
+
+#: Addresses of the web and of mail, which no pipeline is named as: ``mailto:claim/x`` is no reference
+_URL_SCHEMES = frozenset({"http", "https", "mailto", "ftp", "ftps", "sftp", "ssh", "git", "tel", "sms", "data", "javascript", "doi", "urn", "news", "irc"})
+#: A key of a claim written with no ``#``: ``year_ago``, ``ols/beta``, with or without ``?tol=``
+_BARE_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_\-]*(?:/[A-Za-z0-9_\-]+)*(?:\?[^\s]*)?")
+
+
+@dataclass(frozen=True)
+class NearLink:
+    """A Markdown link that is no ``cb:`` link, and whose address reads as one that was meant.
+
+    ``shape`` says how: ``"ref"`` is a reference with its kind and no
+    ``cb:`` (``claim/growth#latest``, ``rates:claim/curve#ten_year``);
+    ``"anchor"`` is ``#key`` outside a claim's body, where it is an anchor of
+    the page and no key; ``"word"`` is a bare word in a claim's body, where a
+    key takes ``#`` (``year_ago``). Whether it is a file that is there, a
+    heading of the page or a key of the claim is for the check to say.
+    """
+
+    label: str
+    raw_href: str
+    line: int
+    shape: str
+    style: str = "inline"
+
+
+def _shape_of_near_link(href: str, owner_claim: Optional[str]) -> Optional[str]:
+    raw = html.unescape(href).strip()
+    if not raw or raw.startswith(CB_SCHEME) or "://" in raw:
+        return None
+    if raw.startswith("#"):
+        return "anchor" if owner_claim is None and len(raw) > 1 else None
+    ref_text = raw.partition("?")[0]
+    if ref_text.partition(":")[0].lower() not in _URL_SCHEMES and "/" in ref_text:
+        try:
+            ref = parse_asset_ref(ref_text, require_kind=True)
+        except ValueError:
+            ref = None
+        # With its kind written: a bare `growth` is a dataframe to a reference, and a word to a reader
+        if ref is not None and re.match(rf"(?:[^:#]*:)?{re.escape(ref.kind)}/", ref_text):
+            return "ref"
+    if owner_claim is not None and _BARE_KEY_RE.fullmatch(raw):
+        return "word"
+    return None
+
+
+def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[NearLink]:
+    """The inline links of *markdown* that are no ``cb:`` links and read as if one was meant (:class:`NearLink`).
+
+    Read as :func:`extract_links` reads: nothing in a comment, in code or in
+    math, and only what a Markdown parser takes for a link.
+    """
+    if not markdown or "](" not in markdown:
+        return []
+    blanked = blank_non_prose(markdown)
+    found = []
+    for m in _INLINE_LINK_RE.finditer(blanked):
+        raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
+        shape = _shape_of_near_link(raw_href, owner_claim)
+        if shape is not None:
+            found.append((m, raw_href, shape))
+    if not found:
+        return []
+    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT))
+    links = []
+    for m, raw_href, shape in found:
+        if html.unescape(raw_href).strip() not in ast_hrefs and raw_href not in ast_hrefs:
+            continue
+        label = re.sub(r"\\([\[\]\\])", r"\1", markdown[m.start("label") : m.end("label")])
+        links.append(NearLink(label=label, raw_href=raw_href, line=_line_number(markdown, m.start()), shape=shape))
+    return links
+
+
+_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(?P<text>.*?)[ \t#]*$", re.M)
+_SETEXT_RE = re.compile(r"^(?P<text>[^\n]+)\n[ \t]{0,3}(?:=+|-+)[ \t]*$", re.M)
+_ANCHOR_RE = re.compile(r"""\b(?:id|name)\s*=\s*["']?(?P<a>[^"'\s>]+)|^\((?P<b>[^()\n]+)\)=[ \t]*$|\{#(?P<c>[^}\s]+)""", re.M)
+
+
+def _as_anchor(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def anchors_of(markdown: str) -> set[str]:
+    """What ``#name`` can lead to on a page: its headings, the targets and ids written in it. Each without case or punctuation."""
+    heads = [m.group("text") for m in _HEADING_RE.finditer(markdown)] + [m.group("text") for m in _SETEXT_RE.finditer(markdown)]
+    named = [m.group("a") or m.group("b") or m.group("c") for m in _ANCHOR_RE.finditer(markdown)]
+    return {_as_anchor(re.sub(r"\{#[^}]*\}", "", one)) for one in heads} | {_as_anchor(one) for one in named}
+
+
+def is_anchor(fragment: str, anchors: set[str]) -> bool:
+    """Whether ``#fragment`` is one of *anchors* (:func:`anchors_of`): ``#growth``, and ``#growth-1`` of a second heading of that name."""
+    name = unquote(fragment.lstrip("#").partition("?")[0])
+    return _as_anchor(name) in anchors or _as_anchor(re.sub(r"-\d+\Z", "", name)) in anchors
 
 
 def _ast_verified_hrefs(blanked: str) -> set[str]:
@@ -400,7 +515,7 @@ def extract_links(
 
     # 1. Inline links: [label](href)
     for m in _INLINE_LINK_RE.finditer(blanked):
-        raw_href = (m.group("angle") or m.group("bare") or "").strip()
+        raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
         if not _is_cb_or_local(raw_href, owner_claim):
             continue
         unescaped_href = html.unescape(raw_href).strip()
@@ -429,6 +544,8 @@ def extract_links(
                     href_end=m.end(href_group),
                     is_local_shorthand=is_local,
                     style="inline",
+                    label_start=m.start("label"),
+                    label_end=m.end("label"),
                 )
             )
         except CrosslinkError as err:
@@ -447,6 +564,8 @@ def extract_links(
                     is_local_shorthand=raw_href.startswith("#"),
                     style="inline",
                     error=str(err),
+                    label_start=m.start("label"),
+                    label_end=m.end("label"),
                 )
             )
 
@@ -504,14 +623,14 @@ def extract_links(
             )
 
     # 3. Reference-style definitions & uses: [label][id] + [id]: cb:...
-    ref_defs: dict[str, tuple[str, int, int, int]] = {}
+    ref_defs: dict[str, tuple[str, int, int, tuple[int, int]]] = {}
     for m in _REF_DEF_RE.finditer(blanked):
-        raw_href = (m.group("angle") or m.group("bare") or "").strip()
+        raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
         if not _is_cb_or_local(raw_href, owner_claim):
             continue
         href_group = "angle" if m.group("angle") is not None else "bare"
         key = m.group("id").strip().lower()
-        ref_defs.setdefault(key, (raw_href, m.start(href_group), m.end(href_group), _line_number(markdown, m.start())))
+        ref_defs.setdefault(key, (raw_href, m.start(href_group), m.end(href_group), m.span("id")))
 
     if ref_defs:
         for m in [*_REF_USE_RE.finditer(blanked), *_REF_SHORTCUT_RE.finditer(blanked)]:
@@ -520,8 +639,12 @@ def extract_links(
             ref_id = (given or label.strip()).lower()
             if ref_id not in ref_defs:
                 continue
-            raw_href, hs, he, _ = ref_defs[ref_id]
+            raw_href, hs, he, named_at = ref_defs[ref_id]
             line = _line_number(markdown, m.start())
+            # [label] and [label][] name their definition by their label: what is written there is the label again
+            spans = {"label_start": m.start("label"), "label_end": m.end("label")}
+            if not given:
+                spans.update(id_start=named_at[0], id_end=named_at[1])
             try:
                 parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
                 assert parsed is not None
@@ -540,6 +663,7 @@ def extract_links(
                         href_end=he,
                         is_local_shorthand=is_local,
                         style="reference",
+                        **spans,
                     )
                 )
             except CrosslinkError as err:
@@ -558,11 +682,56 @@ def extract_links(
                         is_local_shorthand=raw_href.startswith("#"),
                         style="reference",
                         error=str(err),
+                        **spans,
                     )
                 )
 
     links.sort(key=lambda item: (item.start, item.end))
     return links
+
+
+def names_a_value(link: ProseLink) -> bool:
+    """Whether *link* is to one value of a claim or a table: ``#key``, ``cb:claim/x#key``, ``cb:table/t#row/column``."""
+    return link.error is None and link.ref is not None and link.ref.kind in ("claim", "table") and link.ref.part is not None
+
+
+def is_its_own_label(link: ProseLink) -> bool:
+    """Whether *link* shows its address, as ``<cb:claim/fit#k10>`` does: the 10 in it is no value."""
+    return link.label.strip() == link.raw_href
+
+
+def label_is_checked(link: ProseLink) -> bool:
+    """Whether ``chartbook run --check`` holds what *link* shows to the stored value it names.
+
+    A link to one value whose text has a digit in it: a number, a date, a
+    name such as ``AR(1)``. That text is the value, as it was when it was
+    typed; the check refuses it when the stored value is another. Words
+    alone (``[the slope](#slope)``) are held to nothing.
+    """
+    return names_a_value(link) and not is_its_own_label(link) and units.held_to_the_value(units.parse_prose_value(text_shown(link.label)))
+
+
+def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) -> str:
+    """*markdown* with the text of each checked link left out: ``[4.26%](#ten_year)`` is ``[](#ten_year)``.
+
+    What a review of a definition covers (:func:`chartbook.hashing.definition_reviewed`):
+    the words and where each number comes from, never the number as it
+    was typed, which ``chartbook run --check`` holds to the stored value
+    (:func:`label_is_checked`) and which is typed again when the data is
+    refreshed. Every other link keeps its text, and so does everything
+    that is no link.
+    """
+    cuts: set[tuple[int, int]] = set()
+    for link in extract_links(markdown, owner_claim=owner_claim) if markdown else ():
+        if label_is_checked(link) and link.label_start >= 0:
+            cuts.add((link.label_start, link.label_end))
+            if link.id_start >= 0:
+                cuts.add((link.id_start, link.id_end))
+    kept, at = [], 0
+    for start, end in sorted(cuts):  # one inside another (a link in a label) is cut once
+        kept.append(markdown[at:max(at, start)])
+        at = max(at, end)
+    return "".join(kept) + markdown[at:]
 
 
 def _tracked_image(state, silent: bool) -> bool:

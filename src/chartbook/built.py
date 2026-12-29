@@ -617,6 +617,21 @@ def _forget_what_is_gone(but: Path, folder: Optional[str]) -> None:
                 pass
 
 
+def _in_the_notes_place(path: Path) -> str:
+    """What is where a folder's note belongs and is no note, for the refusal that finds none; empty where nothing is there.
+
+    A note that is cut short, or a folder in its place, reads as no note,
+    and so does a folder that was never built: the snapshot that is refused
+    for it says which, with the file.
+    """
+    try:
+        if not jsonfile.is_file(path):
+            return ""
+    except jsonfile.NoFileError as error:
+        return f"the note that a run leaves, {path}, {error.said}"
+    return f"the note that a run leaves, {path}, cannot be read as one, and the next run writes it anew"
+
+
 def read(directory: Union[str, Path]) -> Optional[dict]:
     """The note of a pipeline's folder, or None: under the folder's own name, or of the same folder reached by another."""
     note = _read(note_path(directory))
@@ -634,6 +649,20 @@ def read(directory: Union[str, Path]) -> Optional[dict]:
         except OSError:
             continue
     return None
+
+
+def left(directory: Union[str, Path]) -> Optional[dict]:
+    """What the last build of a pipeline's folder left, where it ended well on this machine: each built file by its path in the folder, with its size and its time of last change; None where no note says.
+
+    For telling a costly output that lost some of its files since
+    (:func:`chartbook.snapshot.files_gone`). A build that did not end, or
+    another machine's, says nothing of what is there now.
+    """
+    note = read(directory)
+    if note is None or note.get("state") != "built" or note.get("machine") != _machine():
+        return None
+    outputs = note.get("outputs")
+    return {name: said for name, said in outputs.items() if isinstance(said, dict)} if isinstance(outputs, dict) else None
 
 
 def building_now(path: Union[str, Path]) -> bool:
@@ -1143,7 +1172,7 @@ def check(directory: Union[str, Path], pipeline: str) -> bool:
         return False
     note = read(directory)
     if note is None:
-        raise NotHeld("none")
+        raise NotHeld("none", detail=_in_the_notes_place(note_path(directory)))
     if note.get("pipeline") != pipeline:
         raise NotHeld("another", detail=f"of {note.get('pipeline')}")
     if note.get("machine") != _machine():
@@ -1286,6 +1315,8 @@ def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
     if refusal.why == "not_committed":
         return [f"{pipeline} has no `build` script, and declares files that are not committed: {_named(refusal.outputs)}."]
     if refusal.why == "none":
+        if refusal.detail:
+            return [f"{pipeline}: whether `chartbook run` built it here cannot be told: {refusal.detail}."]
         return [f"{pipeline} has not been built by `chartbook run` here."]
     if refusal.why == "another":
         return [f"{pipeline} has not been built by `chartbook run` here: the note of a build of this folder is {refusal.detail}."]

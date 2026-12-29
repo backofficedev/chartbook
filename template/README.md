@@ -189,7 +189,9 @@ cruft link https://github.com/backofficedev/chartbook --directory template
 
 ```bash
 # Format code, sort imports, and fix linting issues
-uv run ruff format . && uv run ruff check --select I --fix . && uv run ruff check --fix .
+uv run ruff format .
+uv run ruff check --select I --fix .
+uv run ruff check --fix .
 ```
 
 ### Running Template Tests

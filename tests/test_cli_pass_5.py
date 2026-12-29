@@ -4,8 +4,11 @@
   user to was refused for the pin of what is no longer a dependency.
 """
 
+import os
+import subprocess
 import sys
 
+import pytest
 import tomli
 import tomli_w
 from click.testing import CliRunner
@@ -62,16 +65,75 @@ def test_an_add_of_a_pipeline_with_no_snapshot_names_the_pin_to_come_back_with(c
     assert "chartbook lock inputs" in after and "chartbook add" not in after
 
 
-def test_a_reader_that_stops_reading_is_no_error(consumer, monkeypatch):  # noqa: F811
-    from chartbook import cli
+@pytest.fixture
+def small(tmp_path, monkeypatch):
+    """A pipeline with one output, whose build says nothing."""
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    folder = tmp_path / "small"
+    folder.mkdir()
+    build = f'build = \'"{sys.executable}" build.py\'' if os.name == "nt" else f"build = '{sys.executable} build.py'"
+    (folder / "chartbook.toml").write_text(
+        f'[project]\nid = "acme/small"\nname = "Small"\n[scripts]\n{build}\n[dataframes.plain]\npath = "./plain.csv"\n', encoding="utf-8", newline="\n",
+    )
+    (folder / "build.py").write_text('open("plain.csv", "w").write("a,b\\n1,2\\n")\n', encoding="utf-8", newline="\n")
+    (folder / ".gitignore").write_text("plain.csv\n", encoding="utf-8", newline="\n")
+    _git(folder, "init", "--quiet")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "--quiet", "-m", "One")
+    return folder
 
-    def gone(*args, **kwargs):
-        raise BrokenPipeError(32, "Broken pipe")
 
-    monkeypatch.setattr(cli, "_reader_gone", lambda: (_ for _ in ()).throw(SystemExit(0)))
-    monkeypatch.setattr(cli.click, "echo", gone)
-    result = CliRunner().invoke(main, ["ls"])
-    assert result.exit_code == 0
+def _read_and_leave(folder, typed, lines, merged=False):
+    """The exit code of a command whose reader closes the pipe after some lines, and what it said on standard error."""
+    with subprocess.Popen(
+        [sys.executable, "-m", "chartbook._launcher", *typed], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merged else subprocess.PIPE,
+    ) as command:
+        for _ in range(lines):
+            command.stdout.readline()
+        command.stdout.close()
+        said = "" if merged else command.stderr.read().decode("utf-8", "replace")
+        return command.wait(), said
+
+
+@pytest.mark.parametrize("lines", [0, 1, 2])
+@pytest.mark.parametrize("merged", [False, True])
+def test_a_run_whose_reader_stops_reading_does_all_its_work(small, lines, merged):
+    """`chartbook run | head -1`: on Windows it stopped where it stood, with a traceback, and on any system it locked nothing."""
+    code, said = _read_and_leave(small, ["run"], lines, merged)
+    assert code == 0, said
+    assert "Errno" not in said and "Traceback" not in said
+    assert ("dataframe", "plain") in lock.read_lock(small / lock.LOCK_FILE).outputs
+
+
+@pytest.mark.parametrize("lines", [0, 1, 2])
+@pytest.mark.parametrize("merged", [False, True])
+def test_a_check_that_fails_fails_whoever_reads_it(small, lines, merged):
+    assert _read_and_leave(small, ["run"], 99)[0] == 0
+    (small / "plain.csv").write_text("a,b\n1,999\n", encoding="utf-8", newline="\n")
+    for typed in (["lock", "outputs", "--check"], ["run", "--check"]):
+        if typed[0] == "run":  # what it finds wrong is the manifest's
+            with open(small / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
+                manifest.write('[charts.none]\npath = "./none.html"\ndataframes = ["nobody"]\n')
+        code, said = _read_and_leave(small, typed, lines, merged)
+        assert code == 1, (typed, said)
+        assert "Errno" not in said and "Traceback" not in said
+
+
+def test_only_a_pipe_that_nobody_reads_is_written_to_no_more(tmp_path):
+    """A disk that is full, or a file that may not be written to, is still an error."""
+    import io
+
+    from chartbook import _launcher
+
+    read, write = os.pipe()
+    with io.FileIO(write, "w") as pipe, open(tmp_path / "x", "wb") as other:
+        guarded = _launcher._UntilItsReaderGoes(pipe)
+        assert guarded.write(b"one") == 3 and os.read(read, 9) == b"one"
+        for number in (22, 28):  # EINVAL, which Windows says of a closed pipe too, and ENOSPC
+            assert not _launcher._says_the_reader_is_gone(OSError(number, "x"), pipe.fileno())
+            assert not _launcher._says_the_reader_is_gone(OSError(number, "x"), other.fileno())
+        os.close(read)
+        assert guarded.write(b"two") == 3 and guarded.write(b"three") == 5
 
 
 def test_frozen_with_snapshot_or_upstream_is_a_usage_error(consumer):  # noqa: F811

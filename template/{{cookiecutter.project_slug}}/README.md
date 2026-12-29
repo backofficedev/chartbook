@@ -20,7 +20,8 @@ First, create a virtual environment and activate it:
 python3 -m venv .venv
 source .venv/bin/activate
 ```
-On Windows, the lines are `python -m venv .venv` and `.venv\Scripts\activate`.
+On Windows, the lines are `python -m venv .venv` and `.venv\Scripts\activate` (in Git Bash, `source .venv/Scripts/activate`).
+If PowerShell says that running scripts is disabled on this system, type `Set-ExecutionPolicy -Scope Process RemoteSigned` first, which holds for that window alone.
 
 Then install the dependencies:
 ```bash
@@ -125,9 +126,11 @@ This project uses [Ruff](https://docs.astral.sh/ruff/) for linting and formattin
 {{ run }}ruff format .
 ```
 
-Or sort the imports, fix what can be fixed, and format, in one line:
+Or format, sort the imports, and fix what can be fixed:
 ```bash
-{{ run }}ruff format . && {{ run }}ruff check --select I --fix . && {{ run }}ruff check --fix .
+{{ run }}ruff format .
+{{ run }}ruff check --select I --fix .
+{{ run }}ruff check --fix .
 ```
 
 - `ruff check --fix` applies safe auto-fixes for linting violations

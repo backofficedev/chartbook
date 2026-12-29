@@ -112,6 +112,7 @@ class TestAShallowClone:
 
     def test_where_the_store_has_none_it_is_said_and_built(self, clone, monkeypatch, tmp_path):
         monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "another"))
+        (tmp_path / "another").mkdir()
         told = _chartbook(clone, "run")
         assert told.exit_code == 0 and "This clone is shallow" in told.output and (clone / "ran.log").exists(), told.output
         assert "shallow" not in _chartbook(clone, "run").output

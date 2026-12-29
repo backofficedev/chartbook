@@ -118,7 +118,9 @@ def _fallback_to_keep(name: str, spec: dict, catalog: Path):
     fallback, _ = get_store_setting(ignore_env=True)
     if _same_store(fallback, spec["url"], catalog):
         return None
-    if store_kind(fallback) == "folder" and not (Path(fallback) / "store.json").is_file():
+    from chartbook.store import marker_there
+
+    if store_kind(fallback) == "folder" and not marker_there(fallback):
         return None  # nothing there to hide
     return fallback
 
@@ -169,7 +171,9 @@ def _edit_store(name, spec, path, said):
         raise ValueError(f"{path}: [stores] must be a table")
     if spec is None:
         if name not in tables:
-            raise ValueError(f"No store is named {name!r}. You have: {', '.join(tables) or 'none'}.")
+            if not tables:
+                raise ValueError(f"No store is named {name!r}. {path} lists no store.")
+            raise ValueError(f"No store is named {name!r}. You have: {', '.join(tables)}.")
         if said is not None and name == next(iter(tables)):
             said.append(name)  # the first store listed, which took every snapshot that no store is named for
         del tables[name]

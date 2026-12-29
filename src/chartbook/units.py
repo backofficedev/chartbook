@@ -632,6 +632,30 @@ class MatchResult:
     expected_display: Optional[str] = None
     #: What is worth saying of a match that holds, such as stars on a value whose p-value is past 0.10
     warnings: tuple[str, ...] = ()
+    #: What is wrong, in a word, where it does not hold (:data:`FAULTS`)
+    fault: Optional[str] = None
+    #: The label with the stored value in place of what it wrote, in the same unit, places and markup:
+    #: ``61 bps`` for a written ``79 bps``, ``March 31, 2026`` for ``December 31, 2025``. None where no
+    #: number put in its place would be right (a way of writing that is not read, a unit that does not convert)
+    expected_written: Optional[str] = None
+
+
+#: What can be wrong with a cited value, in a word each
+FAULTS = {
+    "value": "the number is not the stored one, to the places written",
+    "date": "the date is not the stored one",
+    "sign": "a zero is written with a minus for a value that is positive",
+    "text": "the text is not the stored text",
+    "type": "a number is written for what is not one, or a date for what is no date",
+    "unit": "the unit written does not convert from the stored one",
+    "missing_unit": "the stored value has no unit, and the text needs one to be checked",
+    "form": "the way the value is written is not one that is read",
+    "query": "the ?tol=, ?as= or ?scale= of the link is not one that can be used there",
+    "ref": "the reference is not one that names a value",
+    "link": "the address is no link to a value, though it reads as one: nothing is checked",
+    "key": "the claim has no such key, or the table no such row or column",
+    "load": "the claim or the table could not be read",
+}
 
 
 #: One significance or note mark as tables write it: stars, plus, daggers, section and paragraph signs, #
@@ -959,6 +983,15 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
     )
 
 
+def held_to_the_value(parsed: ParsedLabel) -> bool:
+    """Whether a link's text is held to the stored value it names: every text but words alone.
+
+    A number or a date is compared with the stored one; a text of digits
+    and letters (``AR(1)``, a CUSIP) must be the stored text itself.
+    """
+    return parsed.kind != "prose"
+
+
 def _coerce_stored_date(stored: Any) -> Optional[date]:
     """Coerce a stored TOML date, datetime, or ISO date string into a :class:`datetime.date`."""
     if isinstance(stored, datetime):
@@ -992,7 +1025,10 @@ def _coerce_stored_year_month(stored: Any) -> Optional[tuple[int, int]]:
 
 
 def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str) -> Decimal:
-    """Round an exact :class:`Fraction` to *decimals* places using *rounding* (exact, no float drift)."""
+    """Round an exact :class:`Fraction` to *decimals* places using *rounding* (exact, no float drift).
+
+    A negative value that rounds to zero is 0.0, with no minus: that is how it is offered to be written.
+    """
     scale = 10**decimals
     scaled = value * scale
     # Exact integer division + remainder against scaled = q + r/d (0 <= r < d)
@@ -1009,8 +1045,7 @@ def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str
         elif rounding == ROUND_HALF_EVEN:
             if q % 2 == 1:
                 q += 1
-    signed_q = -q if neg else q
-    return Decimal(signed_q).scaleb(-decimals)
+    return Decimal(-q if neg else q).scaleb(-decimals)  # an int has no -0, so a zero comes without a minus
 
 
 def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
@@ -1033,6 +1068,97 @@ def _text_written(label: str, *, latex: bool) -> str:
     return " ".join(text.split())
 
 
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+_SIGN_BEFORE_NUMBER = re.compile(r"(?:--?|[+\u2212])(?=[\s$\u20ac\u00a3\u00a5{}\\]*$)")
+_NUMBER_WRITTEN = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?|(?<![\d.])\.\d+")
+_NUMBER_WRITTEN_TEX = re.compile(r"\d+(?:(?:,|\{,\}|\\[,;:!])\d{3})*(?:\.\d+)?|(?<![\d.])\.\d+")
+_TEX_OPTIONS = re.compile(r"\\(?:num|tablenum)\s*\[[^\]]*\]")
+
+
+def _number_as_written(label: str, value: Decimal, decimals: int, *, latex: bool) -> Optional[str]:
+    """*label* with *value* in place of its number: the same places, digit groups, unit words and markup."""
+    # siunitx's options hold digits that are no part of the number: \num[round-precision=2]{0.42}
+    searched = _TEX_OPTIONS.sub(lambda m: " " * len(m.group(0)), label) if latex else label
+    found = (_NUMBER_WRITTEN_TEX if latex else _NUMBER_WRITTEN).search(searched)
+    if found is None:
+        return None
+    old = found.group(0)
+    whole, _, places = f"{abs(value):.{decimals}f}".partition(".")
+    grouped = re.search(r",|\{,\}|\\[,;:!]", old.partition(".")[0])
+    if grouped is not None:
+        parts = []
+        while len(whole) > 3:
+            parts.insert(0, whole[-3:])
+            whole = whole[:-3]
+        whole = grouped.group(0).join([whole, *parts])
+    if old.startswith(".") and whole == "0":
+        whole = ""  # .42 stays .38
+    number = whole + ("." + places if places else "")
+    head, rest = label[: found.start()], label[found.end():]
+    negative = value < 0
+    sign = _SIGN_BEFORE_NUMBER.search(head)
+    if sign is not None:
+        if sign.group(0) == "+" and not negative:
+            return head + number + rest
+        at, head = sign.start(), head[: sign.start()] + head[sign.end():]
+        minus = sign.group(0) if sign.group(0) != "+" else "-"
+    else:
+        # Before a currency sign: -$1.2B, and in LaTeX -\$1.2B, where a bare $ is the math shift
+        currency = re.search(r"(?:\\\$|[\u20ac\u00a3\u00a5])\s*$" if latex else r"[$\u20ac\u00a3\u00a5]\s*$", head)
+        at, minus = (currency.start() if currency else len(head)), "-"
+    return head[:at] + (minus if negative else "") + head[at:] + number + rest
+
+
+def _date_as_written(label: str, text: str, year: int, month: int, day: Optional[int]) -> Optional[str]:
+    """*label* with the stored date in place of its own, in the form it is written: ``Mar 2026`` for ``Dec 2025``."""
+
+    def named(word: str) -> str:
+        name = _MONTHS[month - 1]
+        if word.rstrip(".").lower() not in (one.lower() for one in _MONTHS):
+            name = name[:3]  # Dec, Sept: an abbreviation
+        return name.upper() if word.isupper() else name.lower() if word.islower() else name
+
+    def digits(old: str, number: int) -> str:
+        return f"{number:0{len(old)}d}" if old.startswith("0") or len(old) == 4 else str(number)
+
+    def part_of(part: str, old: str, iso: bool) -> str:
+        """The stored date's year, month, quarter or day, as *old* writes its own."""
+        if part == "y":
+            return f"{year:04d}"
+        if part == "m":
+            return f"{month:02d}"
+        if part == "q":
+            return str((month - 1) // 3 + 1)
+        if part == "M":
+            return named(old)
+        return f"{day:02d}" if iso else digits(old, day or 0)
+
+    pieces: Optional[list[tuple[str, Optional[str]]]] = None
+    for pattern, order in (
+        (_ISO_DAY_RE, "ymd"), (_ISO_MONTH_RE, "ym"), (_QUARTER_A_RE, "yq"), (_QUARTER_B_RE, "qy"),
+        (_NAMED_MDY_RE, "Mdy"), (_NAMED_DMY_RE, "dMy"), (_NAMED_MY_RE, "My"), (_YEAR_RE, "y"),
+    ):
+        m = pattern.match(text)
+        if m is None or ("M" in order and m.group(order.index("M") + 1).lower() not in _MONTH_NAMES):
+            continue
+        pieces = []
+        for part, old in zip(order, m.groups()):
+            if part == "d" and day is None:
+                return None  # a day written, and a month stored
+            pieces.append((old, part_of(part, old, order == "ymd")))
+        break
+    if pieces is None:
+        return None
+    at = 0
+    for old, new in pieces:
+        found = label.find(old, at)
+        if found < 0:
+            return None
+        label = label[:found] + new + label[found + len(old):]
+        at = found + len(new)
+    return label
+
+
 def check_prose_match(
     stored_value: Any,
     label: str,
@@ -1044,13 +1170,37 @@ def check_prose_match(
     """Verify a prose link label against a stored claim value, unit, and optional query params.
 
     Supported *query* keys: ``as``, ``tol``, ``scale``.
+
+    Where it does not hold, the result says what is wrong in a word
+    (``fault``) and, where a number or a date put in place of the written
+    one would be right, the label as it should read (``expected_written``).
     """
+    result = _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex)
+    if result.ok or result.expected_written is None:
+        return result
+    # What is offered in its place is itself held to the check: it is right, or it is not offered
+    again = _prose_match(stored_value, result.expected_written, stored_unit=stored_unit, query=query, latex=latex)
+    if again.ok and result.expected_written != label:
+        return result
+    return MatchResult(ok=False, message=result.message, expected_display=result.expected_display, warnings=result.warnings, fault=result.fault)
+
+
+def _prose_match(
+    stored_value: Any,
+    label: str,
+    *,
+    stored_unit: Optional[Union[str, UnitSpec]] = None,
+    query: Optional[dict[str, str]] = None,
+    latex: bool = False,
+) -> MatchResult:
+    """:func:`check_prose_match`, with what it offers in place of a wrong value not yet checked itself."""
     q = dict(query or {})
     unknown_q = set(q) - {"as", "tol", "scale"}
     if unknown_q:
         return MatchResult(
             ok=False,
             message=f"Unknown link query {'parameter' if len(unknown_q) == 1 else 'parameters'}: {', '.join(sorted(unknown_q))}. Allowed: as, tol, scale.",
+            fault="query",
         )
 
     # A name that has a digit in it, "AR(1)" or the CUSIP 17275R10, is matched as the text it is, not read as a number
@@ -1059,19 +1209,23 @@ def check_prose_match(
         return MatchResult(ok=True, expected_display=stored_value)
 
     parsed = parse_prose_value(label, latex=latex)
-    if parsed.kind == "prose":
+    if not held_to_the_value(parsed):
         if q:
             return MatchResult(
                 ok=False,
                 message=f"Query {'parameter' if len(q) == 1 else 'parameters'} {sorted(q)} cannot be used on a pure-prose link label {label!r}.",
+                fault="query",
             )
         return MatchResult(ok=True)
     if parsed.kind == "mixed":
         if isinstance(stored_value, str) and not q and any(ch.isalpha() for ch in stored_value):
             return MatchResult(
                 ok=False, message=f"Text mismatch: prose wrote '{label}', stored value is {stored_value!r}.", expected_display=stored_value,
+                fault="text",
+                # the stored text, where it can stand as it is: in LaTeX one with % or & in it has to be escaped by hand
+                expected_written=stored_value if not latex or not re.search(r"[\\&%$#_{}~^]", stored_value) else None,
             )
-        return MatchResult(ok=False, message=parsed.error or f"Invalid link label {label!r}.")
+        return MatchResult(ok=False, message=parsed.error or f"Invalid link label {label!r}.", fault="form")
 
     # Special case: bare 4-digit year like [2026](#peak_date) parses as numeric; if stored value is a date, treat as year date!
     stored_dt = _coerce_stored_date(stored_value)
@@ -1085,9 +1239,10 @@ def check_prose_match(
             )
 
     # --- Date matching ---
+    date_text = _normalize_latex_value(label) if latex else label.strip()
     if parsed.kind == "date":
         if q:
-            return MatchResult(ok=False, message=f"Numeric query {'parameter' if len(q) == 1 else 'parameters'} {sorted(q)} cannot be used on date label {label!r}.")
+            return MatchResult(ok=False, message=f"Numeric query {'parameter' if len(q) == 1 else 'parameters'} {sorted(q)} cannot be used on date label {label!r}.", fault="query")
         pd = parsed.parsed_date
         assert pd is not None
         if stored_dt is not None:
@@ -1105,6 +1260,8 @@ def check_prose_match(
                 ok=False,
                 message=f"Date mismatch: prose wrote '{label}', stored value is {stored_dt.isoformat()!r}.",
                 expected_display=stored_dt.isoformat(),
+                fault="date",
+                expected_written=_date_as_written(label, date_text, stored_dt.year, stored_dt.month, stored_dt.day),
             )
         if stored_ym is not None:
             sy, sm = stored_ym
@@ -1112,6 +1269,7 @@ def check_prose_match(
                 return MatchResult(
                     ok=False,
                     message=f"Date precision mismatch: prose wrote day '{label}', stored value {stored_value!r} has month granularity only.",
+                    fault="date",
                 )
             elif pd.granularity == "month":
                 ok = (sy, sm) == (pd.year, pd.month)
@@ -1125,10 +1283,13 @@ def check_prose_match(
                 ok=False,
                 message=f"Date mismatch: prose wrote '{label}', stored value is {stored_value!r}.",
                 expected_display=str(stored_value),
+                fault="date",
+                expected_written=_date_as_written(label, date_text, sy, sm, None),
             )
         return MatchResult(
             ok=False,
             message=f"Type mismatch: prose wrote date '{label}', but stored value {stored_value!r} is not a date.",
+            fault="type",
         )
 
     # --- Numeric matching ---
@@ -1141,6 +1302,7 @@ def check_prose_match(
         return MatchResult(
             ok=False,
             message=f"Type mismatch: prose wrote numeric '{label}', but stored value is {stored_value!r}.",
+            fault="type",
         )
 
     if parsed.approximate and "tol" not in q:
@@ -1150,18 +1312,19 @@ def check_prose_match(
                 f"Approximate label {label!r} requires an explicit tolerance query parameter, "
                 f"e.g. '?tol=0.25'."
             ),
+            fault="form",
         )
 
     try:
         src_spec = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
     except UnitError as err:
-        return MatchResult(ok=False, message=str(err))
+        return MatchResult(ok=False, message=str(err), fault="unit")
     as_unit: Optional[UnitSpec] = None
     if "as" in q:
         try:
             as_unit = parse_unit(q["as"])
         except UnitError as err:
-            return MatchResult(ok=False, message=str(err))
+            return MatchResult(ok=False, message=str(err), fault="query")
         if src_spec is None:
             return MatchResult(
                 ok=False,
@@ -1169,6 +1332,7 @@ def check_prose_match(
                     f"Cannot convert with '?as={q['as']}' because this value has no declared unit. "
                     f"Declare 'unit = ...' on the value, or use '?scale=<number>' for untyped scaling."
                 ),
+                fault="missing_unit",
             )
 
     if "scale" in q:
@@ -1179,9 +1343,10 @@ def check_prose_match(
                     f"Cannot use '?scale=' on a value with canonical unit {src_spec.canonical!r}. "
                     f"Use '?as=<unit>' for dimensional conversion instead."
                 ),
+                fault="query",
             )
         if "as" in q:
-            return MatchResult(ok=False, message="Cannot specify both '?as=' and '?scale='.")
+            return MatchResult(ok=False, message="Cannot specify both '?as=' and '?scale='.", fault="query")
 
     # Resolve target unit & expected exact Fraction
     try:
@@ -1199,6 +1364,7 @@ def check_prose_match(
                             f"Conflicting display units: label {label!r} has unit {parsed.unit.canonical!r} "
                             f"but '?as={q['as']}' asks for {as_unit.canonical!r}."
                         ),
+                        fault="unit",
                     )
             if as_unit is not None:
                 expected = convert(stored_value, src_spec, as_unit, allow_strip_period=False)
@@ -1218,7 +1384,8 @@ def check_prose_match(
                 expected = expected * _to_fraction(q["scale"])
             disp_unit = parsed.unit.canonical if parsed.unit is not None else ""
     except UnitError as err:
-        return MatchResult(ok=False, message=str(err))
+        # a ?scale= that is no number, or a unit written that the stored one does not convert to
+        return MatchResult(ok=False, message=str(err), fault="unit" if str(err).startswith(("Dimension", "Period", "Cannot convert")) else "query")
 
     assert parsed.value is not None and parsed.decimals is not None
     number = Fraction(parsed.value)
@@ -1227,9 +1394,9 @@ def check_prose_match(
         try:
             tol = _to_fraction(q["tol"])
         except UnitError as err:
-            return MatchResult(ok=False, message=f"Invalid '?tol={q['tol']}': {err}")
+            return MatchResult(ok=False, message=f"Invalid '?tol={q['tol']}': {err}", fault="query")
         if tol < 0:
-            return MatchResult(ok=False, message=f"Tolerance '?tol={q['tol']}' must be non-negative.")
+            return MatchResult(ok=False, message=f"Tolerance '?tol={q['tol']}' must be non-negative.", fault="query")
         diff = abs(number - expected)
         if diff <= tol:
             return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
@@ -1240,35 +1407,38 @@ def check_prose_match(
                 f"{(' ' + disp_unit) if disp_unit else ''} (diff {_display_number(diff)} > tol {q['tol']})."
             ),
             expected_display=f"{_display_number(expected)} {disp_unit}".strip(),
+            fault="value",
+            expected_written=_number_as_written(
+                label, _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP), parsed.decimals, latex=latex
+            ),
         )
 
     # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
     half_ulp = Fraction(1, 2 * (10**parsed.decimals))
     diff = abs(number - expected)
-    # A zero written for a value that rounds to it keeps the value's sign: 0.0 for -0.04 hides that the
-    # estimate is negative, and -0.0 for 0.03 says it is when it is not
-    if parsed.value == 0 and expected != 0 and diff <= half_ulp:
-        written_negative = parsed.value.is_signed()
-        if written_negative != (expected < 0):
-            wanted = _zero_with_sign(label, negative=expected < 0, latex=latex)
+    # A zero written for a value that rounds to it never gains a minus: -0.0 for 0.03 says the estimate is
+    # negative when it is not. It may drop one: 0.0 and -0.0 are both right for -0.04, and no style
+    # guide wants an outlook to print -0.0%
+    if parsed.value == 0 and expected > 0 and diff <= half_ulp:
+        if parsed.value.is_signed():
+            wanted = _zero_with_sign(label, negative=False, latex=latex)
             unit_hint = f" {disp_unit}" if disp_unit else ""
             return MatchResult(
                 ok=False,
                 message=(
-                    f"Sign mismatch: prose wrote '{label}' for a "
-                    f"{'negative' if expected < 0 else 'positive'} value (exact {_display_number(expected)}{unit_hint}); "
+                    f"Sign mismatch: prose wrote '{label}' for a positive value (exact {_display_number(expected)}{unit_hint}); "
                     f"write '{wanted}', which keeps its sign."
                 ),
                 # the suggestion keeps the unit written; a bare number gets the value's
                 expected_display=wanted if parsed.unit is not None or not wanted[-1:].isdigit() else f"{wanted}{unit_hint}",
+                fault="sign",
+                expected_written=wanted,
             )
-    if diff < half_ulp:
+    # Within half a unit of the last place written, the half itself included: at an exact half either
+    # neighbour is one that a program prints. 2.675 is 2.68 by hand and in Excel, and 2.67 from Python's
+    # round() and f"{x:.2f}", from R, Stata and C, which round the binary number that is a hair under it.
+    if diff <= half_ulp:
         return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
-    if diff == half_ulp:
-        r_up = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
-        r_even = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_EVEN)
-        if parsed.value in (r_up, r_even):
-            return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
 
     rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
     unit_hint = f" {disp_unit}" if disp_unit else ""
@@ -1282,11 +1452,26 @@ def check_prose_match(
             as_share = None
         if as_share is not None and abs(number - as_share) <= half_ulp:
             meant = f" If {stored_value} is a share, store its unit with it: {{ value = {stored_value}, unit = \"decimal\" }}."
+    # Beside what was expected, only what adds to it: the exact value where rounding changed it, and the
+    # stored one where its unit or its scale is another, or where it has more digits than are shown
+    exact = _display_number(expected)
+    more = [f"exact {exact}{unit_hint}"] if Fraction(exact) != Fraction(rounded) else []
+    try:
+        as_shown = Fraction(exact if more else rounded) == _to_fraction(stored_value)
+    except UnitError:
+        as_shown = False
+    if not as_shown or (src_spec.canonical if src_spec is not None else "") != disp_unit:
+        more.append(f"stored {stored_hint}")
+    # A round figure, 2,000 for 2344, is meant to be near and not right to the last place: the tolerance says how near
+    if not meant and not parsed.decimals and number != 0 and number == int(number):
+        zeros = len(str(abs(int(number)))) - len(str(abs(int(number))).rstrip("0"))
+        if zeros and diff <= Fraction(10**zeros, 2):
+            meant = f" If {label!r} is a round figure, say how round it is: ?tol={10**zeros // 2} after the key."
     return MatchResult(
         ok=False,
-        message=(
-            f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint} "
-            f"(exact {_display_number(expected)}{unit_hint}, stored {stored_hint}).{meant}"
-        ),
+        message=f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint}{' (' + ', '.join(more) + ')' if more else ''}.{meant}",
         expected_display=f"{rounded}{unit_hint}",
+        # 5% for a stored 0.05 with no unit: the unit is what is missing, and no number in its place is right
+        fault="missing_unit" if "is a share" in meant else "value",
+        expected_written=None if "is a share" in meant else _number_as_written(label, rounded, parsed.decimals, latex=latex),
     )

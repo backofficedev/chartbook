@@ -13,6 +13,7 @@
 import os
 import stat
 import sys
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -100,6 +101,7 @@ def test_restore_of_lost_bytes_exits_1_without_names(costly, monkeypatch):  # no
 
 
 def test_restore_before_any_snapshot_still_exits_0(costly, monkeypatch):  # noqa: F811
+    Path(os.environ["CHARTBOOK_STORE"]).mkdir(parents=True, exist_ok=True)  # a new store: its folder is there, and nothing in it
     (costly / "_data" / "embeddings.parquet").unlink()
     monkeypatch.chdir(costly)
     result = CliRunner().invoke(main, ["restore"])

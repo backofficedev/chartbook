@@ -136,15 +136,35 @@ A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embed
 
 ## Search from the terminal
 
-Once a pipeline has a snapshot, `chartbook search` finds its assets from any folder, by name, by the words of a write-up, or by the name of a column:
+Once a pipeline has a snapshot, `chartbook search` finds its assets from any folder, by name, by what a claim says, by the words of a write-up, or by the name of a column:
 
 ```bash
-chartbook search "term premium"
+chartbook search term premium
+chartbook search "10-year yield"
 chartbook search SVENY10 --type dataframe
 chartbook search curve --tag "Yield Curve"
 ```
 
+Several words are one search, with quotes around them or without. The results come in the order the site's search gives them: one rule, in the terminal and in the browser.
+
+1. Names first: a name that says what you typed, then a name that has each of its words. An asset whose entry gives no `name` goes by its key, as a site shows it.
+2. Then claims. A claim's body is what it says, so `10-year yield` brings up the claim whose body states the 10-year yield, before any description or write-up that mentions it. A claim is also found by the keys of its values: `ten-year`, `ten year` and `ten_year` all find the claim with the key `ten_year`.
+3. Then tags, descriptions, IDs, a dataset's columns, and the words of write-ups, a pipeline's pages and notebooks. A dataset's ID is found written with its kind or without, `acme/rates:dataframe/yields` or `acme/rates:yields`.
+
+Several words are found in any order, each where it starts a word: `yield` finds `yields`, and `ten` does not find `often`. The words `a`, `an`, `and`, `at`, `in`, `of`, `the` and `to` are not looked for, unless they are all you typed. A digit and its word are two things: `ten-year` does not find `10-year`. In the browser, the words of your search are marked in each result where they start a word.
+
 Each line gives the ID that `data.load()`, `chartbook add` and `chartbook get-docs` take. Capitals count in a tag, and nowhere else. To list everything every pipeline has instead, type `chartbook ls`.
+
+To list one kind, name it: `chartbook ls dataframes`, `ls charts`, `ls tables`, `ls notebooks`, `ls notes`, `ls models`, `ls files` or `ls claims`. Each lists that kind for every pipeline in the catalog, as its newest snapshot has it. In a project, the list begins with the project's own, as its `chartbook.toml` declares them now, whether or not a snapshot has them yet. Each of those is named by its `KIND/NAME`, as the project's own commands take it, and marked `this folder`; they stand for that pipeline in the list:
+
+```console
+$ chartbook ls claims
+claim/curve_slope                                    Yield curve level and 10y-2y slope         this folder
+claim/forecast_band                                  A band around the twenty-day forecast      this folder
+backofficedev/us_treasury_curve:claim/curve_at_end   The yield curve at the end of the sample
+```
+
+So the same line answers "which claims are there to cite?" in a paper's project and in an empty folder. A table marked `no data` is a file to show, with no value to cite.
 
 ## Next
 

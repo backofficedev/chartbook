@@ -36,7 +36,8 @@ You need `git` and [uv](https://docs.astral.sh/uv/). Install the `chartbook` com
 
 ```bash
 uv tool install --python 3.13 chartbook-cli
-mkdir chartbook-tutorial && cd chartbook-tutorial
+mkdir chartbook-tutorial
+cd chartbook-tutorial
 git clone https://github.com/backofficedev/us-treasury-curve.git
 git clone https://github.com/backofficedev/treasury-rate-forecasts.git
 git clone https://github.com/backofficedev/us-macro-indicators.git
@@ -102,7 +103,7 @@ chartbook snapshot
 ```
 
 - `chartbook run` exports `paper/chartbook-values.tex`, builds Table 1–3 and Figure 1–3, compiles the institutional Outlook PDF (`paper/main.pdf`, if `xelatex` is on `PATH`; without it the build says so and makes the rest), generates `paper/fact-check.xlsx`, and verifies every `\cbcheck` citation in `paper/main.tex`.
-- `chartbook audit` checks what every claim and table rests on, and lists each with who reviewed it: here every claim has a current `definition` review by a person.
+- `chartbook audit` checks what every claim and table rests on, and lists each with who reviewed it: here every claim has a current `definition` review by a person, marked `✓`, and the tables, which nobody reviewed, are marked `·`.
 
 ## 6. Open your catalog and query it as an agent
 

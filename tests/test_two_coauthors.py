@@ -3,13 +3,14 @@
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import built, config, snapshot, standins, tomlfile
+from chartbook import built, config, missing, snapshot, standins, tomlfile
 from chartbook.cli import main
 from chartbook.store import default_store
 from tests.test_lock_by_kind import _git
@@ -300,7 +301,99 @@ class TestTheStoreIsAway:
             assert told.exit_code == 1 and "cannot be told while the store 'team'" in " ".join(told.output.split()), told.output
         assert not (folder / "_o" / "m.bin").exists()
 
-    def test_a_store_yet_to_be_made_stops_nothing(self, work):
+    @pytest.mark.parametrize("named_in", ["environment", "settings"])
+    @pytest.mark.parametrize("name", ["stroe", "drive/not/mounted"])
+    def test_a_folder_that_somebody_named_and_that_is_not_there(self, work, monkeypatch, named_in, name):
+        """A slip in CHARTBOOK_STORE, a drive that this computer never saw: made again with no word, and "no snapshot holds it" with exit code 0."""
+        folder = self._kept(work)
+        home = work / "home"
+        home.mkdir()
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+        if named_in == "environment":
+            monkeypatch.setenv(config.STORE_ENV_VAR, str(work / name))
+        else:
+            monkeypatch.delenv(config.STORE_ENV_VAR)
+            (home / "settings.toml").write_text(tomli_w.dumps({"store": {"url": str(work / name)}}), encoding="utf-8")
+        for command in ("run", "restore"):
+            told = _chartbook(folder, command)
+            said = " ".join(told.output.split())
+            assert told.exit_code == 1 and "No store is at" in said and "make its folder first:" in said, told.output
+            assert ("which CHARTBOOK_STORE names" in said) == (named_in == "environment"), told.output
+            # Each thing to type is alone on its line: the folder of a new store, and the build that goes on without it
+            typed = [line for line in told.output.splitlines() if line.startswith("  ")]
+            assert typed[0] == f"  {missing.make_folder_line(work / name)}" and typed[1].startswith("  chartbook run --remake"), told.output
+        assert not (folder / "_o" / "m.bin").exists() and not (work / name).exists()
+        # What it says to do works: the folder of a new store, or the word that it is to be made again
+        assert _chartbook(folder, "run", "--remake").exit_code == 0
+        (folder / "_o" / "m.bin").unlink()
+        (work / name).mkdir(parents=True)
+        assert _chartbook(folder, "run").exit_code == 0
+
+    def test_a_catalog_that_the_settings_name_and_that_is_not_there(self, work, monkeypatch):
+        """It went away with the drive it is on, its stores with it: what stands in for them has no snapshot, and the output was made again."""
+        folder = self._kept(work)
+        monkeypatch.delenv(config.STORE_ENV_VAR)
+        home = work / "home"
+        home.mkdir()
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+        (home / "settings.toml").write_text(tomli_w.dumps({"catalog": {"path": str(work / "drive" / "catalog.toml")}}), encoding="utf-8")
+        for command in ("run", "restore"):
+            told = _chartbook(folder, command)
+            assert told.exit_code == 1 and "the catalog your settings name, is not there" in " ".join(told.output.split()), told.output
+        assert not (folder / "_o" / "m.bin").exists()
+
+    @pytest.mark.parametrize("command", ["snapshot", "lock inputs", "lock inputs --update"])
+    def test_a_command_that_refuses_makes_no_store_at_a_slip(self, work, monkeypatch, command):
+        """The store it left there was then a new one with nothing in it, and the next run made the output again."""
+        self._kept(work)
+        reader = _project(work / "r", {
+            "project": {"id": "acme/r", "lock_outputs": False}, "models": {"m": {"path": "./_o/m.bin", "keep": True}},
+            "dependencies": {} if command == "snapshot" else {"acme/m": {"path": "../m"}},
+        })
+        _commit(reader)
+        if command != "snapshot":  # a pin of a store that is there, so that there is a note to write
+            assert _chartbook(reader, "lock", "inputs").exit_code == 0
+            _commit(reader)
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "stroe"))
+        assert _chartbook(reader, *command.split()).exit_code == 1
+        assert not (work / "stroe").exists()
+
+    def test_a_file_in_the_place_of_the_store(self, work, monkeypatch):
+        folder = self._kept(work)
+        (work / "stroe").write_text("", encoding="utf-8")
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "stroe"))
+        told = _chartbook(folder, "restore")
+        said = " ".join(told.output.split())  # Linux and macOS say themselves that it is no folder, at the first look into it
+        assert told.exit_code == 1 and ("is a file, and not the folder of a store" in said or "Not a directory" in said), told.output
+
+    @pytest.mark.skipif(os.name != "nt", reason="a junction")
+    def test_chartbooks_own_place_through_a_link(self, work, monkeypatch):
+        """A home that is a junction stops nothing; a store there that is a junction to a drive that is away does."""
+        folder = self._kept(work)
+        monkeypatch.delenv(config.STORE_ENV_VAR)
+        (work / "real").mkdir()
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(work / "home"), str(work / "real")], check=True, capture_output=True)
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: work / "home")
+        (work / "real" / "catalog.toml").write_text(tomli_w.dumps({"stores": {"default": {"url": str(work / "home" / "store")}}}), encoding="utf-8")
+        assert _chartbook(folder, "restore").exit_code == 0
+        (work / "real" / "catalog.toml").unlink()
+        (work / "drive").mkdir()
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(work / "real" / "store"), str(work / "drive")], check=True, capture_output=True)
+        (work / "drive").rmdir()
+        told = _chartbook(folder, "restore")
+        assert told.exit_code == 1 and "No store is at" in " ".join(told.output.split()), told.output
+
+    def test_chartbooks_own_place_with_no_store_yet_stops_nothing(self, work, monkeypatch):
+        """Nobody named it: a new computer, and the first build of a kept output."""
+        folder = self._kept(work)
+        monkeypatch.delenv(config.STORE_ENV_VAR)
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: work / "home" / ".chartbook")
+        assert _chartbook(folder, "restore").exit_code == 0
+        told = _chartbook(folder, "run")
+        assert told.exit_code == 0 and (folder / "_o" / "m.bin").exists(), told.output
+
+    def test_a_store_yet_to_be_made_stops_nothing_once_its_folder_is_there(self, work):
+        (work / "store").mkdir(exist_ok=True)
         folder = _project(work / "n", {
             "project": {"id": "acme/n", "lock_outputs": False}, "models": {"m": {"path": "./_o/m.bin", "keep": True}},
             "scripts": {"build": "echo made > _o/m.bin"},

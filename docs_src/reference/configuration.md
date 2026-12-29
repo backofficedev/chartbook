@@ -225,7 +225,7 @@ ignored: whoever gathers the pipelines together decides what they must say.
 **Review and unit rules.** `[[policy.reviews]]` says which current reviews a kind of asset needs,
 and `[policy.units] require_units = true` asks for a unit on every numeric claim and table value
 and declared series (a list, `["claims", "tables", "series"]`, picks which). Like a required field,
-a rule a policy writes is a requirement: `chartbook run --check` and `chartbook audit --check` fail
+a rule a policy writes is a requirement: `chartbook run --check` and `chartbook audit` fail
 on any finding.
 
 ```toml
@@ -238,6 +238,10 @@ label = "Human sign-off on the current numbers"
 ```
 
 `match` compares the free-form fields of current reviews: equal values, or any entry of a list. A
+rule counts approvals: a review that rejects, or has no verdict, or approves with changes or conditions
+(`accepted with changes`, `approved pending ...`), meets no rule, and the finding names
+it as not counted. A rule whose `match` has a `verdict` counts the verdicts it names, a word of your
+own included. A
 rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.
 
 **Reviews of a dependency.** `[policy.dependencies] reviews` says whose reviews count for a
@@ -254,7 +258,7 @@ against the pinned assets. A review of the whole dependency (`chartbook review a
 counts under either setting. See {doc}`claims-and-tables`.
 
 **Output lock rules.** `[policy.locks] require_outputs = true` makes `chartbook run --check`,
-`chartbook run --frozen`, `chartbook audit --check`, `chartbook lock --check`,
+`chartbook run --frozen`, `chartbook audit`, `chartbook lock --check`,
 `chartbook lock outputs --check`, and `chartbook snapshot` fail when any eligible output asset is missing from the `outputs`
 half of `chartbook.lock` (even if `[project] lock_outputs = false`). An asset with `lock_output = false` is exempt.
 
@@ -859,6 +863,8 @@ recent = index.filter(pl.col("path").str.contains("2025")).collect()
 
 **What you get.** A page for it with its write-up, how many files it has and how large they are, how many of each type, a list of the first 50 with their sizes, the keys of any `key=value` folders, and a preview: the first lines of a text or JSON-lines file, gzip included (at most 4 KB is decompressed and shown, a line of JSON pretty-printed), or a thumbnail of an image (PNG, JPEG, GIF or WebP, up to 2 MB). A `File` record in `index.json` with its content hash, its file count, its count by type and its first 1000 files. `chartbook snapshot`, `lock inputs`, `lock inputs --update`, `restore`, `lineage` and `store gc` treat it as any other asset. `chartbook run --check` lists a path that matches no file (a folder with nothing in it included) as `not built yet`, which is no problem there and fails a `chartbook run` whose build left it so; it reports a write-up that is not there, and a license that has expired or soon will.
 
+**A document is offered on its page.** Where the asset is one file that a person reads, the paper as a PDF or a Word or PowerPoint file (`.pdf`, `.docx`, `.pptx`, their older forms and the OpenDocument ones; a spreadsheet is data, and is not copied), up to 40 MB, a React site copies it and the page has a button: `Open` for a PDF, in a new tab, and `Download` for the others. In a catalog the copy is the newest snapshot's. A folder of files, a glob and a file of any other type are data: they are listed and never copied into a site.
+
 Nothing reads the files beyond the preview: there is no `files.load()`, and no format of yours is ever parsed. A `#part` of a files asset (`file/x#one.pdf`) is not an address; use `assets.files` and pick the one you want.
 
 (dependencies)=
@@ -1008,7 +1014,7 @@ Per-user settings live in `~/.chartbook/settings.toml`, managed by the `chartboo
 path = "/absolute/path/to/catalog/catalog.toml"
 ```
 
-A relative `path` is relative to the settings file's own folder, as `[store] url`, `[git] path` and `[cache] path` are, never to the folder a command is run from; `~` is your home. The organization's settings file (below) may name a catalog the same way, read where the user's file names none. A catalog the settings name that is not there (on a synced or network folder not mounted) stops a snapshot, anything else that writes to a store, `chartbook ls stores` and `chartbook store info`, naming it, so that nothing goes to another store meanwhile; a read of what a lockfile pins goes on from the settings' store. A catalog made over a relative `CHARTBOOK_STORE` records the folder it names from where the command ran.
+A relative `path` is relative to the settings file's own folder, as `[store] url`, `[git] path` and `[cache] path` are, never to the folder a command is run from; `~` is your home. The organization's settings file (below) may name a catalog the same way, read where the user's file names none. A catalog the settings name that is not there (on a synced or network folder not mounted) stops a snapshot, anything else that writes to a store, `chartbook ls stores` and `chartbook store info`, naming it, so that nothing goes to another store meanwhile; a read of what a lockfile pins goes on from the settings' store. Something else in a catalog's place, a folder or a link that leads to no file, where the settings name it or at `~/.chartbook/catalog.toml`, is never read as no catalog: every command that needs the catalog stops and names it. The same holds for `~/.chartbook/settings.toml`, `~/.chartbook/trust.toml` and a store's `store.json`; only a file that is not there is the ordinary state of a new computer. A catalog made over a relative `CHARTBOOK_STORE` records the folder it names from where the command ran.
 
 `data.load()` and `data.get_data_path()` work without an explicit `catalog_path` argument: they read the catalog the settings name, or `~/.chartbook/catalog.toml`, which the first command or read that needs it makes over the machine's store (`chartbook catalog`, {doc}`cli`):
 
@@ -1089,8 +1095,10 @@ A store's owner and its notes name people by their git email (`git config --glob
 **Synced folders (Google Drive, Dropbox, OneDrive):**
 - Keep files mirrored locally (not online-only / streamed) and point each machine's `[store] url` at the synced folder.
 - ChartBook checks file names and byte sizes before reading or pinning, and skips OS/sync metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`, dotfiles, conflict copies).
-- While a sync has brought the newest snapshot of a pipeline only in part, and its record cannot be read, whatever would choose the newest (`chartbook lock inputs`, a first read, `chartbook store export`, `chartbook restore`) stops and says so, and takes no older one. `chartbook store move` and `chartbook store gc` stop too. Wait for the sync to finish, and try again.
+- While a sync has brought the newest snapshot of a pipeline only in part, so that its record is not there or cannot be read, whatever would choose the newest (`chartbook lock inputs`, a first read, `chartbook store export --latest`, `chartbook restore`, and `chartbook run` where a `keep = true` output is missing) stops and says so, and takes no older one. Where the record is not there, they stop for a day at most: once nothing in the folder has changed for that long, they take the older snapshot, and a warning names the folder. A `chartbook snapshot` that was killed on this computer (a kill, the power) is told at once and stops nothing: a warning names what it left, which `chartbook store gc` clears a day later. Make the snapshot again. One case does not end with the day, nor at once on the computer of a killed snapshot: a `keep = true` output that is missing, where no older snapshot holds it. Then `chartbook run` stops and `chartbook restore` exits 1 for as long as the folder is there, and the message ends with `chartbook run --remake`, which makes the output again. `chartbook restore` and `chartbook run` ask only about snapshots of your own branch, where it has one that holds the output. A plain `chartbook store export` leaves such a snapshot out, with a warning. `chartbook store move` stops too. `chartbook store gc` moves nothing of that pipeline where the record is not there, and nothing of any pipeline where a record is there and cannot be read. Wait for the sync to finish, and try again.
+- A folder with files and no record is not always on its way: it is also what is left where making a snapshot was stopped. `chartbook store ls` and `chartbook store verify` name it, and `verify` says what to do. Do not remove it by hand, as other snapshots may keep files in it: `chartbook store gc` clears it, if you own the store, a day after its last change. Where a sync gave a folder a second name (`acme+rates (1)`), nothing under that name is read, and `gc` leaves it. With a record in it, a second folder of a snapshot also keeps what it needs, and a second folder of a pipeline stops `gc` for every pipeline, with the line to type next, `chartbook store verify`. A kept output whose only snapshot is in one is never made again without your word, however old the folder is. `chartbook store verify` says where its contents belong. The names known are ` (1)`, ` 2`, `(Case Conflict)` and `(… conflicted copy …)`. A folder that you rename in another way, to withdraw a snapshot (`… BAD`), is passed over without a word.
 - An empty folder where a store was counts as a drive that is not mounted: nothing is written there ({doc}`../guide/catalogs-and-data`, "When a store is away").
+- A store's folder that you named, in `CHARTBOOK_STORE`, in the settings or first in the catalog, and that is not there, stops `chartbook restore` where a kept output is missing, and a run whose `keep = true` output is missing. `chartbook snapshot` makes a new store there. For a new store, make the folder first: the message has the line that makes it, and `chartbook run --remake`. A folder that `CHARTBOOK_STORE` names and that is there and empty stops them too in a project whose snapshots went there, since a drive that is not mounted leaves such a folder; it stops no project that made no snapshot there.
 - The notes of who uses a snapshot are in the store, under `_chartbook/roots/`, one for each clone on each computer. `~/.chartbook/machine-id` (or `CHARTBOOK_MACHINE_ID` in CI) tells computers apart: never copy it, and never sync `~/.chartbook` itself.
 - If the store's folder has snapshots in it but no `store.json`, or a drive is not connected, `chartbook store gc` and `chartbook store own` stop and change nothing. Wait for the sync to finish, and try again.
 

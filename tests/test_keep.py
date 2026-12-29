@@ -6,6 +6,7 @@ stops first. The design is ``docs_src/design/keep.md``.
 ``embeddings``, marked ``keep = true``, and a cheap one, ``summary``.
 """
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -388,6 +389,7 @@ class TestRestore:
         assert not (costly / "_data" / "embeddings.parquet").exists()
 
     def test_what_cannot_be_put_back_is_said(self, costly, work):
+        Path(os.environ["CHARTBOOK_STORE"]).mkdir(parents=True, exist_ok=True)  # a new store: its folder is there, and nothing in it
         (costly / "_data" / "embeddings.parquet").unlink()
         assert snapshot.restore(costly).left == [("embeddings", "no snapshot of this pipeline holds it")]
         snapshot.make(costly)  # declared and not built: still no snapshot holds it
@@ -463,6 +465,7 @@ class TestTheStopBeforeABuild:
 
     def test_a_first_build_is_not_stopped(self, costly):
         """No version in the store: there is nothing to put back, and the asset has to be made."""
+        Path(os.environ["CHARTBOOK_STORE"]).mkdir(parents=True, exist_ok=True)  # a new store: its folder is there, and nothing in it
         (costly / "_data" / "embeddings.parquet").unlink()
         assert self._run(costly).failed is None
         assert (costly / "build.log").exists()
@@ -614,7 +617,7 @@ class TestAfterReview:
         assert report.put_back == []
         assert report.left == [("embeddings", f"the newest snapshot holding it, at {newer.commit[:7]}, names bytes the store does not have")]
         # They may be on their way, in a sync: the costly output is not made again without a word
-        with pytest.raises(run.RunError, match="If a sync is still bringing its files, wait.*\n?.*--remake.*runs the build all the same"):
+        with pytest.raises(run.RunError, match=r"If a sync is still bringing its files, wait for it to finish\.\nNothing was built\. To build all the same, which makes it again:\n  chartbook run --remake"):
             run.run(costly, echo=lambda line: None)
         assert run.run(costly, remake=True, echo=lambda line: None).failed is None
 
@@ -669,6 +672,7 @@ class TestAfterReview:
         _manifest(costly, table)
         _commit(work)
         (costly / "_data" / "embeddings.parquet").unlink()  # kept, missing, never snapshotted: a first build
+        Path(os.environ["CHARTBOOK_STORE"]).mkdir(parents=True, exist_ok=True)  # a new store: its folder is there, and nothing in it
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["restore"])
         assert result.exit_code == 0, result.output

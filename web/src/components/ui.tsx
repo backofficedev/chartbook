@@ -65,22 +65,23 @@ export function Card({ className, children }: { className?: string; children: Re
   return <div className={cx("rounded-xl border border-line bg-surface shadow-card", className)}>{children}</div>;
 }
 
-export function SectionTitle({ children, aside, id }: { children: ReactNode; aside?: ReactNode; id?: string }) {
+export function SectionTitle({ children, aside, id, title }: { children: ReactNode; aside?: ReactNode; id?: string; title?: string }) {
   return (
     <div id={id} className="mb-3 flex items-baseline justify-between gap-4 scroll-mt-20">
-      <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{children}</h2>
+      <h2 title={title} className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{children}</h2>
       {aside && <div className="text-[13px] text-ink-3">{aside}</div>}
     </div>
   );
 }
 
-export function Stat({ label, value, sub, subTitle }: { label: string; value: ReactNode; sub?: ReactNode; subTitle?: string }) {
+/** A figure with its label. *subWraps*: the words under it are a sentence to read whole, and wrap on a phone where they would be cut. */
+export function Stat({ label, value, sub, subTitle, subWraps }: { label: string; value: ReactNode; sub?: ReactNode; subTitle?: string; subWraps?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="text-[12px] font-medium text-ink-3">{label}</div>
       <div className="tnum mt-1 truncate text-[22px] font-semibold tracking-tight text-ink" title={typeof value === "string" ? value : undefined}>{value}</div>
       {sub && (
-        <div className="tnum mt-0.5 truncate text-[12px] text-ink-3" title={subTitle ?? (typeof sub === "string" ? sub : undefined)}>
+        <div className={`tnum mt-0.5 text-[12px] text-ink-3 ${subWraps ? "" : "truncate"}`} title={subTitle ?? (typeof sub === "string" ? sub : undefined)}>
           {sub}
         </div>
       )}

@@ -36,6 +36,8 @@ file rewritten with identical size and identical timestamp.
 from __future__ import annotations
 
 import contextlib
+import errno
+import fnmatch
 import glob
 import hashlib
 import json
@@ -199,12 +201,72 @@ def format_hash(hex_digest: str) -> str:
     return f"{ALGORITHM}:{hex_digest}"
 
 
+class LinkToNothing(FileNotFoundError):
+    """A file to hash that is a link to a file that is not there. Its words name the link and where it leads."""
+
+    def __init__(self, path: Union[str, Path], leads_to: str):
+        super().__init__(errno.ENOENT, "a link to a file that is not there", os.fspath(path))
+        self.leads_to = leads_to
+
+    def __str__(self) -> str:
+        return (
+            f"{self.filename} is a link to a file that is not there ({self.leads_to}). "
+            f"Remove the link, or make the file it names."
+        )
+
+
+#: What Windows says of a link that it cannot follow to any file, where it does not say that there is no such file:
+#: that the name is wrong (123), as of a link written with ``/`` (by Git Bash, by WSL, or unpacked from an archive made
+#: elsewhere), and that the name cannot be resolved (1921), as of links that lead to each other.
+_WINDOWS_FOLLOWS_TO_NOTHING = (123, 1921)
+
+
+def _says_nothing_is_there(error: OSError) -> bool:
+    """Whether an error of reading a file says that no file is at its name, and not that one is there and may not be read, or is no file to read."""
+    return (
+        isinstance(error, (FileNotFoundError, NotADirectoryError))
+        or error.errno == errno.ELOOP
+        or getattr(error, "winerror", None) in _WINDOWS_FOLLOWS_TO_NOTHING
+    )
+
+
+def not_there(path: Union[str, Path], error: OSError) -> OSError:
+    """The error of a file that could not be read because it is not there, which says so where *path* is a link to nothing.
+
+    The system names the file the link leads to, or the link, and not that
+    it is a link: neither says which output holds it, nor what to do. And
+    Windows says of a link written with ``/`` that the name is wrong, which
+    is no ``FileNotFoundError``: so the path is asked whether it is a link
+    that leads to nothing, whatever the error is called.
+
+    :param error: What reading the file raised. It is given back as it is
+        where *path* is no link, or the link leads to something, or the
+        error says something else than that nothing is there (a file that
+        may not be read, a pipe).
+    """
+    try:
+        leads_to = os.readlink(path)
+    except (OSError, ValueError):
+        return error  # no link: the file itself is not there
+    if not _says_nothing_is_there(error) or (not isinstance(error, FileNotFoundError) and os.path.exists(path)):
+        return error
+    if os.name == "nt" and leads_to.startswith("\\\\?\\"):
+        leads_to = leads_to[4:]
+    return LinkToNothing(path, leads_to)
+
+
 def _file_hex(path: Path) -> str:
-    """SHA-256 of a file's bytes, as hex, read in chunks."""
+    """SHA-256 of a file's bytes, as hex, read in chunks.
+
+    :raises LinkToNothing: Where the file is a link to a file that is not there.
+    """
     digest = hashlib.sha256()
-    with open(path, "rb", opener=jsonfile.regular) as f:
-        while chunk := f.read(_CHUNK_SIZE):
-            digest.update(chunk)
+    try:
+        with open(path, "rb", opener=jsonfile.regular) as f:
+            while chunk := f.read(_CHUNK_SIZE):
+                digest.update(chunk)
+    except OSError as error:
+        raise not_there(path, error) from None
     return digest.hexdigest()
 
 
@@ -245,7 +307,10 @@ class HashCache:
         """
         path = Path(path)
         key = os.path.abspath(path)
-        stat = path.stat()
+        try:
+            stat = path.stat()
+        except OSError as error:
+            raise not_there(path, error) from None
         stamp = [stat.st_mtime_ns, stat.st_size]
         entry = self._known.get(key)
         if isinstance(entry, list) and len(entry) == 3 and entry[:2] == stamp:
@@ -344,13 +409,8 @@ def hash_files(
         relative = Path(os.path.relpath(file, root))
         if relative.parts and relative.parts[0] == os.pardir:
             raise ValueError(f"{file} is not under {root}")
-        entries.append(
-            FileEntry(
-                path=relative.as_posix(),
-                size_bytes=file.stat().st_size,
-                content_hash=format_hash(cache.file_hex(file)),
-            )
-        )
+        content_hash = format_hash(cache.file_hex(file))  # first: it says where the file is a link to nothing
+        entries.append(FileEntry(path=relative.as_posix(), size_bytes=file.stat().st_size, content_hash=content_hash))
     return hash_listing(entries)
 
 
@@ -388,7 +448,7 @@ def glob_root(pattern: Union[str, Path]) -> Path:
     return Path(*fixed) if fixed else Path(".")
 
 
-def directory_files(directory: Union[str, Path]) -> list[Path]:
+def directory_files(directory: Union[str, Path], unlisted: Optional[list] = None) -> list[Path]:
     """Every file under a directory that counts as part of it.
 
     That is all of them but the ones :func:`is_ignored` names, and a named
@@ -398,6 +458,8 @@ def directory_files(directory: Union[str, Path]) -> list[Path]:
     be listed is passed over, and a link to a folder is not followed. A
     folder that ``chartbook restore`` is still writing, or left when it was
     killed, is not walked (:func:`is_arriving`).
+
+    :param unlisted: A list that each folder passed over is added to.
     """
     found = []
     pending = [os.fspath(directory)]
@@ -407,6 +469,8 @@ def directory_files(directory: Union[str, Path]) -> list[Path]:
             with os.scandir(folder) as listing:
                 entries = list(listing)
         except OSError:
+            if unlisted is not None:
+                unlisted.append(folder)
             continue
         folders = []
         for entry in entries:
@@ -558,9 +622,19 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
     :param path: An absolute path, which may contain glob characters.
     :returns: The files, or None if nothing is there yet: the file does not
         exist, or the glob matches no file.
+    :raises chartbook.store.PathTooLongError: On Windows, where one of the
+        files is there under a path longer than it takes: it was left out,
+        with nothing said, of what was hashed and of what was stored.
     """
     text = str(path)
+    limited = False
+    if os.name == "nt":
+        from chartbook.store import limits_paths
+
+        limited = limits_paths()
     if is_pattern(text):
+        if limited:
+            _refuse_too_long(text)
         root, pattern = split_glob(text)
         matches = tuple(
             Path(match)
@@ -571,10 +645,72 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
             return None
         return PathFiles(root, matches, single=False)
     if os.path.isdir(text):
-        return PathFiles(Path(text), tuple(directory_files(text)), single=False)
+        unlisted: list = []
+        files = directory_files(text, unlisted)
+        for one, folder in [*((one, True) for one in unlisted), *((one, False) for one in files)] if limited else ():
+            from chartbook.store import refuse_an_output_too_long
+
+            refuse_an_output_too_long(one, folder)
+        return PathFiles(Path(text), tuple(files), single=False)
     if os.path.isfile(text):
         return PathFiles(Path(text).parent, (Path(text),), single=True)
+    if limited:
+        _refuse_too_long(text)
     return None
+
+
+def _refuse_too_long(text: str) -> None:
+    """Stop on Windows without long paths where a file of a declared path is there and its own path is too long: Python says that it is not there.
+
+    Looked for in a walk of its own, which no link leads: through one to a
+    folder it is in, a path may be of any length and the file is a short one.
+    """
+    from chartbook.store import WINDOWS_PATH_LIMIT, _any_length, _long_form, refuse_an_output_too_long
+
+    if not is_pattern(text):
+        if len(text) >= WINDOWS_PATH_LIMIT and os.path.exists(_any_length(text)):
+            refuse_an_output_too_long(text)
+        return
+    root, pattern = split_glob(text)
+    asked = os.path.normpath(pattern[len(glob.escape(str(root))):].lstrip(os.sep) if root != Path(".") else pattern).split(os.sep)
+    hidden, deep = any(part.startswith(".") for part in asked), "**" in asked
+    pending: list = [()]
+    while pending:
+        parts = pending.pop()
+        try:
+            with os.scandir(os.path.join(_long_form(root), *parts)) as listing:
+                entries = list(listing)
+        except OSError:
+            continue
+        for entry in entries:
+            below = (*parts, entry.name)
+            if is_arriving(entry.name) or (entry.name.startswith(".") and not hidden):
+                continue
+            if _is_a_folder_of_its_own(entry):
+                if deep or len(below) < len(asked):
+                    pending.append(below)
+            elif len(os.path.join(str(root), *below)) >= WINDOWS_PATH_LIMIT and not is_ignored(entry.name) and _globbed(below, asked):
+                refuse_an_output_too_long(os.path.join(str(root), *below))
+
+
+def _is_a_folder_of_its_own(entry: os.DirEntry) -> bool:
+    """Whether a folder's entry is a folder, and no link to one: a junction too is a link, which Python tells from 3.12 on."""
+    try:
+        return entry.is_dir(follow_symlinks=False) and not entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    except OSError:
+        return False
+
+
+def _globbed(parts: tuple, asked: list) -> bool:
+    """Whether a glob finds a path below its root, each in its parts, as :func:`glob.glob` does: ``**`` is any number of folders, and only a part that begins with a dot finds a hidden name."""
+    if not asked:
+        return not parts
+    if asked[0] == "**":
+        return _globbed(parts, asked[1:]) or (bool(parts) and not parts[0].startswith(".") and _globbed(parts[1:], asked))
+    return (
+        bool(parts) and (not parts[0].startswith(".") or asked[0].startswith("."))
+        and fnmatch.fnmatch(parts[0], asked[0]) and _globbed(parts[1:], asked[1:])
+    )
 
 
 def cut_short(path: Union[str, Path]) -> Optional[Path]:
@@ -797,6 +933,9 @@ def claim_definition_dict(
 
     Excludes data payload bytes, ``publish``/``keep``/``lock``, and machine-local
     paths so routine data refreshes do not invalidate ``scope = "definition"`` reviews.
+    The body and the write-up are as typed, numbers and all: the file is
+    what a pin shows. Its ``spec_hash`` is of :func:`definition_reviewed`,
+    which leaves the checked numbers' text out.
     """
     base = Path(base_dir) if base_dir is not None else None
     if body_text is not None:
@@ -837,6 +976,11 @@ def claim_definition_dict(
     return defn
 
 
+def _definition_bytes(definition: dict) -> bytes:
+    """A definition as it is written and hashed: sorted keys, UTF-8, one line."""
+    return (json.dumps(definition, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8")
+
+
 def claim_definition_bytes(
     entry: dict,
     base_dir: Optional[Union[str, Path]] = None,
@@ -845,8 +989,45 @@ def claim_definition_bytes(
     docs_text: Optional[str] = None,
 ) -> bytes:
     """Canonical UTF-8 bytes of a claim's ``definition.json``."""
-    defn = claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text)
-    return (json.dumps(defn, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8")
+    return _definition_bytes(claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text))
+
+
+#: The name a claim's own ``#key`` links are read under where a definition is hashed: they read alike under any
+_ANY_CLAIM = "claim"
+
+
+def definition_reviewed(definition: dict, *, claim: bool = False) -> dict:
+    """*definition* as a ``scope = "definition"`` review covers it: its words and its method, not its checked numbers.
+
+    The ``body`` and the ``docs`` without the text of each link that
+    ``chartbook run --check`` holds to a stored value
+    (:func:`chartbook.crosslinks.without_checked_text`): ``[4.26%](#ten_year)``
+    and ``[4.37%](#ten_year)`` are the same definition, since the number is
+    typed again at every refresh of the data and the check holds it to the
+    data. A word outside the links, a link's key, a link added or taken
+    away, and every other field are in it as written.
+
+    :param claim: Whether it is a claim's, in whose text ``#key`` is a link to its own value.
+    """
+    from chartbook import crosslinks
+
+    covered = dict(definition)
+    for key in ("body", "docs"):
+        text = covered.get(key)
+        # A link to a value is cb:... or, in a claim's own text, #key: most texts have neither
+        if isinstance(text, str) and (crosslinks.CB_SCHEME in text or (claim and "#" in text)):
+            covered[key] = crosslinks.without_checked_text(text, owner_claim=_ANY_CLAIM if claim else None)
+    return covered
+
+
+def spec_hash_of_definition(definition: bytes, *, claim: bool = False) -> str:
+    """The ``spec_hash`` of a ``definition.json``: the SHA-256 of it as a review covers it (:func:`definition_reviewed`).
+
+    Of the file's own bytes where it cites no checked number.
+    """
+    written = jsonfile.loads(definition.decode("utf-8"))
+    covered = definition_reviewed(written, claim=claim) if isinstance(written, dict) else written
+    return format_hash(hashlib.sha256(definition if covered == written else _definition_bytes(covered)).hexdigest())
 
 
 def claim_bundle_files(
@@ -997,9 +1178,7 @@ def table_bundle_files(
     """
     base = Path(base_dir) if base_dir is not None else None
     definition = table_definition_dict(entry, base, docs_text=docs_text)
-    files: dict[str, bytes] = {
-        "definition.json": (json.dumps(definition, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8"),
-    }
+    files: dict[str, bytes] = {"definition.json": _definition_bytes(definition)}
     fmt = definition["data_format"]
     name = TABLE_BUNDLE_DATA_FILES.get(fmt)
     if name is not None:
@@ -1017,14 +1196,38 @@ def table_bundle_files(
     return sorted(files.items(), key=lambda pair: pair[0])
 
 
-def _bundle_hashes(bundle: list[tuple[str, bytes]]) -> tuple[str, ContentHash, list["FileEntry"]]:
+def reads_markdown() -> bool:
+    """Whether the reader of Markdown is installed: the tool has it, and a project with the client alone has not.
+
+    What a review covers of a text that cites a checked number is found
+    by it (:func:`definition_reviewed`), and so is the tool's to say: a
+    project's own script reads a claim's or a table's values, with the
+    ``content_hash`` of what it read, and no ``spec_hash``.
+    """
+    global _READS_MARKDOWN
+    if _READS_MARKDOWN is None:
+        import importlib.util
+
+        _READS_MARKDOWN = importlib.util.find_spec("markdown_it") is not None
+    return _READS_MARKDOWN
+
+
+_READS_MARKDOWN: Optional[bool] = None
+
+
+def _bundle_hashes(
+    bundle: list[tuple[str, bytes]], *, claim: bool = False, reviewed: bool = True,
+) -> tuple[str, ContentHash, list["FileEntry"]]:
+    """A bundle's ``spec_hash``, of its definition as a review covers it, and its ``content_hash``, of its files as they are.
+
+    :param reviewed: False for the ``content_hash`` alone, with ``""`` as the ``spec_hash``.
+    """
     entries: list[FileEntry] = []
     spec_hash = ""
     for rel_name, raw_bytes in bundle:
-        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
-        if rel_name == "definition.json":
-            spec_hash = digest
-        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
+        if rel_name == "definition.json" and reviewed:
+            spec_hash = spec_hash_of_definition(raw_bytes, claim=claim)
+        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=format_hash(hashlib.sha256(raw_bytes).hexdigest())))
     return spec_hash, hash_listing(entries), entries
 
 
@@ -1034,9 +1237,14 @@ def hash_table(
     *,
     docs_text: Optional[str] = None,
     payload_bytes: Optional[bytes] = None,
+    reviewed: bool = True,
 ) -> tuple[str, ContentHash]:
-    """``(spec_hash, content_hash)`` of a structured table, as :func:`stage_table_bundle` would stage it."""
-    spec_hash, content, _ = _bundle_hashes(table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes))
+    """``(spec_hash, content_hash)`` of a structured table, as :func:`stage_table_bundle` would stage it.
+
+    :param reviewed: False where only the ``content_hash`` is asked for: the ``spec_hash`` is then ``""`` (:func:`reads_markdown`).
+    """
+    bundle = table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes)
+    spec_hash, content, _ = _bundle_hashes(bundle, reviewed=reviewed)
     return spec_hash, content
 
 
@@ -1075,12 +1283,18 @@ def hash_claim(
     body_text: Optional[str] = None,
     docs_text: Optional[str] = None,
     payload_bytes: Optional[bytes] = None,
+    reviewed: bool = True,
 ) -> tuple[str, ContentHash]:
     """Compute ``(spec_hash, content_hash)`` for a claim.
 
-    ``spec_hash`` is SHA-256 of ``definition.json``.
+    :param reviewed: False where only the ``content_hash`` is asked for: the ``spec_hash`` is then ``""`` (:func:`reads_markdown`).
+
+    ``spec_hash`` is the SHA-256 of ``definition.json`` with the text of
+    its checked numbers left out (:func:`spec_hash_of_definition`): the same
+    before and after a refresh of the data.
     ``content_hash`` is the exact directory listing hash (:func:`hash_listing`)
-    of the canonical staged bundle, matching ``hash_directory(staged_dir)``.
+    of the canonical staged bundle, matching ``hash_directory(staged_dir)``:
+    of the data and of the definition as typed.
     """
     bundle = claim_bundle_files(
         entry,
@@ -1089,14 +1303,8 @@ def hash_claim(
         docs_text=docs_text,
         payload_bytes=payload_bytes,
     )
-    entries: list[FileEntry] = []
-    spec_hash = ""
-    for rel_name, raw_bytes in bundle:
-        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
-        if rel_name == "definition.json":
-            spec_hash = digest
-        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
-    return spec_hash, hash_listing(entries)
+    spec_hash, content, _ = _bundle_hashes(bundle, claim=True, reviewed=reviewed)
+    return spec_hash, content
 
 
 def stage_claim_bundle(
@@ -1118,16 +1326,10 @@ def stage_claim_bundle(
         docs_text=docs_text,
         payload_bytes=payload_bytes,
     )
-    entries: list[FileEntry] = []
-    spec_hash = ""
     for rel_name, raw_bytes in bundle:
-        target = dest / rel_name
-        target.write_bytes(raw_bytes)
-        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
-        if rel_name == "definition.json":
-            spec_hash = digest
-        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
-    return spec_hash, hash_listing(entries)
+        (dest / rel_name).write_bytes(raw_bytes)
+    spec_hash, content, _ = _bundle_hashes(bundle, claim=True)
+    return spec_hash, content
 
 
 #: Runtime, computed, operational, or machine-local keys excluded from canonical asset ``spec_hash``.
@@ -1292,11 +1494,37 @@ def hash_asset_spec(
 
     Distinct from v1's table/query ``definition_hash``. Routine data refreshes
     do not change ``spec_hash`` unless the asset's declaration, units/bounds,
-    inputs, or write-up text change.
+    inputs, or write-up text change: a number its write-up cites by a
+    checked link is no part of it (:func:`definition_reviewed`).
     """
-    if str(kind).lower() == "claim":
-        raw = claim_definition_bytes(entry, base_dir, body_text=body_text, docs_text=docs_text)
-        return format_hash(hashlib.sha256(raw).hexdigest())
+    return _spec_hash(kind, entry, base_dir, body_text=body_text, docs_text=docs_text, inputs=inputs)
+
+
+def spec_hash_as_typed(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[str]:
+    """What ChartBook before 0.9.0 gave as an asset's ``spec_hash``: with its checked numbers as typed; None if unreadable.
+
+    For saying that a review was recorded before 0.9.0, and never for
+    judging one: a review that names this hash is out of date.
+    """
+    try:
+        if str(kind).lower() == "table" and table_is_structured(entry):
+            return format_hash(hashlib.sha256(_definition_bytes(table_definition_dict(entry, base_dir))).hexdigest())
+        return _spec_hash(kind, entry, base_dir, as_typed=True)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _spec_hash(
+    kind: str,
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    inputs: Optional[Iterable[str]] = None,
+    as_typed: bool = False,
+) -> str:
+    claim = str(kind).lower() == "claim"
     spec = asset_spec_dict(
         kind,
         entry,
@@ -1305,5 +1533,6 @@ def hash_asset_spec(
         docs_text=docs_text,
         inputs=inputs,
     )
-    raw = (json.dumps(spec, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8")
-    return format_hash(hashlib.sha256(raw).hexdigest())
+    if not as_typed:
+        spec = definition_reviewed(spec, claim=claim)
+    return format_hash(hashlib.sha256(_definition_bytes(spec)).hexdigest())

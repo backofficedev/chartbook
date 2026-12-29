@@ -128,7 +128,7 @@ def test_forget_through_a_link_and_dotdot_never_takes_the_parent_entry(work, mon
     monkeypatch.chdir(work)
     result = _trust("--forget", "lnk/..")
     assert result.exit_code == 0, result.output
-    assert "has no entry of its own: nothing to take out." in result.output
+    assert "has no entry of its own in " in result.output and "trust.toml: nothing to take out." in result.output
     assert len(config.read_trust()) == 1
 
 

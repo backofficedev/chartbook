@@ -4,7 +4,32 @@ from __future__ import annotations
 
 import html
 import re
-from typing import Any, Iterable, Mapping
+import unicodedata
+from typing import Any, Iterable, Mapping, NamedTuple
+
+#: Words so common that a search neither asks a record for them nor shows the words around them, unless they are all
+#: that was typed. What was typed is still found whole with them in it ("curve at the end"). The site's search has the
+#: same list (STOP_WORDS in web/src/search.ts): web/test/search_cases.json holds both to it.
+STOP_WORDS = ("a", "an", "and", "at", "in", "of", "the", "to")
+
+#: How well a record matches, best first. A record "says" a search where it has what was typed, as typed; it "has each
+#: word" where each word of it starts a word there, in any order. The site's search has the same table (RANKS in
+#: web/src/search.ts), and web/test/search_cases.json asks both for one order.
+RANKS = {
+    "name_starts": 0,  # its name begins with what was typed
+    "name_says": 1,
+    "name_words": 1.1,  # its name has each word
+    "claim_says": 1.2,  # a claim's body, or the key of one of its values: what a claim says is what it is
+    "claim_words": 1.3,  # a claim's name, body and keys have each word
+    "column": 1.5,  # a dataset has a column of that very name
+    "tag": 2,
+    "description": 3,
+    "id": 4,
+    "column_part": 4.5,  # a column's name says it
+    "text": 5,  # its write-up, its pipeline's pages or a notebook's markdown say it
+    "words": 6,  # each word is somewhere in the record
+    "letters": 7,  # the letters typed, in order, in its name or the last part of its ID
+}
 
 _KIND_ALIASES = {
     "data": "dataframe",
@@ -34,6 +59,11 @@ _KIND_ALIASES = {
     "collections": "note_collection",
 }
 
+_ACCENTS_RE = re.compile("[\u0300-\u036f]")
+_PLAIN_LETTERS = str.maketrans({"ł": "l", "ø": "o", "đ": "d", "ß": "ss"})  # not a letter and an accent to Unicode, though a reader types them so
+_OF_ANOTHER_LENGTH_RE = re.compile("[ßİ\u0300-\u036f]")  # what folding makes longer or shorter
+_NOT_IN_A_WORD = r"(?<![^\W_])"
+_AN_ADDRESS_RE = re.compile(r"\]\([^)\n]{0,300}\)")  # a link's address, which a page does not show; so short that a `(` never closed costs little
 _PLAIN_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _PLAIN_MARKUP_RE = re.compile(r"<[^>]*>|\{[^}]*\}|(?<!&)#|^[ \t]*>", re.MULTILINE)
 _WS_RE = re.compile(r"\s+")
@@ -51,6 +81,52 @@ def tags_in_other_capitals(records: Iterable[Mapping[str, Any]], tags: Iterable[
     asked = {str(t).strip() for t in tags if str(t).strip()}
     alike = {tag: sorted(t for t in there - {tag} if t.casefold() == tag.casefold() and not (tag in there and t in asked)) for tag in sorted(asked)}
     return {tag: found for tag, found in alike.items() if found}
+
+
+def folded(text: str) -> str:
+    """Text as the search compares it: lowercase, Latin accents taken off, so that "zurich" finds "Zürich" (``folded`` in web/src/search.ts)."""
+    low = text.lower()
+    if low.isascii():
+        return low
+    return unicodedata.normalize("NFC", _ACCENTS_RE.sub("", unicodedata.normalize("NFD", low))).translate(_PLAIN_LETTERS)
+
+
+class _Sought(NamedTuple):
+    """What is looked for in a text: where *at* finds it, which is where it starts a word; and for what was typed whole, *anywhere* it is."""
+
+    first: str
+    at: re.Pattern
+    anywhere: str | None = None
+
+    def is_in(self, text: str) -> bool:
+        """Whether a folded *text* has it."""
+        return self.first in text and (self.at.search(text) is not None or (self.anywhere is not None and self.anywhere in text))
+
+
+class _Query(NamedTuple):
+    """A search as it is asked of every record: what was typed, folded, and each of its words."""
+
+    q: str
+    whole: _Sought
+    words: list[_Sought]
+
+
+def query_words(q: str) -> list[str]:
+    """The words of a search that a record is asked for, in any order: what spaces part, without the common words (STOP_WORDS) unless there is nothing else."""
+    typed = q.split()
+    said = [word for word in typed if word not in STOP_WORDS]
+    return said or typed
+
+
+def _word_sought(word: str) -> _Sought:
+    """A word where it starts a word of a text. One typed with ``-`` or ``_`` is found written with either, or a space: "ten-year" finds ``ten_year`` and "ten year"."""
+    said = [part for part in re.split("[_-]+", word) if part] or [word]
+    return _Sought(said[0], re.compile(_NOT_IN_A_WORD + r"[\s_-]+".join(re.escape(part) for part in said)))
+
+
+def _query_of(typed: str) -> _Query:
+    q = folded((typed or "").strip())
+    return _Query(q, _Sought(q, re.compile(_NOT_IN_A_WORD + re.escape(q)), q), [_word_sought(word) for word in query_words(q)])
 
 
 def _is_subsequence(needle: str, haystack: str) -> bool:
@@ -79,92 +155,247 @@ def _plain_text(raw: str) -> str:
     return _WS_RE.sub(" ", text).strip()
 
 
-def _snippet(record: Mapping[str, Any], token: str) -> str | None:
-    if not token:
+def _place(text: str, sought: _Sought) -> tuple[int, int] | None:
+    """Where *text* first says what is sought, and how much of *text* that is: where it starts a word before where it is inside one."""
+    low = folded(text)
+    if not sought.first or sought.first not in low:
+        return None
+    started = sought.at.search(low)
+    if started is not None:
+        at, length = started.start(), started.end() - started.start()
+    elif sought.anywhere is not None:
+        at, length = low.find(sought.anywhere), len(sought.anywhere)
+    else:
+        return None
+    if len(low) != len(text) or _OF_ANOTHER_LENGTH_RE.search(text):  # folding changes a length there: count in the text itself, letter by letter
+        units = [len(folded(ch)) for ch in text]
+        begun = seen = 0
+        while begun < len(text) and seen + units[begun] <= at:
+            seen += units[begun]
+            begun += 1
+        last = begun
+        covered = 0
+        while last < len(text) and not (covered >= length and units[last]):  # an accent written after the last letter is with it
+            covered += units[last]
+            last += 1
+        at, length = begun, last - begun
+    return at, length
+
+
+def _snippet(record: Mapping[str, Any], sought: _Sought) -> str | None:
+    """The words around the first place a record's text says what is sought, as a page shows them."""
+    if not sought.first:
         return None
     raw = _text_of(record)
     if not raw:
         return None
     # Only what is around the word is cleaned: over a whole write-up of 1 MB with a `<` never closed, that took 30 s
-    lowered, wanted, at, around = raw.lower(), token.lower(), -1, []
-    for _ in range(5):  # one within a link's address or a tag is not in the text a page shows: the next may be
-        at = lowered.find(wanted, at + 1)
+    lowered = folded(raw)
+    scale = len(raw) / len(lowered) if lowered else 1  # folding can change a length a little: the pieces are wide enough
+    places = [found.start() for _, found in zip(range(5), sought.at.finditer(lowered))] if sought.first in lowered else []
+    at = -1
+    while sought.anywhere is not None and len(places) < 5:  # one within a link's address or a tag is not in the text a page shows: the next may be
+        at = lowered.find(sought.anywhere, at + 1)
         if at < 0:
             break
-        first, last = max(0, at - 400), at + len(token) + 600
+        if at not in places:
+            places.append(at)
+    around = []
+    for at in places:
+        at = int(at * scale)
+        first, last = max(0, at - 400), at + len(sought.first) + 600
         around.append((raw[first:last], first > 0, last < len(raw)))
     if not around:  # written in the source as character references
         around.append((raw[:20_000], False, len(raw) > 20_000))
     for clean in (_plain_text, lambda piece: _WS_RE.sub(" ", html.unescape(piece)).strip()):
         for piece, cut_before, cut_after in around:
             text = clean(piece)
-            idx = text.lower().find(wanted)
-            if idx < 0:
+            placed = _place(text, sought)
+            if placed is None:
                 continue
-            start, end = max(0, idx - 45), idx + len(token) + 85
+            idx, length = placed
+            link = None if clean is _plain_text else next((m for m in _PLAIN_LINK_RE.finditer(text) if m.start() <= idx < m.end()), None)
+            if link is not None:
+                # Said by a link's address (`#ten_year`, the key of a value): a page shows the link's text there, and so does this
+                before, label, after = _plain_text(text[: link.start()]), _plain_text(link.group(1)), _plain_text(text[link.end():])
+                before += " " if before and text[link.start() - 1].isspace() else ""
+                idx, length = len(before), len(label)
+                text = before + label + (" " if after and text[link.end(): link.end() + 1].isspace() else "") + after
+            start, end = max(0, idx - 45), idx + length + 85
             prefix = "…" if start > 0 or cut_before else ""
             suffix = "…" if end < len(text) or cut_after else ""
             return f"{prefix}{text[start:end].strip()}{suffix}"
     return None
 
 
-def _columns_of(record: Mapping[str, Any]) -> list[str]:
-    """A dataset's column names, in lowercase."""
+def _is(record: Mapping[str, Any], kind: str) -> bool:
+    return normalize_kind(str(record.get("kind") or "")) == kind
+
+
+def _column_names(record: Mapping[str, Any]) -> list[str]:
+    """A dataset's column names, as written."""
     columns = record.get("columns")
-    return [str(c.get("name") or "").lower() for c in columns if isinstance(c, Mapping)] if isinstance(columns, list) else []
+    if not _is(record, "dataframe") or not isinstance(columns, list):
+        return []
+    return [c["name"] for c in columns if isinstance(c, Mapping) and isinstance(c.get("name"), str)]
 
 
-def _score_exact(record: Mapping[str, Any], q: str, words: str) -> float:
-    """How well a record matches the whole query, ranked as the site's search ranks it (``score`` in web/src/search.ts)."""
-    name = str(record.get("name") or "").lower()
-    if name.startswith(q):
-        return 0
-    if q in name:
-        return 1
-    columns = _columns_of(record)
-    if q in columns:
-        return 1.5
-    tags = [str(t).lower() for t in (record.get("tags") or [])]
-    if any(q in t for t in tags):
-        return 2
-    desc = str(record.get("description") or "").lower()
-    if q in desc:
-        return 3
-    rid = str(record.get("id") or "").lower()
-    if q in rid:
-        return 4
-    if any(q in column for column in columns):
-        return 4.5
+def _key_names(record: Mapping[str, Any]) -> list[str]:
+    """The keys of a claim's values, as written."""
+    values = record.get("values")
+    return [str(key) for key in values] if _is(record, "claim") and isinstance(values, Mapping) else []
+
+
+def _named(names: list[str], sought: _Sought) -> tuple[str, int] | None:
+    """Of *names*, the one a search says, the one it names whole before one it is a part of; and how many more say it."""
+    hits = [name for name in names if sought.is_in(folded(name))]
+    if not hits:
+        return None
+    whole = [name for name in hits if folded(name) == sought.anywhere]
+    begun = [name for name in hits if sought.anywhere is not None and folded(name).startswith(sought.anywhere)]
+    return (whole or begun or hits)[0], len(hits) - 1
+
+
+class _Fields(NamedTuple):
+    """A record's own words, folded: its name, tags, description and ID; a dataset's columns; a claim's body as its page shows it, and the keys of its values.
+
+    ``id`` has each way the ID is written on a line of its own (:func:`_ids_of`), and ``local`` is its last part.
+    """
+
+    name: str
+    tags: list[str]
+    description: str
+    id: str
+    columns: list[str]
+    body: str
+    keys: list[str]
+    local: str
+
+
+def _name_of(record: Mapping[str, Any]) -> str:
+    """What a record is called where a site lists it: its name, and for an asset whose entry gives none, its key.
+
+    A site shows such an asset by its key, never untitled (the React
+    writer's view), and its search finds it by that name. The key is the
+    last part of its ID; a pipeline's ID is not its name.
+    """
+    name = str(record.get("name") or "")
+    if name.strip():
+        return name
+    _owner, colon, local = str(record.get("id") or "").rpartition(":")
+    kind = normalize_kind(str(record.get("kind") or ""))
+    return local.rpartition("/")[2] if colon and kind not in ("pipeline", "catalog", "note_collection") else name
+
+
+def _ids_of(record: Mapping[str, Any]) -> tuple[str, str]:
+    """A record's ID, folded, each way it is written on a line of its own; and its last part (``idsOf`` in web/src/search.ts).
+
+    A dataset's ID is written with its kind, ``acme/rates:dataframe/yields``
+    as ``chartbook search`` prints it, and without, ``acme/rates:yields`` as
+    a site's page writes it in ``data.load``: a search finds it by either.
+    The last part is what follows the last ``/`` or ``:``, so that letters
+    typed are never found across a pipeline's name and an asset's.
+    """
+    written = folded(str(record.get("id") or ""))
+    owner, colon, local = written.rpartition(":")
+    forms = [written]
+    if colon and _is(record, "dataframe"):
+        if local.startswith("dataframe/"):
+            forms.append(f"{owner}:{local[len('dataframe/'):]}")
+        elif "/" not in local:
+            forms.append(f"{owner}:dataframe/{local}")
+    return "\n".join(forms), local.rpartition("/")[2]
+
+
+def _fields_of(record: Mapping[str, Any]) -> _Fields:
+    body = record.get("body") if _is(record, "claim") else None
+    ids, local = _ids_of(record)
+    return _Fields(
+        name=folded(_name_of(record)),
+        tags=[folded(str(t)) for t in (record.get("tags") or [])],
+        description=folded(str(record.get("description") or "")),
+        id=ids,
+        columns=[folded(name) for name in _column_names(record)],
+        body=folded(html.unescape(_AN_ADDRESS_RE.sub("]", body))) if isinstance(body, str) else "",
+        keys=[folded(key) for key in _key_names(record)],
+        local=local,
+    )
+
+
+def _rank(record: Mapping[str, Any], query: _Query, f: _Fields) -> float:
+    """How well a record matches, by RANKS, as the site's search ranks it (``score`` in web/src/search.ts); -1 is no match."""
+    q = query.q
+    if not q:
+        return RANKS["name_starts"]
+    # a tag as the site writes it, or with hyphens
+    if q.startswith("#") and len(q) > 1 and not q[1].isspace() and any(f"#{t}".startswith(q) or ("#" + _WS_RE.sub("-", t)).startswith(q) for t in f.tags):
+        return RANKS["tag"]
+    if f.name.startswith(q):
+        return RANKS["name_starts"]
+    if q in f.name:
+        return RANKS["name_says"]
+
+    def each(*texts: str) -> bool:
+        return bool(query.words) and all(any(word.is_in(text) for text in texts) for word in query.words)
+
+    if each(f.name):
+        return RANKS["name_words"]
+    keyed = "\n".join(f.keys)
+    if _is(record, "claim"):
+        if q in f.body or any(q in key for key in f.keys):
+            return RANKS["claim_says"]
+        if each(f.name, f.body, keyed):
+            return RANKS["claim_words"]
+    if q in f.columns:
+        return RANKS["column"]
+    if any(q in t for t in f.tags):
+        return RANKS["tag"]
+    if q in f.description:
+        return RANKS["description"]
+    if q in f.id:
+        return RANKS["id"]
+    if "\n" not in q and any(q in column for column in f.columns):
+        return RANKS["column_part"]
+    words = folded(html.unescape(_text_of(record)))
     if q in words:
-        return 5
+        return RANKS["text"]
+    if each(f.name, "\n".join(f"#{t}" for t in f.tags), f.description, f.id, "\n".join(f.columns), keyed, words):
+        return RANKS["words"]
+    compact = "".join(q.split())
+    if len(compact) >= 3 and (_is_subsequence(compact, f.name) or _is_subsequence(compact, f.local)):
+        return RANKS["letters"]
     return -1
 
 
-def _score_record(record: Mapping[str, Any], q: str, tokens: list[str]) -> tuple[float, str | None]:
-    if not q:
-        return 0, None
-    words = html.unescape(_text_of(record)).lower()
-    exact = _score_exact(record, q, words)
-    if exact >= 0:
-        return exact, (q if exact == 5 else None)
-    if len(tokens) > 1:
-        name = str(record.get("name") or "").lower()
-        tags = " ".join(str(t).lower() for t in (record.get("tags") or []))
-        desc = str(record.get("description") or "").lower()
-        rid = str(record.get("id") or "").lower()
-        meta = f"{name} {tags} {desc} {rid}"
-        columns = "\n".join(_columns_of(record))
-        if all(t in meta or t in columns or t in words for t in tokens):
-            text_tok = next((t for t in tokens if t not in meta and t in words), None)
-            return 6, text_tok
-    compact = q.replace(" ", "")
-    if len(compact) >= 3:
-        name = str(record.get("name") or "").lower()
-        rid = str(record.get("id") or "").lower()
-        local_id = rid.rsplit("/", 1)[-1]
-        if _is_subsequence(compact, name) or _is_subsequence(compact, local_id):
-            return 7, None
-    return -1, None
+def _said(record: Mapping[str, Any], rank: float, query: _Query, f: _Fields) -> str | None:
+    """What of a record said so, where its own line does not: the words around it, the dataset's column, or the key of a claim's value."""
+
+    def part(what: str, hit: tuple[str, int]) -> str:
+        return f"{what} {hit[0]}" + (f" and {hit[1]} more" if hit[1] else "")
+
+    if rank in (RANKS["column"], RANKS["column_part"]):
+        hit = _named(_column_names(record), query.whole)
+        return part("column", hit) if hit else None
+    if rank not in (RANKS["claim_says"], RANKS["claim_words"], RANKS["text"], RANKS["words"]):
+        return None
+    whole = _snippet(record, query.whole)
+    if whole:
+        return whole
+    # else the first word that the result's own line does not say: a dataset's column of that name, the words around it, or the key of a claim's value
+    line = (f.name, "\n".join(f"#{t}" for t in f.tags), f.description, f.id)
+    for sought in (query.whole, *query.words):
+        if any(sought.is_in(text) for text in line):
+            continue
+        column = _named(_column_names(record), sought)
+        if column:
+            return part("column", column)
+        around = None if sought is query.whole else _snippet(record, sought)
+        if around:
+            return around
+        key = _named(_key_names(record), sought)
+        if key:
+            return part("value", key)
+    return None
 
 
 def _pipeline_id(record: Mapping[str, Any]) -> str | None:
@@ -269,8 +500,7 @@ def search_records(
     sort: str = "relevance",
 ) -> dict[str, Any]:
     """Search and filter catalog/pipeline records, by the rules of the site's Search page."""
-    q = (query or "").strip().lower()
-    tokens = [t for t in q.split() if t]
+    asked = _query_of(query)
     kind_set = {normalize_kind(k) for k in (kinds or []) if str(k).strip()}
     pipe_set = {str(p).strip().lower() for p in (pipelines or []) if str(p).strip()}
     tag_set = {str(t).strip() for t in (tags or []) if str(t).strip()}  # GDP and Gdp are two tags
@@ -278,20 +508,21 @@ def search_records(
 
     raw_list = list(records)
     collections = build_note_collections(raw_list)
-    text_matched: list[tuple[Mapping[str, Any], float, str | None]] = []
+    text_matched: list[tuple[Mapping[str, Any], float, _Fields]] = []
     for rec in [*raw_list, *collections]:
         kind = normalize_kind(str(rec.get("kind") or ""))
         if kind == "catalog":
             continue
-        rank, snip_tok = _score_record(rec, q, tokens)
+        fields = _fields_of(rec)
+        rank = _rank(rec, asked, fields)
         if rank >= 0:
-            text_matched.append((rec, rank, snip_tok))
+            text_matched.append((rec, rank, fields))
 
     by_type: dict[str, int] = {}
     by_pipeline: dict[str, int] = {}
-    filtered: list[tuple[Mapping[str, Any], float, str | None]] = []
+    filtered: list[tuple[Mapping[str, Any], float, _Fields]] = []
 
-    for rec, rank, snip_tok in text_matched:
+    for rec, rank, fields in text_matched:
         kind = normalize_kind(str(rec.get("kind") or ""))
         pid = _pipeline_id(rec)
         rec_tags = {str(t).strip() for t in (rec.get("tags") or [])}
@@ -305,18 +536,13 @@ def search_records(
         if match_kind and match_tag and pid:
             by_pipeline[pid] = by_pipeline.get(pid, 0) + 1
         if match_kind and match_pipe and match_tag:
-            filtered.append((rec, rank, snip_tok))
+            filtered.append((rec, rank, fields))
 
-    filtered.sort(
-        key=lambda item: (
-            item[1] if sort_mode == "relevance" else 0,
-            str(item[0].get("name") or "").lower(),
-            str(item[0].get("id") or ""),
-        )
-    )
+    # of two that match as well, by name and then by ID, as the site lists them
+    filtered.sort(key=lambda item: (item[1] if sort_mode == "relevance" else 0, item[2].name, str(item[0].get("id") or "")))
 
     items: list[dict[str, Any]] = []
-    for rec, rank, snip_tok in filtered:
+    for rec, rank, fields in filtered:
         kind = normalize_kind(str(rec.get("kind") or ""))
         out: dict[str, Any] = {
             "kind": kind,
@@ -332,11 +558,7 @@ def search_records(
             for extra in ("collection", "lead_id", "note_count"):
                 if rec.get(extra) is not None:
                     out[extra] = rec[extra]
-        snip = _snippet(rec, snip_tok) if snip_tok else None
-        if rank in (1.5, 4.5):
-            named = [str(c.get("name")) for c in rec["columns"] if isinstance(c, Mapping) and q in str(c.get("name") or "").lower()]
-            exact = [name for name in named if name.lower() == q]
-            snip = f"column {(exact or named)[0]}" + (f" and {len(named) - 1} more" if len(named) > 1 else "")
+        snip = _said(rec, rank, asked, fields)
         if snip:
             out["snippet"] = snip
         items.append(out)

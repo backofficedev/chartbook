@@ -1,16 +1,19 @@
 import { fmtScore } from "../claimValues";
-import { counted } from "../text";
+import { counted, dotted } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
 import { useMemo } from "react";
-import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
+import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, hasPolicy, pipelineOf, pipelines, records, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
 import { Chip, Filters, FromPipeline, inView, SortHead, useListView } from "../components/listing";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
+import { LatestVerdict, ReviewBadge } from "../components/Reviews";
 import { Words } from "../components/Words";
 import { PipelineGrid } from "./Home";
 import { decodeReferences, folded } from "../search";
+import { reviewCoverage } from "../snapshotWords";
 import { sorted } from "../sorting";
 import { titleOf } from "../exhibit";
+import { own } from "../own";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 
 const inCatalog = site.mode === "catalog";
@@ -347,7 +350,11 @@ export function TablesPage() {
                 <Table2 className="size-4 text-ink-2" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
+                  <ReviewBadge r={t} row />
+                  <LatestVerdict reviews={t.reviews} brief />
+                </span>
                 <span className="block truncate text-[12.5px] text-ink-3">{t.description}</span>
                 <FromPipeline r={t} className="mt-1 max-w-full md:hidden" />
               </span>
@@ -398,6 +405,8 @@ export function ClaimsPage() {
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{titleOf(c)}</span>
                     <Badge tone="neutral">{meta}</Badge>
+                    <ReviewBadge r={c} row />
+                    <LatestVerdict reviews={c.reviews} brief />
                   </span>
                   {preview && (
                     <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">
@@ -445,17 +454,86 @@ function DiagnosticLine({ row }: { row: DiagnosticRow }) {
       {row.missing.length ? (
         <span className="flex flex-wrap gap-1.5 md:max-w-[55%] md:justify-end">
           {row.missing.map((m) => (
-            <span key={m} className="rounded-md bg-warn-soft px-1.5 py-0.5 font-mono text-[11.5px] text-warn [overflow-wrap:anywhere]">
+            <span key={m} className={cx("rounded-md px-1.5 py-0.5 font-mono text-[11.5px] [overflow-wrap:anywhere]", hasPolicy ? "bg-warn-soft text-warn" : "bg-surface-2 text-ink-2")}>
               {m}
             </span>
           ))}
         </span>
       ) : (
         <span className="inline-flex items-center gap-1.5 text-[12.5px] text-good">
-          <CheckCircle2 className="size-3.5" /> Complete
+          <CheckCircle2 className="size-3.5" /> {hasPolicy ? "Meets the policy" : "Nothing to add"}
         </span>
       )}
     </li>
+  );
+}
+
+const REVIEWED: Record<string, string> = { Claim: "Claims", Table: "Tables", Model: "Models" };
+
+/**
+ * Which claims, tables and models are reviewed as the catalog shows them: a count of each kind, and those that are
+ * not, each with how its reviews stand, in the writer's word (a record's `review`, the rule `chartbook audit` marks
+ * by). Nothing where the catalog shows no reviews. A pipeline that shows none, or that records no review of
+ * anything, is not counted and is said under the list: the catalog does not know of the first's reviews, and the
+ * second never set out to be reviewed.
+ */
+function ReviewsOfTheCatalog() {
+  const { counts, without } = reviewCoverage(records, Object.keys(REVIEWED));
+  const { shown, pager } = usePaged(without, 25);
+  if (site.reviews_shown === false || !counts.some((c) => c.total)) return null;
+  const leftOut = pipelines.filter((p) => p.show_reviews === false).length;
+  const recordNone = pipelines.filter((p) => p.show_reviews !== false && p.records_reviews === false);
+  return (
+    <section className="mt-12" data-reviews-of-the-catalog="">
+      <SectionTitle>Reviews</SectionTitle>
+      <p className="mb-4 max-w-3xl text-[13.5px] text-ink-2">
+        How many claims, tables and models are reviewed as they are shown here: by reviews that are of this version and approve, as <code className="font-mono text-[12.5px]">chartbook audit</code> marks them in each pipeline's snapshot. Listed are the others, each with how its reviews stand.
+      </p>
+      <Card className="mb-4 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
+        {counts
+          .filter((c) => c.total)
+          .map((c) => (
+            <Stat key={c.kind} label={`${own(REVIEWED, c.kind)} reviewed`} value={`${c.reviewed} of ${c.total}`} />
+          ))}
+      </Card>
+      {without.length ? (
+        <>
+          <Card className="overflow-hidden">
+            <ul className="divide-y divide-line">
+              {shown.map((r) => (
+                <li key={r.id} className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:gap-4">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="w-[86px] shrink-0">
+                      <Badge>{r.kind}</Badge>
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
+                      <RecLink r={r} className="hover:underline">
+                        {titleOf(r)}
+                      </RecLink>
+                    </span>
+                  </div>
+                  <FromPipeline r={r} className="shrink-0" />
+                  <ReviewBadge r={r} row />
+                </li>
+              ))}
+            </ul>
+          </Card>
+          {pager}
+        </>
+      ) : (
+        <Empty>Every claim, table and model counted here is reviewed.</Empty>
+      )}
+      {(leftOut > 0 || recordNone.length > 0) && (
+        <p className="mt-3 text-[12.5px] text-ink-3" data-reviews-not-counted="">
+          Not counted:{" "}
+          {dotted([
+            recordNone.length > 0 && `${recordNone.map((p) => p.name).join(", ")}, which ${recordNone.length === 1 ? "records" : "record"} no review of anything`,
+            leftOut > 0 && `${counted(leftOut, "pipeline")} whose reviews this catalog does not show`,
+          ])}
+          .
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -467,8 +545,10 @@ export function DiagnosticsPage() {
   if (!d) return <Empty>Diagnostics are made for a catalog: this site is a pipeline's.</Empty>;
   const rows = d.rows;
   const complete = rows.filter((r) => !r.missing.length).length;
-  // With no policy in catalog.toml nothing is required, and these are the fields ChartBook suggests
-  const policy = Object.values(site.catalog?.policy?.required ?? {}).some((fields) => Array.isArray(fields) && fields.length > 0);
+  // With no policy in catalog.toml nothing is required, and these are the fields ChartBook suggests: a pipeline
+  // that leaves one out fails nothing, and no word or colour here says that it does
+  const policy = hasPolicy;
+  const lacking = policy ? "Missing a required field" : "Could say more";
   const shown = all ? rows : rows.filter((r) => r.missing.length);
   const byPipeline = new Map<string, DiagnosticRow[]>();
   for (const row of shown) byPipeline.set(row.pipeline, [...(byPipeline.get(row.pipeline) ?? []), row]);
@@ -483,13 +563,17 @@ export function DiagnosticsPage() {
         }
       />
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
-        <Stat label="Complete" value={`${complete} of ${rows.length}`} sub={rows.length ? `${Math.round((100 * complete) / rows.length)}%` : undefined} />
-        <Stat label="Missing a field" value={rows.length - complete} />
+        {policy ? (
+          <Stat label="Meet the policy" value={`${complete} of ${rows.length}`} sub={rows.length ? `${Math.round((100 * complete) / rows.length)}%` : undefined} />
+        ) : (
+          <Stat label="Pipelines and assets" value={rows.length} sub="nothing is required of them" subWraps />
+        )}
+        <Stat label={lacking} value={rows.length - complete} sub={policy ? undefined : "optional fields they leave out"} subWraps />
         <Stat label="Pipelines" value={new Set(rows.map((r) => r.pipeline)).size} />
       </Card>
       <div className="mb-5 flex flex-wrap gap-2">
         <Chip on={!all} onClick={() => change({ show: undefined })}>
-          Missing a field
+          {lacking}
         </Chip>
         <Chip on={all} onClick={() => change({ show: "all" })}>
           Everything
@@ -539,6 +623,7 @@ export function DiagnosticsPage() {
           A catalog's <code className="font-mono">catalog.toml</code> can require fields of its own choice, under <code className="font-mono">[policy.required]</code>.
         </p>
       </section>
+      <ReviewsOfTheCatalog />
     </>
   );
 }

@@ -532,7 +532,7 @@ pl.DataFrame({"x": [1, 2, 3]}).write_parquet("_data/x.parquet")
     assert of_source == []
     assert of_out == []
 
-    # Policy require_outputs = true overrides lock_outputs = false in run --check, audit --check, snapshot
+    # Policy require_outputs = true overrides lock_outputs = false in run --check, audit, snapshot
     (repo / "chartbook.toml").write_text(f"""
 [project]
 id = "ftsfr/snap_repo"
@@ -555,7 +555,7 @@ lock_output = false
     pl.DataFrame({"e": [1]}).write_parquet(repo / "_data/eph.parquet")
     _commit_all(repo, "require outputs")
     assert cli.invoke(main, ["run", "--check", "--project-dir", str(repo)]).exit_code == 1
-    aud_res = cli.invoke(main, ["audit", "--check", "--json", "--project-dir", str(repo)])
+    aud_res = cli.invoke(main, ["audit", "--json", "--project-dir", str(repo)])
     assert aud_res.exit_code == 1
     aud_json = answer(aud_res)
     assert aud_json["passed"] is False

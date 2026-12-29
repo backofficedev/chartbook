@@ -59,13 +59,15 @@ export function pinWords(location: { commit?: unknown } | undefined): string {
 }
 
 /**
- * A review's badge, in the words `chartbook audit` uses: current, stale (a review of another hash),
- * unbuilt, or unmatched (its asset is not here). The Sphinx site says the same (reviews_section).
+ * A review's badge, in the words `chartbook audit` uses: current, out of date (a review of another hash),
+ * unbuilt, or unmatched (its asset is not here). One that a later review by the same reviewer took the place of
+ * (`in_force` false, as the writer says it) is "earlier", whatever else it is: nothing is to be done about it.
  */
-export function reviewStatusLabel(rev: { current?: boolean; status?: string }): string {
+export function reviewStatusLabel(rev: { current?: boolean; status?: string; in_force?: boolean }): string {
+  if (rev.in_force === false) return "earlier";
   if (rev.current) return "current";
   if (rev.status === "unbuilt" || rev.status === "unmatched") return rev.status;
-  return "stale";
+  return "out of date";
 }
 
 /** A review's verdict as words: "changes_requested" is "Changes requested". */
@@ -77,14 +79,16 @@ export function verdictWords(verdict: string | undefined): string {
 const APPROVES = /^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm)( |$)/;
 const REFUSES = /^(reject(ed)?|refus(e|ed)|fail(ed)?|disapproved?|denied|refuted|wrong|incorrect|not (approved|accepted|verified|cleared))( |$)/;
 const ASKS = /^((minor |major |more |some )?(changes?|revisions?|corrections?|work)( (requested|required|needed))?|request(ed|s)? changes|needs .*|revise( .*)?|approved with (changes|conditions|comments).*|conditional(ly)?.*|questioned|disputed|on hold)$/;
+/** After a word of approval, what takes it back: the changes or conditions it comes with (`_QUALIFIED` in reviews.py). */
+const QUALIFIED = /^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm) (with (?!no )(\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)|but|pending|subject to|conditional(ly)?|if|unless|provided|except)( |$)/;
 
 /**
  * What a verdict amounts to, by its words: an approval (good), changes asked for (warn), a refusal (bad), or none of
  * these. A verdict is the reviewer's own word: one this does not know has no colour, never the approval's.
  */
 export function verdictTone(verdict: string | undefined): "good" | "warn" | "bad" | "neutral" {
-  const said = (verdict ?? "").toLowerCase().replace(/[_\s-]+/g, " ").trim();
-  if (ASKS.test(said)) return "warn";
+  const said = (verdict ?? "").toLowerCase().replace(/[_\s-]+/g, " ").trim().replace(/[.!]+$/, "").trim();
+  if (ASKS.test(said) || QUALIFIED.test(said)) return "warn";
   if (REFUSES.test(said)) return "bad";
   return APPROVES.test(said) ? "good" : "neutral";
 }
@@ -104,4 +108,76 @@ export function latestVerdict(reviews: Reviewed[] | undefined) {
 /** The commit a review of a whole dependency is of: its target is "commit:<hash>@<the snapshot's time>". */
 export function reviewedCommit(targetHash: string | undefined): string | undefined {
   return /^commit:([0-9a-f]{7,40})/.exec(targetHash ?? "")?.[1].slice(0, 7);
+}
+
+/**
+ * How a record's reviews stand, as the writer says it in the record's `review` (chartbook.audit.standing, the rule
+ * `chartbook audit` marks its lines by). Nothing here judges a review: a badge only says what the writer said.
+ */
+export type ReviewStanding = {
+  /** reviewed: they hold and approve; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; none */
+  state: string;
+  /** Of its numbers, and of its definition: "current", "out of date" or "none" */
+  value?: string;
+  definition?: string;
+  /** How many reviews are in force (a reviewer's later review of one thing takes the place of the earlier), and how many of those are current */
+  in_force?: number;
+  current?: number;
+};
+
+const STANDING: Record<string, { words: string; tone: "good" | "warn" | "neutral" }> = {
+  reviewed: { words: "Reviewed", tone: "good" },
+  out_of_date: { words: "Review out of date", tone: "warn" },
+  not_approved: { words: "Not approved", tone: "warn" },
+  none: { words: "Not reviewed", tone: "neutral" },
+};
+
+/** The words and the colour of a review badge, the same beside a title and on a list's row; nothing for a state this does not know. */
+export function reviewWords(s: ReviewStanding | undefined): { state: string; words: string; tone: "good" | "warn" | "neutral" } | undefined {
+  const said = s && own(STANDING, s.state);
+  return said && { state: s.state, ...said };
+}
+
+const OF_EACH: Record<string, Record<string, string>> = {
+  value: { current: "its numbers were reviewed as they are here", "out of date": "the review of its numbers is out of date" },
+  definition: { current: "its definition was reviewed as it is here", "out of date": "the review of its definition is out of date" },
+};
+
+/** What a review badge's tooltip says: of its numbers and of its definition, as the writer said each; on a page made from a snapshot, as that snapshot has them. */
+export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean): string {
+  if (s.state === "none") return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
+  const said = [
+    s.state === "not_approved" && "a reviewer's last word on it is no approval",
+    own(OF_EACH.value, s.value ?? ""),
+    own(OF_EACH.definition, s.definition ?? ""),
+  ].filter(Boolean).join("; ");
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}${fromSnapshot ? ", as of the snapshot shown here" : ""}`;
+}
+
+/** The states in the order a reader is told them, each with what a count of it is followed by. */
+export const STANDING_COUNTED: [string, string][] = [
+  ["reviewed", "reviewed"],
+  ["out_of_date", "with a review out of date"],
+  ["not_approved", "not approved"],
+  ["none", "not reviewed"],
+];
+
+/**
+ * Of *recs*, for each of *kinds*: how many say how their reviews stand, and how many of those are reviewed; and then
+ * those that are not, by the same word. What a catalog's Diagnostics page says. A record with no `review` is of a
+ * pipeline that records no review, or whose reviews the site does not show: it is not counted.
+ */
+export function reviewCoverage<T extends { kind: string; review?: ReviewStanding }>(recs: T[], kinds: string[]): { counts: { kind: string; total: number; reviewed: number }[]; without: T[] } {
+  const said = recs.filter((r) => r.review);
+  const reviewed = (r: T) => r.review?.state === "reviewed";
+  const counts = kinds.map((kind) => {
+    const of = said.filter((r) => r.kind === kind);
+    return { kind, total: of.length, reviewed: of.filter(reviewed).length };
+  });
+  return { counts, without: kinds.flatMap((kind) => said.filter((r) => r.kind === kind && !reviewed(r))) };
+}
+
+/** How many of *states* are each of the states a reader is told, in their order, those with none left out. */
+export function standingCounts(states: (string | undefined)[]): { state: string; said: string; count: number }[] {
+  return STANDING_COUNTED.map(([state, said]) => ({ state, said, count: states.filter((s) => s === state).length })).filter((c) => c.count);
 }

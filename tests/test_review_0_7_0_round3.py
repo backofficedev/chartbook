@@ -156,7 +156,7 @@ def test_audit_check_fails_on_an_upstream_asset_that_does_not_exist(isolated_env
     assert said.startswith("rates:dataframe/nope (in the depends_on of acme/report:claim/cited): rates declares no dataframe 'nope'")
     shown = audit.format_audit_report(found)
     assert "✗ rates:dataframe/nope" in shown and "✓ rates:dataframe/nope" not in shown
-    assert "- upstream, not reviewed: rates:claim/peak" in shown  # found, and unreviewed: no error
+    assert "1 asset upstream is not reviewed either: rates:claim/peak" in shown  # found, and unreviewed: no error
 
 
 def test_a_path_dependency_is_reviewed_by_its_id(isolated_env):
@@ -188,7 +188,10 @@ def test_impact_says_depends_on_and_suggests_a_kinded_reference(tmp_path):
     )
     found = audit.impact_analysis(folder, "dataframe/yields")
     assert [(a["id"], a["via"]) for a in found.impacted_assets] == [("acme/rates:claim/peak", "depends_on")]
-    assert audit.format_impact_report(found).splitlines() == ["1 asset depends on acme/rates:dataframe/yields:", "  acme/rates:claim/peak"]
+    # Asked of the project alone, it says so: a catalog is read by the command, not by this function
+    assert audit.format_impact_report(found).splitlines() == [
+        "1 asset depends on dataframe/yields:", "  claim/peak", "Other pipelines were not looked at: no catalog was read.",
+    ]
 
     typo = CliRunner().invoke(main, ["audit", "--impact", "dataframe/yeilds", "--project-dir", str(folder)])
     assert typo.exit_code != 0
@@ -280,7 +283,7 @@ def test_reviews_left_in_claims_reviews_are_warned_of(tmp_path):
     _write(folder / "claims" / "reviews" / "peak.toml", '[[review]]\nasset = "claim/peak"\n')
     said = reviews.unread_old_reviews(load_manifest(folder), folder)
     assert said.startswith("claims/reviews/peak.toml: a review file in claims/reviews/, which this pipeline does not read")
-    assert "git mv claims/reviews/*.toml reviews/" in said
+    assert said.endswith("Make the folder reviews/ if there is none, and move it there.")
     with pytest.warns(UserWarning, match="does not read"):
         check.check_reviews_and_verifiers(load_manifest(folder), folder)
     # Read from there on purpose: nothing to say

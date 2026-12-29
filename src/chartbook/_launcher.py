@@ -35,6 +35,7 @@ runs at the start of every command.
 
 from __future__ import annotations
 
+import io
 import ntpath
 import os
 import posixpath
@@ -176,7 +177,15 @@ def _its_python_is_gone(environment: str, platform: str = sys.platform) -> bool:
             home = next((line.partition("=")[2].strip() for line in said if line.partition("=")[0].strip().lower() == "home"), "")
     except OSError:
         return False  # no virtual one
-    return bool(home) and not os.path.isdir(home)
+    if not home:
+        return False
+    try:
+        # The folder may be left, with what pip put there. A Python is python.exe there, or python3.13t.exe, or pypy.exe
+        return not any(re.fullmatch(r"(?:python|pypy)[\d.]*t?(?:_d)?\.exe", name, re.IGNORECASE) for name in os.listdir(home))
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False  # there, and not for everybody to look in, as a Python of the Microsoft Store is
 
 
 def _has_the_tools_package(environment: str, python: Optional[str] = None) -> bool:
@@ -366,6 +375,8 @@ def hand_over(command: str, arguments: list, platform: str = sys.platform) -> in
     :raises NotTheToolError: If it cannot be started.
     """
     environment = _told(command)
+    if platform == "win32":
+        _check_its_python(command)
     try:
         if platform == "win32":
             return _start_and_wait([command, *arguments], environment)
@@ -379,6 +390,20 @@ def hand_over(command: str, arguments: list, platform: str = sys.platform) -> in
             f"The ChartBook tool at {command} could not be started ({error.strerror or error}).\n{_mend_said(_environment_of(command))}"
         ) from None
     raise AssertionError("os.execve returned")  # pragma: no cover - it replaces the process or raises
+
+
+def _check_its_python(command: str) -> None:
+    """Stop where a tool's own Python was uninstalled: on Windows its command starts all the same, and says only "No Python at ...".
+
+    :raises NotTheToolError: If it was.
+    """
+    environment = _environment_of(command)
+    if _its_python_is_gone(environment, "win32"):
+        from chartbook._installs import line_to_put_in_a_new_one
+
+        line = line_to_put_in_a_new_one(environment)
+        said = f"Make the environment again, with a Python that is there, and then install the tool in it:\n\n    {line}" if line else _mend_said(environment)
+        raise NotTheToolError(f"The ChartBook tool at {command} cannot start: the Python it was installed with is gone.\n{said}")
 
 
 def _start_and_wait(command: list, environment: Mapping[str, str]) -> int:
@@ -463,6 +488,8 @@ def _say_versions(command: Optional[str]) -> int:
         return 0
     from chartbook import _newer
 
+    if sys.platform == "win32":
+        _check_its_python(command)
     # The tool writes to this process, which is to read what it says of a later one to whoever is there
     a_person = {_newer.FOR_A_CLIENT_ENV_VAR: "1"} if _newer.at_a_terminal() else {}
     try:
@@ -533,8 +560,93 @@ def _run_here() -> int:
         raise
 
 
+class _UntilItsReaderGoes(io.RawIOBase):
+    """Standard output or standard error, where that is a pipe: once what reads it has stopped (``| head``), the rest goes nowhere.
+
+    A command goes on to its end then, and has the exit code that it would
+    have had. Any other error is raised as it was.
+    """
+
+    def __init__(self, file: io.FileIO) -> None:
+        super().__init__()
+        self._file, self.name, self.mode = file, file.name, file.mode
+
+    def write(self, data) -> Optional[int]:
+        try:
+            return self._file.write(data)
+        except OSError as error:
+            if not _says_the_reader_is_gone(error, self.fileno()):
+                raise
+        nowhere = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(nowhere, self.fileno())  # for the programs that the command starts too
+        finally:
+            os.close(nowhere)
+        return self._file.write(data)
+
+    def fileno(self) -> int:
+        return self._file.fileno()
+
+    def isatty(self) -> bool:
+        return False
+
+    def writable(self) -> bool:
+        return True
+
+
+def _says_the_reader_is_gone(error: OSError, descriptor: int) -> bool:
+    """Whether a write failed because nothing reads the pipe any more.
+
+    Windows says ``EINVAL`` of it, as of much else: the pipe is asked again
+    there by a call that says which.
+    """
+    import errno
+
+    if isinstance(error, BrokenPipeError):
+        return True
+    if sys.platform != "win32" or error.errno != errno.EINVAL:
+        return False
+    import _winapi
+    import msvcrt
+
+    try:
+        _winapi.WriteFile(msvcrt.get_osfhandle(descriptor), b"")
+    except BrokenPipeError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def _outlive_the_reader() -> None:
+    """Have this process go on once what reads its output has stopped: standard output and standard error, each by itself, and only one that is a pipe."""
+    from stat import S_ISFIFO, S_ISSOCK
+
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        try:
+            raw = getattr(stream.buffer, "raw", stream.buffer)
+            if type(raw) is not io.FileIO or type(stream) is not io.TextIOWrapper:
+                continue
+            kind = os.fstat(raw.fileno()).st_mode
+            if not S_ISFIFO(kind) and not S_ISSOCK(kind):
+                continue
+            stream.flush()
+        except (AttributeError, OSError, ValueError):
+            continue  # none, or one that a test put there
+        own = _UntilItsReaderGoes(raw)
+        # Python's own has no buffer where it was started with `-u`
+        put = io.TextIOWrapper(
+            own if raw is stream.buffer else io.BufferedWriter(own),
+            encoding=stream.encoding, errors=stream.errors, line_buffering=stream.line_buffering, write_through=stream.write_through,
+        )
+        put.mode = "w"
+        setattr(sys, name, put)
+
+
 def main() -> int:
     """What ``chartbook`` runs."""
+    _outlive_the_reader()
     arguments = sys.argv[1:]
     asks_version = arguments == ["--version"]
     try:

@@ -8,6 +8,7 @@ projects for integration testing.
 import contextlib
 import functools
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -187,6 +188,17 @@ def kept_out_of_home(scratch: Path):
 
 #: The look every test starts with: the defaults, whatever this machine's settings say.
 DEFAULT_SITE = {"writer": "sphinx", "theme": "classic", "accent_color": ""}
+
+
+def as_printed(line: str) -> str:
+    """A line to type that a test expects, with each ``--set KEY=VALUE`` word as this system's shells take it.
+
+    ChartBook prints ``--set "reviewer=ann"`` on Windows, where ``cmd.exe``
+    reads a bare ``=`` as a space, and ``--set reviewer=ann`` elsewhere.
+    """
+    from chartbook import missing
+
+    return re.sub(r"(--set(?:-toml)?) ([^\s`]+=[^\s`]+)", lambda found: f"{found[1]} {missing._quoted(found[2])}", line)
 
 
 def use_site(writer: Optional[str] = None, theme: Optional[str] = None, accent_color: Optional[str] = None) -> None:

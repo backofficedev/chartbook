@@ -14,6 +14,7 @@ otherwise.
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -871,6 +872,30 @@ class TestKeeping:
         snapshot.make(maker)  # again, with nothing changed: noted once
         assert _origins_note(taken).read_text(encoding="utf-8").splitlines() == [str(work)]
 
+    @pytest.mark.parametrize("made", ["a folder", "a link to itself"])
+    def test_something_else_where_the_note_of_the_folder_belongs_stops_it_before_a_record_is_written(self, maker, work, made):
+        """The note is added to after the record is written: with a folder in its place the snapshot was made, and the command
+        then ended on ``[Errno 21] Is a directory``, exit 1, as if none had been."""
+        from tests.fixtures import symlinks_work
+
+        first = snapshot.make(maker).snapshot
+        (maker / "more.txt").write_text("more\n", encoding="utf-8")
+        commit = _commit(work)
+        note = default_store().origins_file(commit, snapshot.record_name(first.subdirectory))
+        note.parent.mkdir(parents=True, exist_ok=True)
+        if made == "a folder":
+            note.mkdir()
+        elif not symlinks_work():
+            pytest.skip("this user may not make a symlink here (Windows without Developer Mode)")
+        else:
+            note.symlink_to(note.name)
+        with pytest.raises(snapshot.SnapshotError) as said:
+            snapshot.make(maker)
+        assert str(said.value).startswith(f"No snapshot was made: {note}, the store's note of the folders") and "Move it away" in str(said.value)
+        assert [taken.commit for taken in snapshot.readable_snapshots(default_store())[0]] == [first.commit]
+        note.rmdir() if made == "a folder" else note.unlink()
+        assert snapshot.make(maker).snapshot.commit == commit
+
 
 class TestClearingOldSnapshots:
     """Which snapshots `chartbook store gc` keeps, and which it lets go."""
@@ -1148,7 +1173,7 @@ class TestClearingOldSnapshots:
         assert [t for t, _ in plan.remove] == [first, second]
 
     def test_removing_a_snapshot_leaves_one_being_made_alone(self, maker, work):
-        """Another process is making a snapshot: its folder has files and no record yet."""
+        """Another process is making a snapshot: its folder has files and no record yet, and it may keep files in an older one."""
         first = snapshot.make(maker, made_at=OLDER).snapshot
         (maker / "pull.py").write_text("print(1)\n", encoding="utf-8", newline="\n")
         _commit(work)
@@ -1159,8 +1184,11 @@ class TestClearingOldSnapshots:
         (being_made / "_data").mkdir(parents=True)
         (being_made / "_data" / "rates.parquet").write_bytes(b"rates-9")
         lock.run_gc(lock.plan_gc(store, recent_seconds=0), store)
-        assert not first.path.exists() and not _origins_note(first).exists()
+        assert first.path.exists()
         assert (being_made / "_data" / "rates.parquet").read_bytes() == b"rates-9"
+        shutil.rmtree(being_made)
+        lock.run_gc(lock.plan_gc(store, recent_seconds=0), store)
+        assert not first.path.exists() and not _origins_note(first).exists()
 
     def test_gc_removes_the_record_and_then_what_only_it_named(self, three):
         first, second, third = three

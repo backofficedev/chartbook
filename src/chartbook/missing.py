@@ -975,6 +975,7 @@ def after_pin(
     keys = {
         event.dependency for event in pins.problems
         if event.status in ("no_snapshot", "lost") and event.dependency not in pins.linked
+        and not isinstance(event.detail, snapshot.CannotTell)  # one that may be on its way is waited for, as the pin says, and not built
     }
     if not keys:
         return None
@@ -1063,6 +1064,17 @@ def _quoted(text: Union[str, Path], windows: Optional[bool] = None, batch: bool 
     # A backslash that would come before the closing quote would be read with it, as a quote that is text:
     # doubled, it is one backslash (`"C:\\"`, of a drive's own folder)
     return '"' + text + "\\" * (len(text) - len(text.rstrip("\\"))) + '"'
+
+
+def make_folder_line(folder: Union[str, Path]) -> str:
+    """The line that makes a folder, and those above it, as this system's shells take it.
+
+    ``mkdir -p`` for a POSIX shell. On Windows a plain ``mkdir``: ``cmd.exe``
+    and PowerShell make the folders above it too, and ``cmd.exe`` would take
+    ``-p`` for a folder to make. Git Bash there makes the last folder only,
+    which is the case of a store named in a folder that is there.
+    """
+    return f"mkdir {_quoted(folder)}" if os.name == "nt" else f"mkdir -p {_quoted(folder)}"
 
 
 def _is_a_network_path(text: str) -> bool:

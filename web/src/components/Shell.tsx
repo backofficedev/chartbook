@@ -3,11 +3,11 @@ import { sectionOf, writeUps } from "../sections";
 import { Link, Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Layers, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ago, charts, claims, dataframes, fileAssets, notes, tables, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName } from "../data";
+import { ago, charts, claims, dataframes, fileAssets, hasPolicy, notes, tables, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
 import { advancedSearch, type Found } from "../search";
 import { withoutFormulas } from "../text";
-import { ColumnFound, linkOfFound } from "./FoundLine";
+import { ColumnFound, SnippetFound, linkOfFound } from "./FoundLine";
 import { setTheme, useTheme } from "../theme";
 import { navOf, SiteNav } from "./SiteNav";
 import { cx } from "./ui";
@@ -110,7 +110,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         <NavItem to="/lineage" icon={Network} label="Lineage" />
         <NavItem to="/search" icon={Search} label="Advanced search" />
         {site.diagnostics && (
-          <NavItem to="/diagnostics" icon={ClipboardCheck} label="Diagnostics" count={site.diagnostics.rows.filter((r) => r.missing.length).length || undefined} />
+          <NavItem to="/diagnostics" icon={ClipboardCheck} label="Diagnostics" count={(hasPolicy && site.diagnostics.rows.filter((r) => r.missing.length).length) || undefined} />
         )}
       </nav>
 
@@ -270,13 +270,11 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
                     <span className="block truncate text-[14px] font-medium text-ink">{r.name}</span>
                     <span className="block truncate text-[12.5px] text-ink-3">
                       {r._snippet ? (
-                        <>
-                          {r._snippet.before}
-                          <mark className="rounded-sm bg-accent-soft px-0.5 text-ink">{r._snippet.match}</mark>
-                          {r._snippet.after}
-                        </>
+                        <SnippetFound snippet={r._snippet} />
                       ) : r._column ? (
                         <ColumnFound column={r._column} />
+                      ) : r._key ? (
+                        <ColumnFound column={r._key} what="Value" />
                       ) : (
                         withoutFormulas(r.description ?? "")
                       )}

@@ -205,7 +205,9 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 
 A new command fails the suite until it has a line in `BUDGETS`, one in `LINES` of `tests/test_every_command_in_json.py`, and its keys in `src/chartbook/_answer_shapes.py`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
 
-The seven that begin with `test_every_command_` and use `tests/every_command.py` type every command on one small computer: three stores, four projects, a home. A new command fails until it has a `Line` in `COMMANDS` there, with the places it may change, and a command that writes fails until it is in a pair of `test_every_command_beside_another.py`. The files that are broken are found by what the commands open. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set `CHARTBOOK_EVERY_WRITE=1`, `CHARTBOOK_EVERY_STATE=1` and `CHARTBOOK_EVERY_FAULT=1`.
+The seven that begin with `test_every_command_` and use `tests/every_command.py` type every command on one small computer: three stores, four projects, a home. A new command fails until it has a `Line` in `COMMANDS` there, with the places it may change, and a command that writes fails until it is in a pair of `test_every_command_beside_another.py`. The files that are broken are found by what the commands open. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set `CHARTBOOK_EVERY_WRITE=1`, `CHARTBOOK_EVERY_STATE=1` and `CHARTBOOK_EVERY_FAULT=1`. The share of `test_every_command_with_a_broken_file.py` moves when a command gets a line, so CI also tries every file broken in every way with every command that opens it, in the job `every-fault`: `CHARTBOOK_EVERY_FAULT=1 uv run pytest -n logical tests/test_every_command_with_a_broken_file.py -k "not a_value_of_a_wrong_type"`.
+
+Whether one of ChartBook's own files is there (the catalog, the settings, the trust record, a store's `store.json`) is asked with `chartbook.jsonfile.is_file`, which says no only where nothing is there and raises, naming the file, for a folder or a dead link in its place; `tests/test_source_rules.py` refuses `.is_file()` and `.exists()` on them.
 
 When you fix a bug, ask which of these would have found it. A rule that covers every command is worth more than a test of the one that broke.
 
@@ -225,12 +227,14 @@ That runs the notebooks, then builds the site into `./docs` (for GitHub Pages).
 
 ## Building a release
 
-The project template goes into the wheel and the sdist by `hatch_build.py`: the files git tracks in `template/`, and the commit they are at, which `chartbook init` writes into a new project's `.cruft.json`. Build a release from a clean checkout, with git at hand:
+The project template goes into the wheel and the sdist by `hatch_build.py`: the files git tracks in `template/`, and the commit they are at, which `chartbook init` writes into a new project's `.cruft.json`. Build a release from a clean checkout, with git and [Node](https://nodejs.org/) 24 or later at hand:
 
 ```bash
 uv build
 uv build --package chartbook-cli
 ```
+
+Without Node the first one warns, still ends in "Successfully built", and leaves out the app that draws a site. So look before you publish: `python -m zipfile -l dist/chartbook-0.9.0-py3-none-any.whl` lists `chartbook/web/index.html`.
 
 The first builds `chartbook`, and the second the tool, from `packages/chartbook-cli`. `uv run doit build_package` builds both, after the docs.
 

@@ -48,6 +48,10 @@ from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _
 SHELL_DIR = "web"
 #: The data file the shell's index.html reads first.
 DATA_FILE = "site.js"
+#: When the site was made, as one line of script beside :data:`DATA_FILE`: a page that is open reads it as it moves
+#: to another page, and loads again where the site was built since (web/src/rebuilt.ts). The time is to the second,
+#: and a build with nothing changed keeps it: a page does not load again for a build that changed nothing
+STAMP_FILE = "stamp.js"
 #: What the shell's index.html must hold for this writer to lay a site out with it.
 SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js")
 #: A chart's figure or a notebook's cells over this many bytes of JSON is left out, with a note on its page.
@@ -166,7 +170,7 @@ def is_installed(shell: Optional[Path] = None) -> bool:
 NOT_INSTALLED = (
     "this site is built with the React shell ([site] writer = \"react\"), and this copy of ChartBook does not "
     "have it. A ChartBook installed from PyPI has it; in a development checkout, build it once: "
-    "`cd web && npm ci && npm run build` (Node 24 or later)."
+    "in its folder web/, `npm ci` and then `npm run build` (Node 24 or later)."
 )
 
 
@@ -1923,8 +1927,14 @@ class ReactWriter(SphinxWriter):
         series = {}
         series_meta = {}
         reviews_by_asset: dict[str, list[dict]] = {}
+        # The same reviews as the index has them, which the one rule of how reviews stand reads (chartbook.audit)
+        reviews_as_recorded: dict[str, list[dict]] = {}
+        # The pipelines with a review of anything: one that records none says nothing of reviews on its pages
+        reviewing: set = set()
+        from chartbook import audit
         from chartbook.hubs import kept_for_a_page
-        from chartbook.reviews import PIPELINE_SCOPE, newest_first
+        from chartbook.identity import plain_line
+        from chartbook.reviews import PIPELINE_SCOPE, newest_first, why_in_short
 
         records = self.index.get("records", [])
         for r in [*(r for r in records if r.get("kind") != "Review"), *newest_first([r for r in records if r.get("kind") == "Review"])]:
@@ -1941,6 +1951,8 @@ class ReactWriter(SphinxWriter):
                 # A review of a whole dependency is on the page of the pipeline that recorded it: whether it is
                 # current is a question of what that pipeline pins
                 shown_on = r.get("pipeline") if r.get("scope") == PIPELINE_SCOPE else r["asset"]
+                reviewing.update(one for one in (r.get("pipeline"), r["asset"].rpartition(":")[0]) if one)
+                reviews_as_recorded.setdefault(shown_on, []).append(r)
                 reviews_by_asset.setdefault(shown_on, []).append(
                     {
                         "id": str(r.get("id") or "")[:200],
@@ -1950,18 +1962,38 @@ class ReactWriter(SphinxWriter):
                         "current": bool(r.get("current", False)),
                         "status": r.get("status") if r.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else ("fresh" if r.get("current") else "stale"),
                         "source_path": str(r.get("source_path") or "")[:500],
+                        # Why it is out of date, without the line that records it again: a reader of the page types nothing
+                        **({"why": plain_line(why_in_short(r), 600)} if not r.get("current") and why_in_short(r) else {}),
                         "fields": sanitized_fields,
                     }
                 )
         from chartbook import crosslinks
 
+        # In a catalog, the pipelines that alone show no reviews (chartbook.reviews.hide_from_site), read from the
+        # index as it is: a record from the store keeps only what its page shows, and this is not among it
+        reviews_hidden = {
+            r.get("id")
+            for r in self.index.get("records", [])
+            if isinstance(r, dict) and r.get("kind") == "Pipeline" and r.get("show_reviews") is False
+        }
         for record in self.records.values():
             kind = record.get("kind")
             if kind not in ("Pipeline", "Dataframe", "Chart", "Table", "Model", "Notebook", "Note", "File", "Claim"):
                 continue
             view = self._view(record)
-            if record["id"] in reviews_by_asset:
-                view["reviews"] = reviews_by_asset[record["id"]]
+            recorded = reviews_as_recorded.get(record["id"], [])
+            if recorded:
+                held = {id(review) for review in audit.in_force(recorded)}
+                # A reviewer's later review of the same thing takes the place of the earlier: the page lists those after
+                view["reviews"] = [{**shown, "in_force": id(review) in held} for shown, review in zip(reviews_by_asset[record["id"]], recorded)]
+            if kind != "Pipeline" and record.get("pipeline") in reviewing:
+                # How its reviews stand, as `chartbook audit` marks it: the badge beside its title and on a list's row
+                view["review"] = audit.reviews_on_a_page(record, recorded)
+            if kind == "Pipeline":
+                view["records_reviews"] = record["id"] in reviewing
+            if kind == "Pipeline" and record["id"] in reviews_hidden:
+                # Its assets have no reviews here, which is not to say that they have none
+                view["show_reviews"] = False
             pipe_id = record["id"] if kind == "Pipeline" else record.get("pipeline", "")
             owner_claim = _local_name(record) if kind == "Claim" else None
             if kind == "Pipeline":
@@ -2075,10 +2107,13 @@ class ReactWriter(SphinxWriter):
                 self._notebook(record, view, html_dir, sizes)
             elif kind == "Model":
                 self._model(record, view)
+            elif kind == "File":
+                self._document(record, view, html_dir)
             views.append(view)
 
         catalog = next((r for r in self.records.values() if r.get("kind") == "Catalog"), None)
         from chartbook.config import get_site_catalog_url, stored_version_build, untrusted_source
+        from chartbook.reviews import shown_on_sites
 
         catalog_url = None
         if self.theme == "pipeline" and not stored_version_build():
@@ -2101,6 +2136,10 @@ class ReactWriter(SphinxWriter):
             "brand": self._brand(html_dir),
             # Which of the shell's looks (web/src/index.css): the settings' [site] theme
             "look": self._look()["theme"],
+            # Whether the site shows reviews at all: where it does not, no page says "Not reviewed" of an asset
+            "reviews_shown": shown_on_sites(self.manifest or {}),
+            # That STAMP_FILE is beside this, for a page that is open to read
+            "stamped": True,
             "records": views,
         }
         produced.update(self._files_of(views, html_dir))
@@ -2116,6 +2155,9 @@ class ReactWriter(SphinxWriter):
         _put_text(html_dir / DATA_FILE, text)
         sizes[DATA_FILE] = len(text)
         produced.add(DATA_FILE)
+        # After the data, so that a page which sees the new stamp loads the new data
+        _put_text(html_dir / STAMP_FILE, f"window.__cb_built&&window.__cb_built({json.dumps(self.index.get('generated_at'), allow_nan=True)});\n")
+        produced.add(STAMP_FILE)
         self.produced = produced
         self._keep_memory()
         return sizes
@@ -2285,6 +2327,8 @@ class ReactWriter(SphinxWriter):
                 files.add(view["preview_file"])
             if isinstance(view.get("download"), dict):
                 files.add(view["download"]["href"])
+            if isinstance(view.get("document"), dict) and not view["document"]["href"].startswith("versions/"):
+                files.add(view["document"]["href"])
             # the front text's links (index_toc.md's) are copies too, and swept if left out here
             linked = [view.get("docs_links") or {}, view.get("front_links") or {}, *(view.get("page_links") or {}).values()]
             for links in linked:
@@ -2446,6 +2490,47 @@ class ReactWriter(SphinxWriter):
             "format": link["download_format"],
             "size_bytes": copy.stat().st_size,
         }
+
+    def _document(self, record: dict, view: dict, html_dir: Path) -> None:
+        """A files asset that is one document (the paper as a PDF, a Word or PowerPoint file), copied into the site for its page to offer.
+
+        ``document`` is where the copy is, the file's own name and its size.
+        A site built from a folder, and each snapshot's own site, copies the
+        file as that folder or snapshot has it; a catalog's own page offers
+        the copy in its newest snapshot's site, as it shows a chart. Nothing
+        for what is data and no document (:func:`chartbook.snapshot.is_document`:
+        a folder of files, a glob, a file of another kind, one too large),
+        nor for a file that a pipeline which is only read keeps outside its
+        own folder.
+        """
+        from chartbook import hashing
+        from chartbook.config import untrusted_source
+        from chartbook.snapshot import MAX_DOCUMENT_BYTES, is_document
+
+        location = record.get("location") or {}
+        if not is_document(record):
+            return
+        declared = location["path"]
+        suffix = Path(declared).suffix.lower()
+        name = f"files/{_local_name(record)}{suffix}"
+        if location.get("kind") == "store":
+            copy = self._stored_chart_file(record, html_dir, name)
+            if copy is None:
+                return
+        elif location.get("kind") == "file" and location.get("resolved_path"):
+            source, base = Path(location["resolved_path"]), self._base_dir(record)
+            try:
+                if not source.is_file() or source.stat().st_size > MAX_DOCUMENT_BYTES:
+                    return
+                if (untrusted_source() or bool(view.get("from_store"))) and (base is None or hashing.escapes(source, base) is not None):
+                    return
+                copy = html_dir / "_static" / _slug(record["pipeline"]) / name
+                self._copy(source, copy)
+            except OSError:
+                return
+        else:
+            return
+        view["document"] = {"href": copy.relative_to(html_dir).as_posix(), "name": Path(declared).name, "size_bytes": copy.stat().st_size}
 
     def _snapshot_sites(self, record: dict, view: dict, html_dir: Path) -> None:
         """Each snapshot's own site, as a link, where the catalog built it (``versions/``): its notebooks and write-ups."""

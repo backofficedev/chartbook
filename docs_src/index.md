@@ -201,7 +201,8 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 ```console
 $ git init
 $ chartbook run
-$ git add -A && git commit -m "First build"
+$ git add -A
+$ git commit -m "First build"
 $ chartbook snapshot
 $ chartbook catalog open
 ```

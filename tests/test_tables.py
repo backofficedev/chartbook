@@ -270,13 +270,17 @@ class TestTheCommandLine:
 
         return CliRunner().invoke(main, list(args), catch_exceptions=False)
 
-    def test_ls_tables_says_each_tier(self, paper):
+    def test_ls_tables_says_which_has_no_data_and_show_says_each_tier(self, paper):
         said = self._run("ls", "tables", "--project-dir", str(paper), "--json")
         assert said.exit_code == 0, said.output
         rows = {row["id"]: row for row in answer(said)["tables"]}
-        assert rows["acme/paper:table/display"]["data_format"] == "display"
-        assert rows["acme/paper:table/returns"]["key_cols"] == ["size", "bm"]
+        assert rows["acme/paper:table/display"]["content_hash"] is None and rows["acme/paper:table/display"]["folder"] == str(paper)
         assert rows["acme/paper:table/t2"]["content_hash"].startswith("sha256:")
+        listed = self._run("ls", "tables", "--project-dir", str(paper)).stdout.splitlines()
+        assert [line.endswith("this folder, no data") for line in listed if line.startswith("table/display ")] == [True], listed
+        assert [line.endswith("this folder") for line in listed if line.startswith("table/t2 ")] == [True], listed
+        shown = lambda name: answer(self._run("tables", "show", name, "--project-dir", str(paper), "--json"))  # noqa: E731
+        assert shown("table/returns")["key_cols"] == ["size", "bm"]
 
     def test_show_get_and_write(self, paper):
         shown = self._run("tables", "show", "table/t2", "--project-dir", str(paper))
@@ -338,6 +342,18 @@ class TestTheCheck:
         assert [(p.table, p.field) for p in problems] == [("tables.t2", "data_path")]
         assert "--allow-untracked" in problems[0].message
         assert self._problems(paper, allow_untracked=True) == []
+
+    @pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0, reason="every file may be read here")
+    def test_data_that_may_not_be_read_is_a_problem_and_no_traceback(self, paper):
+        """`chartbook run --check` ended in a traceback, ``PermissionError``, where a claim's data in the same state is a problem said."""
+        data = paper / "tables" / "t2.toml"
+        os.chmod(data, 0o000)
+        try:
+            problems = self._problems(paper, allow_untracked=True)
+        finally:
+            os.chmod(data, 0o644)
+        assert [(p.table, p.field) for p in problems] == [("tables.t2", "data")]
+        assert problems[0].message.startswith(f"{data} cannot be read (")
 
     def test_a_typo_in_the_data_is_said(self, paper):
         (paper / "tables" / "t2.toml").write_text('beta = { value = 1, units = "pct" }\n', encoding="utf-8", newline="\n")

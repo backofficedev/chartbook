@@ -259,12 +259,14 @@ def build_tool_runs_chartbook_build(
     return None
 
 
-def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, nowhere: Optional[list] = None) -> list:
+def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, nowhere: Optional[list] = None, in_part: Optional[dict] = None) -> list:
     """The assets a pipeline marks ``keep = true`` that are not on disk while a snapshot in the store holds them.
 
     Not on disk too is a folder, or a glob, where a ``chartbook restore``
     was cut short, or is running now (:func:`kept_cut_short`): some of its
-    files may be there, and are not the asset.
+    files may be there, and are not the asset. And one that has lost some
+    of its files (:func:`chartbook.snapshot.files_gone`): a build that
+    finds them missing makes those again, at their price.
 
     For each: its reference within the pipeline, its path as declared, and
     the newest snapshot of the pipeline holding its bytes, in the store and
@@ -276,6 +278,9 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, now
 
     :param nowhere: A list that the name of each one not on disk that no
         snapshot found here holds is added to.
+    :param in_part: A table that each one which lost only some of its files
+        is added to, by its name, with those files
+        (:class:`chartbook.snapshot.Gone`).
     :raises ValueError: If the manifest cannot be read.
     :raises chartbook.snapshot.SnapshotError: If whether the store has one
         cannot be told, as a snapshot's record cannot be read; or if a
@@ -291,6 +296,8 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, now
         return []
     declared = {str(local): (path, absolute) for local, path, absolute in declared_files(directory)}
     missing = []
+    partly: dict = {}  # a folder or a glob that is there and may have lost files: what was found, and what the last build's note tells
+    left = None
     # A structured table is its data file, display file and preview: missing where any of them is, and stopped for
     # only where `chartbook restore` would put every missing one back (snapshots.restorable_table)
     parts_missing = {}
@@ -307,19 +314,27 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, now
         found = hashing.find_files(declared[name][1])
         if found is None or not found.files or hashing.cut_short(declared[name][1]) is not None:
             missing.append(name)
+        elif not found.single:
+            # A folder or a glob that is there: whole where the last build here left it so, which costs no look at the store
+            if left is None:
+                left = built.left(directory) or {}
+            gone = snapshots.files_gone(declared[name][1], found, left, directory=directory)
+            if gone is None or gone.files:
+                partly[name] = (found, gone)
+                missing.append(name)
     if not missing:
         return []
     store = store if store is not None else default_store()
     pipeline = ""
     try:
         pipeline = snapshots.pipeline_in(directory)
-        history = snapshots.to_put_back_from(directory, store, raw, missing)
-        line = snapshots.history_line(directory)
+        line, history = snapshots.line_and_history(directory, store, raw, missing)
     except snapshots.SnapshotError:
         # In no repository, or one with no commit yet: it has no snapshots. But a record that cannot be read may hold one
         unread = snapshots.unreadable_newer(store, pipeline) if pipeline else ""
-        if unread:
-            raise snapshots.SnapshotError(f"{missing[0]} is kept, and is not on disk, and {unread}") from None
+        gone = [name for name in missing if name not in partly or partly[name][1] is not None]
+        if unread and gone:
+            raise _kept_and_not_to_be_had(gone[0], snapshots.CannotTell(unread), _not_on_disk(gone[0], declared, partly)) from None
         return []
     held = []
     try:
@@ -335,20 +350,43 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, now
             # have one of this data, and a stop for it would never end
             data_gone = any(which == "data" for which, _ in parts_missing[name])
             if holder is None and (isinstance(why, snapshots.CannotTell) or (data_gone and why != snapshots.NO_SNAPSHOT_HOLDS_IT)):
-                raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
+                raise _kept_and_not_to_be_had(name, why)
             if holder is not None:
                 held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
             continue
         # The one `chartbook restore` would use, by the same rule. A version whose bytes are not in the store stops
         # the build too: they may be on their way, in a sync
         holder, why, _ = snapshots.version_to_restore(history, store, name, locked.get(name), pipeline=pipeline, line=line)
+        if name in partly:
+            found, gone = partly[name]
+            if gone is None and holder is not None:
+                # The last build's note does not say: fewer files than the version that would be put back, and those the same
+                try:
+                    held_there = snapshots.files_held(store, holder, name)
+                except StoreError as error:  # the store went away since the version was found in it
+                    raise snapshots.SnapshotError(
+                        f"{name} is kept, and whether it has lost some of its files cannot be told: {str(error).rstrip('.')}"
+                    ) from None
+                gone = snapshots.files_gone(declared[name][1], found, None, held_there)
+            if gone is None or not gone.files:
+                del partly[name]  # nothing of it is known to be gone
+                continue
+            partly[name] = (found, gone)
         if holder is None and why != snapshots.NO_SNAPSHOT_HOLDS_IT:
-            raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
+            raise _kept_and_not_to_be_had(name, why, _not_on_disk(name, declared, partly))
         if holder is not None:
             held.append((name, declared[name][0], holder))
+            if name in partly and in_part is not None:
+                in_part[name] = partly[name][1]
     if nowhere is not None:
-        nowhere += [name for name in missing if name not in {one for one, _, _ in held}]
+        nowhere += [name for name in missing if name not in {one for one, _, _ in held} and name not in partly]
     return held
+
+
+def _not_on_disk(name: str, declared: dict, partly: dict) -> str:
+    """ "is not on disk", or how many of its files are not, of an asset :func:`kept_missing` found."""
+    gone = partly[name][1] if name in partly else None
+    return "is not on disk" if gone is None else snapshots.gone_said(declared[name][0], gone)
 
 
 def _of_a_shallow_clone(step: "Step", names: list, store: Optional[Store], remake: str) -> str:
@@ -379,12 +417,38 @@ def _of_a_shallow_clone(step: "Step", names: list, store: Optional[Store], remak
     ]))
 
 
-def _kept_and_not_to_be_had(name: str, why: str) -> str:
-    """What stops a build where a kept asset is not on disk, and a snapshot has it that cannot be read now, or may have it."""
-    from chartbook import snapshot as snapshots
+class KeptStop(snapshots.SnapshotError):
+    """What stops a build where a kept asset is not on disk, and a snapshot has it that cannot be read now, or may have it.
 
-    waits = "" if isinstance(why, snapshots.CannotTell) else ". If a sync is still bringing its files, wait for it to finish"
-    return f"{name} is kept, and is not on disk, and {why.rstrip('.')}{waits}"
+    Attributes:
+        ways: Lines a person may type about it, each with the words that
+            say what it is for (:class:`chartbook.snapshot.CannotTell`).
+        remake: The words before the line that builds all the same, where
+            "which makes it again" would not be so.
+    """
+
+    def __init__(self, said: str, ways: Iterable = (), remake: str = "") -> None:
+        super().__init__(said)
+        self.ways, self.remake = tuple(ways), remake
+
+
+def _kept_and_not_to_be_had(name: str, why: str, where: str = "is not on disk") -> KeptStop:
+    """The stop for a kept asset that is not on disk, where a snapshot has it that cannot be read now, or may have it: what is so, then why, each a sentence."""
+    waits = "" if isinstance(why, snapshots.CannotTell) else " If a sync is still bringing its files, wait for it to finish."
+    reason = str(why).rstrip(".")
+    if re.match(r"[a-z]+ ", reason):  # a word that begins the sentence, and no name, path or command
+        reason = reason[0].upper() + reason[1:]
+    return KeptStop(f"{name} is kept, and {where}. {reason}.{waits}", getattr(why, "ways", ()), getattr(why, "remake", ""))
+
+
+def _stopped_for_kept(step_id: str, error: Exception, again: str) -> str:
+    """What `chartbook run` says where :func:`kept_missing` stopped it: why, then each line to type alone on its line, the one that builds all the same last."""
+    said = str(error)
+    lines = [f"{step_id}: {said}" + ("" if said.endswith(".") or "\n" in said else ".")]
+    ways = [*getattr(error, "ways", ()), (getattr(error, "remake", "") or "To build all the same, which makes it again:", again)]
+    for number, (words, command) in enumerate(ways):
+        lines.append(_say.then(("Nothing was built. " if number == 0 else "") + words, command))
+    return "\n".join(lines)
 
 
 def kept_cut_short(directory: Union[str, Path], declared: str) -> Optional[Path]:
@@ -2036,18 +2100,17 @@ def run(
                 continue
             try:
                 nowhere: list = []
-                kept = kept_missing(step.directory, store, nowhere)
+                in_part: dict = {}
+                kept = kept_missing(step.directory, store, nowhere, in_part=in_part)
                 shallow = _of_a_shallow_clone(step, nowhere, store, (f"{remake_command} --upstream" if upstream else remake_command) + in_its_folder(here))
             except snapshots.SnapshotError as error:
-                raise RunError(
-                    f"{step.id}: {error}. `{remake_command}{in_its_folder(here)}` runs the build all the same, which makes it again."
-                    f"\nNothing was built."
-                ) from None
+                raise RunError(_stopped_for_kept(step.id, error, (f"{remake_command} --upstream" if upstream else remake_command) + in_its_folder(here))) from None
             if shallow:
                 echo(shallow)
             for name, declared, taken in kept:
                 left = kept_cut_short(step.directory, declared)
                 where = (
+                    snapshots.gone_said(declared, in_part[name]) if name in in_part else
                     f"is not on disk ({declared})" if left is None else
                     f"a `chartbook restore` of it was cut short, or is running now ({declared}: {left} is what it "
                     f"writes before it puts a file in place), so the files there may not be all of it"
@@ -2518,12 +2581,12 @@ def run(
                             if _step_manifest is not None:
                                 _check.warn_of_picture_files(_step_manifest, step.directory)
                                 _check.warn_of_chart_scripts(_step_manifest, step.directory)
-                            _post_problems = [] if _step_manifest is None else [
+                            _post_problems = [] if _step_manifest is None else _check.as_listed([
                                 *_check.check_csv_columns(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
                                 *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
-                            ]
+                            ])
                     finally:
                         # Said whether or not a check raised after them
                         for _one in _said_of_checks(_said):
@@ -2538,9 +2601,13 @@ def run(
                     report.undeclared = its_own
                     # One problem a line, each as `chartbook run --check` says it
                     shown = [p.format(step.directory).rstrip(".") for p in _post_problems[:5]]
+                    report.reason = "post-build check failed:\n  " + ".\n  ".join(shown) + "."
                     if len(_post_problems) > 5:
-                        shown.append(f"and {len(_post_problems) - 5} more")
-                    report.reason = "post-build check failed:\n  " + ".\n  ".join(shown)
+                        # The rest are a command away, and the command is said: after a data refresh there are often more than five
+                        report.reason += (
+                            f"\n  and {len(_post_problems) - 5} more. To see them all:"
+                            f"\n  chartbook run --check{in_its_folder(step.directory)}"
+                        )
                     break
 
             left = None
@@ -2744,7 +2811,8 @@ def run(
                                 "; ".join(line.rstrip(".") for line in built.said_why(refusal, step.id))
                                 + ", so no snapshot was made"
                             ) from None
-                    snapshots.refuse_another_branchs(step.directory, store, f"chartbook snapshot --as-is{in_its_folder(step.directory)}")
+                    for one in snapshots.refuse_another_branchs(step.directory, store, f"chartbook snapshot --as-is{in_its_folder(step.directory)}"):
+                        echo(f"Warning: {one.name} is kept, and what is on disk is {one.said}.")
                     made = snapshots.make(
                         step.directory, store, built_by_run=True, ignoring=(lock.LOCK_FILE,), ask=False,
                         complete=complete and snapshot and step.source == "asked",

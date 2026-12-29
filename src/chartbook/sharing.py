@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
@@ -80,10 +81,15 @@ class Copied:
     size_bytes: int = 0
 
 
+def _folders_in(folder: Path) -> list[Path]:
+    """The folders in a folder, whatever the length of its path."""
+    return sorted(p for p in (folder / name for name in os.listdir(_any_length(folder))) if os.path.isdir(_any_length(p)))
+
+
 def _records_in(folder: Path) -> list[KeptRecord]:
     """The snapshots' records in one pipeline's folder, oldest first, whatever the folder is named."""
     found = []
-    for snapshot in sorted(p for p in folder.iterdir() if p.is_dir() and is_snapshot_folder(p.name)):
+    for snapshot in (p for p in _folders_in(folder) if is_snapshot_folder(p.name)):
         path = snapshot / OWN_DIR / RECORD_FILE
         if os.path.lexists(_any_length(path)):  # a record past Windows' limit is there too; one that is no file is refused, and said
             found.append(read_kept_record(path))
@@ -98,14 +104,14 @@ def _pipeline_folders(source: Path) -> list[Path]:
     """
     held = [source / name for name in (V3_LAYOUT.pipelines, INCREMENTS_DIR, V2_LAYOUT.pipelines) if (source / name).is_dir()]
     if held:
-        return sorted(p for folder in held for p in folder.iterdir() if p.is_dir() and not p.name.startswith("+"))
+        return sorted(p for folder in held for p in _folders_in(folder) if not p.name.startswith("+"))
     if source.name == V3_LAYOUT.pipelines and (source.parent / INCREMENTS_DIR).is_dir():
         return _pipeline_folders(source.parent)
-    if any(p.is_dir() and is_snapshot_folder(p.name) for p in source.iterdir()):
+    if any(is_snapshot_folder(p.name) for p in _folders_in(source)):
         # One pipeline's folder in a store: the snapshots that build on these are beside it, under increments/
         increments = source.parent.parent / INCREMENTS_DIR / source.name
         return [source, increments] if source.parent.name == V3_LAYOUT.pipelines and increments.is_dir() else [source]
-    return sorted(p for p in source.iterdir() if p.is_dir() and any(q.is_dir() and is_snapshot_folder(q.name) for q in p.iterdir()))
+    return [p for p in _folders_in(source) if any(is_snapshot_folder(q.name) for q in _folders_in(p))]
 
 
 def copy_snapshots(records: Iterable[KeptRecord], into: Store, echo: Callable[[str], None] = lambda line: None) -> Copied:
@@ -407,14 +413,7 @@ def export(
         records = [max(records, key=lambda r: (r.made_at, r.folder.name))]
         unread = unreadable_newer(store, pipeline, records[0])
         if unread:
-            raise SharingError(f"{unread[:1].upper()}{unread[1:]}. Nothing was exported.")
-        newer = [folder for folder in store.unrecorded(pipeline) if folder.name > records[0].folder.name]
-        if newer:
-            raise SharingError(
-                f"A newer snapshot of {pipeline} has files and no record yet, so nothing was exported: {newer[-1]}. If a sync is "
-                f"still bringing it, or it is being made now, export again once that has finished. If making it was stopped, "
-                f"remove that folder; or name the snapshot to export, with --snapshot."
-            )
+            raise SharingError(f"{unread[:1].upper()}{unread[1:]}. Nothing was exported. To export an older one, name it with --snapshot.")
     elif which:
         chosen = []
         for asked in which:
@@ -433,6 +432,9 @@ def export(
                 f"A snapshot of {pipeline} cannot be read, so nothing was exported: {str(unread[0][1]).rstrip('.')}. If a sync "
                 f"is still bringing it, export again once it has finished; or name the snapshots to export, with --snapshot."
             )
+        for one in store.waiting(pipeline):
+            if not one.made_now:
+                warnings.warn(f"a snapshot of {pipeline} is not exported: {one.folder} {one.why}. {store.until_it_is_read(one)}.", stacklevel=2)
     to = Path(to).expanduser().resolve()
     # Not into the store it comes from, as an import refuses the store it goes into: a second store written
     # under this one's folders is one that no command lists, checks or clears

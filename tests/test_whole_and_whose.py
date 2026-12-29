@@ -524,7 +524,7 @@ class TestTheWayOutGcNames:
             lock._plan_gc, lock._keep_what_only_they_hold, lock._plan_pinned,
         ))
         source = source.replace("{snapshot.USED_AS}", snapshot.USED_AS).replace("{USED_AS}", snapshot.USED_AS)
-        found = {snapshot.USED, lock.DISPLAY_OF_PINNED_COMMIT, lock.HELD_BACK, lock.HELD_BACK_OTHER_BYTES, lock.BUILT_ON}
+        found = {snapshot.USED, lock.DISPLAY_OF_PINNED_COMMIT, lock.HELD_BACK, lock.HELD_BACK_OTHER_BYTES, lock.BUILT_ON, lock.ARRIVING}
         for pattern in (
             r'\bwhy = f?"([^"]+)"',
             r'\.append\(\(\w+, f?"([^"]+)"\)\)',
@@ -544,6 +544,7 @@ class TestTheWayOutGcNames:
             "it is the newest a branch or tag can pin from": "--aggressive",
             "a label points at a version in it": "--aggressive",
             "it holds a version of 7, which is kept (`keep = true` in its chartbook.toml)": "the mark `keep = true` is taken out of",
+            "it holds a version of 7, which is kept (`keep = true` in its chartbook.toml on the branch 7)": "once that branch is deleted",
             "it was made in the last 7 days": "once it is older than that",
             "it was made in the last hour": "once it is older than that",
             "a snapshot that is kept was made from it": "without `--keep-lineage`",
@@ -552,6 +553,7 @@ class TestTheWayOutGcNames:
             "it names the address of a kept snapshot's first commit": "ties to their repository",
             "it is the newest that names its repository": "once a newer snapshot of its pipeline names its repository",
             lock.HELD_BACK: "is whole again, or has gone",
+            lock.ARRIVING: "has its record and its own name, or has been cleared",
             lock.BUILT_ON: "once the increments that build on it have gone",
         }
         assert set(ways) <= set(reasons) and len(reasons) >= 20, reasons

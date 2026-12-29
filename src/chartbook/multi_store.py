@@ -8,6 +8,7 @@ import re
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from chartbook import jsonfile, tomlfile
 from chartbook.store import (FolderStore, ObjectNotFoundError, ReadOnlyStoreError, StoreError, StoreNotAvailableError,
@@ -34,12 +35,12 @@ class NamedStore:
 
     @property
     def reachable(self):
-        from chartbook.store import MARKER_FILE
+        from chartbook.store import marker_there
 
         if self.unavailable:
             return False
         # Its marker is asked for first, and alone where a store is there: a list of versions asks for each pipeline
-        if not isinstance(self.store, FolderStore) or os.path.isfile(self.store.root / MARKER_FILE):
+        if not isinstance(self.store, FolderStore) or marker_there(self.store.root):
             return True
         if self.store.root.is_dir():
             return not emptied(self.store)
@@ -103,10 +104,10 @@ def why_unread(entry, alone: bool = False) -> str:
     named = without_credentials(str(store))
     if not store.root.is_dir():
         return f"{named} is not there" if (entry.gone_from_here if alone else entry.away) else ""
-    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, holds_v2
+    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, _any_length, holds_v2
 
     try:
-        holds = {name.casefold() for name in os.listdir(store.root)}
+        holds = {name.casefold() for name in os.listdir(_any_length(store.root))}
     except OSError as error:
         return f"{named} cannot be opened ({error.strerror or error})"
     if MARKER_FILE in holds:
@@ -134,12 +135,12 @@ def emptied(store) -> bool:
 
 def _nothing_of_a_store_in(root: Path) -> bool:
     """Whether a folder is missing, or is there with nothing of a store in it: what a mount point is while its drive is not mounted."""
-    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT
+    from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, _any_length, marker_there
 
-    if os.path.isfile(root / MARKER_FILE):  # a folder that may not be opened raises of a Path, and says no here
+    if marker_there(root):  # a folder that may not be opened says no here
         return False
     try:
-        held = {name.casefold() for name in os.listdir(root)}
+        held = {name.casefold() for name in os.listdir(_any_length(root))}
     except FileNotFoundError:
         return True
     except OSError:
@@ -147,16 +148,39 @@ def _nothing_of_a_store_in(root: Path) -> bool:
     return not held & {MARKER_FILE, V3_LAYOUT.pipelines, "increments", V2_LAYOUT.pipelines, V2_LAYOUT.roots, OWN_DIR}
 
 
-def stores_away_said(store, pipeline: str = "") -> str:
+def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot holds it", folder: Optional[Path] = None) -> str:
     """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.
 
     With its drive not mounted, a store reads as one that holds nothing:
     a costly output it has was made again, with no word. One that a
     catalog lists for others and this machine never had (a coauthor's drive) says
-    nothing: it would stop every first build of such an output. Nor does
-    one that ``CHARTBOOK_STORE`` names: it is for a shell or a CI job, and is
-    not noted as seen.
+    nothing: it would stop every first build of such an output.
+
+    The one store that is written to, which ``CHARTBOOK_STORE``, the settings or the
+    catalog's first line names, says so also where this machine has never
+    seen it (:func:`named_and_not_there`). And so does a store that stands in
+    for the catalog that the settings name, where that is not there.
+
+    And so does a store whose folder is there with nothing of a store in
+    it, where a snapshot of the pipeline in *folder* went to it from this
+    machine (:func:`note_where_a_snapshot_went`): the place a drive is
+    mounted at, while the drive is away. Whoever names that store:
+    ``CHARTBOOK_STORE`` too, which this machine notes no store of.
+
+    :param what: What cannot be told, as the sentence begins.
+    :param folder: The folder of the pipeline that asks, where it is known.
+    :returns: The sentence, with what to type about it
+        (:class:`chartbook.snapshot.CannotTell`); or an empty text.
     """
+    from chartbook.config import without_credentials
+    from chartbook.snapshot import WITHOUT_THE_STORES_ANSWER, CannotTell
+
+    missing = getattr(store, "missing_catalog", None)
+    if missing is not None:
+        return (
+            f"{what} cannot be told, as {missing}, the catalog your settings name, is not there (a drive that "
+            f"is not mounted, a sync not started), so the stores it lists are not known"
+        )
     entries = getattr(store, "entries", None)
     if entries is None:
         away = [str(store)] if seen_and_missing(store) else []
@@ -166,11 +190,62 @@ def stores_away_said(store, pipeline: str = "") -> str:
             if entry.unavailable or seen_and_missing(entry.store) or (not entry.reachable and pipeline in entry.pipelines)
         ]
     if not away:
-        return ""
-    from chartbook.config import without_credentials
+        first = next((entry.store for entry in entries if entry.create), None) if entries is not None else store
+        if not named_and_not_there(first):
+            emptied_since = went_to_and_is_empty(store, folder) if folder is not None else None
+            if emptied_since is None:
+                return ""
+            return CannotTell(
+                f"{what} cannot be told. The store at `{without_credentials(str(emptied_since))}` has nothing in it, and a "
+                f"snapshot of this folder went there before: its drive may not be mounted",
+                remake=WITHOUT_THE_STORES_ANSWER,
+            )
+        place = without_credentials(os.path.abspath(first.root))
+        if os.path.isfile(first.root):
+            return f"{what} cannot be told, as {place} is a file, and not the folder of a store"
+        from chartbook.missing import make_folder_line
+
+        said_in = "CHARTBOOK_STORE names" if os.environ.get("CHARTBOOK_STORE", "").strip() else "your catalog names" if getattr(store, "catalog", None) else "your settings name"
+        return CannotTell(
+            f"{what} cannot be told. No store is at `{place}`, which {said_in}: its drive may not be mounted, or the name may have a slip in it",
+            ways=[("If a new store is to be there, make its folder first:", make_folder_line(place))],
+            remake=WITHOUT_THE_STORES_ANSWER,
+        )
 
     named = f"store{'s' if len(away) > 1 else ''} {' and '.join(without_credentials(one) for one in away)}"
-    return f"whether a snapshot holds it cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+    return f"{what} cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+
+
+def newest_may_be_away(store, pipeline: str) -> tuple:
+    """Whether the newest version of what a pipeline made may be in a store that is away: why it cannot be told, or an empty text, and whether that stops a restore of the newest one at hand.
+
+    It does where the catalog sends the pipeline to that store, and one it
+    sends it elsewhere from is not asked. Where the catalog sends it nowhere,
+    ``--store`` may have put a snapshot in any: that is said, and no more.
+    """
+    sent = [entry for entry in getattr(store, "entries", None) or () if pipeline in entry.pipelines]
+    if not sent:
+        return stores_away_said(store, pipeline, "There may be a newer version: which one is the newest"), False
+    away = [entry for entry in sent if not entry.reachable or seen_and_missing(entry.store)]
+    return (stores_away_said(store, pipeline, "which version is the newest"), True) if away else ("", False)
+
+
+def named_and_not_there(store) -> bool:
+    """Whether a store's folder is not there, and is not ChartBook's own place for a store (``~/.chartbook/store``), so that somebody named it.
+
+    A name with a slip in it and a drive that is not mounted look like a
+    store yet to be made. A person who starts one has a folder to make; one
+    who was told nothing had a costly output made again. Nobody has to name
+    ChartBook's own place: with nothing at all there, no snapshot was made.
+    A link there that leads nowhere is somebody's, to a store that is away.
+    """
+    from chartbook.config import get_global_config_dir
+
+    if not isinstance(store, FolderStore) or store.root.is_dir():
+        return False
+    own = get_global_config_dir() / "store"
+    # By the folders themselves: a catalog's store is by its real path, also where the home folder is a link or a short name
+    return os.path.lexists(own) or os.path.normcase(os.path.realpath(store.root)) != os.path.normcase(os.path.realpath(own))
 
 
 def away_said(entry) -> str:
@@ -229,16 +304,103 @@ def _remember(root: Path) -> None:
     note is in the cache, which may be cleared: the catalog's routing and
     the folder the store is in are then what is gone by. Never an error.
     """
-    from chartbook.store import MARKER_FILE
+    from chartbook.store import marker_there
 
     try:
         note = _seen_file(root)
-        if note.is_file() or not (root / MARKER_FILE).is_file():
+        if note.is_file() or not marker_there(root):
             return
         note.parent.mkdir(parents=True, exist_ok=True)
         note.write_text(f"{root}\n", encoding="utf-8", newline="\n")
     except (OSError, ValueError):
         pass
+
+
+#: The file, in the cache, of where the snapshots of each pipeline folder of this machine went
+WENT_TO_FILE = "snapshots-went-to.json"
+#: The most stores it names for one folder: the newest
+MOST_WENT_TO = 8
+
+
+def _as_noted(path) -> str:
+    """A folder as the note of where snapshots went has it: by its own path, in the letter case the disk compares by."""
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _went_to() -> dict:
+    """What the note of where snapshots went says: for each pipeline folder, the stores' folders; empty where there is none, or it cannot be read."""
+    from chartbook.config import get_cache_path
+
+    try:
+        with open(get_cache_path() / WENT_TO_FILE, encoding="utf-8", opener=jsonfile.small) as file:
+            noted = jsonfile.load(file)
+    except (OSError, ValueError):
+        return {}
+    folders = noted.get("folders") if isinstance(noted, dict) else None
+    return {
+        str(folder): [str(root) for root in roots if isinstance(root, str)]
+        for folder, roots in (folders.items() if isinstance(folders, dict) else ()) if isinstance(roots, list)
+    }
+
+
+def note_where_a_snapshot_went(directory, root) -> None:
+    """Note, once, that a snapshot of the pipeline in a folder is in a store's folder, *root*.
+
+    What tells a store that is away from a new one, where its folder is
+    there and empty: the place a drive is mounted at stays when the drive
+    goes, and a costly output that the store has was made again without a
+    word. A store that the catalog or the settings name is told by the
+    note of the store itself (:func:`_remember`). One that only
+    ``CHARTBOOK_STORE`` names has no such note, as a scratch store named
+    once would then be taken for one that is away whenever its folder is
+    made anew, for every project. This note is of the project: a new,
+    empty store stops nothing for a project that made no snapshot there.
+
+    In the cache, which may be cleared: the folder is then taken for a new
+    store, as before. A folder that is gone is forgotten when the note is
+    next written. Never an error.
+    """
+    import uuid
+
+    from chartbook.config import get_cache_path
+    from chartbook.replacing import replace_when_let
+
+    try:
+        root, folder, noted = _as_noted(root), _as_noted(directory), _went_to()
+        if root in noted.get(folder, ()):
+            return
+        noted[folder] = [root, *noted.get(folder, [])][:MOST_WENT_TO]
+        # A project folder that is gone, in a folder that is there: not one on a drive that is away
+        noted = {one: roots for one, roots in noted.items() if os.path.lexists(one) or not os.path.isdir(os.path.dirname(one) or os.sep)}
+        path = get_cache_path() / WENT_TO_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        beside = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            with open(beside, "w", encoding="utf-8", newline="\n") as file:
+                jsonfile.dump({"folders": noted}, file, indent=1, sort_keys=True)
+            replace_when_let(beside, path)
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(beside)
+    except (OSError, ValueError):
+        pass
+
+
+def went_to_and_is_empty(store, directory) -> Optional[Path]:
+    """Of a store's folders, or a catalog's stores', one that is there with nothing of a store in it and that a snapshot of the pipeline in *directory* went to (:func:`note_where_a_snapshot_went`); None where there is none.
+
+    The note is read only where such a folder is: a store with its
+    ``store.json`` costs one look at that file, as it does already.
+    """
+    own = [one for one in (store.in_order() if hasattr(store, "in_order") else [store]) if isinstance(one, FolderStore)]
+    try:
+        bare = [one.root for one in own if one.root.is_dir() and _nothing_of_a_store_in(one.root)]
+        if not bare:
+            return None
+        went = _went_to().get(_as_noted(directory), ())
+        return next((root for root in bare if _as_noted(root) in went), None)
+    except (OSError, ValueError):
+        return None
 
 
 def forget_seen(root: Path) -> None:
@@ -404,8 +566,14 @@ class Stores:
         raw = {}
         # Named by the settings, and not there (a synced or network folder not mounted): reads go on from the
         # settings' store, and a write, or a listing of the stores, stops (:meth:`refuse_a_missing_catalog`)
-        missing = path if path and not catalog and not path.is_file() else None
-        if path and path.is_file():
+        try:
+            there = bool(path) and jsonfile.is_file(path, "the catalog")
+        except jsonfile.NoFileError as error:
+            from chartbook.config import no_catalog_said
+
+            raise ValueError(no_catalog_said(error)) from None
+        missing = path if path and not catalog and not there else None
+        if there:
             try:
                 raw = tomlfile.read(path)
             except tomlfile.TOMLDecodeError as error:
@@ -511,8 +679,6 @@ class Stores:
             return
         from chartbook.config import get_global_settings_path
 
-        if missing.is_symlink():
-            raise ValueError(a_link_to_no_catalog(missing))
         raise ValueError(
             f"{missing}, the catalog your settings name ([catalog] path), is not there, so the stores it lists "
             f"are not known. If it is on a synced or network folder, mount it and try again. `chartbook config` "
@@ -543,6 +709,14 @@ class Stores:
             if entry.name == name:
                 return entry
         self.refuse_a_missing_catalog()  # which may well list it
+        if self.from_settings and self.catalog is not None:
+            from chartbook.missing import _quoted
+
+            # A catalog that is there and lists none: the one store is the settings' own, under the name every store has there
+            raise ValueError(
+                f"No store is named {name!r}. {self.catalog} lists no store, so the only one is the store of your settings, "
+                f"{self.entries[0].name!r}.\nTo list one in the catalog:\n  chartbook store add {_quoted(name)} FOLDER"
+            )
         raise ValueError(f"No store is named {name!r}. You have: {', '.join(e.name for e in self.entries)}.")
 
     def for_writing(self, pipeline, names=None):
@@ -678,6 +852,9 @@ class Stores:
 
     def snapshot_files(self, commit, name):
         return self._collect_dedup("snapshot_files", commit, name)
+
+    def snapshot_files_in_any_case(self, commit, name):
+        return self._collect_dedup("snapshot_files_in_any_case", commit, name)
 
     def snapshot_commits(self):
         return set(self._collect("snapshot_commits"))
@@ -917,14 +1094,6 @@ class Stores:
 
     def __str__(self):
         return ", ".join(f"{entry.name}: {entry.store}" for entry in self.entries)
-
-
-def a_link_to_no_catalog(path: Path) -> str:
-    """What to say of a ``catalog.toml`` that is a link to a file that is not there."""
-    return (
-        f"{path} is a link to {os.readlink(path)}, which is not there, so the stores the catalog lists are not known. "
-        f"If that is on a synced or network folder, mount it and try again; else delete the link."
-    )
 
 
 def with_dependencies(folder, store=None):

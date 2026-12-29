@@ -141,8 +141,8 @@ def load_from_location(ref_text: str, location: TableBundleLocation) -> TableDat
     if content_hash is None:
         # A local table: hashed as its snapshot would stage it
         try:
-            computed_spec, computed = hashing.hash_table(entry, _pipeline_dir(location))
-            spec_hash, content_hash = spec_hash or computed_spec, computed.content_hash
+            computed_spec, computed = hashing.hash_table(entry, _pipeline_dir(location), reviewed=hashing.reads_markdown())
+            spec_hash, content_hash = spec_hash or computed_spec or None, computed.content_hash
         except (OSError, ValueError):
             pass
     name = entry.get("name") if isinstance(entry.get("name"), str) and entry.get("name") else ref_text.rsplit("/", 1)[-1]

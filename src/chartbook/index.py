@@ -1560,6 +1560,8 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
             + (f"\n{advice}" if advice else ""),
             stacklevel=3,
         )
+    for _, why in snapshots.not_read_yet(store):
+        warnings.warn(f"a snapshot in the store is not shown: {why}", stacklevel=3)
     by_pipeline: dict[str, list] = {}
     for taken in found:
         by_pipeline.setdefault(taken.pipeline, []).append(taken)
@@ -1896,14 +1898,16 @@ def build_index(
         if isinstance(rec, dict) and rec.get("kind") == "Review" and rec.get("scope") != reviews_mod.PIPELINE_SCOPE:
             target = all_by_id.get(rec.get("asset", ""))
             if target is not None:
-                cur, st = reviews_mod.evaluate_review_freshness(
-                    rec.get("scope", "value"),
-                    rec.get("target_hash", ""),
-                    target,
-                    rec.get("spec_hash") or rec.get("definition_hash"),
-                )
-                rec["current"] = cur
-                rec["status"] = st
+                now = reviews_mod.judged(rec, target)
+                rec["current"], rec["status"] = now["current"], now["status"]
+                if now["current"]:
+                    rec.pop("why", None)
+                    rec.pop("hashed_before", None)
+                elif now["why"] and not rec.get("hashed_before"):
+                    # Why, where who read its file did not say (a catalog reads records): one that did also said what to type
+                    rec["why"] = now["why"]
+                    if now["hashed_before"]:
+                        rec["hashed_before"] = now["hashed_before"]
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)

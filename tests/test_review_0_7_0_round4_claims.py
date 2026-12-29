@@ -79,7 +79,7 @@ def test_a1_a_cbcheck_of_no_declared_claim_fails_the_audit(tmp_path):
     assert any("\\cbcheck{1}{n#n}" in said for said in report.problems)
     text = audit.format_audit_report(report)
     assert "2 problems" in text and "(1 claim, 1 \\cbcheck citation)" in text
-    for command in (["claims", "audit", "--check"], ["audit", "--check"]):
+    for command in (["claims", "audit"], ["audit"]):
         result = CliRunner().invoke(main, [*command, "--project-dir", str(folder)])
         assert result.exit_code == 1, result.output
         assert "claim/nn#n" in result.output
@@ -191,9 +191,9 @@ def test_a5_a_toml_date_in_a_rule_matches_and_true_is_not_one(tmp_path):
     )
     rule = get_active_policy(load_manifest(folder))["reviews"][0]
     assert rule["match"]["on"] == "2026-12-08"
-    review = {"current": True, "scope": "definition", "fields": {"on": "2026-12-08", "signed": 1}}
+    review = {"current": True, "scope": "definition", "fields": {"on": "2026-12-08", "signed": 1, "verdict": "approved"}}
     assert reviews.match_review_rule(review, rule)
-    assert not reviews.match_review_rule({**review, "fields": {"on": "2026-12-08", "signed": True}}, rule)
+    assert not reviews.match_review_rule({**review, "fields": {**review["fields"], "signed": True}}, rule)
     assert not reviews.match_review_rule(review, {"scope": "definition", "match": {"signed": True}})
     assert not reviews.match_review_rule(review, {"scope": "definition", "match": {"signed": [True, 2]}})
     assert reviews.match_review_rule(review, {"scope": "definition", "match": {"on": dt.date(2026, 12, 8)}})
@@ -232,15 +232,16 @@ def test_a8_a_thousands_group_after_a_leading_zero_is_refused():
     assert units.check_prose_match(1234567, "1,234,567").ok
 
 
-def test_a9_a_zero_keeps_the_sign_of_the_value_it_rounds():
+def test_a9_a_zero_never_gains_a_minus_and_may_drop_one():
     wrong_minus = units.check_prose_match(0.03, "-0.0")
-    assert not wrong_minus.ok and "write '0.0'" in wrong_minus.message
-    hidden = units.check_prose_match(-0.04, "0.0")
-    assert not hidden.ok and "write '-0.0'" in hidden.message and "negative" in hidden.message
+    assert not wrong_minus.ok and "write '0.0'" in wrong_minus.message and "positive" in wrong_minus.message
+    # -0.0% is what no outlook prints: a negative value that rounds to zero is written either way
+    assert units.check_prose_match(-0.04, "0.0").ok
     assert units.check_prose_match(-0.04, "-0.0").ok
     assert units.check_prose_match(0.03, "0.0").ok
     assert units.check_prose_match(0, "-0.0").ok and units.check_prose_match(0.0, "0").ok
-    assert not units.check_prose_match(-0.3, "0").ok
+    assert units.check_prose_match(-0.3, "0").ok and units.check_prose_match(-0.3, "-0").ok and not units.check_prose_match(0.3, "-0").ok
+    assert not units.check_prose_match(-0.6, "0").ok and not units.check_prose_match(-0.3, "0.3").ok  # no zero: the sign is kept
     # An explicit tolerance is the writer's own: no sign rule
     assert units.check_prose_match(-0.04, "0.0", query={"tol": "0.05"}).ok
 
@@ -253,7 +254,7 @@ def _claim_record() -> dict:
 
 
 def _review(rid: str, who: str) -> dict:
-    return {"kind": "Review", "id": rid, "asset": "acme/rates:claim/n", "scope": "value", "current": True, "fields": {"reviewer": who}}
+    return {"kind": "Review", "id": rid, "asset": "acme/rates:claim/n", "scope": "value", "current": True, "fields": {"reviewer": who, "verdict": "approved"}}
 
 
 def test_a10_min_count_counts_reviewers_not_reviews():
@@ -268,7 +269,7 @@ def test_a10_min_count_counts_reviewers_not_reviews():
 
 
 def test_a12_a_stale_whole_dependency_review_is_listed_with_why():
-    stale = {"scope": reviews.PIPELINE_SCOPE, "current": False, "status": "stale", "fields": {"reviewer": "desk"},
+    stale = {"scope": reviews.PIPELINE_SCOPE, "current": False, "status": "stale", "fields": {"reviewer": "desk", "verdict": "approved"},
              "why": "refreshed since review: chartbook.lock pins snapshot B of the commit, the review is of snapshot A."}
     summary = audit._summarize_reviews("acme/rates:claim/peak", {"kind": "Claim"}, {"acme/rates": [stale]})
     assert summary.open_hole and summary.stale_pipeline == [stale]
@@ -277,7 +278,9 @@ def test_a12_a_stale_whole_dependency_review_is_listed_with_why():
         cone_assets=[summary],
     )])
     text = audit.format_audit_report(report)
-    assert "! acme/rates:claim/peak: the review of t" in text and "desk is out of date: refreshed since review" in text
+    # the claim names what upstream has it, and why is said once below, of the dependency
+    assert "! upstream, with a review out of date: acme/rates:claim/peak" in text
+    assert "\n  acme/rates: the review of the whole dependency by desk (approved) is out of date: refreshed since review" in text
 
 
 # A13, A20 --------------------------------------------------------------------------------------
@@ -579,12 +582,11 @@ def test_r5_3_a_part_of_a_display_only_table_says_so_plainly(tmp_path):
 @pytest.mark.parametrize(
     ("value", "written", "unit", "latex", "wanted"),
     [
-        (-0.00001, "0.00%", "%", False, "'-0.00%'"),
         (0.00001, "-0.00%", "%", False, "'0.00%'"),
-        (-0.001, "$0.00", None, False, "'-$0.00'"),
-        (-0.001, "0.0 pp", None, False, "'-0.0 pp'"),
-        (-0.000001, "$0.00$\\%", "%", True, "'$-0.00$\\%'"),
-        (-0.001, "0.00", None, False, "'-0.00'"),
+        (0.001, "-$0.00", None, False, "'$0.00'"),
+        (0.001, "-0.0 pp", None, False, "'0.0 pp'"),
+        (0.000001, "$-0.00$\\%", "%", True, "'$0.00$\\%'"),
+        (0.001, "-0.00", None, False, "'0.00'"),
     ],
 )
 def test_r5_6_the_signed_zero_suggestion_keeps_the_unit_written(value, written, unit, latex, wanted):

@@ -4,6 +4,7 @@
 // things the writer read from the files they name.
 import { own } from "./own";
 import { isGone } from "./gone";
+import type { ReviewStanding } from "./snapshotWords";
 import { counted, dayOf, localDate } from "./text";
 
 export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "NoteCollection" | "File" | "Claim" | "Table";
@@ -102,6 +103,10 @@ export interface ReviewRecord {
   current: boolean;
   status: "fresh" | "stale" | "unbuilt" | "unmatched";
   source_path?: string;
+  /** False where a later review by the same reviewer, of the same thing, took its place (chartbook.audit.in_force) */
+  in_force?: boolean;
+  /** Why it is out of date, where there is more to say than that: which scores of a model changed, or that it was recorded before 0.9.0 */
+  why?: string;
   fields: Record<string, any>;
 }
 
@@ -137,6 +142,8 @@ export interface Rec {
   };
   verified_by?: { tool: string; target?: string; file?: string; theorem?: string; run?: string; note?: string; timeout?: number }[];
   reviews?: ReviewRecord[];
+  /** How its reviews stand, where its pipeline records a review of anything and the site shows reviews: what its badge says */
+  review?: ReviewStanding;
   provenance?: Record<string, any>;
   docs_text?: string | null;
   /** What the write-up's relative links and pictures became in this site, by the link as written */
@@ -175,6 +182,8 @@ export interface Rec {
   sparks?: Record<string, number[]>;
   /** A dataframe's file, copied into the site (enable_data_download) */
   download?: { href: string; format: string; size_bytes: number };
+  /** A files asset that is one document (a PDF, a Word or Excel file), copied into the site: its page opens or downloads it */
+  document?: { href: string; name: string; size_bytes: number };
   /** A model's versions, newest first */
   versions?: ModelVersion[];
   /** A notebook's markdown, for the search */
@@ -206,6 +215,10 @@ export interface Site {
   brand?: { logo?: string; favicon?: string; accent?: string } | null;
   /** Which of the shell's looks: the settings' [site] theme (index.css); mono when the writer gives none. */
   look?: string;
+  /** False where the site shows no reviews (show_reviews = false): then nothing says of an asset that it has none. */
+  reviews_shown?: boolean;
+  /** Whether the writer put stamp.js beside site.js: when the site was made, which an open page reads to see that it was built again */
+  stamped?: boolean;
   records: Rec[];
 }
 
@@ -286,6 +299,9 @@ export function pipelineColor(id?: string) {
   const i = Math.max(0, pipelineOrder.indexOf(id ?? ""));
   return `var(--s${(i % 8) + 1})`;
 }
+
+/** Whether the catalog's own catalog.toml requires any field: with no policy, what Diagnostics lists is a suggestion and no fault. */
+export const hasPolicy = Object.values(site.catalog?.policy?.required ?? {}).some((fields) => Array.isArray(fields) && fields.length > 0);
 
 export const pipelineOf = (r: Rec) => byId.get(r.pipeline ?? "") ?? (r.kind === "Pipeline" ? r : undefined);
 export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;

@@ -17,6 +17,7 @@ from chartbook.gitcache import GitCache
 from chartbook.store import FolderStore
 from tests.test_claims_lock import _commit, _git, _write_toml
 from tests.test_claims_lock import finm_upstream  # noqa: F401 - fixture
+from tests.fixtures import as_printed
 
 
 @pytest.fixture
@@ -89,11 +90,10 @@ class TestA1AChecksWritesNothing:
         for args in (
             ["run", "--check"],
             ["claims", "check-tex"],
-            ["audit"],  # with --check it fails for the lockfile it lacks, and for no review: no write either way
-            ["audit", "--check"],
+            ["audit"],  # it fails for the lockfile it lacks: no write either way
         ):
             result = _cli(*args, "--project-dir", str(downstream))
-            assert result.exit_code == (1 if "--check" in args and args[0] == "audit" else 0), (args, result.output)
+            assert result.exit_code == (1 if args[0] == "audit" else 0), (args, result.output)
             assert not (downstream / lock.LOCK_FILE).exists(), args
             assert _files(store.root) == [], args
         said = _cli("run", "--check", "--project-dir", str(downstream)).output
@@ -199,7 +199,7 @@ class TestA5ABareNameIsSaidWithTheKindItIsDeclaredAs:
         assert "write 'claim/fitc#r2'" in tex and "dataframe/fitc" not in tex
         audit = _cli("audit", "fitc", "--project-dir", str(folder)).output
         assert "write 'claim/fitc'" in audit and "dataframe/fitc" not in audit
-        review = _cli("review", "add", "fitc", "--project-dir", str(folder)).output
+        review = _cli("review", "add", "fitc", "--verdict", "approved", "--set", "reviewer=ann", "--project-dir", str(folder)).output
         assert "write 'claim/fitc'" in review
 
     def test_a_part_offers_only_a_claim_or_a_table(self, work, store):
@@ -247,7 +247,7 @@ _BAD_TEX = (
 class TestA6CbvalCbtableAndCbchartAreChecked:
     def test_run_check_check_tex_and_audit_fail_on_each(self, work, store):
         folder = _paper(work, tex=_BAD_TEX)
-        for args in (["run", "--check"], ["claims", "check-tex"], ["audit", "--check"]):
+        for args in (["run", "--check"], ["claims", "check-tex"], ["audit"]):
             result = _cli(*args, "--project-dir", str(folder))
             assert result.exit_code == 1, (args, result.output)
             out = result.output
@@ -303,7 +303,8 @@ class TestA9Tables:
     def test_the_cli_says_what_a_table_is_made_of_in_plain_words(self, work, store):
         folder = _paper(work)
         listed = _cli("ls", "tables", "--project-dir", str(folder)).output
-        assert "acme/paper:table/summary" in listed and "tier" not in listed
+        # The folder's own, as it is typed in the folder
+        assert re.search(r"^table/summary +this folder$", listed, re.M) and "tier" not in listed, listed
         shown = _cli("tables", "show", "summary", "--project-dir", str(folder)).output
         assert re.search(r"^  Data +.*summary\.csv$", shown, re.M) and "Tier" not in shown
 
@@ -351,7 +352,7 @@ def test_a3_review_add_writes_in_the_folder_the_setting_names(work, store):
         '[project]\n', '[project]\nreviews = ["./audit/*.toml"]\n', 1
     )
     _write(folder / "chartbook.toml", text)
-    result = _cli("review", "add", "claim/fitc", "--project-dir", str(folder))
+    result = _cli("review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann", "--project-dir", str(folder))
     assert result.exit_code == 0, result.output
     assert list((folder / "audit").glob("*.toml")) and not (folder / "reviews").exists()
 
@@ -385,7 +386,12 @@ class TestU3ReviewsFromBefore070:
         old = {"asset": "claim/peak", "target_hash": "sha256:" + "a" * 64, "scope": "value", "definition_hash": "sha256:" + "b" * 64}
         (entry,) = reader.entries({"review": [old]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
         assert not entry.current and "recorded before ChartBook 0.7.0" in entry.why
-        assert "`chartbook review add claim/peak`" in entry.why
+        assert "`chartbook review add claim/peak`. It gave no verdict" in entry.why
+        # The line is one that `chartbook review add` takes: with the verdict it asks for, and what the reviewer gave
+        signed = {**old, "verdict": "approved", "reviewer": "ann"}
+        (entry,) = reader.entries({"review": [signed]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
+        assert entry.why.endswith(as_printed("record it again, `chartbook review add claim/peak --verdict approved --set reviewer=ann`.")), entry.why
+        assert reviews.recorded_before({"why": entry.why}).typed == as_printed("chartbook review add claim/peak --verdict approved --set reviewer=ann")
         new = {k: v for k, v in old.items() if k != "definition_hash"}
         (plain,) = reader.entries({"review": [new]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
         assert not plain.current and plain.why is None

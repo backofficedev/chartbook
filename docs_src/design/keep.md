@@ -83,6 +83,28 @@ the asset says whether it was marked. A rename says nothing of whether what the 
 without `keep`, make a snapshot (`chartbook snapshot --as-is`, since nothing builds it any more), and take it
 out again.
 
+Nor does the newest snapshot release what another branch marks. A snapshot with the mark holds the versions while a
+branch, here or on a remote, has its commit and the newest snapshot's history does not (*2026-12-28; before, a snapshot
+of `main` let go the versions of a branch that was not merged yet*). A later snapshot of that branch without the mark
+releases them, and so does a merge, after which the newest snapshot speaks. After a squash merge the branch left behind
+holds them until it is deleted; `--verbose` names it. This is asked of git in the folders the snapshots were made from.
+Where git there lacks the newest snapshot's commit, every branch with the mark counts. Where none of the folders is on this
+machine, and once the branch is deleted, the newest snapshot alone speaks. A branch that was rebased, or whose commit was
+amended, has the commit of its snapshot no more: then the `chartbook.toml` at the end of each branch that the newest
+snapshot's history does not have is read, and one that has the mark holds the versions (*2026-12-28; before, a rebase let
+them go as a deleted branch does, until the branch's next snapshot*).
+
+Nor does it release what a branch in its own history marks. An experiment that comes after `main` takes the mark out and
+makes the newest snapshot: `main` took nothing out, and its versions went. So the `chartbook.toml` at the end of every
+branch, here or on a remote, is read for an asset that a snapshot marked and that nothing above marks now, and a branch
+that has the mark holds the versions of the snapshots made at its own commits, while it is there (*2026-12-29*). Only
+those: what was built after the mark was taken out is no version that the branch paid for. This changes one case. A
+branch that was merged and left behind, with the mark at its end, used to hold nothing once `main` took the mark out;
+it now holds its own versions until it is deleted, as it did after a squash merge. `--verbose` names it. To let the
+versions go, take the mark out on each branch that has it, or delete the branch. On a machine with no clone of the
+repository this cannot be asked, and the newest snapshot alone speaks there, as above: a store's owner who has no clone
+lets `main`'s versions go once an experiment without the mark has the newest snapshot. *Open, for the maintainer.*
+
 `--aggressive` does not touch it. Aggressive means *names* keep nothing: tags, branches, labels. A
 keep mark is not a name; it is a cost. `--aggressive --keep-days 0` leaves pins, the newest of each
 pipeline, and every kept version.
@@ -110,6 +132,22 @@ said; one that a `git reset` took off does not, since that is how an experiment 
 away. Also said is a newer version of a commit that is not this branch's: another branch's, or one no branch has now. Only where this branch has none is another
 branch's put back (*2026-12-27; it was the newest of all, so a side branch's model came back on `main` and was
 snapshotted there*).
+
+Git's log of a branch tells of a rebase only in the clone where it was typed, and for a while. So a snapshot of a
+commit that this branch never had counts as this branch's too where its work is here: all that the commit changed in
+the pipeline's folder, since it parted from this branch, is as it left it. That is so in a colleague's clone after a
+rebase, after the branch was squashed into this one, and after a cherry-pick, and not of a branch that is not merged
+(*2026-12-28; before, `chartbook restore` in a colleague's clone put back the version of the branch that this one was
+rebased on*). It is the question asked of a file on disk after a switch of branches, below. Only the newest ten such
+commits are asked about, and only commits the clone has: a clone made after the rebase lacks the old commit, finds no
+snapshot of it, and gets the version of the branch below, with nothing said. A snapshot of the branch made after the
+rebase puts that right.
+
+Of this branch's versions the one made last is the newest, but for one case. A branch trains a model, the branch it
+came from trains another later, and the first is rebased on the second: the one made last is then not the one this
+branch's code makes. Where both commits changed a file since they parted, each to another content, and those files now
+have the content the rebased commit left, its version is put back, and the later one is said. Where they changed no
+file in common, the one made last stays the newest: nothing tells which the code makes.
 It never writes over a file that is there: an asset on disk is left alone and said. An asset arrives
 whole or not at all: a file is copied beside its path under a name of that restore's own
 (`.cb-restoring-<machine>-<process>-<twelve hex digits at random>`) and put in place once all of it is there, a
@@ -135,9 +173,14 @@ it. doit skips a task whose targets exist and whose inputs it has seen before; o
 has seen nothing and runs the task anyway. The guide gives the recipe for a costly task: targets,
 `uptodate: [True]` and no `file_dep`, so that it runs only when its file is missing.
 
-A renamed asset is in no snapshot by its new name until the next one. It is taken for the one of its kind that the
+A renamed asset is in no snapshot of its branch by its new name until the next one. It is taken for the one of its kind that the
 manifest declares no more and that has its path, or the bytes `chartbook.lock` has for it, and what is printed says what
-it was called (*2026-12-28; before, a clone made after a rename built the costly output again, with nothing said*). One
+it was called (*2026-12-28; before, a clone made after a rename built the costly output again, with nothing said*). Once the
+branch has a snapshot by the present name, those of that name alone count, since a different model may have had the path
+for a while, in a commit that was reverted; a newer one by another name is said, and no more. That is the rule for
+what is put back. Whose a file on disk is, after a switch of branches (below), is asked of every name the output had at
+its path: the branch that renamed it has the other branch's versions by the old name (*2026-12-29; before, such a file
+was taken for this branch's own, and its snapshot said that this branch made it*). One
 whose name and path both changed, and that is not locked, cannot be told from a new one. A pipeline's snapshots are kept
 by its folder in the repository, so where that folder moved, the ones made before are found by the renames git tells of
 its `chartbook.toml`.
@@ -168,22 +211,55 @@ be built. One that is not on disk while the store has a version of it stops
 the command:
 
 ```text
-Error: acme/docs: embeddings is kept, and is not on disk (./_data/embeddings.parquet). The store has its version from 4f2a91c, made 2026-09-30 14:02 UTC.
-  chartbook restore           puts it back
-  chartbook run --remake      runs the build without it, which makes it again
-Nothing was built.
+Error: acme/docs: embeddings is kept, and is not on disk (./_data/embeddings.parquet).
+The store has its version from 4f2a91c, made 2026-09-30 14:02 UTC.
+Nothing was built. To put it back:
+  chartbook restore
+To make it again, which the build does:
+  chartbook run --remake
 ```
 
 Only ChartBook knows the three facts at once, and the stop fires in exactly the one dangerous
 moment: the asset is marked, it is missing, and a copy is at hand. On a true first run nothing
-stops, since the store has no version, so the flag is only ever typed for an asset that was made
-before. `--remake` is one flag, for every kept asset at once: to remake one and not another, restore
+stops, since the store has no version. Four cases are stopped without a copy at hand, since one may
+be where it cannot be seen just now, and each message ends with `chartbook run --remake` on a line of
+its own:
+
+- The folder of the store that was named is not there. That looks the same for a new store and for a
+  drive that is not mounted (*2026-12-28; before that, it was taken for a new one*). The message has
+  the line that makes the folder (*2026-12-29*).
+- The store's folder is there with nothing of a store in it, where this machine has seen a store
+  there, or a snapshot of this very folder went there: the place a drive is mounted at stays when the
+  drive goes. See "A store that is away", below.
+- A snapshot of the pipeline is in the store with no record, or with one that cannot be read yet, and
+  no snapshot that can be read holds the asset. Its record may come late: a sync brings files in any order, and a maker's laptop may
+  sleep before it writes it. However old the folder is, and also where this machine's own
+  `chartbook snapshot` was killed (*2026-12-29; before, a folder unchanged for a day was passed over
+  with a warning, and the build made the asset again*). Where an older snapshot holds the asset, the
+  folder is passed over as before, and that version is the one named and put back.
+- The newest snapshot that holds the asset names bytes the store does not have, or has in part.
+
+`--remake` is one flag, for every kept asset at once: to remake one and not another, restore
 the other first. To remake on purpose, delete the file first: with the file on disk nothing
 stops, and a target-only build task does not run either. The stop is strict, with a plain message, and asks no question, as every stop here
 does. *Decided 2026-10-18, over three others: doing nothing (one forgotten restore is one bill);
 restoring by itself before the build (after a change to the code the old bytes would come back, the
 build would skip the step, and the output would be stale with nothing said); and a doit helper that
 asks the store (ChartBook logic in dodo.py, for one build tool).*
+
+A folder, or a glob, that is there and has lost some of its files stops the build too, and the message names the
+files (*2026-12-28; before, the build made them again with nothing said, and `chartbook restore` said that nothing was
+missing*). It has lost files where it has fewer than, and none other than, what the last build here left (the note
+of that build, which costs no look at the store where the folder is whole), or, where no note says or the folder has
+other files than that build left, the version that `chartbook restore` would put back. Only names are compared, so a
+folder that something wrote again under other names (a writer of partitions names each file anew) is another
+version, and stops nothing; a build tool run by hand that left fewer files of the same names is stopped once, and
+`--remake` goes on. `chartbook restore` reads the files that are there, and puts the rest beside them only where each
+is a file of the version it puts back, so that the folder is that version whole: two versions' files in one folder
+are a folder no build made. Otherwise it puts none, exits 1, and says to move the folder away and restore, or to
+build with `--remake`. Where the store's version does not have the files the last build left, it says that only a
+build makes them. Before the first snapshot nothing stops, as for a file. `chartbook run --check` names the files
+that the last build left and that are gone. `chartbook snapshot --as-is` still takes such a folder as it is.
 
 `--frozen` stops the same way: the stop is about the folder, not the store. The stop and `restore`
 agree on which snapshot an asset comes from (`snapshot.version_to_restore`). Where the asset is not
@@ -198,6 +274,25 @@ builds (*2026-12-28; before, the output was made again with nothing said*).
 
 `chartbook run --check` says the same of a kept asset that is missing, on its "not built yet" line, so
 that a CI job, or a person who runs doit directly, hears of it.
+
+### A store that is away
+
+A store whose folder is there and empty is a new store, or the place a drive is mounted at while the drive is away. A
+machine tells them apart by what it has seen. For a store that the catalog or the settings name, it notes once that a
+store is there (`stores-seen/` in the cache), and an empty folder there afterwards stops every write too.
+
+A store that only `CHARTBOOK_STORE` names has no such note, and a kept output was made again with "Built" where its
+drive was away (*found 2026-12-28*). Two designs were weighed (*2026-12-29*). To note such a store as the others are
+is one line, and wrong twice: a scratch store that is removed and made again at the same path would refuse every
+snapshot, with a remedy (`store remove`, `store add`) that a variable has no use for; and its empty folder would stop
+the first build of every project that names it. So the note is of the project instead: when `chartbook snapshot` puts
+a snapshot in a folder store, the cache notes that a snapshot of this pipeline folder went to that store's folder
+(`snapshots-went-to.json`, one file, written only when a folder and store are new to it). A store's folder that is
+there with nothing of a store in it, and that this folder's snapshots went to, is away: `run` and `restore` stop and
+say so. A new, empty store stops nothing for a project that made no snapshot there, which is every first step of the
+docs and every CI job. The note is read only where such an empty folder is, so a run beside a store that is there opens
+no file more. It costs what any note in the cache does: once the cache is cleared, or in a new clone of the project,
+the empty folder is taken for a new store.
 
 ## The record
 
