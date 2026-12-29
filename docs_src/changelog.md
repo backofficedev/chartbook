@@ -223,6 +223,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A snapshot typed after the first `git remote add` says that the pipeline's ID has changed,** and how to keep the one it had. It said that the note of a build was of another pipeline. The Quickstart says what a remote does to the ID ({ref}`on-github`).
 - **A new `chartbook.toml` that is not committed is listed by `chartbook snapshot` as any other file.** It said that the commit "holds none of its code" and pointed to `git check-ignore`, which is for a folder that git ignores.
 - **`chartbook run --check` fails on a `date_col` that the data does not have,** each time. Once `chartbook lock outputs --update` had taken the changed data, it said OK, though `chartbook run` still warned.
+- The reason that a data file could not be read is cut at the end of a sentence where it is long. It ended in the middle of `format = "csv", "jsonl`.
 - **A script that fails in no environment of the project's is told so.** With no `.venv` and none active, a missing package ended in "exited with 1"; the message now says which Python ran it, and how to make an environment.
 - `chartbook snapshot` says that built files "are not as its build left them" where it said that they "differ". A script run by hand may have written the same bytes again.
 - The guide to notes and notebooks says what the site opens on, and to keep `docs/` out of git. The README's `data.load()` line gives a table and not a lazy query.

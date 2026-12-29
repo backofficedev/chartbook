@@ -6,7 +6,7 @@ import subprocess
 import pytest
 from click.testing import CliRunner
 
-from chartbook import built
+from chartbook import built, rowhash
 from chartbook.cli import main
 from chartbook.errors import OWN_FOLDER_URL
 from chartbook.identity import clear_git_remote_cache
@@ -137,3 +137,16 @@ def test_a_renamed_date_column_fails_the_check_after_the_lock_took_the_new_data(
     result = CliRunner().invoke(main, ["lock", "outputs", "--update"])
     assert result.exit_code == 0, result.output
     assert _run("--check").exit_code == 0
+
+
+@pytest.mark.parametrize(
+    "long, short",
+    [
+        ("One. " + "x" * 300 + '. Say `format = "csv", "jsonl", "parquet"`' + "y" * 200, "One. " + "x" * 300 + "."),
+        ("z" * 500, "z" * 397 + "..."),
+        ("Short, and whole", "Short, and whole"),
+    ],
+)
+def test_what_a_reader_said_is_cut_at_the_end_of_a_sentence(long, short):
+    """It was cut at 400 characters, in the middle of a line that looked like one to type."""
+    assert rowhash._first_line(ValueError(long)) == short
