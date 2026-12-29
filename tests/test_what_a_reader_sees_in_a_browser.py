@@ -215,13 +215,13 @@ class TestTheCodeOnAnEarlierSnapshotsPage:
             folder = root / "all"
             _text(folder / "README.md", "# All\n")
             _text(folder / ".gitignore", "docs/\n_docs*/\n")
-            _all_kinds(folder, 11)
+            _all_kinds(folder, 11.0625)
             _git(folder, "init", "--quiet", "-b", "main")
             assert cli("review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
             _commit(folder, "First")
             _git(folder, "tag", "v1")  # so that its site is kept with the newest one's
             assert cli("snapshot", "--as-is", folder=folder).exit_code == 0
-            _all_kinds(folder, 22)
+            _all_kinds(folder, 22.0625)
             snapshot(folder, "Second")
             chartbook(root, "catalog build")
             yield root, Path.home() / ".chartbook" / "docs"
@@ -245,7 +245,7 @@ class TestTheCodeOnAnEarlierSnapshotsPage:
             held: dict = {}
             exec(line, held)
             loaded = str(eval(LOADS[asset], held))
-        assert "11" in loaded and "22" not in loaded, line
+        assert "11.0625" in loaded and "22.0625" not in loaded, line  # no part of a path or a hash
 
     def test_a_table_says_that_the_review_of_the_model_it_is_made_from_is_out_of_date(self, earlier, page):
         """`chartbook audit` lists it under the table; the table's page had its own badge, and no word of what it rests on."""
@@ -268,7 +268,8 @@ class TestTheCodeOnAnEarlierSnapshotsPage:
             _text(folder / "daily.csv", f"n\n{n}\n")
             assert cli("snapshot", "--as-is", folder=folder).exit_code == 0
         chartbook(folder, "catalog build")
-        newest, old = sorted((Path.home() / ".chartbook" / "docs" / "versions" / "acme--again").glob("*-*"), reverse=True)
+        # Of two made in one second the later has the fraction of it in its name too: ...05Z, then ...05.918204Z
+        old, _ = sorted((Path.home() / ".chartbook" / "docs" / "versions" / "acme--again").glob("*-*"), key=lambda one: one.name.removesuffix("Z"))
         _open(page, old, "/p/acme--again/data/daily?tab=use")
         said = page.locator("main").inner_text()
         assert "the code below reads a later one" in said and "[dependencies]" not in said
