@@ -651,7 +651,7 @@ answer["result"]["path"]
 | `trash` | an object | What `chartbook store gc` moved, and can put back |
 | `trusted` | true or false | Whether the new folder is trusted to run |
 | `typed` | text | The number as the text has it, character for character, with its sign and unit: `95.2 basis points` |
-| `unbuilt` | a list of objects | Reviews of something that is not built now |
+| `unbuilt` | a list of objects | Reviews of something that is not built now, or of a dependency that `chartbook.lock` does not pin yet |
 | `unchecked` | true or false | Whether there is no stored value to compare with |
 | `undecided_notebooks` | a list of objects | Notebooks of which a person has to say whether they are shown |
 | `unit` | text | The unit of the value |

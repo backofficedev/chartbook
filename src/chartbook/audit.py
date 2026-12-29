@@ -497,6 +497,7 @@ class AssetReviewSummary:
     current_value: list[dict[str, Any]] = field(default_factory=list)
     stale_definition: list[dict[str, Any]] = field(default_factory=list)
     stale_value: list[dict[str, Any]] = field(default_factory=list)
+    #: Of what is not there to compare with: not built, or of a dependency that nothing pins
     unbuilt: list[dict[str, Any]] = field(default_factory=list)
     #: Reviews of the whole dependency that are not current, each with why (``why``)
     stale_pipeline: list[dict[str, Any]] = field(default_factory=list)
@@ -1721,6 +1722,10 @@ def _audit(
                 no_lockfile = len(declared) if locked is None else 0
                 pinned = {entry.get("id") for entry in locked.dependencies} if locked is not None else set()
                 not_pinned = frozenset(key for key in declared if key not in pinned)
+                # A review of what nothing pins is compared with nothing: neither current nor out of date
+                for aid, given in reviews_by_asset.items():
+                    if aid in not_pinned or aid.rpartition(":")[0] in not_pinned:
+                        reviews_by_asset[aid] = [{**rec, "status": "unbuilt", "current": False} for rec in given]
             try:
                 lreport = lock.verify(base, store, read_results=True)  # a results pin is read from git, nothing written
                 for prob in lreport.stops:  # a display file the store cannot give is no part of what is audited
@@ -2645,6 +2650,8 @@ def _reviews_said(of) -> str:
         said.append("the review of its numbers is out of date" + _what_changed(of.stale_value, "its definition" if same else "they"))
     if of.stale_definition and not of.current_definition:
         said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "it"))
+    if not said and of.unbuilt:
+        return f"the review by {_format_review_tags(of.unbuilt)} cannot be checked until this is built or pinned"
     return "; ".join(said) or "not reviewed"
 
 
@@ -3067,7 +3074,7 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
     for v in c.verifiers:
         mark = "✓" if v.status in ("passed", "static_ok") else "✗" if v.status in ("failed", "static_error") else "-"
         lines.append(f"{mark} [{v.tool}] {v.target}: {v.status}" + (f", {v.message}" if v.message else ""))
-    behind, not_reviewed, no_origin = [], [], []
+    behind, not_here, not_reviewed, no_origin = [], [], [], []
     for a in c.cone_assets:
         if a.asset_id in c.unresolved_ids:
             continue  # said with what could not be read
@@ -3077,11 +3084,16 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
             behind.append(shown)  # how, its own line says: among those audited, or among the other assets below
         elif _not_approved(a):
             lines.append(f"! {shown}: {_reviews_said(a)}")
+        elif a.unbuilt and not a.current_value and not a.current_definition:
+            not_here.append(shown)
         elif a.open_hole:
             not_reviewed.append(shown)
         if a.unprovenanced:
             no_origin.append(shown)
-    notes = (("!", behind, "with a review out of date"), ("-", not_reviewed if reviewed else [], "not reviewed"), ("-", no_origin, "with no `depends_on`"))
+    notes = (
+        ("!", behind, "with a review out of date"), ("-", not_here, "with a review that cannot be checked until it is built or pinned"),
+        ("-", not_reviewed if reviewed else [], "not reviewed"), ("-", no_origin, "with no `depends_on`"),
+    )
     for mark, which, what in notes:
         if which:
             more = f" and {len(which) - 3} more" if len(which) > 3 else ""
@@ -3211,7 +3223,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             # With no review of anything, what is upstream is not reviewed either: once, and not under each line
             bare = list(dict.fromkeys(
                 _here(a.asset_id, root) for c in report.claims for a in c.cone_assets
-                if a.open_hole and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
+                if a.open_hole and not a.unbuilt and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
             ))
             if bare:
                 lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed either: {_say.a_few(bare, 6)}", 2))
