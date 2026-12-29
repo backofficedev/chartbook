@@ -289,3 +289,15 @@ Found by reviews and by the first runs on Windows, and left for a later version:
 - On Windows a run hashes each source file that git tracks three times.
 - A test that builds a catalog and reads a snapshot's site needs the fixture
   `shell_in_other_processes`; a test without it passes only where a site shell is built.
+- Past editions of a paper that stay in git with their `\cbcheck` citations fail
+  `chartbook run --check`: they are not in `tex_files`, and listed there their numbers would be
+  held to today's values. Until a project can name its finished papers, take their macros out or
+  do not track them. With many such files, each line repeats the whole `tex_files` list.
+- An `\input` that git ignores and no build writes (a `local.tex` of one's own) keeps the check
+  from naming a paper that `tex_files` does not reach. After a run, what a paper reads is known.
+- A paper in the same repository and outside the pipeline's folder is not mentioned, and
+  `tex_files` refuses a path that leaves the folder.
+- `chartbook claims unlinked` compares every typed number with every citation: 14 seconds for
+  1,800 numbers and 3,800 citations.
+- A dependency that a manifest names by a key of its own can be cited by the last part of its ID
+  in LaTeX, and not in a note.
