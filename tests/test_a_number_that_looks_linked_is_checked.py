@@ -306,3 +306,12 @@ def test_a_key_in_braces_that_are_part_of_something_else_passes(project, text):
     assert checked.exit_code == 0, checked.output
     _put(project / "claims/body.md", text, text + "\n\nIt is {latest} now.")
     assert "claims/body.md:" in (said := _run("run", "--check", "--allow-untracked").output) and said.count("is shown as it is typed") == 1, said
+
+
+@pytest.mark.parametrize(("typed", "key"), [("{latest}", "latest"), ("{latest:.2f}", "latest"), ("{latest!r}", "latest"), ("{latest:,.1f}%", "latest"), ("{other:.2f}", ""), ("{latest: a word}", "")])
+def test_a_key_in_braces_is_found_with_a_format_after_it(project, typed, key):
+    """`{ten_year:.2f}` is as natural to type as `{ten_year}`, and the page showed either as it is."""
+    text = (project / "chartbook.toml").read_text(encoding="utf-8")
+    _put(project / "chartbook.toml", next(line for line in text.splitlines() if line.startswith("body = ")), f"body = 'It is {typed} now.'")
+    checked = _run("run", "--check", "--allow-untracked")
+    assert (checked.exit_code == 1 and f"[0.0](#{key})" in checked.output) if key else checked.exit_code == 0, checked.output

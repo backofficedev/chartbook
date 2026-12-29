@@ -50,7 +50,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A tag is kept as you write it, and its capitals count (breaking).** `GDP` became `Gdp`, and a site showed `#gdp`. `chartbook run --check` names tags that differ only in capitals, and so does `chartbook search --tag`. A review of an asset holds when its tags' capitals change.
 - **`chartbook docs build --publish-dir` is gone (breaking for a script that has it).** It did nothing. `chartbook publish --publish-dir` is the one that stages files.
 - **For a store plugin (breaking):** `Store.listing` takes one more argument, `pipeline=None`: only that pipeline's own snapshots are asked. A store whose `listing` does not take it raises `TypeError` at a pin, and at a read through a catalog.
-- **A key in braces in a claim's body fails the check (breaking).** `The yield is {ten_year}.` had no value put there, and the claim's page showed the braces. `chartbook run --check` says the link to write: `[0.0](#ten_year)`, with the number.
+- **A key in braces in a claim's body or write-up fails the check (breaking).** `The yield is {ten_year}.`, or `{ten_year:.2f}`, had no value put there, and the claim's page showed the braces. `chartbook run --check` says the link to write: `[0.0](#ten_year)`, with the number.
 
 ### Changed
 

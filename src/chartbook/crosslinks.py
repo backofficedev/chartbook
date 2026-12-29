@@ -515,8 +515,8 @@ def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[Near
     return [link for _at, link in sorted(links, key=lambda one: one[0])]
 
 
-#: ``{ten_year}``, as Python's own format has it, and not an attribute ([x]{.red}) or a braced word of LaTeX (x^{low}, \\bf{low})
-_KEY_IN_BRACES_RE = re.compile(r"(?<![\\\]{$^\w])\{(?P<key>[A-Za-z_][A-Za-z0-9._-]*)\}(?!\})")
+#: ``{ten_year}`` or ``{ten_year:.2f}``, as Python's own format has it, and not an attribute ([x]{.red}) or a braced word of LaTeX (x^{low}, \\bf{low})
+_KEY_IN_BRACES_RE = re.compile(r"(?<![\\\]{$^\w])\{(?P<key>[A-Za-z_][A-Za-z0-9._-]*)(?:![rsa])?(?::[^{}\s`]*)?\}(?!\})")
 #: A formula of LaTeX with no dollars around it, which a page draws
 _ENVIRONMENT_RE = re.compile(r"\\begin\{(?P<name>[A-Za-z]+\*?)\}.*?\\end\{(?P=name)\}", re.S)
 
