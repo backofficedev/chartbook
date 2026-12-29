@@ -213,7 +213,7 @@ class TestWhatTheReviewFound:
         x = _with_data(work / "x", {"build": LOG})
         repository = tmp_path / "g"
         _pipeline(repository, None, {"x": {"path": str(x)}}, dataframes={"y": {"path": "./y.csv", "docs": "d"}})
-        (repository / "y.csv").write_bytes(b"y")
+        (repository / "y.csv").write_bytes(b"y\n")
         for command in (["init", "--quiet", "-b", "main"], ["add", "-A"], ["commit", "--quiet", "-m", "g"]):
             subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.org", *command], cwd=repository, check=True)
         down = _with_data(work / "down", {"build": LOG}, {"g": {"git": str(repository)}})

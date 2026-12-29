@@ -211,6 +211,7 @@ class TestItsReach:
     def test_relative_paths_as_git_can_be_told_to_write_them(self, repo, work):
         config.record_trust(repo, "run")
         tree = _worktree(repo, work / "tree")
+        (tree / ".git").unlink()  # hidden on Windows, where a hidden file is not written over
         (tree / ".git").write_text("gitdir: ../repo/.git/worktrees/tree\n", encoding="utf-8", newline="\n")
         (repo / ".git" / "worktrees" / "tree" / "gitdir").write_text("../../../../tree/.git\n", encoding="utf-8", newline="\n")
         assert _git(tree, "rev-parse", "--show-prefix") == ""

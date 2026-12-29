@@ -306,6 +306,7 @@ def test_reading_the_anchors_of_a_long_page_takes_time_in_proportion_to_it(text)
         return min(taken)
 
     small, large = seconds(500), seconds(4000)
+    small = max(small, 1 / 64)  # what the clock of a process counts in on Windows, which says 0 of anything shorter
     assert large < 8 * small * 3 + 0.2, (small, large)  # eight times the page
 
 

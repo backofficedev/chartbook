@@ -81,7 +81,7 @@ def _with_data(directory: Path, scripts=None, dependencies=None) -> Path:
     _pipeline(
         directory, scripts, dependencies, dataframes={"x": {"path": "./x.csv", "docs": "d"}}
     )
-    (directory / "x.csv").write_bytes(directory.name.encode())
+    (directory / "x.csv").write_bytes(f"{directory.name}\n".encode())  # polars 1.33 reads a file of one character as an empty one
     return directory
 
 
@@ -995,7 +995,7 @@ class TestGitDependencies:
         repository = _pipeline(
             work / "ref_data", None, dataframes={"x": {"path": "./x.csv", "docs": "d"}}
         )
-        (repository / "x.csv").write_bytes(b"x")
+        (repository / "x.csv").write_bytes(b"x\n")
         _git(repository, "init", "--quiet", "-b", "main")
         _git(repository, "add", "-A")
         _git(repository, "commit", "--quiet", "-m", "Reference data")
