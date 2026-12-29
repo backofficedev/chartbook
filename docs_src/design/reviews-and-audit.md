@@ -198,7 +198,7 @@ $ chartbook review add claim/credit_spreads \
     --set reviewer=alice@org.gov \
     --set reviewer_type=human \
     --set role=ivv \
-    --set verdict=approved \
+    --verdict approved \
     --set notes="Verified OAS alignment."
 ```
 
@@ -336,6 +336,12 @@ label = "Human legal clearance on current value"
   requires a current `value` review); all matching rules must pass.
 - `match` checks exact key/value equality (or list membership, e.g., `role = ["ivv", "lead"]`) over
   the free-form fields of **current** (hash-matching) reviews.
+- **A rule counts approvals (0.9.0).** A rule whose `match` names no `verdict` is met only by a
+  current review whose verdict is a word known for an approval (`approved`, `accepted`, `passed`,
+  `verified`, `signed off` and a few more): a rejection, a review with no verdict and a verdict in
+  a word of the team's own met such a rule before, and a rejected claim passed its gate. A team that
+  says `validated` names it in the rule, `match = { verdict = "validated" }`. So `verdict` is the one
+  free-form key Core reads a meaning from, and `chartbook review add` asks for it with `--verdict`.
 - Policy precedence reuses `cli.py`'s existing chain (`--policy` > pipeline `[policy]` > default
   catalog `[policy]`), and `manifest._resolve_policy()` + `Catalog.json` + `hubs.py` preserve
   `reviews` and `units` rules across both pipeline checks and store-only catalog builds.
