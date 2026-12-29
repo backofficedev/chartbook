@@ -3543,9 +3543,9 @@ def _refuse_an_empty_site(catalog_path, site):
 
 def _no_catalog_there(path) -> None:
     """The settings name a catalog, and there is no file."""
-    _say.error(f"There is no catalog at {_near(path)}, where the settings say it is.")
-    _say.to_type("To point at another:", "chartbook config", err=True)
-    _say.to_type("Or to make one:", "chartbook catalog init", err=True)
+    from chartbook.config import catalog_not_there_said
+
+    _say.error(catalog_not_there_said(path))  # as every other command says it: `catalog init` makes this machine's own, which the settings then still pass over
     raise SystemExit(1)
 
 
