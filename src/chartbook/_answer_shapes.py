@@ -71,6 +71,7 @@ KEYS = {
     "catalog_before": ("path", "The catalog that the settings named before"),
     "changed": ("flag", "Whether the command changed anything"),
     "changed_assets": ("list", "What both indexes have, and is not the same in them"),
+    "changed_ids": ("ids", "The dataframes that changed, and the assets of dependencies whose pin did"),
     "changes": ("list", "The fields that changed"),
     "charts": ("list", "The charts"),
     "checked": ("text", "What was found when the files were hashed again"),
@@ -222,6 +223,8 @@ KEYS = {
     "old_folder": ("path", "Where the folder of the earlier layout is kept"),
     "old_notes": ("list", "Notes of an earlier version that still keep snapshots, and that only their project can rewrite"),
     "open_hole": ("flag", "Whether nobody has reviewed it since it changed"),
+    "older_ids": ("ids", "The outputs older than their data that the asset is, or rests on"),
+    "older_outputs": ("list", "The outputs that were not written since data they are made from changed in a build"),
     "open_holes": ("ids", "What nobody has reviewed since it changed"),
     "opened": ("flag", "Whether a browser was opened at `url`"),
     "origin": ("text", "Why the pipeline ran: `asked`, `upstream` or `git`"),
@@ -264,6 +267,7 @@ KEYS = {
     "required": ("flag", "Whether the manifest asks for the outputs to be locked"),
     "requires_chartbook": ("text", "What `requires_chartbook` was raised to; null where it is as it was"),
     "rerouted": ("flag", "Whether the catalog sends the pipeline's next snapshots there now, and did not before"),
+    "resting_ids": ("ids", "The other outputs that are made from it"),
     "restored": ("list", "What was put back"),
     "results": ("list", "The matches, the best first"),
     "review": ("text", "The review's ID"),
@@ -426,7 +430,8 @@ OBJECTS = {
     "new_version": "id version_name",
     "about_asset": "id message",
     "document": "name message",
-    "step": "pipeline path origin to_snapshot outputs_check{outputs_check}? reviews_out_of_date_count? review_rules_not_met_count? reviews_problem?",
+    "older_output": "id declared_path changed_ids resting_ids",
+    "step": "pipeline path origin to_snapshot outputs_check{outputs_check}? older_outputs[older_output] reviews_out_of_date_count? review_rules_not_met_count? reviews_problem?",
     "skipped_step": "pipeline path? message",
     "manifest_problem": "file line? position? section? field? message fault? ref? cited? expected? stored_value? stored_unit?",
     "restored_asset": "id path commit made_at size_bytes message?",
@@ -443,7 +448,7 @@ OBJECTS = {
     "auditor": "auditor passed summary? data? findings[finding]",
     "finding": "id? code? severity message details?",
     "audited_asset": (
-        "id kind name? spec_hash? content_hash? passed inline_passed inline_errors tex_check_count tex_errors lock_errors own_reviews{reviews}?"
+        "id kind name? spec_hash? content_hash? passed inline_passed inline_errors tex_check_count tex_errors lock_errors older_ids own_reviews{reviews}?"
         " cone[reviews] open_holes shared_sources[shared_source] unprovenanced_ids verifiers[verifier] licenses[license] unresolved"
     ),
     "reviews": (
@@ -470,7 +475,7 @@ _VALUE = "id value? unit? se? ci? p_value? n? bounds? range? note? source_value?
 _WROTE = "id path changed"
 _AUDIT = (
     "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] numbers[manifest_problem] "
-    "outputs_check{outputs_check}? reviews_out_of_date[reviews] verdicts_not_counted[verdict_not_counted]"
+    "outputs_check{outputs_check}? older_outputs[older_output] reviews_out_of_date[reviews] verdicts_not_counted[verdict_not_counted]"
 )
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")

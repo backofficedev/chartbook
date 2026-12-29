@@ -46,7 +46,7 @@ from chartbook.replacing import replace_when_let
 #: The form of what is remembered of a comparison. It is part of what a
 #: comparison is remembered by, with this ChartBook's version, so that what
 #: an earlier one found is never taken for what this one would find.
-REMEMBERED_AS = "chartbook/rows-met/v2"
+REMEMBERED_AS = "chartbook/rows-met/v3"
 
 #: What this process has compared, by what was compared: a machine with no
 #: cache folder to write still hashes a table once a process, not once a read.
@@ -624,7 +624,10 @@ def _read(path: Optional[Path], answers: str) -> Optional["rowhash.Compared"]:
         return None
     if not all(type(count) is int and count >= 0 for count in counts) or not all(type(flag) is bool for flag in flags):
         return None
-    return rowhash.Compared(differ, *counts[:3], *flags, no_date=counts[3])
+    hashed = found.get("hashed")
+    if not isinstance(hashed, dict) or not all(isinstance(one, str) for one in hashed.values()):
+        return None
+    return rowhash.Compared(differ, *counts[:3], *flags, no_date=counts[3], hashed=hashed)
 
 
 def _write(path: Optional[Path], answers: str, compared: "rowhash.Compared") -> None:
@@ -640,7 +643,7 @@ def _write(path: Optional[Path], answers: str, compared: "rowhash.Compared") -> 
                 {
                     "answers": answers, "differ": list(compared.differ), "outside": int(compared.outside),
                     "newer": int(compared.newer), "rows": int(compared.rows), "no_date": int(compared.no_date),
-                    "index_column": bool(compared.index_column), "undated": bool(compared.undated),
+                    "index_column": bool(compared.index_column), "undated": bool(compared.undated), "hashed": dict(compared.hashed),
                 },
                 f,
             )

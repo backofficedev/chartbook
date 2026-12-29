@@ -598,6 +598,16 @@ What it costs:
 - **A time of last change is not the bytes.** A file rewritten to the same size within the same
   second passes. A disk that shifts its times at a clock change (FAT) refuses what did not
   change, and so does a database file that was opened for writing and left as it was.
+- *(Since 2026-12-29:)* **An output that a build left though its data changed is refused.** Which
+  outputs a run did not write is not said, since most were left as they should be. One case can be
+  told apart: `depends_on` names a dataframe of this pipeline, or an asset of another; the build
+  changed its rows, or its pin moved; and the output has not been written since. The note holds
+  what each output's data was when the output was last written (`made_with`, in
+  `chartbook/older.py`), and hands it on from build to build. `chartbook run` says it and exits 0,
+  `run --check` and `audit` fail, and `chartbook snapshot` refuses. No rows are hashed for it: they
+  are those of the look at `chartbook.lock` after the build. Where it is not known what an output
+  was made with, nothing is said. An output marked `keep = true` is never named, since to be left
+  is what the mark is for.
 - **A folder that is moved or renamed, and a cache that is cleared, have no note:** build again.
   A machine whose home folder does not last (a container) types `chartbook run --snapshot`, or
   points `CHARTBOOK_CACHE` at a folder that lasts.

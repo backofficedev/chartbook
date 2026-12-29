@@ -1231,7 +1231,7 @@ def _atomic_write_text(target: Path, text: str) -> bool:
         if existing is not None and existing == text.replace("\n", newline).encode("utf-8"):
             from chartbook import built
 
-            if not built.building_now(target):  # a build writes it, so that it is the build's (built.finished)
+            if not built.to_be_written(target):  # a build writes it, so that it is the build's (built.finished)
                 return False
     except OSError:
         pass

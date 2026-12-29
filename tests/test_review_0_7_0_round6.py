@@ -574,22 +574,22 @@ def test_f5_in_a_build_identical_bytes_are_written_again(work, store, monkeypatc
     target = folder / "claims" / "fitc.toml"
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
     # Outside a build: left as it is
-    assert built.building_now(target) is False
+    assert built.to_be_written(target) is False
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is False
     # While `chartbook run` runs a script
     monkeypatch.setenv(RUN_DIR_ENV_VAR, str(folder))
-    assert built.building_now(target) is True
+    assert built.to_be_written(target) is True
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
     monkeypatch.delenv(RUN_DIR_ENV_VAR)
     # While the note says a build began (a build tool run under it), and not once it has finished
     building = built.began(folder, "acme/paper")
     assert building is not None
-    assert built.building_now(target) is True
+    assert built.to_be_written(target) is True
     before = target.stat()
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
     assert (target.stat().st_ino, target.stat().st_mtime_ns) != (before.st_ino, before.st_mtime_ns)
     built.finished(building)
-    assert built.building_now(target) is False
+    assert built.to_be_written(target) is False
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is False
 
 

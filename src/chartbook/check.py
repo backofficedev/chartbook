@@ -3773,6 +3773,22 @@ def check_built_since_pins(manifest: dict, base_dir: Union[str, Path]) -> list[P
     )]
 
 
+def check_older_than_data(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
+    """Whether the last build here changed data and left an output that ``depends_on`` says is made from it (:mod:`chartbook.older`)."""
+    from chartbook import older
+    from chartbook.refs import KIND_TABLES
+    from chartbook.run import in_its_folder
+
+    base = Path(base_dir).resolve()
+    if manifest["project"]["type"] != "pipeline":
+        return []
+    found = older.found(base, manifest=manifest)
+    if not found:
+        return []
+    kind, _, name = found[0].output.partition("/")
+    return [Problem(base / "chartbook.toml", f"{KIND_TABLES[kind]}.{name}", "", older.said_whole(found, in_its_folder(base)))]
+
+
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
     from chartbook import audit as audit_mod
@@ -3891,6 +3907,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_crosslinks(manifest, base_dir),
         *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
         *check_built_since_pins(manifest, base_dir),
+        *check_older_than_data(manifest, base_dir),
         *check_reviews_and_verifiers(manifest, base_dir),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),

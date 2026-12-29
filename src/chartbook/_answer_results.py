@@ -242,7 +242,7 @@ class Results:
                 "findings": [_about(finding, "code", "severity", "message", "details") for finding in one["findings"]],
             } for one in found["plugin_results"]],
             problems=[{"message": one} for one in found["problems"]], numbers=[problem(one) for one in found["numbers"]],
-            outputs_check=output_locks(root, found.get("output_locks")),
+            outputs_check=output_locks(root, found.get("output_locks")), older_outputs=older_outputs(root, found["older"]),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
             verdicts_not_counted=found["verdicts_not_counted"],
         )
@@ -309,7 +309,7 @@ class Results:
             ran=[
                 {
                     "pipeline": one.id, "path": one.directory, "origin": one.source, "to_snapshot": one in report.to_snapshot,
-                    "outputs_check": checks.get(one.id),
+                    "outputs_check": checks.get(one.id), "older_outputs": older_outputs(one.id, report.older.get(one.id, ())),
                     "reviews_out_of_date_count": to_see[one.id].out_of_date if one.id in to_see else None,
                     "review_rules_not_met_count": to_see[one.id].rules_not_met if one.id in to_see else None,
                     "reviews_problem": (to_see[one.id].problem or None) if one.id in to_see else None,
@@ -593,12 +593,24 @@ def reviewed(found: dict) -> dict:
     }
 
 
+def older_outputs(pipeline: str, found) -> list:
+    """The outputs that are older than their data (:class:`chartbook.older.Older`, or as a dictionary)."""
+    return [
+        {
+            "id": asset_id(one["output"], pipeline), "declared_path": one["path"],
+            "changed_ids": [asset_id(data, pipeline) for data in one["changed"]], "resting_ids": [asset_id(name, pipeline) for name in one["under"]],
+        }
+        for one in (one if isinstance(one, dict) else one.to_dict() for one in found)
+    ]
+
+
 def audited_asset(found: dict) -> dict:
     return {
         "id": asset_id(found["asset"]), "kind": found["kind"], "name": found["name"] or None,
         "spec_hash": found["spec_hash"], "content_hash": found["content_hash"], "passed": found["ok"], "inline_passed": found["inline_ok"],
         "inline_errors": found["inline_errors"], "tex_check_count": found["tex_checks_total"], "tex_errors": found["tex_errors"],
-        "lock_errors": found["lock_errors"], "own_reviews": reviewed(found["own_reviews"]) if found["own_reviews"] else None,
+        "lock_errors": found["lock_errors"], "older_ids": [asset_id(one, found["asset"].rpartition(":")[0]) for one in found["older"]],
+        "own_reviews": reviewed(found["own_reviews"]) if found["own_reviews"] else None,
         "cone": [reviewed(one) for one in found["cone_assets"]], "open_holes": [asset_id(one) for one in found["open_holes"]],
         "shared_sources": [{"id": asset_id(one["source_id"]), "shared_by": [asset_id(by) for by in one["shared_by"]]} for one in found["shared_sources"]],
         "unprovenanced_ids": [asset_id(one) for one in found["unprovenanced_upstream"]],

@@ -40,6 +40,7 @@ from chartbook import _say, _surroundings
 from chartbook import check as check_mod
 from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
+from chartbook import older as older_mod
 from chartbook.hashing import escapes
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
@@ -567,6 +568,8 @@ class ClaimAuditReport:
     lock_errors: list[str] = field(default_factory=list)
     #: Whether its numbers were written before the pins moved (:func:`made_before_the_pins`)
     made_before_pins: bool = False
+    #: The outputs that are older than their data (:mod:`chartbook.older`): it is one, or rests on one
+    older: list[str] = field(default_factory=list)
     own_reviews: Optional[AssetReviewSummary] = None
     cone_assets: list[AssetReviewSummary] = field(default_factory=list)
     open_holes: list[str] = field(default_factory=list)
@@ -593,6 +596,7 @@ class ClaimAuditReport:
             and not self.tex_errors
             and not self.lock_errors
             and not self.made_before_pins
+            and not self.older
             and not any(v.status in ("failed", "static_error") for v in self.verifiers)
             and not any(li.expired for li in self.license_issues)
         )
@@ -613,6 +617,7 @@ class ClaimAuditReport:
             "tex_checks_total": self.tex_checks_total,
             "tex_errors": list(self.tex_errors),
             "lock_errors": [*self.lock_errors, *(["its numbers were made before the pins moved, and it was not built since"] if self.made_before_pins else [])],
+            "older": list(self.older),
             "own_reviews": self.own_reviews.to_dict() if self.own_reviews else None,
             "cone_assets": [c.to_dict() for c in self.cone_assets],
             "open_holes": list(self.open_holes),
@@ -689,6 +694,8 @@ class AuditReport:
     no_lockfile: int = 0
     #: Which numbers were written before the pins moved (:func:`made_before_said`); each such claim is marked
     made_before_pins: str = ""
+    #: The outputs that no build has written since their data changed (:mod:`chartbook.older`); asked of one asset, those it is or rests on
+    older: list = field(default_factory=list)
     #: Where git ignores the lockfile that is not there, why nobody is told to commit it (:func:`chartbook.lock.kept_here_only`)
     pins_kept_here_only: str = ""
     #: The dependencies that nothing pins yet, by their ID: what is said of their assets follows from that
@@ -705,7 +712,7 @@ class AuditReport:
         policy_ok = not any(v.severity == "error" for v in self.policy_violations)
         plugins_ok = all(r.ok for r in self.plugin_results)
         outputs_ok = True if self.output_locks is None else bool(self.output_locks.get("ok", True))
-        return claims_ok and policy_ok and plugins_ok and outputs_ok and not self.problems
+        return claims_ok and policy_ok and plugins_ok and outputs_ok and not self.problems and not self.older
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -718,6 +725,7 @@ class AuditReport:
             "warnings": list(self.warnings),
             "problems": list(self.problems),
             "numbers": list(self.numbers),
+            "older": [one.to_dict() for one in self.older],
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
             "verdicts_not_counted": verdicts_not_counted([*_every_summary(self), *self.reviewed_besides]),
         }
@@ -1943,6 +1951,8 @@ def _audit(
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
     older = made_before_the_pins(manifest, base, all_records, locked) if is_pipeline else {}
+    left_older = older_mod.found(base, manifest=manifest) if is_pipeline else []
+    older_ids = {str(parse_asset_ref(one.output).in_pipeline(root_id)): one for one in left_older}
     claim_reports: list[ClaimAuditReport] = []
     audited_ids: set[str] = set()
     for cid in target_ids:
@@ -2069,6 +2079,7 @@ def _audit(
                 tex_errors=c_tex_errs,
                 lock_errors=list(lock_errors_global),
                 made_before_pins=cid in older,
+                older=[older_ids[aid].output for aid in (cid, *cone_order) if aid in older_ids],
                 # Where the review files could not be read, nothing is said of its reviews: `not reviewed` would be a guess
                 own_reviews=None if any(whole for whole, _ in review_problems) else own_summary,
                 cone_assets=cone_summaries,
@@ -2320,6 +2331,7 @@ def _audit(
         not_as_stored=sorted(dict.fromkeys(not_as_stored), key=order_of.__getitem__) if target is None else [],
         no_lockfile=no_lockfile,
         made_before_pins=made_before_said(those, name_them=False) if (those := {c.claim_id: older[c.claim_id] for c in claim_reports if c.made_before_pins}) else "",
+        older=left_older if target is None else [one for one in left_older if any(one.output in c.older for c in claim_reports)],
         pins_kept_here_only=lock.kept_here_only(base) if no_lockfile else "",
         not_pinned=not_pinned,
         reviews_not_read=next((said for whole, said in review_problems if whole), ""),
@@ -3170,6 +3182,9 @@ def _checks_said(c, not_pinned: Collection[str] = (), below: Collection[str] = (
     said = ["nothing is pinned" if no_lockfile else "the pins do not hold"] if c.lock_errors else []
     if c.made_before_pins:
         said.append("made before the pins moved")
+    if c.older:
+        its_own = c.older[0] == _shown(c.claim_id).rpartition(":")[2]
+        said.append("older than its data" if its_own else f"rests on {_say.a_few(c.older, 3)}, older than {'its' if len(c.older) == 1 else 'their'} data")
     wrong = len({one for one in (*c.inline_errors, *c.tex_errors) if one in below})
     if wrong:
         # Which, and what to write, is with every other below
@@ -3293,6 +3308,11 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     if others:
         lines.append((f"{_say.count(len(others), 'other asset')} {'has' if len(others) == 1 else 'have'} a review that is out of date:", 0))
         lines += [(f"  ! {_here(of.asset_id, root)}   {_reviews_said(of)}", 6) for of in others]
+    if report.older:
+        first, *rest = older_mod.said(report.older)
+        lines += [(first, 0), *((line, 4) for line in rest)]
+        *how, command = older_mod.to_do(report.older, there)
+        lines += [*((line, 0) for line in how), (command, None)]
     if report.output_locks is not None:
         lines += [(line, 4) for line in _output_locks_said(report.output_locks)]
 

@@ -2934,6 +2934,10 @@ def _sync_body(
             dependencies and (only is None or after.assets or any(names_a_snapshot(entry) for entry in after.dependencies))
         ):
             report.written = write_lock(after, lock_path)
+            if report.written:
+                from chartbook import built
+
+                built.pins_written(project_dir, after)
             if report.written and before.read_as == EVERY_ASSET_SCHEMA:
                 # A lockfile of an earlier version, written again once in this one
                 report.earlier, report.left_out = before.read_as, _left_out(before, set(after.assets))

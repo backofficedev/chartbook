@@ -62,6 +62,8 @@ chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken pa
 # A unit typed right after the number is held to the stored one: `[341.2](#hy) percent`, `\cbcheck{341.2}{...}\%` and `\cbval{...}{hy}\%` fail for a
 # stored 341.2 bps. Change the words, or ask for the unit: `[3.41](#hy?as=pct) percent`
 # After `chartbook lock inputs --update` type `chartbook run`: until then `run --check` and `audit` fail, since the numbers are of the pins before
+# `chart/x is older than its data`: a build changed the rows of a dataframe in its depends_on and did not write the chart again. `run --check`,
+# `audit` and `snapshot` fail until it is written: delete the file and `chartbook run`, or add its script to the build. `--as-is` is no fix
 # No check reads a number typed without a link (in a title, a caption): `chartbook claims unlinked`, before you correct the linked ones and again
 # after, lists those beside a cited value. One that `differs from` it is an old copy or another quantity: read its sentence, then correct and link it, or leave it
 # A number is checked only where its link names a value: `[4.26%](#key)` in a claim's own body, `[4.26%](cb:claim/NAME#KEY)` in a note or

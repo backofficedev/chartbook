@@ -6472,6 +6472,13 @@ def _run_script(
             _say.line(f"It {what}, and is not a build to snapshot." if refusal.why == "links" else f"Not a build to snapshot: {what}.")
             _say.to_type(f"For other pipelines to read it: {to_do[0].lower()}{to_do[1:]} Then commit, then:", f"chartbook snapshot{there}")
             continue
+        if step.id in report.older:
+            from chartbook import older
+
+            first, *rest = older.said(report.older[step.id])
+            _say.warning(first)
+            for line in (*rest, *older.to_do(report.older[step.id], there)):
+                click.echo(line)
         if step.id in report.not_as_locked:
             # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
             _say.to_type("If the data was meant to change:", f"chartbook lock outputs --update{there}")
@@ -6485,6 +6492,8 @@ def _run_script(
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
         if step.id in report.not_in_git:
             _say.to_type("For other pipelines to read it, put this folder in git, commit, then:", f"chartbook run{there}", f"chartbook snapshot{there}")
+        elif step.id in report.older:
+            pass  # a snapshot of it would be refused, as was just said
         elif step.id not in report.not_as_locked and _all_committed(step.directory):
             _say.to_type("For other pipelines to read it:", f"chartbook snapshot{there}")
         else:

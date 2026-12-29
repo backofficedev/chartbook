@@ -44,6 +44,10 @@ that one is replaced by the finished note, if it is still this run's. So
 a build that fails, is stopped, or is overtaken by another leaves "a build
 began", and a snapshot says so.
 
+**What each output was made with** is a part of its own, ``made_with``: which
+outputs a build left as they were though data under them changed
+(:mod:`chartbook.older`). It too goes from note to note.
+
 Nothing here makes a snapshot, and nothing here reads a store.
 """
 
@@ -88,7 +92,8 @@ class NotHeld(Exception):
             ``links`` (the build read a dependency's working folder in
             place of its pin, by ``chartbook.links.toml``), ``linked`` (a
             build before it did, and built files it made have not been
-            made again since).
+            made again since), ``older`` (an output is older than its data:
+            :mod:`chartbook.older`).
         source: The source files that differ from what it was built
             from, each as it is said (``load.py``, ``notes.md (new)``).
         outputs: The built files that differ from what the build left;
@@ -100,15 +105,17 @@ class NotHeld(Exception):
         former: For ``another``, the ID this pipeline had at its last build
             here, where nothing but its git remote or its folder's name
             gave it a new one (:func:`chartbook.run._former_id`).
+        older: For ``older``, each such output (:class:`chartbook.older.Older`).
     """
 
-    def __init__(self, why: str, source: tuple = (), outputs: tuple = (), detail: str = "", former: str = ""):
+    def __init__(self, why: str, source: tuple = (), outputs: tuple = (), detail: str = "", former: str = "", older: tuple = ()):
         super().__init__(why)
         self.why = why
         self.source = tuple(source)
         self.outputs = tuple(outputs)
         self.detail = detail
         self.former = former
+        self.older = tuple(older)
 
 
 @dataclass
@@ -145,6 +152,13 @@ class Building:
             no link began (:func:`stopped`).
         pins: What each pin of ``chartbook.lock`` held when the build
             began (:func:`_pins_of`), for :func:`older_than_the_pins`.
+        pins_here: What the pins were when ChartBook last wrote them in
+            this folder, as one hash (:func:`pins_written`).
+        made: What the note before it says of what each output was made
+            with (:mod:`chartbook.older`).
+        since: What became of the files the build before it left
+            (:class:`chartbook.older.Since`).
+        written: What :func:`chartbook.run.what_a_build_writes` gave as it ended.
     """
 
     directory: Path
@@ -162,6 +176,10 @@ class Building:
     at_start: dict = field(default_factory=dict)
     absent: tuple = ()
     pins: dict = field(default_factory=dict)
+    pins_here: str = ""
+    made: dict = field(default_factory=dict)
+    since: Any = None
+    written: list = field(default_factory=list)
 
 
 def folder() -> Path:
@@ -230,11 +248,11 @@ def built_files(directory: Union[str, Path]) -> dict:
     from chartbook.run import what_a_build_writes
 
     directory = Path(os.path.abspath(directory))
-    found: dict = {}
-    for _, _, files in what_a_build_writes(directory):
-        for file in files:
-            found[_within(directory, Path(file))] = Path(file)
-    return found
+    return _by_path(directory, what_a_build_writes(directory))
+
+
+def _by_path(directory: Path, written: Iterable[tuple]) -> dict:
+    return {_within(directory, Path(file)): Path(file) for _, _, files in written for file in files}
 
 
 def _listed_by_git(directory: Path, *how: str) -> Optional[list]:
@@ -365,6 +383,26 @@ def _pins_of(directory: Path, locked: Any = None) -> dict:
         if data or record.get("content_hash"):
             held[name] = data or record["content_hash"]
     return held
+
+
+def pins_written(directory: Union[str, Path], locked: Any) -> None:
+    """Note that ChartBook wrote the pins of a folder, where the note of its last build has outputs to hold against them.
+
+    Pins that came with a commit somebody else made came with what they
+    built from them; those that ``chartbook lock inputs --update`` moved
+    here did not (:mod:`chartbook.older`).
+    """
+    from chartbook import older
+
+    directory = Path(os.path.abspath(directory))
+    path = note_path(directory)
+    note = _read(path)
+    if note is None or not note.get("made_with"):
+        return
+    pins = older.pins_digest(_pins_of(directory, locked))
+    if note.get("pins_here") != pins:
+        with contextlib.suppress(OSError):
+            _write(path, {**note, "pins_here": pins}, only=True)
 
 
 def older_than_the_pins(directory: Union[str, Path], files: Iterable[Union[str, Path]], locked: Any = None) -> set:
@@ -628,7 +666,11 @@ def _read(path: Path) -> Optional[dict]:
     return note if said and isinstance(note.get("machine"), str) else None
 
 
-def _write(path: Path, note: dict) -> None:
+def _write(path: Path, note: dict, only: bool = False) -> None:
+    """Write a note.
+
+    :param only: Whether to leave the other notes alone, where this one was written a moment ago.
+    """
     from chartbook.replacing import replace_when_let
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -642,7 +684,8 @@ def _write(path: Path, note: dict) -> None:
             os.unlink(beside)
         except OSError:
             pass
-    _forget_what_is_gone(path, note.get("folder"))
+    if not only:
+        _forget_what_is_gone(path, note.get("folder"))
 
 
 def _forget_what_is_gone(but: Path, folder: Optional[str]) -> None:
@@ -728,12 +771,15 @@ def left(directory: Union[str, Path]) -> Optional[dict]:
     return {name: said for name, said in outputs.items() if isinstance(said, dict)} if isinstance(outputs, dict) else None
 
 
-def building_now(path: Union[str, Path]) -> bool:
-    """Whether a build of the pipeline that holds *path* is running: ChartBook is running a script, or the pipeline's note says a build began.
+def to_be_written(path: Union[str, Path]) -> bool:
+    """Whether a command that would leave the file at *path* as it is, because it holds the same bytes, is to write it all the same.
 
-    A command that would leave a file as it is because it holds the same
-    bytes writes it all the same then: a build that wrote nothing new would
-    leave a linked build's mark on that file (:func:`finished`).
+    In a build of the pipeline that holds it (ChartBook is running a
+    script, or the pipeline's note says a build began): a build that wrote
+    nothing new would leave a linked build's mark on that file
+    (:func:`finished`). And where the last build left it older than its data
+    (:mod:`chartbook.older`): that it was made again, and came out the same,
+    is what is to be known.
     """
     from chartbook.run import RUN_DIR_ENV_VAR
 
@@ -746,7 +792,13 @@ def building_now(path: Union[str, Path]) -> bool:
     for directory in (here, *here.parents):
         if (directory / "chartbook.toml").is_file():
             note = read(directory)
-            return isinstance(note, dict) and note.get("state") == "building"
+            if not isinstance(note, dict):
+                return False
+            if note.get("state") == "building":
+                return True
+            from chartbook import older
+
+            return any(os.path.normpath(directory / one.path) == os.path.join(here, os.path.basename(path)) for one in older.found(directory, note))
     return False
 
 
@@ -797,6 +849,10 @@ def before_a_restore(directory: Union[str, Path]) -> Optional[set]:
 def after_a_restore(directory: Union[str, Path], had: Optional[set], placed: Iterable[str]) -> None:
     """Take a linked build's mark off each file that ``chartbook restore`` put back: it is a snapshot's, whatever a build left at its path before.
 
+    And forget what the note says of the data and the outputs put back:
+    what a chart was made with is not known of another version of it
+    (:func:`chartbook.older.without`).
+
     :param had: What :func:`before_a_restore` gave.
     :param placed: The declared paths of what was put back, a file's, a
         folder's or a glob's: a build that runs meanwhile writes others.
@@ -804,8 +860,17 @@ def after_a_restore(directory: Union[str, Path], had: Optional[set], placed: Ite
     from fnmatch import fnmatch
 
     paths = [os.path.normpath(path).replace(os.sep, "/") for path in placed]
-    note = read(directory) if had is not None and paths else None
+    note = read(directory) if paths else None
     if not isinstance(note, dict):
+        return
+    from chartbook import older
+
+    made = older.without(note.get("made_with"), paths)
+    if made != note.get("made_with"):
+        note["made_with"] = made
+        with contextlib.suppress(OSError):
+            _write(note_path(directory), note, only=True)
+    if had is None:
         return
     put = {}
     try:
@@ -915,6 +980,13 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
                 with contextlib.suppress(OSError):
                     building.at_start[name] = _identity(path)
     building.pins = _pins_of(directory)
+    if same_machine:
+        from chartbook import older
+
+        building.pins_here = str(earlier.get("pins_here") or "")
+        if isinstance(earlier.get("made_with"), dict):
+            building.made = earlier["made_with"]
+            building.since = older.since(directory, building.made)
     from chartbook.lock import LOCK_FILE
 
     for name, path in sorted(source.items()):
@@ -983,6 +1055,7 @@ def _note(building: Building, state: str, linked_outputs: Optional[dict] = None,
         "schema": SCHEMA, "state": state, "token": building.token, "folder": str(building.directory),
         "pipeline": building.pipeline, "machine": _machine(), "began_at": building.began_at,
         "hashed_at": building.hashed_at, "source": building.source, "pins": building.pins,
+        **({"pins_here": building.pins_here} if building.pins_here else {}), **({"made_with": building.made} if building.made else {}),
         **({"links": list(building.links)} if building.links else {}),
         **({"linked_outputs": marked} if marked else {}), **more,
     }
@@ -1023,7 +1096,10 @@ def finished(building: Building) -> dict:
     tracked_by_case = {t.casefold(): directory / t for t in tracked}
     outputs = {}
     marked: dict = {}
-    for name, path in sorted(built_files(directory).items()):
+    from chartbook.run import what_a_build_writes
+
+    building.written = what_a_build_writes(directory)
+    for name, path in sorted(_by_path(directory, building.written).items()):
         try:
             stat = path.stat()
             outputs[name] = {"size": stat.st_size, "time": int(stat.st_mtime)}
@@ -1059,6 +1135,29 @@ def finished(building: Building) -> dict:
             building.kept = False
             building.replaced = on_disk.get("token") not in (None, building.token)
     return note
+
+
+def made_with(building: Building, note: dict, manifest: Any, checks: Iterable[Any]) -> list:
+    """Add to a finished note what each output was made with, once the rows of what was built are known; the outputs that are older than their data.
+
+    :param note: What :func:`finished` gave; it is changed.
+    :param checks: What the look at ``chartbook.lock`` found of each output.
+    """
+    from chartbook import older
+
+    made = older.noted(building, note, manifest, building.written, checks)
+    if made == (note.get("made_with") or {}):
+        return older.found(building.directory, note)
+    note.pop("made_with", None)
+    if made:
+        note["made_with"] = made
+    if building.kept:
+        path = note_path(building.directory)
+        on_disk = _read(path) or {}
+        if on_disk.get("state") == "built" and on_disk.get("token") == building.token:
+            with contextlib.suppress(OSError):
+                _write(path, note, only=True)
+    return older.found(building.directory, note)
 
 
 def _but_gitignore(files: dict) -> dict:
@@ -1184,7 +1283,8 @@ def held(directory: Union[str, Path], note: dict) -> None:
 
     :raises NotHeld: Where the build read a dependency's working folder in
         place of its pin, or left a file that an earlier such build made;
-        or the source or the built files differ from it.
+        or the source or the built files differ from it; or an output is
+        older than its data.
     """
     refusal = linked(note)
     if refusal is not None:
@@ -1193,6 +1293,11 @@ def held(directory: Union[str, Path], note: dict) -> None:
     of_source, of_outputs = _differences(Path(os.path.abspath(directory)), note)
     if of_source or of_outputs:
         raise NotHeld("differ", of_source, of_outputs)
+    from chartbook import older
+
+    left = older.found(directory, note)
+    if left:
+        raise NotHeld("older", older=tuple(left))
 
 
 def linked(note: dict) -> Optional[NotHeld]:
@@ -1390,6 +1495,10 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
         return [*why, f"{linked_said(refusal, here)[1]} Then snapshot."]
     if refusal.why == "began":
         return [*why, "To build again:", f"  {run}"]
+    if refusal.why == "older":
+        from chartbook import older
+
+        return [*why, *older.to_do(refusal.older, here), "To take what is on disk as it is:", f"  {as_is}"]
     no_matter = [] if refusal.outputs else ["If that change does not bear on what was built (a README, say):", f"  {as_is}"]
     return [*why, "To build again what your build finds out of date:", f"  {run}", *no_matter]
 
@@ -1413,6 +1522,11 @@ def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
     if refusal.why == "began":
         began_at = f" (it began {_when(refusal.detail)})" if refusal.detail else ""
         return [f"{pipeline}: its last build here failed, was stopped, or is still running{began_at}."]
+    if refusal.why == "older":
+        from chartbook import older
+
+        first, *rest = older.said(refusal.older)
+        return [f"{pipeline}: {first}", *rest]
     lines = []
     if refusal.source:
         lines.append(f"{pipeline}: these differ from what it was built from: {_named(refusal.source)}.")

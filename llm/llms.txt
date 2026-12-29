@@ -137,6 +137,8 @@ chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX c
 # A unit typed right after the number is held to the stored one: `[341.2](#hy) percent`, `\cbcheck{341.2}{...}\%` and `\cbval{...}{hy}\%` fail for a
 # stored 341.2 bps. Change the words, or ask for the unit: `[3.41](#hy?as=pct) percent`
 # After `chartbook lock inputs --update` type `chartbook run`: until then `run --check` and `audit` fail, since the numbers are of the pins before
+# `chart/x is older than its data`: a build changed the rows of a dataframe in its depends_on and did not write the chart again. `run --check`,
+# `audit` and `snapshot` fail until it is written: delete the file and `chartbook run`, or add its script to the build. `--as-is` is no fix
 chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
                                              # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)

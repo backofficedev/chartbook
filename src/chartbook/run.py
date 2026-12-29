@@ -561,6 +561,10 @@ class RunReport:
             such build made, with why a snapshot of it is refused
             (:func:`chartbook.built.linked`). ``chartbook run`` ends by
             saying so, and what to do.
+        older: By ID, the outputs of each that its build left as they were
+            though data they are made from changed
+            (:class:`chartbook.older.Older`). A snapshot is refused for
+            them, and ``chartbook run`` says which and what to do.
         not_in_store: Where the pipeline asked for could not be pinned for
             want of pipelines to build: what it reads that is not in the
             store, each after everything it reads
@@ -582,6 +586,7 @@ class RunReport:
     #: (:func:`chartbook.snapshot.kept_otherwise`)
     kept_otherwise: dict = field(default_factory=dict)
     linked: dict = field(default_factory=dict)
+    older: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
     failed: Optional[Step] = None
@@ -2519,6 +2524,7 @@ def run(
             if step.source == "git":
                 mark_built(step.directory)
             report.ran.append(step)
+            _step_manifest = None
 
             if building and step.source in ("asked", "upstream"):
                 # What chartbook.toml declares, the build is to write: one it did not is a build
@@ -2624,6 +2630,7 @@ def run(
 
             left = None
             not_kept = None
+            older: list = []
             if noted is not None:
                 # Built, and everything it declares is there: what it left, noted
                 try:
@@ -2718,6 +2725,11 @@ def run(
                 try:
                     out_ver = lock.verify_outputs(step.directory)
                     report.output_verify.append((step, out_ver))
+                    if left is not None and not replaced and _step_manifest is not None:
+                        # The rows of what was built are known now: which outputs were made with others
+                        older = built.made_with(noted, left, _step_manifest, out_ver.checks)
+                        if older:
+                            report.older[step.id] = older
                     shown_checks = [
                         c for c in out_ver.checks
                         if (c.kind, c.name) not in newly_locked and c.status != "UNBUILT"
@@ -2821,6 +2833,14 @@ def run(
                                     f"that makes only what is out of date (doit, make) leaves what is there as it "
                                     f"is, and makes again what is not"
                                 ) from None
+                            if refusal.why == "older":
+                                from chartbook import older as _older
+
+                                first, *rest = _older.said(refusal.older)
+                                raise snapshots.SnapshotError("\n".join([
+                                    f"no snapshot was made: {first}", *rest,
+                                    *_older.to_do(refusal.older, f" --snapshot{in_its_folder(step.directory)}"),
+                                ])) from None
                             raise snapshots.SnapshotError(
                                 "; ".join(line.rstrip(".") for line in built.said_why(refusal, step.id))
                                 + ", so no snapshot was made"
