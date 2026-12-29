@@ -13,10 +13,10 @@ Added a review of the definition of backofficedev/us_rates_outlook:claim/error_g
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
-- **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes.
+- **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes. Of a model it vouches for the scores too: one that is scored again asks for a new review, even where its file is the same.
 - **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes.
 
-A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
+A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`. Write it as `verdict`: a policy reads no other name.
 
 The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. To leave them out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
 
@@ -34,9 +34,18 @@ Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, 15 \cbcheck ci
 
 It counts the citations of this project's own claims and tables. `chartbook claims check-tex` counts those of other pipelines' too, 54 in this paper.
 
+The mark is `✗` where a check fails and `!` where a review leaves something open: a reviewer's last word is `rejected` or `changes_requested`, or what they reviewed has changed since. Neither fails the audit unless a policy asks for an approval.
+
 A claim or table that fails has a line below it for each thing that is wrong: a number in its text, a citation in the paper, a review, a license, or something it is made from.
 
-If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold.
+If a data refresh changes the numbers, `chartbook audit` says that a `value` review is out of date, while `definition` reviews hold. A model is audited by its name, and is named under a claim that rests on it:
+
+```console
+$ chartbook audit model/forecaster
+Audit of acme/rates: OK (1 model)
+  ! model/forecaster   the review by maya (approved) is out of date: its scores changed since: rmse was 0.214 and is 0.198
+```
+
 The audit reports, and exits 0 whatever it finds. In CI, type `chartbook audit --check`, which exits 1 where a check or a policy fails.
 If the project locks its outputs, it ends with whether the data on disk is the data in `chartbook.lock`:
 

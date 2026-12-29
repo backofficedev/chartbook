@@ -129,7 +129,7 @@ chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or v
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
 chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF)
 chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
-chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
+chartbook review add <asset> --set reviewer=NAME --set verdict=approved   # Append a hash-bound [[review]] (--scope value|definition, --set k=v, --file PATH). A model's covers its scores: scored again, it needs a new one
 chartbook data get-path --pipeline <id> --dataframe <id>   # Get parquet path
 chartbook data get-docs --pipeline <id> --dataframe <id>   # Print docs content
 # Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; `ok` is true exactly where the exit code is 0, and nothing is asked

@@ -91,6 +91,8 @@ string or `true`/`false`:
 { "rmse": 0.214, "mae": 0.171, "n_train": 5120, "n_test": 1280 }
 ```
 
+A review of a model is of its scores too ({doc}`reviews-and-audit`, 2.3).
+
 Scores live in a file, not in `chartbook.toml`, because they are an *output*. They change every
 time the model is retrained, and the manifest is source that a person edits. ChartBook reads the
 file when it builds, copies the numbers into the index, and shows them on the model's page.

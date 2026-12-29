@@ -61,7 +61,7 @@ import os
 import sys
 import warnings
 from pathlib import Path
-from typing import Optional, Union
+from typing import Optional, Sequence, Union
 
 from chartbook.refs import (
     DEFAULT_KIND,
@@ -1007,10 +1007,38 @@ def get_docs_page(
             if record is None:
                 raise KeyError(f"{taken.pipeline} declares no notebook {ref.name!r} in its newest snapshot") from None
             write_up = None
-    return write_up if record is None else _page(record, taken, write_up, series)
+    if record is None:
+        return write_up
+    return _page(record, taken, write_up, series, _reviews_to_show(records, record, manifest))
 
 
-def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] = None) -> str:
+def _reviews_to_show(records: list, record: dict, manifest: dict) -> list:
+    """The reviews of an asset that its snapshot holds, newest first, each judged against the asset there; none where a site would show none."""
+    from chartbook import reviews
+
+    whole = next((r for r in records if r.get("kind") == "Pipeline"), {})
+    if whole.get("show_reviews") is False or not reviews.shown_on_sites(manifest):
+        return []
+    found = [r for r in records if r.get("kind") == "Review" and r.get("asset") == record.get("id") and isinstance(r.get("fields"), dict)]
+    found = [{**r, **reviews.judged(r, record)} for r in found]
+    reviews.replaced_by_later(found)
+    return reviews.newest_first(found)
+
+
+def _review_said(review: dict, line) -> str:
+    """One review in a line: ``- ann: approved, 2026-12-28 (value; out of date: its scores changed since: rmse was 0.21 and is 0.3)``."""
+    fields = review["fields"]
+    who = line(fields.get("reviewer")) or "A reviewer"
+    about = [line(review.get("scope")) or "value"]
+    if not review["current"]:
+        about.append("not built" if review["status"] == "unbuilt" else "out of date" + (f": {line(review['why'])}" if review["why"] else ""))
+    elif review["note"]:
+        about.append(line(review["note"]))
+    said = ", ".join(text for text in (line(fields.get("verdict")) or "no verdict", line(fields.get("reviewed_at"))[:10]) if text)
+    return f"- {who}: {said} ({'; '.join(about)})"
+
+
+def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] = None, reviews: Sequence[dict] = ()) -> str:
     """An asset's page in Markdown, from its record in a stored index; see :func:`get_docs_page`.
 
     The record is whatever its owner put in the store, so each field is
@@ -1078,6 +1106,8 @@ def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] =
         ]
     if record.get("kind") == "Claim":
         lines += claim_lines(None, record.get("values"))
+    if reviews:
+        lines += [*([""] if lines[-1] else []), "## Reviews", "", *(_review_said(one, line) for one in reviews)]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 

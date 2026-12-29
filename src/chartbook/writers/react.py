@@ -1924,6 +1924,7 @@ class ReactWriter(SphinxWriter):
         series_meta = {}
         reviews_by_asset: dict[str, list[dict]] = {}
         from chartbook.hubs import kept_for_a_page
+        from chartbook.identity import plain_line
         from chartbook.reviews import PIPELINE_SCOPE, newest_first
 
         records = self.index.get("records", [])
@@ -1950,6 +1951,7 @@ class ReactWriter(SphinxWriter):
                         "current": bool(r.get("current", False)),
                         "status": r.get("status") if r.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else ("fresh" if r.get("current") else "stale"),
                         "source_path": str(r.get("source_path") or "")[:500],
+                        **{key: plain_line(r[key], 600) for key in ("why", "note") if r.get(key)},
                         "fields": sanitized_fields,
                     }
                 )

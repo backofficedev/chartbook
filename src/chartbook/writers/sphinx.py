@@ -1144,7 +1144,10 @@ class SphinxWriter:
                 if val is not None:
                     summary_parts.append(f"{_as_text(key)}: {_as_text(val)}")
             details = " · ".join(summary_parts) if summary_parts else "(no metadata)"
-            lines.append(f"- **[{scope} · {badge}]** {_code(short_h)} — {details}")
+            # Why it is out of date, as a model scored again; or that it has no record of the scores
+            about = rev.get("why") or rev.get("note")
+            said = f" ({_as_text(about)})" if about else ""
+            lines.append(f"- **[{scope} · {badge}]**{said} {_code(short_h)} — {details}")
         return "\n".join(lines) + "\n"
 
     def link_to_dataframe(self, record: dict, from_kind: str = "Dataframe") -> str:

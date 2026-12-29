@@ -266,6 +266,8 @@ KEYS = {
     "seen": ("flag", "Whether it stands elsewhere in the lineage with its children"),
     "set_by": ("text", "What names the store: `environment`, `user`, `system`, `default` or `catalog`"),
     "severity": ("text", "How serious it is: `error` or `warning`"),
+    "scores": ("any", "A model's scores when it was reviewed, by name; null where the review does not list them"),
+    "scores_hash": ("text", "The hash of a model's scores when it was reviewed; null for a review that has no record of them"),
     "shared_by": ("ids", "Which of them are made from it"),
     "shared_sources": ("list", "Sources that more than one of the things it is made from share"),
     "since": ("time", "When it was trusted"),
@@ -334,7 +336,7 @@ KEYS = {
     "via": ("text", "What leads to it"),
     "violations": ("list", "The rules in `[audit]` that are broken"),
     "warnings": ("texts", "What is worth a look and is not wrong"),
-    "why": ("text", "Why the review is not current"),
+    "why": ("text", "Why the review is not current, where there is more to say than that it was changed"),
     "without_snapshot": ("list", "Pipelines of the old catalog with no snapshot in a store"),
     "written": ("flag", "Whether the file was written"),
     "yours": ("flag", "Whether the store is yours"),
@@ -418,7 +420,7 @@ OBJECTS = {
         "id kind spec_hash? content_hash? current_definition[review] current_value[review] stale_definition[review] stale_value[review]"
         " unbuilt[review] stale_pipeline[review] open_hole value_refreshed_since_review unprovenanced"
     ),
-    "review": "review? id? scope? target_hash? current source? adopted why? fields",
+    "review": "review? id? scope? target_hash? current source? adopted why? note? scores_hash? scores? fields",
     "shared_source": "id shared_by",
     "verifier": "tool target? status message? exit_code? stdout? stderr? note?",
     "license": "id expiration? expired message",
@@ -487,7 +489,7 @@ RESULTS = {
     "publish": "pipeline path file_count asset_ids not_staged reviews_not_staged dead_links[dead_link]",
     "push": None,  # it was removed, and says so: always an error
     "restore": "restored[restored_asset] not_restored[about_asset] arriving",
-    "review add": "id review scope target_hash path changed",
+    "review add": "id review scope target_hash scores_hash? path changed",
     "run": "script ran[step] skipped[skipped_step] inputs[pipeline_pins] outputs[output] snapshots[made_snapshot]",
     "run --check": "path passed problems[manifest_problem] not_built[manifest_problem]",
     "search": "query match_count results[match] by_kind by_pipeline",
