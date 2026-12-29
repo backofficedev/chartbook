@@ -62,7 +62,7 @@ class TestFromAnotherFolder:
 class TestItIsTrue:
     def test_a_review_of_a_pipeline_says_the_commit_it_is_at(self, computer):
         pinned = re.search(r"acme/up at (\w{7})", _typed(computer, "lineage"))[1]
-        assert f"Added a review of all of acme/up, at {pinned}: " in _typed(computer, "review add acme/up --verdict approved")
+        assert f"Added a review of all of acme/up, at commit {pinned}: " in _typed(computer, "review add acme/up --verdict approved")
 
     def test_a_lockfile_that_is_gone_is_to_be_committed_when_it_is_made_again(self, computer):
         (computer.study / "chartbook.lock").unlink()

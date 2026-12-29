@@ -433,7 +433,7 @@ class TestReviews:
             ],
         )
         assert res.exit_code == 0, res.output
-        assert "Added a review of the numbers of acme/alpha:claim/headline, at " in res.output
+        assert "Added a review of the numbers of acme/alpha:claim/headline, whose hash is " in res.output
 
         loaded = reviews.load_reviews(load_manifest(proj), proj)
         assert len(loaded) == 1
@@ -1632,7 +1632,7 @@ class TestReviewsOfDependencies:
         report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         (said,) = _violations(report, store)
-        assert said.startswith("Method signed off: requires >= 1 current definition review")
+        assert said.startswith("requires >= 1 current definition review")
 
         # A review here of the pinned claim meets it
         reviews.add_review(report, "rates:claim/peak", scope="definition", extra_fields=_APPROVED)
@@ -1732,7 +1732,7 @@ class TestReviewsOfDependencies:
             ["review", "add", "rates", "--set", "reviewer=lead", "--set", "reviewer_type=human", "--set", "verdict=approved", "--project-dir", str(report)],
         )
         assert result.exit_code == 0, result.output
-        assert f"Added a review of all of rates, at {first[:7]}: " in result.output
+        assert f"Added a review of all of rates, at commit {first[:7]}: " in result.output
 
 
 class TestAuditOfTables:

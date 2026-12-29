@@ -8,7 +8,7 @@
 
 ```console
 $ chartbook review add claim/error_growth --scope definition --verdict approved
-Added a review of the definition of backofficedev/us_rates_outlook:claim/error_growth, at c0d4acf: reviews/error_growth.toml
+Added a review of the definition of backofficedev/us_rates_outlook:claim/error_growth, whose hash is c0d4acf: reviews/error_growth.toml
 ```
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
@@ -34,6 +34,8 @@ Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, 54 \cbcheck ci
   · table/rmse_by_horizon           numbers match; not reviewed
 ```
 
+It counts every `\cbcheck` in the paper: those of this project's claims and tables, and those of other pipelines' that the paper cites.
+
 Each line starts with a mark:
 
 | Mark | What it says |
@@ -55,6 +57,22 @@ Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 
 
 The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, or a finding of a policy. That is what CI needs, with no option.
 A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review ({doc}`../reference/claims-and-tables`).
+
+Name one asset, and the audit is of it alone, with what it rests on drawn below: each asset upstream, the commit a dependency is pinned at, and how its reviews stand.
+
+```console
+$ chartbook audit claim/forecast_band
+Audit of backofficedev/us_rates_outlook: OK (1 claim, 8 \cbcheck citations)
+  ✓ claim/forecast_band   numbers match; definition reviewed by jeremy (approved)
+claim/forecast_band rests on:
+  ├── backofficedev/us_treasury_curve:claim/curve_at_end at ea8fd73              ✓ definition reviewed by jeremy (approved)
+  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at ea8fd73   · not reviewed
+  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 39f205f       · not reviewed
+```
+
+A wrong number in a note or a page that cites a claim is listed under that claim, as one in the paper is.
+
+With a policy, a claim or table that a rule finds wanting is marked `✗`, and the findings are listed below. A finding about another pipeline's asset ends with the line that reviews it here.
 
 To see only how the reviews stand, of every asset the pipeline declares, charts and notes too:
 
@@ -117,7 +135,7 @@ backofficedev/us_rates_outlook (this folder)
 No gaps.
 ```
 
-This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.
+This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap. Lineage is of the whole pipeline; for what one claim or table rests on, type `chartbook audit claim/NAME`.
 
 For review policies (`[[policy.reviews]]`), adopting dependency reviews (`[policy.dependencies]`), `verified_by` automated checks, and custom auditor plugins, see {doc}`../reference/claims-and-tables`.
 

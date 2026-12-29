@@ -223,14 +223,14 @@ def places(folder: Path, tmp_path: Path) -> dict[str, dict[str, tuple[str, str]]
     # A policy that asks for both reviews of every kind, under the two commands that hold a pipeline to one
     policy = str(folder / "policy.toml")
     found = {
-        "run --check": [(one["field"], one["message"]) for one in _result(_run(folder, "run", "--check", "--policy", policy, "--json"))["problems"]],
-        "audit, of a policy": [(one["id"], one["message"]) for one in _result(_run(folder, "audit", "--policy", policy, "--json"))["violations"]],
+        "run --check": [(one["field"], one["section"]) for one in _result(_run(folder, "run", "--check", "--policy", policy, "--json"))["problems"]],
+        "audit, of a policy": [(one["id"], one["rule"]) for one in _result(_run(folder, "audit", "--policy", policy, "--json"))["violations"]],
     }
     for place, problems in found.items():
         said[place] = {
             ref: (
-                "out of date" if any(_same(aid, ref) and message.startswith("numbers") for aid, message in problems) else "current",
-                "out of date" if any(_same(aid, ref) and message.startswith("definition") for aid, message in problems) else "current",
+                "out of date" if any(_same(aid, ref) and rule == "numbers" for aid, rule in problems) else "current",
+                "out of date" if any(_same(aid, ref) and rule == "definition" for aid, rule in problems) else "current",
             )
             for ref in ASSETS
         }
@@ -618,3 +618,98 @@ def test_review_ls_stops_where_a_review_file_cannot_be_read(paper):
         file.write(CONFLICT)
     ran = _run(paper, "review", "ls")
     assert ran.exit_code == 1 and "reviews/fit.toml: could not parse review TOML" in ran.output and "not reviewed" not in ran.output, ran.output
+
+
+# What one asset rests on ---------------------------------------------------------------------------------
+
+
+def test_an_audit_of_one_asset_draws_what_it_rests_on(paper):
+    """`chartbook audit claim/headline` printed one line, and what the claim rests on was in `--json` alone."""
+    lines = _run(paper, "audit", "claim/headline").output.splitlines()
+    tree = lines[lines.index("claim/headline rests on:") + 1:][:6]
+    assert [line.rsplit("   ", 1)[0].rstrip() for line in tree] == [
+        "  ├── dataframe/rates",
+        "  ├── chart/curve",
+        "  │   └── dataframe/rates",
+        "  └── table/fit",
+        "      └── model/ar1",
+        "          └── dataframe/rates",
+    ]
+    said = "✓ numbers reviewed by maya (approved); definition reviewed by maya (approved)"
+    assert [line.rsplit("   ", 1)[1] for line in tree] == [said, said, "above", said, said, "above"]
+    # How a review upstream stands is in the tree
+    (paper / "_output" / "ar1.bin").write_bytes(b"weights v2")
+    assert "      └── model/ar1             ! definition reviewed by maya (approved); the review of its numbers is out of date" in _run(paper, "audit", "claim/headline").output
+    # The audit of all has a line for each, and no tree
+    assert "rests on:" not in _run(paper, "audit").output
+
+
+def test_a_dependencys_asset_in_the_tree_has_the_commit_it_is_pinned_at():
+    report = audit.ClaimAuditReport(
+        claim_id="acme/here:claim/x", name="x", spec_hash=None, content_hash=None, inline_ok=True,
+        cone_assets=[audit.AssetReviewSummary(asset_id="acme/up:claim/n", kind="Claim")],
+        rests_on={"acme/here:claim/x": ["acme/up:claim/n"], "acme/up:claim/n": []}, pinned_at={"acme/up:claim/n": "0123456789abcdef"},
+    )
+    assert audit._chain_said(report, "acme/here") == ["claim/x rests on:", "  └── acme/up:claim/n at 0123456   · not reviewed"]
+
+
+def test_lineage_of_one_asset_says_the_line_that_draws_it(paper):
+    """`chartbook lineage claim/headline` said `Got unexpected extra argument`."""
+    ran = _run(paper, "lineage", "claim/headline")
+    assert ran.exit_code == 2 and "\n  chartbook audit claim/headline --project-dir " in ran.output, ran.output
+
+
+def test_a_wrong_number_in_a_note_is_under_the_claim_it_cites(paper):
+    """It was among "problems of no one claim or table", though the note cites one claim; the paper's sat under theirs."""
+    with open(paper / "notes" / "method.md", "a", encoding="utf-8", newline="\n") as file:
+        file.write("\nThe spread is [99 bps](cb:claim/headline#spread).\n")
+    ran = _run(paper, "audit")
+    assert ran.exit_code == 1 and "of no one claim or table" not in ran.output, ran.output
+    lines = ran.output.splitlines()
+    at = next(i for i, line in enumerate(lines) if line.startswith("  ✗ claim/headline"))
+    assert lines[at + 1].startswith("      ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): Value mismatch"), ran.output
+    # It is that claim's: the table's audit passes, and the claim's own does not
+    assert _run(paper, "audit", "table/fit").exit_code == 0 and _run(paper, "audit", "claim/headline").exit_code == 1
+
+
+# What a policy finds ------------------------------------------------------------------------------------
+
+
+def test_a_policys_finding_marks_its_line_and_says_its_rule_once(paper):
+    """Under `FAILED` every line kept its tick, and `run --check` printed `[numbers] …: numbers: requires`."""
+    (paper / "reviews" / "fit.toml").unlink()
+    _write(paper / "one-rule.toml", ONE_RULE)
+    ran = _run(paper, "audit", "--policy", str(paper / "one-rule.toml"))
+    lines = ran.output.splitlines()
+    at = lines.index("  ✗ table/fit        numbers match; not reviewed")
+    assert lines[at + 1] == "      ✗ the policy asks more of it: see below" and ran.exit_code == 1
+    assert f"  ✗ {PIPELINE}:table/fit: numbers: requires >= 1 current value review, found 0." in lines
+    assert lines[1].startswith("  ✓ claim/headline "), "a line the policy has nothing against keeps its mark"
+    checked = _run(paper, "run", "--check", "--policy", str(paper / "one-rule.toml")).output
+    assert f"[numbers] {PIPELINE}:table/fit: requires >= 1 current value review, found 0." in checked and "numbers: requires" not in checked
+
+
+@pytest.mark.parametrize(("scope", "typed"), [("value", ""), ("definition", " --scope definition")])
+def test_a_finding_about_a_dependencys_asset_says_how_to_review_it_here(scope, typed):
+    """A rule covers the claims a dependency pins, and nothing said that `chartbook review add acme/up:claim/n` reviews one here."""
+    records = [{"kind": "Claim", "id": "acme/up:claim/n", "ref": {"kind": "claim", "name": "n"}}, {"kind": "Claim", "id": "acme/here:claim/x", "ref": {"kind": "claim", "name": "x"}}]
+    policy = {"reviews": [{"kinds": ["claim"], "scope": scope, "min_count": 1, "match": {}}]}
+    theirs, ours = audit.evaluate_review_policies(records, policy, root="acme/here", there=" --project-dir there")
+    assert theirs.message.endswith(f" To review it here:\n  chartbook review add acme/up:claim/n{typed} --verdict approved --project-dir there")
+    assert "chartbook review add" not in ours.message
+
+
+# Small words --------------------------------------------------------------------------------------------
+
+
+def test_review_add_says_that_the_hex_is_a_hash(paper):
+    """`Added a review of the numbers of …, at 1c79a5a` read as a git commit: it is the hash of the numbers."""
+    import re
+
+    ran = _run(paper, "review", "add", "table/fit", "--verdict", "approved", "--set", "reviewer=bob")
+    assert re.search(rf"Added a review of the numbers of {PIPELINE}:table/fit, whose hash is [0-9a-f]{{7}}: ", ran.output), ran.output
+
+
+def test_run_check_counts_the_notes(paper):
+    ran = _run(paper, "run", "--check")
+    assert ran.exit_code == 0 and "1 notebook, 1 note, 1 model, " in ran.output, ran.output

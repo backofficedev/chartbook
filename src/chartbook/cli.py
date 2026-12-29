@@ -1819,7 +1819,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         # What it has, each kind by its name, and none that it has none of
         pipelines = [get_pipeline_manifest(manifest, pid) for pid in _working_pipeline_ids(manifest)]
         sections = {
-            "dataframes": "dataframe", "charts": "chart", "notebooks": "notebook", "models": "model", "files": "file",
+            "dataframes": "dataframe", "charts": "chart", "notebooks": "notebook", "notes": "note", "models": "model", "files": "file",
             "tables": "table", "claims": "claim", "dependencies": "dependency",
         }
         numbers = {what: sum(len(p.get(section) or {}) for p in pipelines) for section, what in sections.items()}
@@ -5563,7 +5563,8 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     return lines
 
 
-@main.command("lineage", short_help="Show where this pipeline's data comes from")
+# What follows the options is kept, so that `chartbook lineage claim/peak` is answered with the line that draws one asset's chain
+@main.command("lineage", short_help="Show where this pipeline's data comes from", context_settings={"allow_extra_args": True})
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option("--check", is_flag=True, help="Exit 1 if there is any gap: for CI")
 @click.option(
@@ -5571,7 +5572,8 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     is_flag=True,
     help="Also hash every asset of every snapshot again, with its display file and preview, which reads all of their bytes",
 )
-def lineage_command(project_dir, check, rehash):
+@click.pass_context
+def lineage_command(ctx, project_dir, check, rehash):
     """Show where this pipeline's data comes from: every snapshot upstream, and any gap.
 
     Follows the pins up from this pipeline's lockfile: each snapshot it is
@@ -5590,6 +5592,13 @@ def lineage_command(project_dir, check, rehash):
     from chartbook import snapshot as snapshots
     from chartbook.store import StoreError
 
+    if ctx.args:
+        from chartbook.missing import _quoted
+
+        raise click.UsageError(
+            "`chartbook lineage` is of the whole pipeline: the snapshots it is pinned to, and theirs. For what one asset rests on:\n"
+            f"  chartbook audit {' '.join(_quoted(one) for one in ctx.args)}{_in_its_folder(project_dir) if project_dir else ''}"
+        )
     project_dir = resolve_project_dir(project_dir)
     _stop_without_a_manifest(project_dir, code=2)
     try:
@@ -10542,6 +10551,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
     for you (`git config user.name`), unless --set reviewer=NAME names another; typed at a terminal, a review
     in git's name is also marked reviewer_type = "human".
 
+    \b
     Examples:
         chartbook review add claim/peak --verdict approved
         chartbook review add table/fit --scope definition --verdict rejected --set note="wrong sample"
@@ -10628,11 +10638,11 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         )
     elif entry.scope == reviews_mod.PIPELINE_SCOPE:
         click.echo(
-            f"Added a review of all of {entry.asset}, at {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
+            f"Added a review of all of {entry.asset}, at commit {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
         click.echo(
-            f"Added a review of the {'numbers' if entry.scope == 'value' else 'definition'} of {entry.asset}, at {_short_hash(entry.target_hash)}: {where}"
+            f"Added a review of the {'numbers' if entry.scope == 'value' else 'definition'} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
         )
     if _answer:
         _answer.give(
