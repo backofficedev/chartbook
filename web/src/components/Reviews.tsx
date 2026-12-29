@@ -105,7 +105,7 @@ export function StandingLine({ states, lead, to }: { states: (string | undefined
         <span key={c.state}>
           {i > 0 && <span aria-hidden>{" · "}</span>}
           <button type="button" data-print="" data-standing={c.state} onClick={() => to(c.state)} className="rounded-sm text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
-            {c.count} {c.said}
+            {states.length > 1 && `${c.count} `}{c.said}
           </button>
         </span>
       ))}

@@ -1286,7 +1286,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
         <HeadTags r={r} />
         <StandingLine
           states={[...cited.flatMap((c) => Array<string | undefined>(c.numbers).fill(c.rec.review?.state)), ...Array<undefined>(elsewhere).fill(undefined)]}
-          lead={(n) => (n === 1 ? "The one number it cites from a claim or table:" : `Of the ${n} numbers it cites from claims and tables:`)}
+          lead={(n) => (n === 1 ? "The one number it cites from a claim or table is" : `Of the ${n} numbers it cites from claims and tables:`)}
           to={toCited}
         />
       </PageHeader>
