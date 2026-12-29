@@ -109,6 +109,13 @@ def test_a_number_typed_again_without_its_link_is_listed_in_the_order_of_the_fil
     assert "5 numbers typed without a link beside a cited value: 1 differs from it (3 files read, 4 cited numbers)." in said
 
 
+def test_a_stored_value_is_shown_without_the_noise_of_binary_arithmetic(project):
+    toml = project / "chartbook.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("95.19", "95.19000000000001", 1), encoding="utf-8", newline="\n")
+    said = _run().output
+    assert "now 95.19 bps" in said and "000000" not in said, said
+
+
 def test_after_a_refresh_the_number_that_stayed_is_listed_beside_the_new_value(project):
     """The data moves, the linked numbers are corrected, the check passes: the title still says 95.2."""
     for name in ("chartbook.toml", "notes/outlook.md", "paper.tex"):

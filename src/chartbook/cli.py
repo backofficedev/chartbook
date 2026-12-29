@@ -10479,7 +10479,7 @@ def claims_unlinked(paths, every, project_dir):
     each number that a citation in its file writes too, or that has its unit
     and is within 5% of its value. It is a report, and fails nothing.
     """
-    from chartbook import unlinked
+    from chartbook import units, unlinked
     from chartbook.check import Problem, display_path
     from chartbook.manifest import load_manifest
 
@@ -10498,7 +10498,7 @@ def claims_unlinked(paths, every, project_dir):
         said = " ".join(one.typed.split())  # its unit may be on the next line
         if one.beside is not None:
             cited = one.beside
-            stored = f"{cited.stored_value} {cited.stored_unit or ''}".strip()
+            stored = f"{units.as_stored(cited.stored_value)} {cited.stored_unit or ''}".strip()
             said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
             if cited.line is not None:
                 linked = "" if cited.file == one.file else f" of {display_path(cited.file, here).as_posix()}"
