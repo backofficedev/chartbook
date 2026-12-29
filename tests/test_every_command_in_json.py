@@ -536,7 +536,7 @@ class TestWhatARunSays:
         entry = {"id": "rates", "via": "store", "location": {"kind": "store", "commit": "c" * 40}, "snapshot": "2026-01-02T12:00:00Z", "pinned_from": "acme/rates"}
         lock.write_lock(lock.Lock("acme/x", [entry]), tmp_path / "chartbook.lock")
         report = Some(
-            lockfile=tmp_path / "chartbook.lock", written=False, linked=(), snapshots={},
+            lockfile=tmp_path / "chartbook.lock", written=False, linked=(), snapshots={}, rows_said={}, files_said={},
             events=[Some(dependency="rates", asset="rates:returns", status="kept", old="sha256:1", new="sha256:1", detail="")],
         )
         (found,) = _answer_results.pins(report, None)["dependencies"]

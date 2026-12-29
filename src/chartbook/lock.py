@@ -580,24 +580,44 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
     except tomlfile.NotUtf8Error as error:
         raise LockError(str(error)) from None  # it names the file, and says how to save it
     except ValueError as error:
-        raise LockError(f"Cannot read {path}: {error}. {_not_json_remedy(path)}") from None
+        marks = merge_marks_said(path)
+        raise LockError(f"Cannot read {path}: {marks or f'{error}. {_NOT_JSON}'}") from None
     except OSError as error:
         raise LockError(f"Cannot read {path}: {error}") from None
     return _lock_from_document(document, str(path))
 
 
-def _not_json_remedy(path: Path) -> str:
-    """What to do about a lockfile that is not JSON: one a git merge left its conflict marks in, or one cut short or edited by hand."""
+#: What to do about a lockfile that was cut short or edited by hand
+_NOT_JSON = "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook lock inputs` (or `chartbook lock outputs`)"
+
+
+def merge_marks_said(path: Path) -> Optional[str]:
+    """What is wrong with a lockfile that a git merge left its conflict marks in, and what to type, a command to a line; None where it holds none."""
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        text = ""
-    if any(line.startswith(("<<<<<<< ", "=======", ">>>>>>> ")) for line in text.splitlines()):
-        return (
-            "It holds the marks a git merge leaves where it could not join two changes: take one side in its folder "
-            "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook lock inputs`, `chartbook run` and `chartbook lock outputs`, and `git add chartbook.lock`"
-        )
-    return "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook lock inputs` (or `chartbook lock outputs`)"
+        return None
+    if not any(line.startswith(("<<<<<<< ", "=======", ">>>>>>> ")) for line in text.splitlines()):
+        return None
+    git, there = _git_and_folder(path.parent)
+    lines = [
+        f"{git} checkout --ours {LOCK_FILE}", f"chartbook lock inputs{there}", f"chartbook run{there}", f"chartbook lock outputs --update{there}",
+        f"{git} add {LOCK_FILE}",
+    ]
+    return (
+        "it holds the marks a git merge leaves where it could not join two changes.\n"
+        "Take one side, with --ours or --theirs, then lock and build again. The second line adds the pins that only the other side moved:\n"
+        + "\n".join(f"  {line}" for line in lines)
+    )
+
+
+def _git_and_folder(project_dir: Union[str, Path]) -> tuple[str, str]:
+    """How a line to type begins for git, and what ends one for ChartBook, about a project that may not be the folder the person stands in."""
+    from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(project_dir)
+    return f"git -C {_quoted(project_dir, batch=False)}" if there else "git", there
 
 
 #: Where a pin comes from, as a dependency's entry in a lockfile says it
@@ -1519,6 +1539,11 @@ class PinEvent:
             lockfile until ``detail``, one that has none, has a pin),
             ``renamed`` (the one of ``detail``, under another key now, with
             the pins it had),
+            ``other_side`` (in a merge that is not finished: its pins are
+            taken from the other side, which alone moved them, to the commit
+            ``detail``), ``both_sides`` (both sides moved it, and it stays as
+            the side taken has it; ``detail`` says at which commit, and
+            what the other has: ``kept at 0db8051; --theirs has 1f2e3d4``),
             ``at_snapshot`` (it stays pinned to the snapshot its entry names,
             and none of its assets is in the lockfile),
             ``unreachable`` (its directory holds no pipeline), ``fetched`` (a
@@ -2374,6 +2399,96 @@ def _under_new_names(before: Lock, dependencies: dict, only: Optional[Iterable[s
     return after, {key: old for old, key in names.items()}
 
 
+#: What git leaves in its folder while a merge, a rebase, a cherry-pick or a `git stash pop` has files it could not join
+_WHILE_GIT_JOINS = ("AUTO_MERGE", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
+
+
+def _git_is_joining(folder: Path) -> bool:
+    """Whether the repository a folder is in may have a merge in progress, told from git's own files: git itself is asked only then."""
+    for parent in (folder, *folder.parents):
+        found = parent / ".git"
+        if found.is_dir():
+            break
+        try:
+            _, colon, named = found.read_text(encoding="utf-8").partition("gitdir:")  # a worktree, or a submodule
+        except (OSError, ValueError):
+            continue
+        if not colon:
+            continue
+        found = parent / named.strip()
+        break
+    else:
+        return False
+    return any((found / name).exists() for name in _WHILE_GIT_JOINS)
+
+
+def _sides_of_a_merge(project_dir: Path) -> dict[int, Lock]:
+    """The lockfiles of a merge that git could not join and that is not resolved yet: 1 is the one both sides had, 2 ``--ours`` and 3 ``--theirs``."""
+    if not _git_is_joining(project_dir):
+        return {}
+    try:
+        listed = snapshot._git(project_dir, "ls-files", "--unmerged", "-z", "--", LOCK_FILE)
+        blobs = {}
+        for one in filter(None, listed.split("\0")):
+            _mode, blob, stage = one.partition("\t")[0].split(" ")
+            blobs[int(stage)] = blob
+        texts = snapshot._git_objects(project_dir, list(blobs.values())) if blobs else []
+        return {stage: _lock_from_text(text.decode("utf-8")) for stage, text in zip(blobs, texts) if text is not None}
+    except (snapshot.SnapshotError, LockError, ValueError):
+        return {}
+
+
+def _with_the_other_side(project_dir: Path, now: Lock, dependencies: dict) -> tuple[Lock, list]:
+    """A lockfile taken from one side of an unfinished merge, with the pins that the other side alone moved; and an event for each.
+
+    ``git checkout --ours chartbook.lock`` takes the whole file of one side.
+    What a colleague moved in it, or a dependency they added, went with the
+    other, and nothing said so: the dependency was back at its old pin, or
+    was pinned anew from the newest snapshot. A pin that both sides changed
+    stays as the side taken has it, and its event says what the other has.
+    """
+    sides = _sides_of_a_merge(project_dir)
+
+    def pins_of(locked: Lock) -> dict:
+        return {entry["id"]: (entry, locked.assets_of(entry["id"])) for entry in locked.dependencies}
+
+    if 2 not in sides or 3 not in sides:
+        return now, []
+    here, ours, theirs = pins_of(now), pins_of(sides[2]), pins_of(sides[3])
+    if ours == theirs or here not in (ours, theirs):  # nothing to join, or it is joined already, or edited since
+        return now, []
+    other, flag = (theirs, "--theirs") if here == ours else (ours, "--ours")
+    base = pins_of(sides[1]) if 1 in sides else {}
+    taken, events = {}, []
+    for key in sorted(set(other) & set(dependencies)):
+        if other[key] in (here.get(key), base.get(key)):
+            continue
+        entry, records = other[key]
+        commit = (entry.get("location") or {}).get("commit") or "none"
+        if key not in here or here[key] == base.get(key):
+            taken[key] = other[key]
+            events.append(PinEvent("other_side", key, detail=commit))
+        else:
+            kept = (here[key][0].get("location") or {}).get("commit") or "none"
+            events.append(PinEvent("both_sides", key, detail=f"kept at {kept}; {flag} has {commit}"))
+    if not taken:
+        return now, events
+    return dataclasses.replace(
+        now,
+        dependencies=[entry for entry in now.dependencies if entry["id"] not in taken] + [entry for entry, _ in taken.values()],
+        assets={
+            **{asset: record for asset, record in now.assets.items() if record.get("pipeline") not in taken},
+            **{asset: record for _, records in taken.values() for asset, record in records.items()},
+        },
+    ), events
+
+
+def other_side_lines(project_dir: Union[str, Path], flag: str) -> list[str]:
+    """The commands that take one side of a merge's lockfile, ``--ours`` or ``--theirs``, and then what the other side alone moved."""
+    git, there = _git_and_folder(project_dir)
+    return [f"{git} checkout {flag} {LOCK_FILE}", f"chartbook lock inputs{there}"]
+
+
 def read_for(project_dir: Union[str, Path], dependencies: dict) -> Optional[Lock]:
     """A pipeline's lockfile as a pin will take it: each dependency under the key the manifest gives it now (:func:`_under_new_names`)."""
     locked = read_lock(Path(project_dir) / LOCK_FILE)
@@ -2460,6 +2575,9 @@ def _sync_now(
     lock_path = project_dir / LOCK_FILE
     there_now = read_lock(lock_path)
     _refuse_an_emptied_manifest(project_dir, there_now)
+    of_the_merge: list = []
+    if there_now is not None and only is None:
+        there_now, of_the_merge = _with_the_other_side(project_dir, there_now, dependencies)
     before, renamed = _under_new_names(there_now or Lock(root=root), dependencies, only)
     if before_writing is None:
         before_writing = _refuse_a_cycle(project_dir, root, the_store, git_cache, read, before)
@@ -2480,6 +2598,7 @@ def _sync_now(
             moving = set(dependencies)
 
     report = PinReport(lockfile=lock_path)
+    report.events += of_the_merge
     report.events += [PinEvent("renamed", key, detail=old) for key, old in sorted(renamed.items())]
     after = Lock(root=root, outputs=dict(before.outputs))
     kept_earlier: dict = {}  # the records of an earlier lockfile that stay in this one

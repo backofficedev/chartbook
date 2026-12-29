@@ -52,6 +52,7 @@ from chartbook.manifest import (
 )
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import known_as, locate_pipeline
+from chartbook.utils import and_also
 
 #: The version of the file's envelope.
 SCHEMA = "chartbook/index/v1"
@@ -652,7 +653,7 @@ def _read_lock(base_dir: Path):
     try:
         return lock.read_lock(base_dir)
     except lock.LockError as error:
-        warnings.warn(f"{error} What is pinned is left out of the index.", stacklevel=2)
+        warnings.warn(and_also(error, "What is pinned is left out of the index"), stacklevel=2)
         return None
 
 

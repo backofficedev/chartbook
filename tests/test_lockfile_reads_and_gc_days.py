@@ -89,7 +89,7 @@ class TestALockfileThatIsNotJson:
             lock.read_lock(path)
         said = str(raised.value)
         assert said.startswith(f"Cannot read {path}: ")
-        assert "the marks a git merge leaves" in said and "`git checkout --theirs chartbook.lock`" in said
+        assert "the marks a git merge leaves" in said and " checkout --ours chartbook.lock\n" in said
 
     def test_a_file_cut_short_says_to_restore_it(self, tmp_path):
         path = tmp_path / lock.LOCK_FILE

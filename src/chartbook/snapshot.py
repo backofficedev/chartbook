@@ -526,6 +526,8 @@ class SnapshotReport:
             newest one. Made on a side branch, or of an older commit, it
             is what whoever depends on this pipeline is given, so a new
             snapshot of these files was made, to be the newest again.
+            For a snapshot of new files: the newest until now, where this
+            one does not come after it (:func:`_newest_of_elsewhere`).
         newer_why: Why that alone was no reason to make a new one, as
             :func:`_newer_than` says it; empty where it was.
         repositories: For a snapshot that was made: every repository
@@ -5624,8 +5626,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         said = str(error).strip()
         index, index_skipped = None, said.splitlines()[0].rstrip(".") if said else type(error).__name__
         stored.pop("index", None)
-    if same is None and (theirs := _newest_not_here(code, snapshot, store)) is not None:
-        newer, newer_why = theirs, "unknown"  # this one takes the place of a colleague's, whose commit is not pulled here
+    if same is None:
+        newer, newer_why = _newest_of_elsewhere(code, snapshot, store)  # this one takes its place
     kept_documents, stored["documents"] = _put_documents(directory, documents, pending, staging)
     snapshot = dataclasses.replace(snapshot, index=index, documents=kept_documents, stored={k: v for k, v in stored.items() if v})
     # Complete, or an increment: decided now that every file of it is listed, from the hashes and sizes
@@ -5680,15 +5682,23 @@ def _is_before(top: Path, commit: str, other: str) -> bool:
     return True
 
 
-def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional[Snapshot]:
-    """The pipeline's newest snapshot as one is made, where it is of a commit this clone does not have: a colleague's, not pulled here. None where it is not, or cannot be told.
+def _newest_of_elsewhere(code: "Code", snapshot: Snapshot, store: Store) -> tuple[Optional[Snapshot], str]:
+    """The pipeline's newest snapshot as another is made, where that one does not come after it; and why, in the words of :func:`_newer_than`.
+
+    A snapshot of an old commit, built again for somebody's pin, or the
+    first one of a feature branch, is the newest as it is made, and
+    everybody who depends on the pipeline is given it by their next
+    update. ``unknown``: this clone does not have its commit, a
+    colleague's that is not pulled here. ``follows``: a later commit than
+    this one. ``main``: of the main branch, and this one is of another.
+    None where this one comes after it, or that cannot be told.
 
     Its record is the one read, of all there are: a store may be a synced folder.
     """
     from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _any_length, is_snapshot_folder, read_kept_record
 
     if not isinstance(store, FolderStore):
-        return None
+        return None, ""
     folders = []
     for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
         place = Path(store.root) / top / pipeline_folder(snapshot.pipeline)
@@ -5703,12 +5713,18 @@ def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional
                 continue
             if identity_keys(taken) and identity_keys(snapshot) and not identity_keys(taken) & identity_keys(snapshot):
                 continue
+            if taken.commit == code.commit:
+                return None, ""
             try:
                 _git(code.top, "cat-file", "-e", taken.commit + "^{commit}")
             except SnapshotError:
-                return taken
-            return None
-    return None
+                return taken, "unknown"
+            if _is_before(code.top, code.commit, taken.commit):
+                return taken, "follows"
+            tips = _main_branch(code.top)
+            on_main = [any(_is_before(code.top, commit, tip) for tip in tips) for commit in (code.commit, taken.commit)]
+            return (taken, "main") if on_main == [False, True] else (None, "")
+    return None, ""
 
 
 def _newer_than(code: "Code", same: Snapshot, store: Store, now: str) -> tuple[Optional[Snapshot], str]:
