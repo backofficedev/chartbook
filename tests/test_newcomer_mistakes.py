@@ -522,3 +522,20 @@ class TestAProjectTableCalledPipeline:
         (tmp_path / "chartbook.toml").write_text(v1.replace('pipeline_name = "Example"\n', "").replace('title = "Example"', 'author = "Ann"'), encoding="utf-8", newline="\n")
         said = CliRunner().invoke(main, ["upgrade"]).output
         assert '\n name = "Other"\n' in said and "name 'Other' was dropped" not in said, said
+
+
+def test_a_file_that_is_not_there_is_named_from_the_project_and_the_readme_as_the_default(tmp_path, monkeypatch):
+    """``[project] readme: file not found: /Users/.../README.md``, of a readme nobody declared, beside ``not built yet: gone.pdf``."""
+    monkeypatch.chdir(tmp_path)
+    toml = '[project]\nid = "acme/p"\n\n[notes.n]\npath = "words/nope.md"\n\n[files.f]\npath = "gone.pdf"\n\n[dataframes.d]\npath = "d.csv"\ndocs_path = "d.md"\n'
+    (tmp_path / "chartbook.toml").write_text(toml, encoding="utf-8", newline="\n")
+    (tmp_path / "d.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    said = CliRunner().invoke(main, ["run", "--check"]).output
+    assert "[notes.n] path: file not found: words/nope.md\n" in said, said
+    assert "[project] readme: file not found: README.md (the default: [project] readme names no other)\n" in said
+    assert "[dataframes.d] docs_path: file not found: d.md\n" in said
+    assert "[files.f] path: not built yet: gone.pdf\n" in said
+    assert str(tmp_path) not in said and str(tmp_path.resolve()) not in said
+    # One that is declared is named as it is declared, and is no default
+    (tmp_path / "chartbook.toml").write_text(toml.replace('id = "acme/p"', 'id = "acme/p"\nreadme = "docs/ABOUT.md"'), encoding="utf-8", newline="\n")
+    assert "[project] readme: file not found: docs/ABOUT.md\n" in CliRunner().invoke(main, ["run", "--check"]).output

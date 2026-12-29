@@ -549,7 +549,7 @@ def check_paths(
             message = f"the folder holds no file: {shown}"
         else:
             message = f"file not found: {shown}"
-        if missing.file_type == "readme" and not _declares_a_readme(manifest, missing.pipeline_id):
+        if missing.file_type == "readme" and not _declares_a_readme(toml_file):
             message += " (the default: [project] readme names no other)"
         if field == "path" and missing.file_type in _FILE_TYPE_FIELDS and _kept(manifest, missing):
             # A costly output: the store may have it (docs_src/design/keep.md)
@@ -634,13 +634,15 @@ def _from_its_folder(path, folder) -> str:
         return str(path)
 
 
-def _declares_a_readme(manifest: dict, pipeline_id: str) -> bool:
-    """Whether a pipeline's manifest says ``[project] readme`` itself: ``README.md`` is looked for where it does not."""
+def _declares_a_readme(toml_file) -> bool:
+    """Whether a manifest says ``[project] readme`` itself: ``README.md`` is looked for where it does not."""
+    from chartbook.manifest import _parse_toml_file
+
     try:
-        project = get_pipeline_manifest(manifest, pipeline_id).get("project")
-    except (KeyError, ValueError):
-        project = manifest.get("project")
-    declared = project.get("_declared_readme", project.get("readme")) if isinstance(project, dict) else None
+        project = _parse_toml_file(Path(toml_file)).get("project")
+    except (OSError, ValueError):
+        return True  # said of the file by what reads it
+    declared = project.get("readme") if isinstance(project, dict) else None
     return isinstance(declared, str) and bool(declared.strip())
 
 
