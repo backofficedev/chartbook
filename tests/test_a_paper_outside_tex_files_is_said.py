@@ -353,3 +353,35 @@ def test_a_number_that_is_old_in_the_file_made_of_the_sections_fails_as_any_numb
     assert checked.exit_code == 1 and "reports/sections/intro/a.tex:1: 1 \\cbcheck citation here is not checked" in checked.output, checked.output
     _assemble(assembled)
     assert _run("run", "--check").exit_code == 0
+
+
+def test_a_misspelled_input_is_the_one_thing_said(assembled):
+    """What the paper reads is not known whole: to put the section in tex_files is not what is to be done, but to correct the name."""
+    _assemble(assembled)
+    _put(assembled / "paper.tex", "\\input{_output/sections_01}\n", "\\input{_output/sections_01}\n\\input{reports/tlak}\n")
+    _write(assembled / "reports/talk.tex", "Peak \\cbcheck{0.00\\%}{claim/peak\\#peak}.\n")
+    _commit(assembled)
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and "paper.tex:4: \\input{reports/tlak} names reports/tlak.tex, which is not in the project" in checked.output, checked.output
+    assert "tex_files" not in checked.output and "1 problem in paper.tex." in checked.output, checked.output
+
+
+def test_a_citation_checked_in_one_pipeline_is_not_checked_in_another(tmp_path, monkeypatch):
+    """``claim/peak#peak`` is each pipeline's own claim: that one's paper has it says nothing of the other's, in one check of both."""
+    from chartbook import check
+    from chartbook.manifest import load_manifest
+
+    root = tmp_path.resolve()
+    monkeypatch.setenv("CHARTBOOK_STORE", str(root / "store"))
+    pipelines = {}
+    for name, value, listed in (("one", "4.31", 'tex_files = ["paper.tex"]\n'), ("two", "7.77", "")):
+        base = root / name
+        _write(base / "chartbook.toml", MANIFEST.split("[files.paper]")[0].replace("acme/outlook", f"acme/{name}") + listed + "\n"
+               f'[claims.peak]\nname = "Peak"\nbody = "At [{value}%](#peak)."\n[claims.peak.data]\npeak = {{ value = {value}, unit = "pct" }}\n')
+        _write(base / "paper.tex", "At \\cbcheck{4.31\\%}{claim/peak\\#peak}.\n")
+        _git(base, "init", "-q")
+        _commit(base)
+        pipelines[f"acme/{name}"] = {**load_manifest(base), "pipeline_base_dir": str(base)}
+    for order in (pipelines, dict(reversed(pipelines.items()))):
+        problems = check.check_claims({"project": {"type": "catalog", "id": "acme/both"}, "pipelines": order}, root)
+        assert [(one.file, one.fault) for one in problems] == [(root / "two" / "paper.tex", "unlisted")], problems
