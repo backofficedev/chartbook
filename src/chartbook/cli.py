@@ -2851,14 +2851,14 @@ def _table_in(folder, entry: dict) -> "dict | None":
 
 
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
-    """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table. None where that file is not there or cannot be read."""
+    """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table, the links of its sources (a series code is in one). None where that file is not there or cannot be read."""
 
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
     with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
         site = jsonfile.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
-        words = ("docs_text", "body", "search_text", "pages")
+        words = ("docs_text", "body", "search_text", "pages", "table", "values", "sources", "providers", "provider_links", "maintainer", "contributors")
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
     return None
 

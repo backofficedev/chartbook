@@ -92,7 +92,7 @@ export function SearchPage() {
     <>
       <PageHeader
         title="Search"
-        description="Every asset and pipeline, by name, description, tag, ID, a dataset's columns, or the words of its write-up."
+        description="Every asset and pipeline, by name, description, tag, ID, source, maintainer, a dataset's columns, or the words of its write-up."
       />
 
       <div className="mb-6 flex flex-col gap-4">

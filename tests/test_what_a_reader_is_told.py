@@ -170,7 +170,7 @@ def told(tmp_path_factory):
     """The records of the catalog's index by ID, each pipeline's commits, and what the audit says rests on a claim."""
     from chartbook.index import build_index
     from chartbook.manifest import load_manifest
-    from tests.fixtures import kept_out_of_home
+    from tests.fixtures import kept_out_of_home, site_look
 
     root = tmp_path_factory.mktemp("told").resolve()
     with kept_out_of_home(root / "home"):
@@ -183,6 +183,14 @@ def told(tmp_path_factory):
             (where, typed): [one["id"] for one in json.loads(cli("search", typed, "--json", folder=folder).stdout)["result"]["results"]]
             for typed, _ in SEARCHES for where, folder in (("the catalog", root), ("the project", root / "rates"), ("another project", root / "model"))
         }
+        # And with the catalog's site built, whose files the command reads its words from then
+        for writer in ("react", "mkdocs"):
+            with site_look(writer=writer):
+                assert cli("catalog", "build", "-f", folder=root).exit_code == 0
+            searches |= {
+                (f"a built {writer} catalog", typed): [one["id"] for one in json.loads(cli("search", typed, "--json", folder=root).stdout)["result"]["results"]]
+                for typed, _ in SEARCHES
+            }
         records = index["records"]
         yield {"facts": _facts(root, records), "own": own, "searches": searches, "index": index, "records": {r["id"]: r for r in records}, "commits": commits, "impact": json.loads(cited.stdout)["result"]["assets"]}
 
@@ -323,7 +331,7 @@ class TestSearchByTheWordsAReaderHas:
     """Of the words on an asset's page, its maintainer, its source, its series code and a table's rows were found by no search."""
 
     @pytest.mark.parametrize(("typed", "found"), SEARCHES)
-    @pytest.mark.parametrize("where", ["the catalog", "the project", "another project"])
+    @pytest.mark.parametrize("where", ["the catalog", "the project", "another project", "a built react catalog", "a built mkdocs catalog"])
     def test_the_command_finds_it(self, told, typed, found, where):
         assert found in told["searches"][where, typed]
 
