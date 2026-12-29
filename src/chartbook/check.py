@@ -3474,6 +3474,11 @@ def check_claims(
                 reading.cited.append((source_file, table, field, link, str(qref), cv.value, cv.unit))
             shown = crosslinks.text_of(link)
             match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False)
+            other = units_mod.other_unit_after(cv.value, shown, text, link.end, stored_unit=cv.unit, query=link.query)
+            if other is not None:
+                as_asked = f"[{other.number}]({link.raw_href.partition('?')[0]}?as={other.as_unit})" if other.number is not None else None
+                # No number to write in its place alone: it would still be read in the unit after it
+                match = units_mod.MatchResult(ok=False, message=other.message(as_asked), fault="unit")
             if not match.ok:
                 # What to write in its place, in the label's own marks: **4.37%** for a written **4.26%**
                 expected, found = match.expected_written, link.label.find(shown)
@@ -3747,6 +3752,27 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
     return [p for p in found if isinstance(p, WrongNumber)]
 
 
+def check_built_since_pins(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
+    """Whether the numbers of the claims and tables were made with what ``chartbook.lock`` pins now.
+
+    Pins that moved and no build since: the numbers in git match the text,
+    and are those of the data before.
+    """
+    from chartbook import audit, lock
+    from chartbook.run import in_its_folder
+
+    base = Path(base_dir).resolve()
+    if manifest["project"]["type"] != "pipeline":
+        return []
+    older = audit.made_before_the_pins(manifest, base)
+    if not older:
+        return []
+    return [Problem(
+        base / lock.LOCK_FILE, "lock.inputs", "",
+        f"{audit.made_before_said(older)} To build with the pins as they are now:\n  chartbook run{in_its_folder(base)}",
+    )]
+
+
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
     from chartbook import audit as audit_mod
@@ -3864,6 +3890,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_series_bounds(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_crosslinks(manifest, base_dir),
         *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
+        *check_built_since_pins(manifest, base_dir),
         *check_reviews_and_verifiers(manifest, base_dir),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),

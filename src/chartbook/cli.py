@@ -4218,10 +4218,13 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         news, wrong = [], []  # a line or two for each asset there is more to say of; what is wrong with one is said before what is new
         for event in assets:
             name = _in_its_pipeline(event.asset)
-            if event.status == "moved":
+            units_said = getattr(report, "units_said", {}).get(event.asset)
+            if event.status == "kept" and units_said:
+                news.append(f"  {name}: {units_said}")  # the same file, whose numbers now mean something else
+            elif event.status == "moved":
                 rows_said = getattr(report, "rows_said", {}).get(event.asset)
                 files_said = getattr(report, "files_said", {}).get(event.asset)
-                told = [one for one in (rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
+                told = [one for one in (units_said, rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
                 news.append(f"  {name}: " + "\n    ".join(told))
             elif event.status == "redrawn":
                 news.append(f"  {name}: {event.detail}")
@@ -10570,14 +10573,16 @@ def claims_unlinked(paths, every, project_dir):
         return
     for one in report.numbers:
         said = " ".join(one.typed.split())  # its unit may be on the next line
-        if one.beside is not None:
-            cited = one.beside
+        alike = [] if one.beside is None else [(one.beside, one.matches), *one.also]
+        for number, (cited, matches) in enumerate(alike[:3]):
             stored = f"{units.as_stored(cited.stored_value)} {cited.stored_unit or ''}".strip()
-            said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
+            said += f"{'; ' if number else ': '}{'matches' if matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
             if cited.line is not None:
                 linked = "" if cited.file == one.file else f" of {shown_file(cited.file, here)}"
                 scale = f" with ?scale={cited.query['scale']}" if cited.query and "scale" in cited.query else ""
                 said += f" (linked on line {cited.line}{linked}{scale})"
+        if alike[3:]:
+            said += f"; and {len(alike) - 3} more written the same"
         click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))
     beside = [one for one in report.numbers if one.beside is not None]
     read = f"({_counted(len(report.files), 'file')} read, {_counted(report.cited, 'cited number')})"

@@ -107,6 +107,8 @@ Audit of backofficedev/us_rates_outlook: FAILED (10 claims, 3 tables, 54 \cbchec
   ✗ notes/yield_outlook.md:8: [5.46 bps](cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse): Value mismatch: prose wrote '5.46 bps', expected 5.47 bps.
 ```
 
+Numbers that agree with the text may still be old. Move the pins with `chartbook lock inputs --update` and do not build, and the claims have the numbers of the data before. The audit fails then, marks each such claim and table `made before the pins moved`, and prints `chartbook run`, which makes them again. It knows this from your last build on this computer, so a fresh clone, or a CI job that does not build, cannot tell.
+
 After the wrong numbers come the reviews, where there are two kinds to tell apart: those that are out of date because what they reviewed changed, which someone has to look at again, and those that only have to be recorded again after an upgrade, with the lines that do it, one under the other, to paste ({doc}`../upgrading-to-0.9.0`). A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins, and not under each claim.
 
 With a policy, a claim or table that a rule finds wanting is marked `✗`, and the findings are listed last. A finding about another pipeline's asset ends with the line that reviews it here. Findings that the reviews listed above meet once they are recorded again are counted, with the rule once. `chartbook run --check` says the same in its own form, a line for each problem, and one line for a rule that fails several assets alike.

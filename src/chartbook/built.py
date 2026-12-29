@@ -58,7 +58,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Iterable, Optional, Union
+from typing import Any, Iterable, Optional, Union
 
 from chartbook import jsonfile
 
@@ -139,6 +139,8 @@ class Building:
             that is the same afterwards was not written by this build.
         absent: Of *inherited*, those not on disk when a build that reads
             no link began (:func:`stopped`).
+        pins: What each pin of ``chartbook.lock`` held when the build
+            began (:func:`_pins_of`), for :func:`older_than_the_pins`.
     """
 
     directory: Path
@@ -155,6 +157,7 @@ class Building:
     outputs_before: dict = field(default_factory=dict)
     at_start: dict = field(default_factory=dict)
     absent: tuple = ()
+    pins: dict = field(default_factory=dict)
 
 
 def folder() -> Path:
@@ -328,6 +331,62 @@ def _lock_inputs_digest(path: Path, companions: bool = True, lists: bool = False
         allow_nan=True,
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _pins_of(directory: Path, locked: Any = None) -> dict:
+    """What each pin of a folder's ``chartbook.lock`` holds, by the asset's ID: a hash that differs where a build would read other values.
+
+    Of a dataframe that is its rows, where they are hashed, and of a claim
+    or a table its data: a file written again with the same rows, or a
+    sentence worded otherwise, gives a build nothing new.
+
+    :param locked: The lockfile, where it has been read already.
+    """
+    from chartbook import lock
+
+    if locked is None:
+        try:
+            locked = lock.read_lock(directory)
+        except (lock.LockError, OSError, ValueError):
+            return {}
+    held = {}
+    for name, record in locked.assets.items() if locked is not None else ():
+        data = next((
+            one.get("content_hash") for one in record.get("files") or ()
+            if isinstance(one, dict) and record.get("kind") in ("Claim", "Table") and str(one.get("path")).startswith("data.")
+        ), None)
+        rows = record.get("rows")
+        if isinstance(rows, dict) and rows:
+            data = "rows:" + hashlib.sha256(json.dumps(rows, sort_keys=True, allow_nan=True).encode("utf-8")).hexdigest()
+        if data or record.get("content_hash"):
+            held[name] = data or record["content_hash"]
+    return held
+
+
+def older_than_the_pins(directory: Union[str, Path], files: Iterable[Union[str, Path]], locked: Any = None) -> set:
+    """The pins that hold other values now than when the build began that left *files*, by the IDs of their assets; none where that is not so, or cannot be told.
+
+    ``chartbook lock inputs --update`` moves the pins, and the numbers
+    written from the ones before stay on disk until the next build: they
+    match what the text says, and are not the numbers of what is pinned.
+
+    :param files: The data files of the project's claims and tables. Where one
+        is not as the last build here left it, another build wrote it, a
+        colleague's whose commit was pulled say, and nothing is known of
+        what that one read.
+    :param locked: The lockfile, where it has been read already.
+    """
+    directory = Path(os.path.abspath(directory))
+    note = read(directory)
+    if note is None or note.get("state") != "built" or note.get("links") or not isinstance(note.get("pins"), dict):
+        return set()
+    now = _pins_of(directory, locked)
+    moved = {name for name, was in note["pins"].items() if name in now and now[name] != was}
+    left = note.get("outputs") if isinstance(note.get("outputs"), dict) else {}
+    # Which computer this is, the system may have to be asked: only where there is something to say
+    if moved and note.get("machine") == _machine() and all(_is_as_left(Path(file), left.get(_within(directory, Path(file)))) for file in files):
+        return moved
+    return set()
 
 
 def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> Optional[dict]:
@@ -851,6 +910,7 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
             for name, path in built_files(directory).items():
                 with contextlib.suppress(OSError):
                     building.at_start[name] = _identity(path)
+    building.pins = _pins_of(directory)
     from chartbook.lock import LOCK_FILE
 
     for name, path in sorted(source.items()):
@@ -918,7 +978,7 @@ def _note(building: Building, state: str, linked_outputs: Optional[dict] = None,
     return {
         "schema": SCHEMA, "state": state, "token": building.token, "folder": str(building.directory),
         "pipeline": building.pipeline, "machine": _machine(), "began_at": building.began_at,
-        "hashed_at": building.hashed_at, "source": building.source,
+        "hashed_at": building.hashed_at, "source": building.source, "pins": building.pins,
         **({"links": list(building.links)} if building.links else {}),
         **({"linked_outputs": marked} if marked else {}), **more,
     }
@@ -1043,6 +1103,26 @@ def _is_nobodys(name: str) -> bool:
     return ".venv" in parts or "__pycache__" in parts or parts[-1] == ".DS_Store"
 
 
+def _is_as_left(path: Path, before: object) -> bool:
+    """Whether a built file is still the one a build left, by what its note says of it.
+
+    A file git tracks has its hash in the note. That hash is what says it
+    is the build's: a checkout writes it again at another time with the
+    same bytes, and a rewrite in the same second keeps the time and may
+    keep the size. One git does not track has its size and its time, and
+    no more.
+    """
+    if not isinstance(before, dict):
+        return False
+    try:
+        stat = path.stat()
+        if isinstance(before.get("hash"), str):
+            return before.get("size") == stat.st_size and _hash(path) == before["hash"]
+        return before.get("size") == stat.st_size and before.get("time") == int(stat.st_mtime)
+    except OSError:
+        return False
+
+
 def _differences(directory: Path, note: dict) -> tuple[list, list]:
     """What differs from a finished note: the source files, and the built files, each as it is said."""
     from chartbook.lock import LOCK_FILE
@@ -1089,19 +1169,7 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
         if not isinstance(before, dict):
             of_outputs.append(f"{name} (new)")
             continue
-        try:
-            stat = built[name].stat()
-            # A file git tracks has its hash in the note. That hash is what says it is the
-            # build's: a checkout writes it again at another time with the same bytes, and a
-            # rewrite in the same second keeps the time and may keep the size. One git does
-            # not track has its size and its time, and no more.
-            if isinstance(before.get("hash"), str):
-                same = before.get("size") == stat.st_size and _hash(built[name]) == before["hash"]
-            else:
-                same = before.get("size") == stat.st_size and before.get("time") == int(stat.st_mtime)
-        except OSError:
-            same = False
-        if not same:
+        if not _is_as_left(built[name], before):
             of_outputs.append(name)
     of_outputs += [f"{name} (gone)" for name in sorted(left) if name not in built]
     return of_source, of_outputs

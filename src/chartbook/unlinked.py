@@ -13,7 +13,10 @@ with a unit, with decimals or with grouped thousands, and is in no link,
 no code and no mathematics. Each is set beside the citations of its file
 (of the whole paper, for LaTeX) that have its unit:
 
-- one that writes the same number, to the same places;
+- one that writes the same number, to the same places. Where the paper
+  writes two values so, growth of 2.1% and a forecast of 2.1%, which of them
+  the number is a copy of cannot be told: each is named, one that the number
+  differs from now first, then the nearest in the text;
 - else one whose stored value it is within :data:`CLOSE` of. A number with
   no unit says less about what it is, and must have as many decimals as
   the citation too. A cell of a table is never near: a column sets like
@@ -113,6 +116,8 @@ class Unlinked:
     beside: Optional[Cited] = None
     #: Whether it is right for the value stored for that citation, as a link would be
     matches: bool = False
+    #: The citations of other values that are written as the number is, each with whether the number is right for it
+    also: tuple = ()
 
 
 @dataclass
@@ -200,6 +205,13 @@ def _rank(number: Typed, in_table: bool, cited: Cited) -> Optional[tuple]:
     if not same and (in_table or gap > CLOSE * abs(stored) or (number.unit is None and not same_places)):
         return None
     return not same, gap, not same_places
+
+
+def _right_for(cited: Cited, typed: str, latex: bool) -> bool:
+    """Whether *typed* is right for the value stored for *cited*, as a link to it would be."""
+    return units.check_prose_match(
+        cited.stored_value, " ".join(typed.split()), stored_unit=cited.stored_unit, query=cited.query or None, latex=latex
+    ).ok
 
 
 def _placed(file: Path, table: str, field: str, text: str, number: Typed) -> tuple:
@@ -314,11 +326,16 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
             if not ranked and not every:
                 continue
             typed = text[number.start:number.end]
-            cited = pool[min(ranked)[-1]] if ranked else None
-            matches = cited is not None and units.check_prose_match(
-                cited.stored_value, " ".join(typed.split()), stored_unit=cited.stored_unit, query=cited.query or None, latex=latex
-            ).ok
-            report.numbers.append(Unlinked(file, table, field, *_placed(file, table, field, text, number), typed, cited, matches))
+            line, text_line, position = _placed(file, table, field, text, number)
+            on = line or text_line
+            # Those written as it is say of which value it may be a copy; what is stored for them now, after a refresh, does not
+            alike = sorted((other, abs((pool[at].line or on) - on), at) for not_same, _, _, other, at in ranked if not not_same)
+            named: dict = {}
+            for *_, at in alike or ranked and [min(ranked)]:
+                named.setdefault(pool[at].ref, pool[at])
+            beside_it = sorted(((one, _right_for(one, typed, latex)) for one in named.values()), key=lambda one: one[1])
+            cited, matches = beside_it[0] if beside_it else (None, False)
+            report.numbers.append(Unlinked(file, table, field, line, text_line, position, typed, cited, matches, tuple(beside_it[1:])))
     report.numbers.sort(key=lambda one: (report.files.index(one.file), one.line or 0, one.position or 0))
     report.cited = sum(counted.values())
     without = [

@@ -108,7 +108,19 @@ A refresh of the data can move dozens of numbers at once. `chartbook run --check
 3. Look for the copies you typed without a link, in a title or a caption, which no check reads: `chartbook claims unlinked`, below.
 4. Run `chartbook run --check` again.
 
-`expected` is null where no number would be right: a unit that cannot be converted, a key that is not there. `fault` says which, and the message says what to do. `chartbook claims check-tex --json` and `chartbook audit --json` give the same fields.
+`expected` is null where no number would be right by itself: a unit that cannot be converted, a key that is not there, or another unit typed after the number. `fault` says which, and the message says what to do. `chartbook claims check-tex --json` and `chartbook audit --json` give the same fields.
+
+### The unit after a number
+
+A unit may stand in the link or right after it, and is checked in both places: `[341.2 bps](#hy)`, `[341.2](#hy) basis points`. When a provider goes from percent to basis points, the words after the link are wrong and the number may be right. The check says so, with the two ways to put it right:
+
+```text
+notes/outlook.md:12: [341.2](cb:claim/credit#hy): the text after the number says percent, and the stored value is 341.2 bps. Write basis points after it, or [3.412](cb:claim/credit#hy?as=pct).
+```
+
+So it does for `\cbcheck{341.2}{claim/credit\#hy}\%` and for `\cbval{claim/credit}{hy}\%`, which prints the stored number as it is. `chartbook lock inputs --update` says it first, where the column is another pipeline's: `the unit of 'hy' was pct and is bps`.
+
+A fall is stored with its minus, so `fell [0.3%](#change)` does not match a stored `-0.3`. Have your script write the size of the fall under a key of its own, `decline = { value = 0.3, unit = "pct" }`, and link that.
 
 ### Numbers you typed without a link
 
@@ -126,7 +138,7 @@ paper/main.tex:63: 92 basis points: differs from claim/curve_slope#slope, now 94
 Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.
 ```
 
-After a refresh, read the lines that say `differs from` first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is: only you can tell the two apart, so this is a report, it exits 0, and no other command repeats it.
+After a refresh, read the lines that say `differs from` first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is: only you can tell the two apart, so this is a report, it exits 0, and no other command repeats it. A number written as two citations are, 2.1% for growth and for a forecast, may be a copy of either: the line names both, the one it differs from first.
 
 A number is listed when it is written as a citation in the same file is (anywhere in the paper, for LaTeX), or has the same unit and is within 5% of the stored value. Run it before you correct the linked numbers as well: a copy is then still written as its citation is, and is listed however far the value has moved. After the correction, a copy more than 5% away is only in `chartbook claims unlinked --all`, which lists every number typed with a unit or decimals and no link. Name files to read only those: `chartbook claims unlinked paper/main.tex`.
 
@@ -194,6 +206,8 @@ To move the pins to what is newest:
   chartbook lock inputs --update
 ```
 
+Where claims of your own rest on that pipeline, type `chartbook run` next. Until then their numbers are the ones made before the pins moved, and `chartbook run --check` and `chartbook audit` fail on the computer you build on, and say so.
+
 Only the store is asked, never the network. A commit pushed upstream that is in no store of yours is not known of until you type `chartbook lock inputs --update`. A snapshot whose commit its owner has not pushed cannot be moved to yet, and the update says so. A dependency with a `rev` that is a tag or a commit is told nothing, since that version was chosen.
 
 A number of that pipeline is linked with `cb:`, the pipeline's name and the claim, in a note, a notebook's Markdown and a claim's body alike:
@@ -216,7 +230,7 @@ Add `paper/chartbook-values.tex` to `.gitignore`. The build writes it, and `char
 
 In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 
-- `\cbval{us_treasury_curve:claim/curve_at_end}{ten_year}` — inserts the stored value as it is, not rounded and with no unit (`4.2568`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`. Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
+- `\cbval{us_treasury_curve:claim/curve_at_end}{ten_year}` — inserts the stored value as it is, not rounded and with no unit (`4.2568`); only the noise of binary arithmetic is left out (`310.4` for `310.40000000000003`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`. Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
 - `\cbtable{rmse_by_horizon}` — inputs the generated `.tex` table.
 - `\cbchart{rmse_by_horizon}` — inserts the figure's PDF/PNG.
 - `\cbcheck{3.47\%}{us_treasury_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source (and links to the catalog when `--catalog-url` is set).
@@ -248,7 +262,7 @@ To build:
 
 To keep an old draft out of the check, do not track it in git, or take the macros out of it. A macro in a comment or in a `\newcommand` is no use of it, and the file `chartbook export tex` writes is passed over. A project that is not in git is checked as far as `tex_files` reaches, as before.
 
-The check also fails where `paper/chartbook-values.tex` is older than the values it holds: run the build again.
+Where `paper/chartbook-values.tex` is older than the values it holds, the paper would print the old ones. `chartbook claims check-tex` and `chartbook audit` fail, and `chartbook run --check` warns: run the build again.
 
 If a number in `paper/main.tex` drifts from its source, the check fails with the exact line and expected value:
 

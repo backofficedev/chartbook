@@ -565,6 +565,8 @@ class ClaimAuditReport:
     tex_checks_total: int = 0
     tex_errors: list[str] = field(default_factory=list)
     lock_errors: list[str] = field(default_factory=list)
+    #: Whether its numbers were written before the pins moved (:func:`made_before_the_pins`)
+    made_before_pins: bool = False
     own_reviews: Optional[AssetReviewSummary] = None
     cone_assets: list[AssetReviewSummary] = field(default_factory=list)
     open_holes: list[str] = field(default_factory=list)
@@ -590,6 +592,7 @@ class ClaimAuditReport:
             and not self.unresolved_upstream
             and not self.tex_errors
             and not self.lock_errors
+            and not self.made_before_pins
             and not any(v.status in ("failed", "static_error") for v in self.verifiers)
             and not any(li.expired for li in self.license_issues)
         )
@@ -609,7 +612,7 @@ class ClaimAuditReport:
             "inline_errors": list(self.inline_errors),
             "tex_checks_total": self.tex_checks_total,
             "tex_errors": list(self.tex_errors),
-            "lock_errors": list(self.lock_errors),
+            "lock_errors": [*self.lock_errors, *(["its numbers were made before the pins moved, and it was not built since"] if self.made_before_pins else [])],
             "own_reviews": self.own_reviews.to_dict() if self.own_reviews else None,
             "cone_assets": [c.to_dict() for c in self.cone_assets],
             "open_holes": list(self.open_holes),
@@ -684,6 +687,8 @@ class AuditReport:
     not_as_stored: list[str] = field(default_factory=list)
     #: Whether there is no chartbook.lock while the manifest declares dependencies, and how many it declares
     no_lockfile: int = 0
+    #: Which numbers were written before the pins moved (:func:`made_before_said`); each such claim is marked
+    made_before_pins: str = ""
     #: Where git ignores the lockfile that is not there, why nobody is told to commit it (:func:`chartbook.lock.kept_here_only`)
     pins_kept_here_only: str = ""
     #: The dependencies that nothing pins yet, by their ID: what is said of their assets follows from that
@@ -900,6 +905,48 @@ def _extract_parents(
                     seen.add(ref_id)
                     parents.append(ref_id)
     return parents
+
+
+def made_before_the_pins(
+    manifest: Mapping[str, Any], base: Path, records: Optional[Iterable[Any]] = None, locked: Any = None,
+) -> dict[str, list[str]]:
+    """The claims and tables of a pipeline whose numbers were written before its pins moved, each with the pins under it that have moved since, all by ID.
+
+    After ``chartbook lock inputs --update`` and no build, the numbers in
+    git and in the text are still those of the data before, and match each
+    other. What rests on none of the pins that moved is not named; one with
+    no ``depends_on``, or that rests on something with none, may.
+    """
+    from chartbook import built
+
+    root = str((manifest.get("project") or {}).get("id") or "")
+    files: dict[str, Path] = {}
+    for section in ("claims", "tables"):
+        for name, entry in (manifest.get(section) or {}).items():
+            declared = isinstance(entry, dict) and (entry.get("data_path") or (entry.get("path") if section == "tables" else None))
+            if isinstance(declared, str) and declared.strip():
+                files[str(AssetRef(kind=section[:-1], name=name).in_pipeline(root))] = Path(os.path.normpath(base / declared))
+    moved = built.older_than_the_pins(base, files.values(), locked) if files and manifest.get("dependencies") else set()
+    if not moved:
+        return {}
+    by_id = {r["id"]: r for r in (index.build_index(manifest).get("records", []) if records is None else records) if isinstance(r, dict) and isinstance(r.get("id"), str)}
+    parents = {aid: _extract_parents(aid, by_id, {}) for aid in by_id}
+    older = {}
+    for aid in sorted(files):
+        above = _compute_ancestors(aid, parents)
+        says_nothing = any(not parents[one] for one in (aid, *above) if one in by_id and one.rpartition(":")[0] == root)
+        if above & moved or says_nothing:
+            older[aid] = sorted(above & moved or moved)
+    return older
+
+
+def made_before_said(older: Mapping[str, Sequence[str]], *, name_them: bool = True) -> str:
+    """What to say of numbers that were written before the pins moved (:func:`made_before_the_pins`), in a sentence."""
+    kinds = {_shown(aid).rpartition(":")[2].partition("/")[0] for aid in older}
+    what = _say.count(len(older), kinds.pop()) if len(kinds) == 1 else f"{len(older):,} claims and tables"
+    moved = sorted({_shown(aid) for under in older.values() for aid in under})
+    named = f": {_say.a_few([_shown(aid).rpartition(':')[2] for aid in older], 6)}" if name_them else ""
+    return f"the pins moved after the last build here ({_say.a_few(moved, 3)}), and the numbers of {what} are still the ones made before that{named}."
 
 
 def _shown(asset_id: str) -> str:
@@ -1704,6 +1751,7 @@ def _audit(
     lock_errors_global: list[str] = []
     #: For the text: whether there is no lockfile, and the dependencies nothing pins yet
     no_lockfile, not_pinned = 0, frozenset()
+    locked: Any = None
 
     if is_pipeline:
         pinned_recs, prov_map, co_deps = _load_pinned_claim_records(base, manifest, store=store, commits=pinned_commits)
@@ -1894,6 +1942,7 @@ def _audit(
         for review in adopted:
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
+    older = made_before_the_pins(manifest, base, all_records, locked) if is_pipeline else {}
     claim_reports: list[ClaimAuditReport] = []
     audited_ids: set[str] = set()
     for cid in target_ids:
@@ -2019,6 +2068,7 @@ def _audit(
                 tex_checks_total=c_tex_total,
                 tex_errors=c_tex_errs,
                 lock_errors=list(lock_errors_global),
+                made_before_pins=cid in older,
                 # Where the review files could not be read, nothing is said of its reviews: `not reviewed` would be a guess
                 own_reviews=None if any(whole for whole, _ in review_problems) else own_summary,
                 cone_assets=cone_summaries,
@@ -2269,6 +2319,7 @@ def _audit(
         reviewed_besides=besides,
         not_as_stored=sorted(dict.fromkeys(not_as_stored), key=order_of.__getitem__) if target is None else [],
         no_lockfile=no_lockfile,
+        made_before_pins=made_before_said(those, name_them=False) if (those := {c.claim_id: older[c.claim_id] for c in claim_reports if c.made_before_pins}) else "",
         pins_kept_here_only=lock.kept_here_only(base) if no_lockfile else "",
         not_pinned=not_pinned,
         reviews_not_read=next((said for whole, said in review_problems if whole), ""),
@@ -3117,6 +3168,8 @@ def _checks_said(c, not_pinned: Collection[str] = (), below: Collection[str] = (
     if c.ok:
         return ["numbers match" if c.to_dict()["kind"] in ("claim", "table") else "checks pass"]
     said = ["nothing is pinned" if no_lockfile else "the pins do not hold"] if c.lock_errors else []
+    if c.made_before_pins:
+        said.append("made before the pins moved")
     wrong = len({one for one in (*c.inline_errors, *c.tex_errors) if one in below})
     if wrong:
         # Which, and what to write, is with every other below
@@ -3201,6 +3254,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         elif pins:
             lines += [("The pins that do not hold:", 0), *((line, 4) for line in _say.first(f"  ✗ {said}" for said in pins))]
             lines += [("To see what to do about them:", 0), (f"  chartbook lock inputs --check{there}", None)]
+        if report.made_before_pins:
+            lines += [(f"{report.made_before_pins[:1].upper()}{report.made_before_pins[1:]}", 0), ("To build with the pins as they are now:", 0), (f"  chartbook run{there}", None)]
         shown = [(_shown(c.claim_id).removeprefix(f"{root}:"), c) for c in report.claims]
         widest = max(len(name) for name, _ in shown)
         for name, c in shown:

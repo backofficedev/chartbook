@@ -90,7 +90,7 @@ chartbook lock                # Manage chartbook.lock (inputs + outputs)
 chartbook lock --check        # Write nothing; exit 1 unless every input lock is met and every built output matches; an output not built or not locked yet is said, and is no failure (--strict-dates, --strict-bytes)
 chartbook lock inputs         # Freeze what [dependencies] have: each one's newest snapshot, into chartbook.lock `inputs`
 chartbook lock inputs --check # Write nothing; exit 1 unless every input lock is met: in the store, or a build of your own of the pinned commit holds the same rows up to the pin's last date
-chartbook lock inputs --update [dep...]    # Move input locks forward to each dependency's newest snapshot; says of each dataframe whether it gained rows or its earlier rows changed
+chartbook lock inputs --update [dep...]    # Move input locks forward to each dependency's newest snapshot; says of each dataframe whether it gained rows, its earlier rows changed, or a column changed unit
 chartbook lock outputs        # Record this pipeline's own dataframe hashes in chartbook.lock `outputs`; another kind only with `lock_output = true` in its entry (no store needed; --update/-y, --clear, --as-is, --check, --strict-dates, --strict-bytes)
 chartbook lock outputs --update  # Update changed output hashes without prompting
 chartbook lock outputs --clear   # Remove the `outputs` half of chartbook.lock (or the entries named) without touching `inputs`
@@ -134,6 +134,9 @@ chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX c
 # none (no cb:, no #), or a number linked to a whole claim ([4.26%](cb:claim/NAME), no #KEY), fails `run --check` and `audit`.
 # So does a page that cannot be read: a notebook cut short, or a note that is no UTF-8 text.
 # <a href="cb:claim/NAME#KEY">4.26%</a> is checked as the Markdown link is.
+# A unit typed right after the number is held to the stored one: `[341.2](#hy) percent`, `\cbcheck{341.2}{...}\%` and `\cbval{...}{hy}\%` fail for a
+# stored 341.2 bps. Change the words, or ask for the unit: `[3.41](#hy?as=pct) percent`
+# After `chartbook lock inputs --update` type `chartbook run`: until then `run --check` and `audit` fail, since the numbers are of the pins before
 chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
                                              # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)

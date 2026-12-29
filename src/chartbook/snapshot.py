@@ -9179,6 +9179,38 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
     return _with_tags_as_written(records, generator.get("version") if isinstance(generator, dict) else None, taken, store), ""
 
 
+def units_changed(before: Snapshot, after: Snapshot, store: Store) -> dict:
+    """The columns whose declared unit is another in a later snapshot, in a few words, by the dataframe's ID in its pipeline: ``the unit of 'hy' was pct and is bps``.
+
+    The rows do not say it: the same numbers under another unit are the
+    same file. Of a column both snapshots have, and declare; nothing
+    where either's index cannot be read.
+    """
+    from chartbook.identity import plain_line
+
+    if isinstance(before.index, dict) and isinstance(after.index, dict) and before.index.get("content_hash") == after.index.get("content_hash"):
+        return {}
+    units = []
+    for taken in (before, after):
+        found = {}
+        for record in stored_index(taken, store)[0]:
+            if isinstance(record, dict) and record.get("kind") == "Series" and all(isinstance(record.get(key), str) for key in ("dataframe", "column")):
+                found[record["dataframe"], record["column"]] = record.get("unit") if isinstance(record.get("unit"), str) else None
+        units.append(found)
+    was, now = units
+    changed: dict = {}
+    for (dataframe, column), unit in sorted(now.items()):
+        old = was.get((dataframe, column), unit)
+        if old != unit:
+            is_now = f"is {plain_line(unit, 40)}" if unit else "is not given"
+            changed.setdefault(dataframe, []).append(f"{plain_line(column, 60)!r} {'was ' + plain_line(old, 40) if old else 'had none'} and {is_now}")
+    return {
+        dataframe: f"the unit of {columns[0]}" if len(columns) == 1
+        else f"units changed: {'; '.join(columns[:5])}" + (f"; and {len(columns) - 5} more" if len(columns) > 5 else "")
+        for dataframe, columns in changed.items()
+    }
+
+
 #: The tags each manifest file of a snapshot gives its assets, and the files it includes, by the file's hash: the same
 #: file is in snapshot after snapshot, and a store may be a synced folder, where each file read is slow
 _MANIFEST_TAGS: dict[str, tuple] = {}

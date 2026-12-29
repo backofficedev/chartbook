@@ -186,13 +186,16 @@ class Results:
 
     def unlinked(self, report) -> None:
         """``claims unlinked``: each number typed without a link, with the citation it sits beside."""
+        def beside(cited, matches) -> dict:
+            return {
+                "ref": cited.ref, "cited": cited.written, "file": Path(cited.file), "line": cited.line,
+                "stored_value": cited.stored_value, "stored_unit": cited.stored_unit, "matches": matches,
+            }
+
         self.give(
             unlinked=[{
                 "file": Path(one.file), "line": one.line, "position": one.position, "section": one.table, "typed": one.typed,
-                "beside": None if one.beside is None else {
-                    "ref": one.beside.ref, "cited": one.beside.written, "file": Path(one.beside.file), "line": one.beside.line,
-                    "stored_value": one.beside.stored_value, "stored_unit": one.beside.stored_unit, "matches": one.matches,
-                },
+                "beside": None if one.beside is None else beside(one.beside, one.matches), "also_beside": [beside(*other) for other in one.also],
             } for one in report.numbers],
             read_files=[Path(one) for one in report.files], cited_count=report.cited,
         )
@@ -504,6 +507,7 @@ def pins(report, listing) -> dict:
         "events": [{
             "dependency": one.dependency, "id": asset_id(one.asset) if one.asset else None, "status": one.status, "old": one.old, "new": one.new,
             "detail": one.detail or None,
+            "what_changed": [said for said in (getattr(report, of, {}).get(one.asset) for of in ("units_said", "rows_said", "files_said")) if said],
         } for one in report.events],
         "to_build": [
             {"pipeline": one.pipeline, "commit": one.commit, "repository": one.repository, "folder": one.folder} for one in (listing.wanted if listing else ())
