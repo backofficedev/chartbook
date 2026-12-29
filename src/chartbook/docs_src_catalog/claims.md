@@ -1,4 +1,4 @@
-# Claims ✅
+# Claims 💬
 
 ```{toctree}
 :maxdepth: 1

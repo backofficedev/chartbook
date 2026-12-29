@@ -61,7 +61,7 @@ cb/charts.md
 {% if claim_file_list %}
 ```{toctree}
 :maxdepth: 1
-:caption: Pipeline Claims ✅
+:caption: Pipeline Claims 💬
 {{claim_file_list | sort | join("\n")}}
 ```
 {% endif %}

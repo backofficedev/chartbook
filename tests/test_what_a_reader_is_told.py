@@ -239,6 +239,10 @@ class TestASphinxOrMkDocsCatalog:
         none = _writer(kind, {**told["index"], "records": [r for r in told["index"]["records"] if r["kind"] not in ("Claim", "Table")]})
         assert not {"cb/claims.md", "cb/tables.md"} & set(none.catalog_page_paths())
 
+    def test_the_cards_of_a_sphinx_catalog_are_one_column_on_a_phone(self, told):
+        """Three columns whatever the width broke each word in the middle: "Datafra mes"."""
+        assert "{grid} 1 2 3" in _writer("Sphinx", told["index"]).catalog_page("index.md")
+
     @pytest.mark.parametrize("kind", ["Sphinx", "MkDocs"])
     def test_a_models_score_that_is_a_word_is_on_its_page(self, told, kind):
         """The React page showed it, and these left it out without a word."""

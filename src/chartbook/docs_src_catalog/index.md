@@ -13,7 +13,7 @@ html_theme.secondary_sidebar.remove: true
 Last updated: {sub-ref}`today`
 
 
-::::{grid} 3
+::::{grid} 1 2 3 3
 
 :::{grid-item-card}  📈 [Charts](cb/charts.md)
 :link: cb/charts
@@ -36,7 +36,7 @@ Browse the tables that pipelines publish, as their papers show them.
 
 {% endif %}
 {% if claim_file_list %}
-:::{grid-item-card} ✅ [Claims](cb/claims.md)
+:::{grid-item-card} 💬 [Claims](cb/claims.md)
 :link: cb/claims
 :link-type: doc
 Browse what the pipelines say of their results: each statement, the numbers in it, and who reviewed them.
