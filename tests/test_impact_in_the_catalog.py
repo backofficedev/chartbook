@@ -31,7 +31,7 @@ def _impact(folder, ref, *more):
 class TestTheOwnerOfWhatOthersRestOn:
     def test_a_claim_names_the_assets_of_the_pipeline_that_cites_it(self, chain):
         said = _impact(chain.curve, "claim/level").stdout.splitlines()
-        assert said[0] == "Nothing in this project depends on acme/curve:claim/level: no asset of it, and no citation in its paper."
+        assert said[0] == "Nothing in this project depends on acme/curve:claim/level: no asset, no citation."
         assert said[1] == "In the catalog, 3 assets of 1 other pipeline depend on it, by the newest snapshot of each:"
         assert said[2].startswith("  acme/outlook at ") and ", made 20" in said[2] and said[2].endswith(" UTC")
         assert all(line.startswith("    acme/") for line in said[3:6])
@@ -81,7 +81,7 @@ class TestWhatIsNotKnownIsNotClaimed:
         catalog.unlink()
         said = _impact(chain.curve, "claim/level").stdout.splitlines()
         assert said == [
-            "Nothing in this project depends on acme/curve:claim/level: no asset of it, and no citation in its paper.",
+            "Nothing in this project depends on acme/curve:claim/level: no asset, no citation.",
             "Other pipelines were not looked at: there is no catalog on this computer yet.",
         ]
         assert not catalog.exists(), "a question made a catalog"

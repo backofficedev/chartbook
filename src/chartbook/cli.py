@@ -2591,6 +2591,8 @@ def _this_folders(kind, project_dir=None):
         except (ManifestNotFoundError, OSError):
             return None
     base = _enclosing_project(project_dir, say=False)
+    if project_dir is None and not (base / "chartbook.toml").is_file():
+        return None  # a catalog's folder, which has no assets of its own
     try:
         manifest = load_manifest(base_dir=base)
     except (FileNotFoundError, ValueError, OSError) as error:

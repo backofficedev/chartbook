@@ -47,6 +47,13 @@ class TestOutsideAProject:
         else:
             assert sorted(line.split()[0].partition(":")[2] for line in listed.stdout.splitlines()) == sorted(everything)
 
+    def test_a_catalogs_own_folder_is_no_project(self, chain):
+        import os
+        from pathlib import Path
+
+        listed = cli("ls", "claims", folder=Path(os.environ["HOME"]) / ".chartbook")
+        assert listed.exit_code == 0 and "this folder" not in listed.stdout and listed.stdout.startswith("acme/curve:claim/level "), listed.output
+
     def test_json_says_the_snapshot_each_is_read_from_and_no_project(self, chain):
         found = answer(cli("ls", "claims", "--json", folder=chain.outside))
         assert found["pipeline"] is None and found["catalog"]

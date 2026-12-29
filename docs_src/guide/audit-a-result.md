@@ -80,7 +80,7 @@ The first part is this project, read from its folder as it is now. The second is
 ```console
 $ cd ../us-treasury-curve
 $ chartbook audit --impact claim/curve_at_end
-Nothing in this project depends on backofficedev/us_treasury_curve:claim/curve_at_end: no asset of it, and no citation in its paper.
+Nothing in this project depends on backofficedev/us_treasury_curve:claim/curve_at_end: no asset, no citation.
 In the catalog, 7 assets of 1 other pipeline depend on it, by the newest snapshot of each:
   backofficedev/us_rates_outlook at 8a4c751, made 2026-12-29 04:25 UTC
     backofficedev/us_rates_outlook:claim/curve_slope

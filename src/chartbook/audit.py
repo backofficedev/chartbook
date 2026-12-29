@@ -2382,7 +2382,7 @@ def format_impact_report(report: ImpactReport) -> str:
     here = [item for item in report.impacted_assets if "snapshot" not in item]
     elsewhere = [item for item in report.impacted_assets if "snapshot" in item]
     if not here and not report.impacted_tex:
-        lines = [f"Nothing in this project depends on {_shown(report.source)}: no asset of it, and no citation in its paper."]
+        lines = [f"Nothing in this project depends on {_shown(report.source)}: no asset, no citation."]
     else:
         reached = [_say.count(len(here), "asset")] if here else []
         if report.impacted_tex:
