@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, cx, Empty, PageHeader, usePaged } from "../components/ui";
 import { notebooks, notes, pipelineColor, pipelineOf, pipelines, records, site } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
-import { ColumnFound, linkOfFound } from "../components/FoundLine";
+import { ColumnFound, SnippetFound, linkOfFound } from "../components/FoundLine";
 import { advancedSearch, pipelinesOffered } from "../search";
 import { Addresses, askedBy, viewOf, type Asked, type View } from "../searchView";
 import { paramText, withoutFormulas } from "../text";
@@ -275,16 +275,14 @@ export function SearchPage() {
                         <span className="shrink-0">{kindLabel(r.kind)}</span>
                       </span>
                     </div>
-                    {(r._snippet || r._column || r.description) && (
+                    {(r._snippet || r._column || r._key || r.description) && (
                       <p className="mt-0.5 line-clamp-2 text-[12.5px] text-ink-3">
                         {r._snippet ? (
-                          <>
-                            {r._snippet.before}
-                            <mark className="rounded-sm bg-accent-soft px-0.5 text-ink">{r._snippet.match}</mark>
-                            {r._snippet.after}
-                          </>
+                          <SnippetFound snippet={r._snippet} />
                         ) : r._column ? (
                           <ColumnFound column={r._column} />
+                        ) : r._key ? (
+                          <ColumnFound column={r._key} what="Value" />
                         ) : (
                           withoutFormulas(r.description ?? "")
                         )}
