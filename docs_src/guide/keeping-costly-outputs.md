@@ -32,9 +32,23 @@ An output that is a folder, or a glob, and has lost some of its files stops the 
 
 After you rename the output, the store has it under its old name until your next snapshot. The run stops for it all the same, and `chartbook restore` finds it, by its path or by the bytes that `chartbook.lock` has for it.
 
-The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again. A folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names, and that is not there, is such a store, also on a computer that never saw it: a drive that is not mounted looks the same as a new store. So is a catalog that your settings name and that is not there. To start a new one there, make the folder, and then build. An empty folder that this computer never saw a store in is taken for a new store. This computer notes a store that your catalog or your settings name, and not one that only `CHARTBOOK_STORE` names: with that variable, a folder that is there and empty, as the place a drive is mounted at can be while the drive is away, is taken for a new store, and the run builds the output again. Another store of your catalog, which this computer never saw and which does not list this pipeline, stops nothing: a warning says that it is away.
+The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again. A folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names, and that is not there, is such a store, also on a computer that never saw it: a drive that is not mounted looks the same as a new store. So is a catalog that your settings name and that is not there. To start a new one there, make the folder, and then build: the message has the line that makes it, and `chartbook run --remake`, which builds without the store's answer, each on a line of its own:
 
-If a `chartbook snapshot` is killed before it ends, type it again: on the same computer `chartbook restore` and `chartbook run` pass over what it left, and say so. On another computer that shares the store they wait for it, a day at most, since from there it looks like a snapshot that is still being made.
+```console
+$ chartbook run
+Error: acme/filings: filings_extracted is kept, and is not on disk.
+Whether a snapshot holds it cannot be told. No store is at `/Volumes/team/store`, which CHARTBOOK_STORE names: its drive may not be mounted, or the name may have a slip in it.
+Nothing was built. If a new store is to be there, make its folder first:
+  mkdir -p /Volumes/team/store
+To build without the store's answer:
+  chartbook run --remake
+```
+
+An empty folder that this computer never saw a store in is taken for a new store. This computer notes a store that your catalog or your settings name. Of a store that only `CHARTBOOK_STORE` names it notes, for each project folder, that a snapshot of it went there. So a folder that is there and empty, as the place a drive is mounted at can be while the drive is away, stops the run of a project whose snapshots went there, and the message says `chartbook run --remake`. It stops no other project: a new, empty store builds at once. The note is in ChartBook's cache: where that was cleared, or in a new clone, the empty folder is taken for a new store. Another store of your catalog, which this computer never saw and which does not list this pipeline, stops nothing: a warning says that it is away.
+
+If a `chartbook snapshot` is killed before it ends, type it again: on the same computer `chartbook restore` and `chartbook run` pass over what it left, and say so. On another computer that shares the store they wait for it, a day at most, since from there it looks like a snapshot that is still being made. All of that is where another snapshot has the output, which then comes back from that one.
+
+Where the only snapshot that may hold a kept output has no record, nothing is passed over, on the same computer or after a day. Its record may still be arriving in a sync, or its maker's computer stopped before it wrote it. `chartbook run` stops and names the snapshot's folder, and `chartbook restore` exits 1 with the same reason, until the record comes or the store's owner clears the folder with `chartbook store gc`. Wait for the sync, or make the snapshot again on the computer that still has the output. To make the output again, type the line the message ends with, `chartbook run --remake`.
 
 In a shallow clone, as most CI services make, git lacks the older commits, and their snapshots are not found by them. The run stops where the store has the output from such a commit. `git fetch --unshallow` gets the history, and then `chartbook restore` finds it. In GitHub Actions, give `actions/checkout` the option `fetch-depth: 0`.
 

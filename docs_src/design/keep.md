@@ -211,17 +211,35 @@ be built. One that is not on disk while the store has a version of it stops
 the command:
 
 ```text
-Error: acme/docs: embeddings is kept, and is not on disk (./_data/embeddings.parquet). The store has its version from 4f2a91c, made 2026-09-30 14:02 UTC.
-  chartbook restore           puts it back
-  chartbook run --remake      runs the build without it, which makes it again
-Nothing was built.
+Error: acme/docs: embeddings is kept, and is not on disk (./_data/embeddings.parquet).
+The store has its version from 4f2a91c, made 2026-09-30 14:02 UTC.
+Nothing was built. To put it back:
+  chartbook restore
+To make it again, which the build does:
+  chartbook run --remake
 ```
 
 Only ChartBook knows the three facts at once, and the stop fires in exactly the one dangerous
 moment: the asset is marked, it is missing, and a copy is at hand. On a true first run nothing
-stops, since the store has no version. One case is stopped without a copy at hand: the folder of the
-store that was named is not there, and that looks the same for a new store and for a drive that is
-not mounted (*2026-12-28; before that, it was taken for a new one*). `--remake` is one flag, for every kept asset at once: to remake one and not another, restore
+stops, since the store has no version. Four cases are stopped without a copy at hand, since one may
+be where it cannot be seen just now, and each message ends with `chartbook run --remake` on a line of
+its own:
+
+- The folder of the store that was named is not there. That looks the same for a new store and for a
+  drive that is not mounted (*2026-12-28; before that, it was taken for a new one*). The message has
+  the line that makes the folder (*2026-12-29*).
+- The store's folder is there with nothing of a store in it, where this machine has seen a store
+  there, or a snapshot of this very folder went there: the place a drive is mounted at stays when the
+  drive goes. See "A store that is away", below.
+- A snapshot of the pipeline is in the store with no record, or with one that cannot be read yet, and
+  no snapshot that can be read holds the asset. Its record may come late: a sync brings files in any order, and a maker's laptop may
+  sleep before it writes it. However old the folder is, and also where this machine's own
+  `chartbook snapshot` was killed (*2026-12-29; before, a folder unchanged for a day was passed over
+  with a warning, and the build made the asset again*). Where an older snapshot holds the asset, the
+  folder is passed over as before, and that version is the one named and put back.
+- The newest snapshot that holds the asset names bytes the store does not have, or has in part.
+
+`--remake` is one flag, for every kept asset at once: to remake one and not another, restore
 the other first. To remake on purpose, delete the file first: with the file on disk nothing
 stops, and a target-only build task does not run either. The stop is strict, with a plain message, and asks no question, as every stop here
 does. *Decided 2026-10-18, over three others: doing nothing (one forgotten restore is one bill);
@@ -256,6 +274,25 @@ builds (*2026-12-28; before, the output was made again with nothing said*).
 
 `chartbook run --check` says the same of a kept asset that is missing, on its "not built yet" line, so
 that a CI job, or a person who runs doit directly, hears of it.
+
+### A store that is away
+
+A store whose folder is there and empty is a new store, or the place a drive is mounted at while the drive is away. A
+machine tells them apart by what it has seen. For a store that the catalog or the settings name, it notes once that a
+store is there (`stores-seen/` in the cache), and an empty folder there afterwards stops every write too.
+
+A store that only `CHARTBOOK_STORE` names has no such note, and a kept output was made again with "Built" where its
+drive was away (*found 2026-12-28*). Two designs were weighed (*2026-12-29*). To note such a store as the others are
+is one line, and wrong twice: a scratch store that is removed and made again at the same path would refuse every
+snapshot, with a remedy (`store remove`, `store add`) that a variable has no use for; and its empty folder would stop
+the first build of every project that names it. So the note is of the project instead: when `chartbook snapshot` puts
+a snapshot in a folder store, the cache notes that a snapshot of this pipeline folder went to that store's folder
+(`snapshots-went-to.json`, one file, written only when a folder and store are new to it). A store's folder that is
+there with nothing of a store in it, and that this folder's snapshots went to, is away: `run` and `restore` stop and
+say so. A new, empty store stops nothing for a project that made no snapshot there, which is every first step of the
+docs and every CI job. The note is read only where such an empty folder is, so a run beside a store that is there opens
+no file more. It costs what any note in the cache does: once the cache is cleared, or in a new clone of the project,
+the empty folder is taken for a new store.
 
 ## The record
 
