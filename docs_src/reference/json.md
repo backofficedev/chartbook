@@ -570,14 +570,14 @@ answer["result"]["path"]
 | `said` | a list of texts | What changed, as a person is told it |
 | `same` | true or false | Whether the two are the same |
 | `scope` | text | What was reviewed: `definition`, `value` or `pipeline` |
+| `scores` | any JSON | A model's scores when it was reviewed, by name; null where the review does not list them |
+| `scores_hash` | text | The hash of a model's scores when it was reviewed; null for a review that has no record of them |
 | `script` | text | The name of the script, as `build` |
 | `se` | any JSON | The standard error |
 | `section` | text | The table in the manifest, as `dataframes.returns` |
 | `seen` | true or false | Whether it stands elsewhere in the lineage with its children |
 | `set_by` | text | What names the store: `environment`, `user`, `system`, `default` or `catalog` |
 | `severity` | text | How serious it is: `error` or `warning` |
-| `scores` | any JSON | A model's scores when it was reviewed, by name; null where the review does not list them |
-| `scores_hash` | text | The hash of a model's scores when it was reviewed; null for a review that has no record of them |
 | `shared_by` | a list of IDs | Which of them are made from it |
 | `shared_sources` | a list of objects | Sources that more than one of the things it is made from share |
 | `since` | a time | When it was trusted |

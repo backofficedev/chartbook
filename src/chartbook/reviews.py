@@ -471,12 +471,12 @@ def _score_said(value: Any) -> str:
         return str(int(value)) if value.is_integer() else repr(value)
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
-    return json.dumps(value, sort_keys=True, default=str)
+    return json.dumps(value, sort_keys=True, default=str, allow_nan=True)  # for a hash, and its numbers are in words by now
 
 
 def scores_hash(metrics: Optional[Mapping[str, Any]]) -> str:
     """The hash of a model's scores, by name and value and not by how the file has them; a model with none has the hash of none."""
-    text = "\n".join(sorted(f"{json.dumps(str(name))}: {_score_said(value)}" for name, value in (metrics or {}).items()))
+    text = "\n".join(sorted(f"{json.dumps(str(name), allow_nan=True)}: {_score_said(value)}" for name, value in (metrics or {}).items()))
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -971,7 +971,7 @@ def misspelled(fields: Mapping[str, Any]) -> list[str]:
         for key in _FOR_A_VERDICT:
             value = fields.get(key)
             if value is True or approves(value) or objects(value):
-                shown = "true" if value is True else json.dumps(value, ensure_ascii=False)
+                shown = "true" if value is True else jsonfile.dumps(value, ensure_ascii=False)
                 said.append(f"{key} = {shown} is not read as a verdict, and the review has none. Did you mean 'verdict'?")
                 break
     return said
