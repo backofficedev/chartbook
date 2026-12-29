@@ -43,7 +43,7 @@ payrolls_added = 2344
 [claims.growth.data.ols]
 beta = 0.42
 """
-RIGHT_BODY = "Growth was [2.5%](#latest), from [1.9%](#year_ago); see [the readme](claims/readme.md) and [a word](somewhere)."
+RIGHT_BODY = "Growth was [2.5%](#latest), from [1.9%](#year_ago); see [the readme](claims/readme.md) and [a word](somewhere). A {nokey}, `{latest}`, $x_{latest}$ and {abbr}`GDP`."
 RIGHT_NOTE = """\
 # Outlook
 
@@ -125,6 +125,8 @@ def test_what_is_like_a_near_miss_and_right_passes(project):
         # In a claim's body: a key with no #, a word that is no key, another pipeline's with no cb:
         ("chartbook.toml", "[1.9%](#year_ago)", "[9.9%](year_ago)", "chartbook.toml:16: [claims.growth] body: [9.9%](year_ago): year_ago is a key of this claim, and a link to its value starts with #. Write [9.9%](#year_ago)."),
         ("chartbook.toml", "[1.9%](#year_ago)", "[0.5](ols/beta)", "Write [0.5](#ols/beta)."),
+        # A key in braces, as Python's own format has it: the page showed the braces
+        ("chartbook.toml", "[1.9%](#year_ago)", "{year_ago}", "chartbook.toml:16: [claims.growth] body: {year_ago} is shown as it is typed, and no value is put there. Write the number, linked to its key: [0.0](#year_ago)."),
         ("chartbook.toml", "[1.9%](#year_ago)", "[9.8%](yaer_ago)", "[9.8%](yaer_ago): a value linked to 'yaer_ago', which is no key of this claim, no file and no address: nothing is checked. A value of this claim is linked as [9.8%](#KEY); its keys: latest, year_ago, payrolls_added, ols."),
         ("chartbook.toml", "[1.9%](#year_ago)", "[9.99%](rates:claim/curve_at_end#ten_year)", "Write [9.99%](cb:rates:claim/curve_at_end#ten_year)."),
     ],

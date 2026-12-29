@@ -512,6 +512,17 @@ def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[Near
     return [link for _at, link in sorted(links, key=lambda one: one[0])]
 
 
+#: ``{ten_year}``, as Python's own format has it, and not a MyST role ({term}`x`), an attribute ([x]{.red}) or a braced word of LaTeX
+_KEY_IN_BRACES_RE = re.compile(r"(?<![\\\]{$\w])\{(?P<key>[A-Za-z_][A-Za-z0-9._-]*)\}(?![`}])")
+
+
+def keys_in_braces(markdown: str) -> list[tuple[int, str]]:
+    """The words in braces of *markdown*, each with its line: in a claim's body, one that is a key of it was meant to become the value."""
+    if not markdown or "{" not in markdown:
+        return []
+    return [(_line_number(markdown, m.start()), m["key"]) for m in _KEY_IN_BRACES_RE.finditer(blank_non_prose(markdown))]
+
+
 _HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(?P<text>.*?)[ \t#]*$", re.M)
 _SETEXT_RE = re.compile(r"^(?P<text>[^\n]+)\n[ \t]{0,3}(?:=+|-+)[ \t]*$", re.M)
 _ANCHOR_RE = re.compile(r"""\b(?:id|name)\s*=\s*["']?(?P<a>[^"'\s>]+)|^\((?P<b>[^()\n]+)\)=[ \t]*$|\{#(?P<c>[^}\s]+)""", re.M)

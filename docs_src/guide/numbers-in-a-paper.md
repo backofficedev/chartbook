@@ -70,6 +70,7 @@ A number is checked only where its link names a value. A link that reads as a re
 | Where | Written | To write |
 |---|---|---|
 | a claim's body | `[4.31%](ten_year)`: the key, with no `#` | `[4.31%](#ten_year)` |
+| a claim's body | `{ten_year}`: the key in braces, which a reader sees as they are | `[4.31%](#ten_year)` |
 | a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | anywhere | `[4.31%](cb:claim/forecast_band)`: the claim, and none of its values | `[4.31%](cb:claim/forecast_band#ten_year)` |

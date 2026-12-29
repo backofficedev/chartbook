@@ -3470,6 +3470,13 @@ def check_claims(
                         cited=near.label, fault="link")
                 )
 
+        for line, key in crosslinks.keys_in_braces(text) if owner_claim is not None else ():
+            if _keys_of(pipeline_id, owner_claim, pipeline_dir, key):
+                problems.append(_at(
+                    Problem, source_file, table, field, (line, f"{{{key}}}"),
+                    f"{{{key}}} is shown as it is typed, and no value is put there. Write the number, linked to its key: [0.0](#{key}).",
+                ))
+
     anchors_of_notebooks: dict[Path, set[str]] = {}
 
     def _keys_of(pipeline_id: str, name: str, pipeline_dir: Path, key: str) -> Optional[bool]:
