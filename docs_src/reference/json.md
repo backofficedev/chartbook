@@ -626,8 +626,8 @@ answer["result"]["path"]
 | `table` | any JSON | The table's rows |
 | `tables` | a list of objects | The tables |
 | `tags` | a list of texts | The tags |
-| `target` | text | What it points at |
 | `taken_back_by` | text | The words of the verdict that take its approval back; `?` for a question mark |
+| `target` | text | What it points at |
 | `target_hash` | text | The hash of what was reviewed |
 | `template_commit` | text | The commit of the project template; null where it is not known |
 | `tex_check_count` | a whole number | How many times LaTeX files cite it |
