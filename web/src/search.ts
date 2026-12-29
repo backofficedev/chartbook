@@ -1,9 +1,36 @@
-// The site's search: names first, then tags, descriptions and IDs, then the words of
+// The site's search: names first, then what a claim says, then tags, descriptions and IDs, then the words of
 // write-ups, site pages and notebooks' markdown. Pure functions, tested by Node (test/search.test.ts).
+// `chartbook search` finds by the same rule (src/chartbook/search.py): test/search_cases.json asks both for one order.
 import type { Rec } from "./data";
 import { A_FORMULA, decodeReferences, holdsALink, withoutFormulas, withoutMarkers } from "./text.ts";
 
 export { decodeReferences };
+
+/**
+ * Words so common that a search neither asks a record for them nor marks them, unless they are all that was typed.
+ * What was typed is still found whole with them in it ("curve at the end"). STOP_WORDS in src/chartbook/search.py is the same list.
+ */
+export const STOP_WORDS = ["a", "an", "and", "at", "in", "of", "the", "to"];
+
+/**
+ * How well a record matches, best first; -1 is no match. A record "says" a search where it has what was typed, as
+ * typed; it "has each word" where each word of it starts a word there, in any order. RANKS in src/chartbook/search.py is the same table.
+ */
+export const RANKS = {
+  name_starts: 0, // its name begins with what was typed
+  name_says: 1,
+  name_words: 1.1, // its name has each word
+  claim_says: 1.2, // a claim's body, or the key of one of its values: what a claim says is what it is
+  claim_words: 1.3, // a claim's name, body and keys have each word
+  column: 1.5, // a dataset has a column of that very name
+  tag: 2,
+  description: 3,
+  id: 4,
+  column_part: 4.5, // a column's name says it
+  text: 5, // its write-up, its pipeline's pages or a notebook's markdown say it
+  words: 6, // each word is somewhere in the record
+  letters: 7, // the letters typed, in order, in its name or the last part of its ID
+} as const;
 
 // Letters that are not a letter and an accent to Unicode, though a reader types them so
 const PLAIN: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß: "ss" };
@@ -21,6 +48,41 @@ export function textOf(r: Rec): string {
   const pages = r.pages && typeof r.pages === "object" ? Object.values(r.pages) : [];
   return [r.body, r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n");
 }
+
+/** What is looked for in a text: where *at* finds it, which is where it starts a word; and for what was typed whole, *anywhere* it is. */
+type Sought = { first: string; at: RegExp; anywhere?: string };
+
+/** A search as it is asked of every record: what was typed, folded, and each of its words. */
+export type Query = { q: string; whole: Sought; words: Sought[] };
+
+const NOT_IN_A_WORD = "(?<![\\p{L}\\p{N}])";
+const asWritten = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/**
+ * The words of a search that a record is asked for, in any order: what spaces part, without the common words
+ * (STOP_WORDS) unless there is nothing else. A tag (`#us-rates`) and a word with a hyphen stay one word.
+ */
+export function queryWords(q: string): string[] {
+  const typed = q.split(/\s+/).filter(Boolean);
+  const said = typed.filter((w) => !STOP_WORDS.includes(w));
+  return said.length ? said : typed;
+}
+
+/** A word where it starts a word of a text. One typed with `-` or `_` is found written with either, or a space: "ten-year" finds `ten_year` and "ten year". */
+function wordSought(word: string): Sought {
+  const parts = word.split(/[_-]+/).filter(Boolean);
+  const said = parts.length ? parts : [word];
+  return { first: said[0], at: new RegExp(NOT_IN_A_WORD + said.map(asWritten).join("[\\s_-]+"), "u") };
+}
+
+/** What *typed* asks for. */
+export function queryOf(typed: string): Query {
+  const q = folded(typed.trim());
+  return { q, whole: { first: q, at: new RegExp(NOT_IN_A_WORD + asWritten(q), "u"), anywhere: q }, words: queryWords(q).map(wordSought) };
+}
+
+/** Whether a folded *text* has what is sought. */
+const has = (text: string, s: Sought) => text.includes(s.first) && (s.at.test(text) || (s.anywhere !== undefined && text.includes(s.anywhere)));
 
 const lowered = new WeakMap<Rec, string>();
 function wordsOf(r: Rec) {
@@ -48,18 +110,76 @@ export function columnHit(r: Rec, q: string): { name: string; more: number } | u
   return best && { name: best.name, more: hits.length - 1 };
 }
 
-/** How well a record matches *q* (folded): 0 is best; -1 is no match. 1.5 is a dataset with a column of that very name, 4.5 with a column that has it in its name; 5 is a match in its text only. */
-export function score(r: Rec, q: string) {
-  if (/^#\S/.test(q)) return (r.tags ?? []).some((t) => `#${folded(t)}`.startsWith(q) || `#${folded(t).replace(/\s+/g, "-")}`.startsWith(q)) ? 2 : -1; // as the site writes a tag, or with hyphens
-  const name = folded(r.name);
-  if (name.startsWith(q)) return 0;
-  if (name.includes(q)) return 1;
-  if (q && columnsOf(r).includes(`\n${q}\n`)) return 1.5;
-  if ((r.tags ?? []).some((t) => folded(t).includes(q))) return 2;
-  if (folded(r.description ?? "").includes(q)) return 3;
-  if (folded(r.id).includes(q)) return 4;
-  if (q && !q.includes("\n") && columnsOf(r).includes(q)) return 4.5;
-  if (wordsOf(r).includes(q)) return 5;
+/** A link's address, which a page does not show: `[4.26%](#ten_year)` says 4.26%. At most 300 characters, so that a `(` never closed costs little. */
+const AN_ADDRESS = /\]\([^)\n]{0,300}\)/g;
+
+type Fields = { name: string; tags: string[]; tagged: string; description: string; id: string; body: string; keys: string[]; keyed: string };
+const fields = new WeakMap<Rec, Fields>();
+/** A record's own words, folded once: its name, tags, description and ID; and a claim's body as its page shows it, and the keys of its values. */
+function fieldsOf(r: Rec): Fields {
+  let f = fields.get(r);
+  if (!f) {
+    const claim = r.kind === "Claim";
+    const tags = (r.tags ?? []).map((t) => folded(String(t)));
+    const keys = claim && r.values && typeof r.values === "object" ? Object.keys(r.values).map(folded) : [];
+    f = {
+      name: folded(String(r.name ?? "")),
+      tags,
+      tagged: tags.map((t) => `#${t}`).join("\n"),
+      description: folded(String(r.description ?? "")),
+      id: folded(String(r.id ?? "")),
+      body: claim && typeof r.body === "string" ? folded(decodeReferences(r.body.replace(AN_ADDRESS, "]"))) : "",
+      keys,
+      keyed: keys.join("\n"),
+    };
+    fields.set(r, f);
+  }
+  return f;
+}
+
+/** Of *names*, the one a search says: the one it names whole before one it is a part of; and how many more say it. */
+function named(names: string[], s: Sought): { name: string; more: number } | undefined {
+  const hits = names.filter((n) => has(folded(n), s));
+  const best = hits.find((n) => folded(n) === s.anywhere) ?? hits.find((n) => s.anywhere !== undefined && folded(n).startsWith(s.anywhere)) ?? hits[0];
+  return best === undefined ? undefined : { name: best, more: hits.length - 1 };
+}
+
+const columnNames = (r: Rec) => (r.kind === "Dataframe" && Array.isArray(r.columns) ? (r.columns as { name?: unknown }[]).filter((c) => typeof c?.name === "string").map((c) => c.name as string) : []);
+const keyNames = (r: Rec) => (r.kind === "Claim" && r.values && typeof r.values === "object" ? Object.keys(r.values) : []);
+
+function isSubsequence(needle: string, haystack: string): boolean {
+  if (!needle) return false;
+  let j = 0;
+  for (let i = 0; i < haystack.length && j < needle.length; i++) {
+    if (haystack[i] === needle[j]) j++;
+  }
+  return j === needle.length;
+}
+
+/** How well a record matches *q* (folded), by RANKS: 0 is best; -1 is no match. */
+export function score(r: Rec, q: string, query: Query = queryOf(q)): number {
+  const f = fieldsOf(r);
+  // a tag as the site writes it, or with hyphens
+  if (/^#\S/.test(q) && f.tags.some((t) => `#${t}`.startsWith(q) || `#${t.replace(/\s+/g, "-")}`.startsWith(q))) return RANKS.tag;
+  if (f.name.startsWith(q)) return RANKS.name_starts;
+  if (f.name.includes(q)) return RANKS.name_says;
+  const each = (...texts: string[]) => query.words.length > 0 && query.words.every((w) => texts.some((t) => has(t, w)));
+  if (each(f.name)) return RANKS.name_words;
+  if (r.kind === "Claim") {
+    if (q && (f.body.includes(q) || f.keys.some((k) => k.includes(q)))) return RANKS.claim_says;
+    if (each(f.name, f.body, f.keyed)) return RANKS.claim_words;
+  }
+  const columns = columnsOf(r);
+  if (q && columns.includes(`\n${q}\n`)) return RANKS.column;
+  if (f.tags.some((t) => t.includes(q))) return RANKS.tag;
+  if (f.description.includes(q)) return RANKS.description;
+  if (f.id.includes(q)) return RANKS.id;
+  if (q && !q.includes("\n") && columns.includes(q)) return RANKS.column_part;
+  const words = wordsOf(r);
+  if (words.includes(q)) return RANKS.text;
+  if (each(f.name, f.tagged, f.description, f.id, columns, f.keyed, words)) return RANKS.words;
+  const compact = q.replace(/\s+/g, "");
+  if (compact.length >= 3 && (isSubsequence(compact, f.name) || isSubsequence(compact, f.id.split("/").pop() ?? f.id))) return RANKS.letters;
   return -1;
 }
 
@@ -85,13 +205,12 @@ export const plain = (s: string) => {
 /** A write-up as words alone: a formula is said to be one */
 const asSaid = (s: string) => decodeReferences(withoutFormulas(plain(s)));
 
-/** Where *text* first says the folded *q*, as an index of *text* itself (folding can change a string's length: İ, ß). */
-function find(text: string, q: string): number {
-  if (!q) return -1;
+/** *text* folded, and where in *text* each unit of that came from, with its length last: nothing where they are unit for unit. */
+function foldedOf(text: string): { all: string; from?: number[] } {
   const whole = folded(text);
-  if (whole.length === text.length && !/[ßİ\u0300-\u036f]/.test(text)) return whole.indexOf(q); // as nearly always: unit for unit
+  if (whole.length === text.length && !/[ßİ\u0300-\u036f]/.test(text)) return { all: whole }; // as nearly always
   let all = "";
-  const from: number[] = []; // where in the text each folded unit came from
+  const from: number[] = [];
   for (let i = 0; i < text.length; ) {
     const ch = String.fromCodePoint(text.codePointAt(i)!);
     const low = folded(ch);
@@ -99,94 +218,193 @@ function find(text: string, q: string): number {
     all += low;
     i += ch.length;
   }
-  const hit = all.indexOf(q);
-  return hit < 0 ? -1 : from[hit];
+  from.push(text.length);
+  return { all, from };
 }
 
-/** How many units of *text* from *at* the folded *q* covers, an accent written after its last letter included. */
-function matched(text: string, at: number, q: string): number {
-  let units = 0;
+/** How many units of *text* from *at* so many folded *units* cover, an accent written after the last letter included. */
+function matched(text: string, at: number, units: number): number {
+  let seen = 0;
   let i = at;
   while (i < text.length) {
     const ch = String.fromCodePoint(text.codePointAt(i)!);
     const n = folded(ch).length;
-    if (units >= q.length && n) break;
-    units += n;
+    if (seen >= units && n) break;
+    seen += n;
     i += ch.length;
   }
   return i - at;
 }
 
-/** The words about a link whose address says *q* and whose words do not: the link's words are what is marked. */
-function aroundLink(text: string, q: string) {
-  for (const m of q ? text.matchAll(/!?\[[^\]]*\]\(([^)]*)\)/g) : []) {
+/** Where *text* first says what is sought, and how much of *text* that is: where it starts a word before where it is inside one. */
+function place(text: string, s: Sought): [number, number] | undefined {
+  if (!s.first) return undefined;
+  const { all, from } = foldedOf(text);
+  if (!all.includes(s.first)) return undefined;
+  const started = s.at.exec(all);
+  const hit = started ? started.index : s.anywhere !== undefined ? all.indexOf(s.anywhere) : -1;
+  if (hit < 0) return undefined;
+  const at = from ? from[hit] : hit;
+  return [at, matched(text, at, started ? started[0].length : s.anywhere!.length)];
+}
+
+/** A piece of a result's line: *marked* where a word of the search starts a word, or where the text says what was typed. */
+export type Piece = { text: string; marked: boolean };
+
+/** The words around a match: *match* is the first of them marked, and *pieces* is the whole line with every one. */
+export type Snippet = { before: string; match: string; after: string; pieces: Piece[] };
+
+/**
+ * *text* from *from* to *to* in pieces: marked where what was typed, or a word of it, starts a word, and at *also*
+ * whatever it is. A word is never marked inside another ("at" in "maturities"), nor a common word (STOP_WORDS) alone.
+ */
+function piecesOf(text: string, from: number, to: number, query: Query, also?: [number, number]): Piece[] {
+  const first = Math.max(0, from - 1); // the character before says whether a word starts at *from*
+  const last = Math.min(to, text.length);
+  const { all, from: origin } = foldedOf(text.slice(first, last));
+  const marks: [number, number][] = also ? [[Math.max(also[0], from), Math.min(also[1], last)]] : [];
+  for (const s of [query.whole, ...query.words]) {
+    if (!s.first || !all.includes(s.first)) continue;
+    for (const m of all.matchAll(new RegExp(s.at.source, "gu"))) {
+      if (!m[0]) break;
+      const at = first + (origin ? origin[m.index] : m.index);
+      if (at >= from) marks.push([at, Math.min(at + matched(text, at, m[0].length), last)]);
+    }
+  }
+  marks.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const pieces: Piece[] = [];
+  let at = from;
+  for (const [start, end] of marks) {
+    if (end <= at) continue;
+    if (start > at) pieces.push({ text: text.slice(at, start), marked: false });
+    const begun = Math.max(start, at);
+    if (pieces.length && pieces[pieces.length - 1].marked) pieces[pieces.length - 1].text += text.slice(begun, end);
+    else pieces.push({ text: text.slice(begun, end), marked: true });
+    at = end;
+  }
+  if (at < last) pieces.push({ text: text.slice(at, last), marked: false });
+  return pieces;
+}
+
+/** A line of pieces cut as a result shows it: no space at either end, and "…" where the text goes on. */
+function lined(pieces: Piece[], more: { before: boolean; after: boolean }): Piece[] {
+  const line = pieces.map((p) => ({ ...p }));
+  if (!line.length || line[0].marked) line.unshift({ text: "", marked: false });
+  if (line[line.length - 1].marked) line.push({ text: "", marked: false });
+  line[0].text = (more.before ? "…" : "") + line[0].text.trimStart();
+  const end = line[line.length - 1];
+  end.text = end.text.trimEnd() + (more.after ? "…" : "");
+  return line.filter((p) => p.text);
+}
+
+/** The words about a link whose address has what is sought and whose words do not: the link's words are what is marked. */
+function aroundLink(text: string, s: Sought, query: Query): Snippet | undefined {
+  for (const m of s.first ? text.matchAll(/!?\[[^\]]*\]\(([^)]*)\)/g) : []) {
     const match = asSaid(m[0]).trim();
-    if (!match || !folded(decodeReferences(m[1])).includes(q)) continue;
+    if (!match || !has(folded(decodeReferences(m[1])), s)) continue;
     const before = asSaid(text.slice(0, m.index));
     const after = asSaid(text.slice(m.index + m[0].length));
-    return { before: (before.length > 50 ? "…" : "") + before.slice(-50).trimStart(), match, after: after.slice(0, 90).trimEnd() + (after.length > 90 ? "…" : "") };
+    const pieces = [...piecesOf(before, Math.max(0, before.length - 50), before.length, query), { text: match, marked: true }, ...piecesOf(after, 0, 90, query)];
+    return {
+      before: (before.length > 50 ? "…" : "") + before.slice(-50).trimStart(),
+      match,
+      after: after.slice(0, 90).trimEnd() + (after.length > 90 ? "…" : ""),
+      pieces: lined(pieces, { before: before.length > 50, after: after.length > 90 }),
+    };
   }
   return undefined;
 }
 
-/** The words around the first place a record's text says *q*, for a result found in its text only. */
-export function snippet(r: Rec, q: string): { before: string; match: string; after: string } | undefined {
-  // the markup taken out first, then the references read: a store's "&#60;" is a "<" of the text, not a tag
-  // and a formula is said to be one: its TeX is shown only where that is what was searched for
-  const whole = plain(textOf(r));
-  let text = decodeReferences(withoutFormulas(whole));
-  let at = q && A_FORMULA.includes(q) ? -1 : find(text, q);
-  if (at < 0) {
-    text = decodeReferences(whole);
-    at = find(text, q);
-  }
-  if (at < 0) {
-    const linked = aroundLink(textOf(r), q);
-    if (linked) return linked;
-    // what was searched for is markup itself (a `{role}`, a `#`): the words around it as written
-    text = decodeReferences(textOf(r)).replace(/\s+/g, " ");
-    at = find(text, q);
-  }
-  if (at < 0 || !q) return undefined;
-  const start = Math.max(0, at - 50);
-  const end = at + q.length + 90;
+/** A record's text as a page says it, each form made once and only when asked for: its markup taken out, and its formulas said to be formulas. */
+function shownOf(r: Rec) {
+  let whole: string | undefined;
+  let said: string | undefined;
   return {
-    before: (start > 0 ? "…" : "") + text.slice(start, at).trimStart(),
-    match: text.slice(at, at + matched(text, at, q)),
-    after: text.slice(at + matched(text, at, q), end).trimEnd() + (end < text.length ? "…" : ""),
+    whole: () => (whole ??= plain(textOf(r))),
+    // the markup taken out first, then the references read: a store's "&#60;" is a "<" of the text, not a tag
+    // and a formula is said to be one: its TeX is shown only where that is what was searched for
+    said: () => (said ??= decodeReferences(withoutFormulas(plain(textOf(r))))),
   };
 }
 
-/** A record found, with what of it said so where its own line does not: the words around it, or the dataset's column. */
-export type Found = Rec & { _snippet?: ReturnType<typeof snippet>; _column?: ReturnType<typeof columnHit> };
+function snippetOf(r: Rec, s: Sought, query: Query, shown = shownOf(r)): Snippet | undefined {
+  let text = shown.said();
+  let hit = A_FORMULA.includes(s.first) ? undefined : place(text, s);
+  if (!hit) {
+    text = decodeReferences(shown.whole());
+    hit = place(text, s);
+  }
+  if (!hit) {
+    const linked = aroundLink(textOf(r), s, query);
+    if (linked) return linked;
+    // what was searched for is markup itself (a `{role}`, a `#`): the words around it as written
+    text = decodeReferences(textOf(r)).replace(/\s+/g, " ");
+    hit = place(text, s);
+  }
+  if (!hit) return undefined;
+  const [at, length] = hit;
+  const start = Math.max(0, at - 50);
+  const end = at + length + 90;
+  return {
+    before: (start > 0 ? "…" : "") + text.slice(start, at).trimStart(),
+    match: text.slice(at, at + length),
+    after: text.slice(at + length, end).trimEnd() + (end < text.length ? "…" : ""),
+    pieces: lined(piecesOf(text, start, end, query, [at, at + length]), { before: start > 0, after: end < text.length }),
+  };
+}
 
-const found = (r: Rec, rank: number, q: string): Found =>
-  rank === 5 ? { ...r, _snippet: snippet(r, q) } : rank === 1.5 || rank === 4.5 ? { ...r, _column: columnHit(r, q) } : r;
+/**
+ * The words around the first place a record's text says *q*, or else has a word of it, for a result found in its text
+ * only. What was typed is marked where it is; a word of it only where it starts a word.
+ */
+export function snippet(r: Rec, q: string, query: Query = queryOf(q)): Snippet | undefined {
+  const shown = shownOf(r);
+  for (const s of [query.whole, ...query.words]) {
+    const found = snippetOf(r, s, query, shown);
+    if (found) return found;
+  }
+  return undefined;
+}
 
-/** The records that match *query*, best first, at most *limit*; a match in the text or a column only carries what says so. */
+/** A record found, with what of it said so where its own line does not: the words around it, the dataset's column, or the key of a claim's value. */
+export type Found = Rec & { _snippet?: Snippet; _column?: ReturnType<typeof columnHit>; _key?: { name: string; more: number } };
+
+function found(r: Rec, rank: number, query: Query): Found {
+  if (rank === RANKS.column || rank === RANKS.column_part) return { ...r, _column: columnHit(r, query.q) };
+  if (rank !== RANKS.claim_says && rank !== RANKS.claim_words && rank !== RANKS.text && rank !== RANKS.words) return r;
+  const shown = shownOf(r);
+  const whole = snippetOf(r, query.whole, query, shown);
+  if (whole) return { ...r, _snippet: whole };
+  // else the first word that the result's own line does not say: a dataset's column of that name, the words around it
+  // (for a claim's key, the number its body gives for it), or the key of a claim's value
+  const f = fieldsOf(r);
+  for (const s of [query.whole, ...query.words]) {
+    if ([f.name, f.tagged, f.description, f.id].some((line) => has(line, s))) continue;
+    const column = named(columnNames(r), s);
+    if (column) return { ...r, _column: column };
+    const around = s === query.whole ? undefined : snippetOf(r, s, query, shown);
+    if (around) return { ...r, _snippet: around };
+    const key = named(keyNames(r), s);
+    if (key) return { ...r, _key: key };
+  }
+  return r;
+}
+
+/** The records that match *query*, best first, at most *limit*; a match in the text, a column or a key only carries what says so. */
 export function search(records: Rec[], query: string, limit = 12): Found[] {
-  const q = folded(query.trim());
+  const asked = queryOf(query);
   return records
-    .map((r) => [score(r, q), r] as const)
+    .map((r) => [score(r, asked.q, asked), r] as const)
     .filter(([n]) => n >= 0)
     .sort((a, b) => a[0] - b[0])
     .slice(0, limit)
-    .map(([n, r]) => found(r, n, q));
+    .map(([n, r]) => found(r, n, asked));
 }
 
 /** Whether a record's words hold what a list page's filter box says: its title, name, description, tags and ID, as the page shows them. */
 export function matchesFilter(r: { id: string; name?: string; description?: string; title?: string; tags?: string[] }, q: string): boolean {
   if (!q) return true;
   return folded(decodeReferences(`${r.title ?? ""} ${r.name ?? ""} ${r.description ?? ""} ${(r.tags ?? []).join(" ")} ${r.id}`)).includes(folded(q));
-}
-
-function isSubsequence(needle: string, haystack: string): boolean {
-  if (!needle) return false;
-  let j = 0;
-  for (let i = 0; i < haystack.length && j < needle.length; i++) {
-    if (haystack[i] === needle[j]) j++;
-  }
-  return j === needle.length;
 }
 
 export type AdvancedSearchOpts = {
@@ -204,52 +422,18 @@ export type AdvancedSearchResult = {
   tags: [string, number][];
 };
 
-/**
- * The words of a search, each of which a record has to say, in any order: what spaces part, and the `_` and `-` of an
- * ID typed with either ("forecast-band" finds `forecast_band`). A tag (`#us-rates`) keeps its hyphens.
- */
-export function queryWords(q: string): string[] {
-  return q.split(q.startsWith("#") ? /\s+/ : /[\s_-]+/).filter(Boolean);
-}
-
-function fuzzyOrTokenScore(r: Rec, q: string, tokens: string[]): { rank: number; snippetToken?: string } {
-  if (!q) return { rank: 0 };
-  const exact = score(r, q);
-  if (exact >= 0) return { rank: exact };
-  if (tokens.length > 1) {
-    const name = folded(r.name);
-    const tags = folded((r.tags ?? []).join(" "));
-    const desc = folded(r.description ?? "");
-    const id = folded(r.id);
-    const words = wordsOf(r);
-    const meta = `${name} ${tags} ${desc} ${id}`;
-    const columns = columnsOf(r);
-    if (tokens.every((t) => meta.includes(t) || columns.includes(t) || words.includes(t))) {
-      const textTok = tokens.find((t) => !meta.includes(t));
-      return { rank: 6, snippetToken: textTok };
-    }
-  }
-  const compact = q.replace(/\s+/g, "");
-  const localId = folded(r.id.split("/").pop() ?? r.id);
-  if (compact.length >= 3 && (isSubsequence(compact, folded(r.name)) || isSubsequence(compact, localId))) {
-    return { rank: 7 };
-  }
-  return { rank: -1 };
-}
-
 export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): AdvancedSearchResult {
-  const q = folded((opts.query ?? "").trim());
-  const tokens = queryWords(q);
+  const query = queryOf(opts.query ?? "");
   const kinds = opts.kinds;
   const pipeSet = opts.pipelines;
   const tag = opts.tag ?? null;
   const sort = opts.sort ?? "relevance";
 
-  const textMatched: { r: Rec; rank: number; snippetToken?: string }[] = [];
+  const textMatched: { r: Rec; rank: number }[] = [];
   for (const r of records) {
     if (r.kind === "Catalog") continue;
-    const hit = fuzzyOrTokenScore(r, q, tokens);
-    if (hit.rank >= 0) textMatched.push({ r, rank: hit.rank, snippetToken: hit.snippetToken });
+    const rank = score(r, query.q, query);
+    if (rank >= 0) textMatched.push({ r, rank });
   }
 
   const kindCounts = new Map<string, number>();
@@ -279,15 +463,14 @@ export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): A
     return true;
   });
 
+  // of two that match as well, by name and then by ID, as `chartbook search` lists them
+  const inOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   filtered.sort((a, b) => {
     if (sort === "relevance" && a.rank !== b.rank) return a.rank - b.rank;
-    return a.r.name.localeCompare(b.r.name);
+    return inOrder(fieldsOf(a.r).name, fieldsOf(b.r).name) || inOrder(a.r.id, b.r.id);
   });
 
-  const items = filtered.map(({ r, rank, snippetToken }) => {
-    if (rank === 6 && snippetToken) return found(r, columnHit(r, snippetToken) ? 4.5 : 5, snippetToken);
-    return found(r, rank, q);
-  });
+  const items = filtered.map(({ r, rank }) => found(r, rank, query));
 
   const tags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { items, kindCounts, pipelineCounts, tags };

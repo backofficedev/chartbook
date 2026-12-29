@@ -282,15 +282,18 @@ def test_the_words_shown_of_a_long_write_up_are_cleaned_around_the_match_alone()
     """Over all of it, a megabyte with a `<` never closed took 30 s, and as much of `[a ` minutes."""
     import time
 
-    from chartbook.search import _snippet
+    from chartbook.search import _query_of, _snippet
+
+    def shown_of(text, typed):
+        return _snippet({"docs_text": text}, _query_of(typed).whole)
 
     start = time.perf_counter()
-    shown = _snippet({"docs_text": "if a < b and " * 80_000 + "the needle [here](http://x)" + " [a" * 300_000}, "needle")
+    shown = shown_of("if a < b and " * 80_000 + "the needle [here](http://x)" + " [a" * 300_000, "needle")
     assert time.perf_counter() - start < 2
     assert shown.startswith("…") and "the needle here" in shown and shown.endswith("…")
     # One that is only in a link's address first is shown where it is in the text
-    assert _snippet({"docs_text": "See [this](http://needle.org). A needle."}, "needle") == "See this. A needle."
-    assert _snippet({"docs_text": "R&amp;D costs"}, "r&d") == "R&D costs"
+    assert shown_of("See [this](http://needle.org). A needle.", "needle") == "See this. A needle."
+    assert shown_of("R&amp;D costs", "r&d") == "R&D costs"
 
 
 def test_a_snapshot_whose_write_ups_cannot_be_read_is_said(tmp_path):
@@ -322,3 +325,80 @@ def test_a_damaged_site_beside_the_project_does_not_stop_a_search(tmp_path, text
     (folder / "docs" / "site.js").write_text(text, encoding="utf-8")
     said = CliRunner().invoke(main, ["search", "X", "--project-dir", str(folder)])
     assert said.exit_code == 0 and "acme/p:dataframe/x" in said.output, said.output
+
+
+# --- what a reader who typed the words of a number found, 2026-12-29 ---------------------------------
+
+
+def test_a_claim_is_found_by_the_words_of_its_body_and_by_its_keys_close_to_a_name():
+    """``10-year yield`` listed the claim that states it 24th, after every description that had the words, and ``ten-year yield`` found it nowhere."""
+    from chartbook.search import RANKS, _fields_of, _query_of, _rank
+
+    claim = {
+        "kind": "claim", "id": "p:claim/curve_at_end", "name": "The yield curve at the end of the sample",
+        "body": "The 10-year zero-coupon yield was above the 2-year.", "values": {"ten_year": {"value": 4.26, "unit": "pct"}, "two_year": 3.47},
+    }
+    described = {"kind": "chart", "id": "p:chart/slopes", "name": "A chart", "description": "The 10-year yield less the 2-year yield."}
+    written = {"kind": "dataframe", "id": "p:dataframe/premium", "name": "A dataset", "docs_text": "The spread between the 10-year yield and shorter ones."}
+
+    def rank(record, typed):
+        return _rank(record, _query_of(typed), _fields_of(record))
+
+    assert rank(claim, "10-year zero-coupon yield") == RANKS["claim_says"] and rank(claim, "Ten_Year") == RANKS["claim_says"]
+    for typed in ("10-year yield", "ten year", "ten-year", "ten-year yield", "two year curve"):
+        assert rank(claim, typed) == RANKS["claim_words"], typed
+    assert [r["id"] for r in search_records([written, described, claim], query="10-year yield")["items"]] == [claim["id"], described["id"], written["id"]]
+    assert search_records([claim], query="ten-year")["items"][0]["snippet"] == "value ten_year"
+    # no word stands for a digit, and a word is not found inside another: "ten" is not in "often"
+    assert rank({"kind": "claim", "name": "Rents", "body": "Rents often rise within a year."}, "ten year") == -1
+    assert rank({"kind": "claim", "name": "Rents", "body": "The 10-year lease."}, "ten year") == -1
+    assert rank({"kind": "dataframe", "name": "Rents", "values": {"ten_year": 1}}, "ten year") == -1  # the keys are a claim's
+    # a claim's body is searched as its page shows it: a link's address is found as any text is
+    citing = {"kind": "claim", "id": "p:claim/band", "name": "A band", "body": "From [4.26%](cb:acme/curve:claim/curve_at_end#ten_year) it widens."}
+    assert rank(citing, "ten_year") == RANKS["text"]
+    assert rank({"kind": "claim", "name": "A band", "body": "it widens " + "](" * 50_000}, "nothing") == -1
+
+
+def test_each_word_has_to_start_a_word_and_a_common_word_is_not_asked_for():
+    """For ``yield curve at the end`` the words shown were those around ``at`` in "maturities"."""
+    text = "Maturities are calculated here. " * 30 + "The sample has an end, and a rate."
+    record = {"kind": "note", "id": "p:note/n", "name": "Corporate bonds", "docs_text": text}
+    (found,) = search_records([record], query="bonds at the end")["items"]
+    assert "has an end" in found["snippet"] and found["snippet"].startswith("…")
+    assert search_records([record], query="at end")["items"][0]["snippet"] == found["snippet"]
+    assert search_records([{**record, "name": "Bonds"}], query="rate bonds")["items"]  # "rate" is a word of the text
+    assert not search_records([{**record, "name": "Bonds", "docs_text": "Corporate maturities."}], query="rate bonds")["items"]  # and in "Corporate" it is none
+    assert not search_records([record], query="bonds at the start")["items"]
+    # what was typed whole is found wherever it is, as before, and shown where it starts a word before where it is inside one
+    (whole,) = search_records([record], query="rate")["items"]
+    assert "snippet" not in whole  # its name says it
+    (inside,) = search_records([{**record, "name": "Bonds"}], query="ate")["items"]
+    assert "calculated" in inside["snippet"]
+    # an accent is not needed, as on the site
+    assert [r["id"] for r in search_records([{"kind": "note", "id": "z", "name": "Zürich rents"}], query="zurich")["items"]] == ["z"]
+    assert search_records([{"kind": "note", "id": "z", "name": "Rents", "docs_text": "Rents in Zürich, by year."}], query="zurich")["items"][0]["snippet"] == "Rents in Zürich, by year."
+
+
+def test_a_projects_claim_is_found_by_the_keys_of_its_values(tmp_path):
+    """The keys are in the manifest, or in the claim's file of values: a project that has no site yet is searched by them too."""
+    folder = tmp_path / "curve"
+    folder.mkdir()
+    (folder / "end.toml").write_text('ten_year = {value = 4.2568, unit = "pct"}\ntwo_year = {value = 3.4717, unit = "pct"}\n', encoding="utf-8", newline="\n")
+    (folder / "chartbook.toml").write_text(
+        '[project]\nid = "acme/curve"\nname = "Curve"\n'
+        '[claims.curve_at_end]\nname = "The curve at the end of the sample"\nbody = "The 10-year yield was above the 2-year."\ndata_path = "./end.toml"\n'
+        '[claims.written_here]\nname = "A slope"\nbody = "It sloped up."\n[claims.written_here.data]\nslope_10y_2y = 0.79\n'
+        '[claims.outside]\nname = "Not this one"\nbody = "Elsewhere."\ndata_path = "../secret.toml"\n',
+        encoding="utf-8", newline="\n",
+    )
+    (tmp_path / "secret.toml").write_text("ten_year = 1\n", encoding="utf-8")
+
+    def found(typed):
+        said = CliRunner().invoke(main, ["search", typed, "--project-dir", str(folder), "--json"])
+        assert said.exit_code == 0, said.output
+        return {one["id"].rsplit("/", 1)[-1]: one["snippet"] for one in answer(said)["results"]}
+
+    assert found("ten-year yield") == {"curve_at_end": "value ten_year"}
+    assert found("ten year") == {"curve_at_end": "value ten_year"}  # and no file outside the project is read for its keys
+    assert found("slope 10y") == {"written_here": "value slope_10y_2y"}
+    assert list(found("10-year yield")) == ["curve_at_end"]

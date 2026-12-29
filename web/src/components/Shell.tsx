@@ -7,7 +7,7 @@ import { ago, charts, claims, dataframes, fileAssets, notes, tables, models, new
 import { collectionSearchRecords } from "../noteCollections";
 import { advancedSearch, type Found } from "../search";
 import { withoutFormulas } from "../text";
-import { ColumnFound, linkOfFound } from "./FoundLine";
+import { ColumnFound, SnippetFound, linkOfFound } from "./FoundLine";
 import { setTheme, useTheme } from "../theme";
 import { navOf, SiteNav } from "./SiteNav";
 import { cx } from "./ui";
@@ -270,13 +270,11 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
                     <span className="block truncate text-[14px] font-medium text-ink">{r.name}</span>
                     <span className="block truncate text-[12.5px] text-ink-3">
                       {r._snippet ? (
-                        <>
-                          {r._snippet.before}
-                          <mark className="rounded-sm bg-accent-soft px-0.5 text-ink">{r._snippet.match}</mark>
-                          {r._snippet.after}
-                        </>
+                        <SnippetFound snippet={r._snippet} />
                       ) : r._column ? (
                         <ColumnFound column={r._column} />
+                      ) : r._key ? (
+                        <ColumnFound column={r._key} what="Value" />
                       ) : (
                         withoutFormulas(r.description ?? "")
                       )}
