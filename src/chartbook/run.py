@@ -2484,6 +2484,11 @@ def run(
                 report.failed, report.exit_code = step, code
                 report.script_failed = True
                 report.reason = f"its {script!r} script exited with {code}"
+                make_one = (
+                    "To make one: `uv sync` in a uv project, else "
+                    + ("`python -m venv .venv`" if os.name == "nt" else "`python3 -m venv .venv`")
+                    + ", and install what the project needs in it"
+                )
                 if code == 141 and os.name != "nt":
                     # 128 + SIGPIPE: under pipefail, a command a later one cut short (`| head`, `grep -q`)
                     report.reason += (
@@ -2495,15 +2500,18 @@ def run(
                     own is not None or chosen is not None or _surroundings.is_apart(step.directory)
                 ):
                     report.reason += _surroundings.no_client_said(step.directory, os.environ)
+                    if report.reason.endswith(f"exited with {code}") and own is None and chosen is None and above is None and _surroundings.is_apart(step.directory):
+                        report.reason += (
+                            ". If it stopped at \"No module named\", it ran in this computer's own Python: the project has no .venv, "
+                            f"and no environment is active. {make_one}"
+                        )
                 if code in (127, 9009) and own is None and chosen is None and _surroundings.is_apart(step.directory):
                     # As bash and as cmd say it. ChartBook's own Python is none of the project's
                     report.reason += (
                         ": a command in it was not found. A script runs in the project's .venv, or in an environment that you "
                         "activated for it, and here there is neither" + (
                             f" that is trusted: see the note on {above}" if above is not None else
-                            ". To make one: `uv sync` in a uv project, else "
-                            + ("`python -m venv .venv`" if os.name == "nt" else "`python3 -m venv .venv`")
-                            + ", and install what the project needs in it"
+                            f". {make_one}"
                         )
                     )
                 report.undeclared = its_own

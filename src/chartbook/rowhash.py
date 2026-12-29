@@ -1167,7 +1167,10 @@ def _refusal_said(error: BaseException) -> str:
 def _first_line(error: BaseException) -> str:
     """What an error says, in one line, with no folder of this machine in it: a record of it is read on others."""
     said = str(error).strip()
-    said = said.splitlines()[0][:400] if said else type(error).__name__
+    said = said.splitlines()[0] if said else type(error).__name__
+    if len(said) > 400:
+        # At the end of a sentence, where there is one: cut in the middle of `format = "csv"`, it read as a line to type
+        said = said[: said.rfind(". ", 0, 400) + 1] or said[:397] + "..."
     return re.sub(r"(?:[A-Za-z]:)?[\\/](?:[^\s'\"\\/:]+[\\/])+", "", said)
 
 

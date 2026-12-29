@@ -110,3 +110,30 @@ def test_a_file_written_again_by_hand_is_not_said_to_differ(demo, store):  # noq
     said = _snapshot().output
     assert "these are not as its build left them: out.csv." in said and "differ" not in said
     assert subprocess.run(["git", "status", "--short"], cwd=demo, capture_output=True, text=True, check=True).stdout == ""
+
+
+def test_a_renamed_date_column_fails_the_check_after_the_lock_took_the_new_data(work, store, monkeypatch):  # noqa: F811
+    """`run --check` failed on it, `lock outputs --update` took the frame for one with no dates, and the check then said OK."""
+    table = {
+        "project": {"id": "acme/days"}, "scripts": {"build": "echo done"},
+        "dataframes": {"out": {"path": "./out.csv", "date_col": "date"}},
+    }
+    folder = _folder(work / "days", table)
+    (folder / "README.md").write_text("# Days\n", encoding="utf-8", newline="\n")
+    rows = ",v\n2024-01-01,1\n2024-01-02,2\n"
+    (folder / "out.csv").write_text("date" + rows, encoding="utf-8", newline="\n")
+    _committed(folder)
+    monkeypatch.chdir(folder)
+    assert _run().exit_code == 0
+    (folder / "out.csv").write_text("day" + rows, encoding="utf-8", newline="\n")
+    assert _run().exit_code == 0
+    assert CliRunner().invoke(main, ["lock", "outputs", "--update"]).exit_code == 0
+    _committed(folder)
+    result = _run("--check")
+    assert result.exit_code == 1 and "[dataframes.out] date_col: date_col is 'date', which the dataframe does not have" in result.output, result.output
+    assert result.output.count("date_col is 'date'") == 1
+    _write(folder, {**table, "dataframes": {"out": {"path": "./out.csv", "date_col": "day"}}})
+    assert _run().exit_code == 0
+    result = CliRunner().invoke(main, ["lock", "outputs", "--update"])
+    assert result.exit_code == 0, result.output
+    assert _run("--check").exit_code == 0

@@ -2,6 +2,7 @@
 
 import contextlib
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -243,7 +244,7 @@ class TestTheProjectsOwnEnvironment:
         own = _environment(project / ".venv")
         assert surroundings.for_the_project(project, {"VIRTUAL_ENV": str(own), "PATH": str(own / BIN)}) == (None, None)
 
-    def test_a_run_says_so_and_says_what_was_not_found(self, two_environments):
+    def test_a_run_says_so_and_says_what_was_not_found(self, two_environments, monkeypatch):
         project, _ = two_environments
         _write_toml(project / "chartbook.toml", {"project": {"id": "acme/apart"}, "scripts": {"build": "python say.py", "odd": "no-such-command-here"}})
         (project / "say.py").write_text("import sys\nopen('said', 'w', encoding='utf-8').write(sys.prefix)\n", encoding="utf-8", newline="\n")
@@ -254,6 +255,15 @@ class TestTheProjectsOwnEnvironment:
         (project / ".venv").rename(project / "elsewhere")
         report = run.run(project, "odd", echo=said.append)
         assert "a command in it was not found" in report.reason or os.name == "nt"
+        # Python is there, and is nobody's environment: "No module named 'pandas'" and the exit code were all it said
+        (project / "say.py").write_text("import no_such_package\n", encoding="utf-8", newline="\n")
+        monkeypatch.setattr(surroundings, "is_apart", lambda *_: True)
+        python = shlex.quote(sys.executable) if os.name != "nt" else f'"{sys.executable}"'
+        _write_toml(project / "chartbook.toml", {"project": {"id": "acme/apart"}, "scripts": {"build": f"{python} say.py"}})
+        reason = run.run(project, "build", echo=said.append).reason
+        assert "the project has no .venv, and no environment is active" in reason and "venv .venv`" in reason, reason
+        (project / "elsewhere").rename(project / ".venv")
+        assert "No module named" not in run.run(project, "build", echo=said.append).reason
 
 
 @pytest.mark.skipif(os.name == "nt", reason="a signal is sent to a process group")

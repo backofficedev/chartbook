@@ -3930,17 +3930,16 @@ def check_output_locks(
                 f"locked in chartbook.lock outputs but no longer declared or eligible. {lock.orphan_remedy(kind, name, base_dir)}",
             )
         )
-    missing: list = []
-    if report.date_col_drift:
-        from chartbook.run import date_cols_missing
+    from chartbook.run import date_cols_missing
 
-        missing = date_cols_missing(base_dir)
+    # A name to correct, whatever the lockfile has: `lock outputs --update` takes the frame for one with no dates
+    missing = date_cols_missing(base_dir)
+    for line in missing:
+        where, _, wrong = line.removeprefix("[").partition("] ")
+        problems.append(Problem(toml_file, where, "date_col", wrong))
     for kind, name, lock_dc, man_dc in report.date_col_drift:
-        no_such = next((line for line in missing if line.startswith(f"[dataframes.{name}] ")), None) if kind == "dataframe" else None
-        if no_such is not None:
-            # Not a change to lock, but a name to correct
-            problems.append(Problem(toml_file, f"{kind}s.{name}", "date_col", no_such.partition("] ")[2]))
-            continue
+        if kind == "dataframe" and any(line.startswith(f"[dataframes.{name}] ") for line in missing):
+            continue  # not a change to lock
         problems.append(
             Problem(
                 toml_file, f"{kind}s.{name}", "date_col",
