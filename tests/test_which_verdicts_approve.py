@@ -116,3 +116,16 @@ def test_an_approval_with_a_comment_meets_a_rule_and_nothing_is_said_of_it(paper
     assert audited.exit_code == 0 and audited.output.count("✓") == 3 and "not counted" not in audited.output, audited.output
     assert json.loads(_run(paper, "review", "ls", "--json").output)["result"]["verdicts_not_counted"] == []
     assert "not counted" not in _run(paper, "review", "ls").output
+
+
+def test_the_audit_says_it_of_an_asset_no_claim_rests_on(paper):
+    (paper / "net.bin").write_bytes(b"weights")
+    with (paper / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as manifest:
+        manifest.write('\n[models.net]\nname = "Net"\npath = "./net.bin"\ndocs = "A model."\n')
+    assert _run(paper, "review", "add", "model/net", "--verdict", "approved in principle", "--set", "reviewer=bob").exit_code == 0
+    said = [SAID[0].replace("2 verdicts begin", "1 verdict begins").replace("are not counted", "is not counted"), SAID[1].replace("2 reviews", "1 review")]
+    assert "\n".join(said) in _run(paper, "audit").output, _run(paper, "audit").output
+    assert json.loads(_run(paper, "audit", "--json").output)["result"]["verdicts_not_counted"] == [
+        {"verdict": "approved in principle", "taken_back_by": "in principle", "review_count": 1},
+    ]
+    assert "takes it back" not in _run(paper, "audit", "claim/slope").output  # an audit of one claim is of that claim

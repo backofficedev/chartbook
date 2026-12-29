@@ -676,6 +676,8 @@ class AuditReport:
     numbers: list = field(default_factory=list)
     #: Assets no audited claim or table rests on (a chart, a model, a note) that have a review out of date and none current
     reviews_out_of_date: list[AssetReviewSummary] = field(default_factory=list)
+    #: Every reviewed asset of the project that no audited claim or table rests on, those above among them
+    reviewed_besides: list[AssetReviewSummary] = field(default_factory=list)
     # For what a person reads; ``--json`` has none of these:
     #: Those of ``problems`` that are a value written in the text that is not the stored one
     not_as_stored: list[str] = field(default_factory=list)
@@ -704,7 +706,7 @@ class AuditReport:
             "problems": list(self.problems),
             "numbers": list(self.numbers),
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
-            "verdicts_not_counted": verdicts_not_counted(_every_summary(self)),
+            "verdicts_not_counted": verdicts_not_counted([*_every_summary(self), *self.reviewed_besides]),
         }
         if self.output_locks is not None:
             out["output_locks"] = self.output_locks
@@ -2032,11 +2034,12 @@ def _audit(
     tex_of_dependencies = 0
     # A review that lapsed on an asset no claim or table above rests on: a chart, a model, a note, a dataframe
     lapsed: list[AssetReviewSummary] = []
+    besides: list[AssetReviewSummary] = []
     if target is None and is_pipeline:
         for aid in sorted(reviews_by_asset):
             if aid in audited_ids or aid not in records_by_id:
                 continue
-            of = _summarize_reviews(aid, records_by_id[aid], reviews_by_asset)
+            besides.append(of := _summarize_reviews(aid, records_by_id[aid], reviews_by_asset))
             if (of.stale_value and not of.current_value) or (of.stale_definition and not of.current_definition):
                 lapsed.append(of)
     if target is None:
@@ -2222,6 +2225,7 @@ def _audit(
         problems=report_problems,
         output_locks=output_locks_data,
         reviews_out_of_date=lapsed,
+        reviewed_besides=besides,
         not_as_stored=not_as_stored if target is None else [],
         no_lockfile=no_lockfile,
         not_pinned=not_pinned,
@@ -3187,7 +3191,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     # Reviews: those to look at, since what they reviewed changed; then those to record again as they are
     lines += _to_look_at(list(summaries.values()), root, listed)
     lines += _to_record_again(listed, there)
-    lines += _not_counted_said(summaries.values())
+    lines += _not_counted_said([*summaries.values(), *report.reviewed_besides])
     # What the policy asks beyond that; and what it asks that is met once those reviews are recorded again, counted
     findings = [v for v in report.policy_violations if v not in settled]
     if findings:
