@@ -265,6 +265,27 @@ def test_an_html_anchor_is_the_markdown_link_to_every_reader_of_links():
     assert crosslinks.extract_links('In code `<a href="#k">1%</a>` and <a class="x">2%</a>.', owner_claim="curve_slope") == []
 
 
+@pytest.mark.parametrize("opens", [
+    '::: {.callout-note title="Rates"}', '::: {.column width="40%"}', "::: {#fig .column-margin}", "::: warning", "::: {.callout-note}", ":::{note}",
+    ":::: {.columns}\n::: {.column width=40%}",
+])
+def test_a_link_in_a_div_is_read_whatever_its_braces_hold(project, opens):
+    """A div of Quarto's with an attribute was taken for a block of code: a stale number in a callout with a title was OK."""
+    closes = "\n".join(line.partition(" ")[0].partition("{")[0] for line in reversed(opens.splitlines()))
+    project(f"{opens}\nThe yield was [4.99%](cb:claim/curve_slope#ten_year).\n{closes}\n\nThen [57 bps](cb:claim/curve_slope#slope).")
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and "[4.99%](cb:claim/curve_slope#ten_year): Value mismatch" in checked.output, checked.output
+    assert "1 problem in" in checked.output, checked.output
+
+
+@pytest.mark.parametrize("opens", ["```{python}", "```{r}", "~~~{.python}", "```{.python .numberLines}", "```python", "```{code-block} python", ":::{code-block} python", ":::{math}"])
+def test_a_link_in_code_is_no_link(project, opens):
+    """The code of a cell that writes the link: print(f"[{x:.2f}%](cb:claim/x#k)")."""
+    project(f'{opens}\nprint(f"[{{x:.2f}}%](cb:claim/curve_slope#ten_year) [9.99%](cb:claim/curve_slope#ten_year)")\n{opens[:3]}\n')
+    checked = _run("run", "--check")
+    assert checked.exit_code == 0, checked.output
+
+
 def test_an_anchor_that_nothing_closes_does_not_hide_the_link_after_it():
     text = '<a name="top">Start, <a href="#ten_year">4.26%</a> and <a href="#slope">57 bps <a href="#ten_year">4.27%</a>; <a href="#slope">never closed.'
     found = crosslinks.extract_links(text, owner_claim="curve_slope")
