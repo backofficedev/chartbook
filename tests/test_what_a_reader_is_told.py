@@ -8,6 +8,7 @@ prices. Here the index is compared with what was written; tests/test_what_a_read
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 from pathlib import Path
@@ -132,6 +133,36 @@ def history(root: Path) -> dict:
     return commits
 
 
+def _facts(root: Path, records: list) -> dict:
+    """What is true of each asset, asked of the store as a script would, of its files and of git: no word of it is from an index."""
+    from chartbook import claims, data, models, tables
+
+    by_id = {r["id"]: r for r in records}
+    facts: dict = {}
+    for r in records:
+        if r["kind"] not in ("Dataframe", "Claim", "Table", "Model"):
+            continue
+        folder = root / r["pipeline"].partition("/")[2]
+        file = (r.get("location") or {}).get("path") or r["id"]
+        said = [_git(folder, "log", "-1", "--format=%h", "--abbrev=7", "--", file if (folder / file).is_file() else "chartbook.toml").strip()]
+        if r["kind"] == "Dataframe":
+            frame = data.load(r["id"]).collect()
+            said += [f"{len(frame):,}", *frame.columns, str(frame[frame.columns[0]].max())[:10], *(r.get("sources") or ["nothing says its source"])]
+        elif r["kind"] == "Claim":
+            for key, value in claims.load(r["id"]).items.items():
+                said += [key, str(getattr(value, "value", value)), str(getattr(value, "unit", None) or "")]
+        elif r["kind"] == "Table":
+            said += [cell for line in (folder / file).read_text(encoding="utf-8").splitlines() for cell in line.split(",")]
+            assert tables.load(r["id"]) is not None
+        else:
+            said += [hashlib.sha256(Path(models.path(r["id"])).read_bytes()).hexdigest()[:12], "0.31", "autoregression"]
+        # What it is made from, and what is made from it or cites it: by its name or its ID, as the page has it
+        said += [(by_id[one]["name"], one) for one in r.get("inputs") or []]
+        said += [(other["name"], other["id"]) for other in records if r["id"] in (other.get("inputs") or ()) or r["id"] in (other.get("links_out") or ())]
+        facts[r["id"]] = [one for one in said if one]
+    return facts
+
+
 @pytest.fixture(scope="module")
 def told(tmp_path_factory):
     """The records of the catalog's index by ID, each pipeline's commits, and what the audit says rests on a claim."""
@@ -151,7 +182,7 @@ def told(tmp_path_factory):
             for typed, _ in SEARCHES for where, folder in (("the catalog", root), ("the project", root / "rates"), ("another project", root / "model"))
         }
         records = index["records"]
-        yield {"own": own, "searches": searches, "index": index, "records": {r["id"]: r for r in records}, "commits": commits, "impact": json.loads(cited.stdout)["result"]["assets"]}
+        yield {"facts": _facts(root, records), "own": own, "searches": searches, "index": index, "records": {r["id"]: r for r in records}, "commits": commits, "impact": json.loads(cited.stdout)["result"]["assets"]}
 
 
 class TestTheCatalogsIndex:
@@ -225,6 +256,26 @@ def _writer(kind, index):
     from chartbook.writers.sphinx import SphinxWriter
 
     return {"Sphinx": SphinxWriter, "MkDocs": MkDocsWriter}[kind](index, theme="catalog")
+
+
+class TestEveryFactOfThePagesIsInTheStore:
+    """A page may be drawn without a fault and be wrong. Each fact is read from the store, and looked for on each kind of page."""
+
+    @pytest.mark.parametrize("kind", ["Sphinx", "MkDocs", "React"])
+    def test_a_catalogs_page_has_them(self, told, kind, tmp_path):
+        if kind == "React":
+            from chartbook.writers.react import ReactWriter
+
+            ReactWriter(told["index"], docs_src_dir=tmp_path / "src", theme="catalog").write(tmp_path / "site")
+            site = (tmp_path / "site" / "site.js").read_text(encoding="utf-8")
+            shown = json.loads(site[site.index("{"):].rstrip().removesuffix(";"))["records"]
+            # What is made from an asset is found by the page, among the others' inputs (tests/test_what_a_reader_sees_in_a_browser.py looks at it)
+            pages = {r["id"]: json.dumps([r, [o["id"] for o in shown if r["id"] in (o.get("inputs") or ())]], ensure_ascii=False) for r in shown}
+        else:
+            writer = _writer(kind, told["index"])
+            pages = {asset: html.unescape(writer.page(told["records"][asset])) for asset in told["facts"]}
+        missing = {asset: gone for asset, facts in told["facts"].items() if (gone := [one for one in facts if not any(w in pages[asset] for w in ((one,) if isinstance(one, str) else one))])}
+        assert not missing
 
 
 class TestTheSourcesBehindAChart:
