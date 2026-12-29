@@ -208,6 +208,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- **`chartbook review add` says a wrong asset name first.** `chartbook review add claim/slop` asked for a verdict and printed the line to type, and that line then said that `claim/slop` is no asset. A name that is no asset, or has no kind, is said before a missing verdict or reviewer.
 - **A search finds a claim by the words of its body and by the keys of its values, and ranks it close to a name.** `10-year yield` listed the claim that states the 10-year yield 24th, after every description and write-up with the words, so the site's search box, which shows twelve results, did not show it; `ten-year yield` found it nowhere, though it has the key `ten_year`. A claim whose body or key says what was typed now comes right after the names that do, and one whose name, body and keys have each word right after that. A key is found typed with a hyphen, an underscore or a space. A digit and its word stay two things: `ten-year` does not find `10-year`.
   - Each word of a search has to start a word of what is found: `ten` was found in `often` and `10` in `2010`. What is typed whole is still found wherever it is. The words `a`, `an`, `and`, `at`, `in`, `of`, `the` and `to` are not looked for, unless they are all that was typed.
   - **The site marks the words of a search where they start a word, and each of them.** For `yield curve at the end` it marked `at` inside `maturities` and `calculated`, and one place only.

@@ -1494,34 +1494,11 @@ def _resolve_target_hashes(
     )
 
 
-def add_review(
-    project_dir: Union[str, Path],
-    asset_ref: str,
-    *,
-    scope: Optional[str] = None,
-    file_path: Optional[Union[str, Path]] = None,
-    extra_fields: Optional[Mapping[str, Any]] = None,
-) -> ReviewEntry:
-    """Append one hash-bound ``[[review]]`` table using ``tomlkit`` without reformatting existing content.
+def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_given: bool = False) -> tuple[list, str]:
+    """What a review of *asset_ref* is of, as its file says it first (asset or pipeline, hash, scope), and the name its file takes.
 
-    Computes ``spec_hash`` (when ``scope = "definition"``) or ``content_hash``
-    (when ``scope = "value"``, the default) automatically, fills ``reviewed_at``
-    as UTC RFC 3339 ``Z`` unless already provided, and writes atomically.
-
-    When *asset_ref* names one of the pipeline's dependencies rather than an
-    asset, the review is of that whole dependency at the commit
-    ``chartbook.lock`` pins (``pipeline`` and ``commit`` in the file), and
-    vouches for every asset of it; it takes no *scope*.
+    :raises ValueError: *asset_ref* names no asset and no dependency, or one that has no hash for *scope*.
     """
-    base = Path(project_dir).resolve()
-    fields_in = dict(extra_fields or {})
-    bad_reserved = sorted(set(fields_in) & RESERVED_REVIEW_KEYS)
-    if bad_reserved:
-        raise ValueError(
-            f"Reserved review {'key' if len(bad_reserved) == 1 else 'keys'} {', '.join(bad_reserved)} cannot be passed in extra fields; "
-            f"they are computed automatically from the target asset and --scope."
-        )
-
     dependency = _a_dependency_named(base, asset_ref)
     if dependency is not None:
         if scope is not None:
@@ -1571,9 +1548,50 @@ def add_review(
             head.append(("scores_hash", scores_hash(metrics)))
             if (scores := _scores_to_keep(metrics)) is not None:
                 head.append(("scores", scores))
-            if "scores" in fields_in:
+            if scores_given:
                 raise ValueError("Reserved review key scores cannot be passed in extra fields; a review of a model records its scores there.")
         default_name = parsed_input.name
+    return head, default_name
+
+
+def check_target(project_dir: Union[str, Path], asset_ref: str, scope: Optional[str] = None) -> None:
+    """Refuse *asset_ref* where :func:`add_review` would, for its name or its scope: said before anything else is asked of a review.
+
+    A line that says how to give a verdict names the asset again, and one
+    that is misspelled would be typed twice.
+    """
+    _what_is_reviewed(Path(project_dir).resolve(), asset_ref, scope)
+
+
+def add_review(
+    project_dir: Union[str, Path],
+    asset_ref: str,
+    *,
+    scope: Optional[str] = None,
+    file_path: Optional[Union[str, Path]] = None,
+    extra_fields: Optional[Mapping[str, Any]] = None,
+) -> ReviewEntry:
+    """Append one hash-bound ``[[review]]`` table using ``tomlkit`` without reformatting existing content.
+
+    Computes ``spec_hash`` (when ``scope = "definition"``) or ``content_hash``
+    (when ``scope = "value"``, the default) automatically, fills ``reviewed_at``
+    as UTC RFC 3339 ``Z`` unless already provided, and writes atomically.
+
+    When *asset_ref* names one of the pipeline's dependencies rather than an
+    asset, the review is of that whole dependency at the commit
+    ``chartbook.lock`` pins (``pipeline`` and ``commit`` in the file), and
+    vouches for every asset of it; it takes no *scope*.
+    """
+    base = Path(project_dir).resolve()
+    fields_in = dict(extra_fields or {})
+    bad_reserved = sorted(set(fields_in) & RESERVED_REVIEW_KEYS)
+    if bad_reserved:
+        raise ValueError(
+            f"Reserved review {'key' if len(bad_reserved) == 1 else 'keys'} {', '.join(bad_reserved)} cannot be passed in extra fields; "
+            f"they are computed automatically from the target asset and --scope."
+        )
+
+    head, default_name = _what_is_reviewed(base, asset_ref, scope, "scores" in fields_in)
 
     if "reviewed_at" not in fields_in:
         fields_in["reviewed_at"] = utc_now_iso()
