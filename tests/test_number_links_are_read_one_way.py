@@ -353,7 +353,7 @@ def test_a_stored_float_is_shown_without_binary_noise_and_with_every_real_digit(
 
 def test_every_message_shows_a_stored_float_without_noise(project):
     noisy = 3.5746000000000007
-    assert units.check_prose_match(noisy, "3.58%", stored_unit="pct").message == "Value mismatch: prose wrote '3.58%', expected 3.57 pct (exact 3.5746 pct, stored 3.5746 pct)."
+    assert units.check_prose_match(noisy, "3.58%", stored_unit="pct").message == "Value mismatch: prose wrote '3.58%', expected 3.57 pct (exact 3.5746 pct)."  # not said again as "stored 3.5746 pct"
     assert "If 0.3 is a share, store its unit with it: { value = 0.3, unit = \"decimal\" }." in units.check_prose_match(0.1 + 0.2, "30%").message
     assert units.check_bounds(-(0.1 + 0.2), bounds="nonnegative") == "value -0.3 violates bounds = 'nonnegative' (< 0)"
     assert units.check_bounds(0.1 + 0.2, range_spec={"max": 0.2}) == "value 0.3 exceeds range.max (0.2)"
@@ -362,7 +362,7 @@ def test_every_message_shows_a_stored_float_without_noise(project):
     project("The real yield was [3.58%](cb:claim/curve_slope#real).")
     for command in (("run", "--check"), ("audit",)):
         said = _run(*command).output
-        assert "(exact 3.5746 pct, stored 3.5746 pct)" in said and "3.5746000000000007" not in said, said
+        assert "expected 3.57 pct (exact 3.5746 pct)." in said and "3.5746000000000007" not in said, said
     shown = _run("claims", "show", "curve_slope").output
     assert "real = 3.5746 pct" in shown and "3.5746000000000007" not in shown, shown
     # --json keeps the value as it is stored
