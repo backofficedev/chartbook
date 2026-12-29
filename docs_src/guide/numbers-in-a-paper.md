@@ -201,6 +201,17 @@ $ chartbook run --check
 paper/outlook.tex:3: 2 \cbcheck citations here are not checked: the file is not in tex_files, and no file there reads it in. To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex"]
 ```
 
+A paper may be put together by the build: git tracks `sections/intro.tex` and others, the build writes `_output/sections_01.tex` of them, and `paper/main.tex` reads that in. The sections need not be in `tex_files`. A citation of theirs that is also in a file that is read, the same macro with the same number and the same reference, is checked there. A section the build leaves out is said, once the build has run.
+
+In a clone that is not built yet, the files that the build writes are not there. That is a note and no failure, and until then no other `.tex` file fails for being outside `tex_files`:
+
+```console
+$ chartbook run --check
+Warning: paper/main.tex reads in 6 files that git ignores and the build has not written yet, so their citations are unchecked: _output/sections_01.tex, _output/sections_02.tex, _output/t1.tex, _output/t2.tex and 2 more.
+To build:
+  chartbook run
+```
+
 To keep an old draft out of the check, do not track it in git, or take the macros out of it. A macro in a comment or in a `\newcommand` is no use of it, and the file `chartbook export tex` writes is passed over. A project that is not in git is checked as far as `tex_files` reaches, as before.
 
 The check also fails where `paper/chartbook-values.tex` is older than the values it holds: run the build again.

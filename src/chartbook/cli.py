@@ -5518,7 +5518,7 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
         # A paper that git tracks and tex_files does not reach: its numbers look checked, and are not
         papers = list(dict.fromkeys(display_path(problem.file, folder).as_posix() for problem in unlisted))
         said.append(
-            f"The citations in {_say.a_few(papers)} are not checked, since {'it is' if len(papers) == 1 else 'they are'} "
+            f"Citations in {_say.a_few(papers)} are not checked, since {'it is' if len(papers) == 1 else 'they are'} "
             f"not in tex_files, and the snapshot has their numbers as written."
         )
     _say.warning(_say.then("\n".join([*said, f"To see {'it' if one and not unlisted else 'each'}:"]), f"chartbook run --check{here}"))

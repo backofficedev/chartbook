@@ -190,7 +190,7 @@ def test_a_snapshot_warns_of_it(project):
     said = _run("snapshot")
     assert said.exit_code == 0 and "Snapshot made" in said.output, said.output
     assert (
-        "The citations in paper/outlook.tex are not checked, since it is not in tex_files, and the snapshot has their numbers as written.\n"
+        "Citations in paper/outlook.tex are not checked, since it is not in tex_files, and the snapshot has their numbers as written.\n"
         "To see each:\n  chartbook run --check\n"
     ) in said.output, said.output
 

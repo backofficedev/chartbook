@@ -655,7 +655,7 @@ FAULTS = {
     "link": "the address is no link to a value, though it reads as one: nothing is checked",
     "key": "the claim has no such key, or the table no such row or column",
     "load": "the claim or the table could not be read",
-    "unlisted": "the file that cites it is not in tex_files, and no file there reads it in: nothing in it is checked",
+    "unlisted": "the file that cites it is not in tex_files, no file there reads it in, and no file that is read has the same citation: nothing checks it",
 }
 
 

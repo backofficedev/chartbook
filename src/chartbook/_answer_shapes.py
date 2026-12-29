@@ -131,7 +131,7 @@ KEYS = {
     "fault": (
         "text",
         "What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, "
-        "`link`, `key`, `load`, or `unlisted` (a `.tex` file with citations that is not in `tex_files`, so none of them is checked); "
+        "`link`, `key`, `load`, or `unlisted` (a `.tex` file with citations that nothing checks, since it is not in `tex_files`); "
         "null for any other problem",
     ),
     "field": ("text", "The key in the manifest or the index"),
