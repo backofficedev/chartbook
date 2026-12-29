@@ -167,6 +167,7 @@ THE_SAME = {
     "--strict-dates": "no locked output has other dates", "--strict-bytes": "every locked output has the bytes that were locked",
     "publish --allow-unpublished-links": "no text links to an asset that is not published",
     "lock outputs --as-is": "the files are as they were made",
+    "snapshot --as-is": "they are as the last run left them, so nothing is let through",
     "run --no-output-lock": "every output is locked already",
     "run --force": "is of a dependency in git, and this one is a folder",
     "run --upstream": "each pipeline upstream has its snapshot",

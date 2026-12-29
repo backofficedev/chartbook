@@ -3413,14 +3413,12 @@ def to_build_it(entry: Optional[dict], folder: Optional[Union[str, Path]] = None
     return where, commit[:7], make_said(location, folder)
 
 
-def if_git_lacks_it(first: str = "the fetch") -> str:
+def if_git_lacks_it() -> str:
     """What to do where git does not know a commit that a line says to check out: a fetch brings what was pushed, and one that nobody pushed, or that a rebase replaced, stays unknown to it.
 
     Git's own words, ``pathspec '1f2e3d4' did not match any file(s)``, name nothing to do.
-
-    :param first: What the line above has the person do before: ``the fetch``, ``the clone`` or ``git fetch``.
     """
-    return f"If git lacks the commit after {first}, ask whoever made the snapshot to push it or share its store."
+    return "If git lacks the commit after a fetch, ask whoever made it to push it or to share the store."
 
 
 def folder_said(path: str, folder: Optional[Union[str, Path]]) -> str:
@@ -3585,7 +3583,7 @@ def not_in_store_said(
         fetch = [] if here or len(commit) != 40 else [f"    git fetch origin {commit}"]
         lines += [
             f"  To build it yourself, {place}:", *fetch, f"    git checkout {at}", f"    {make}",
-            *([] if here else [f"  {if_git_lacks_it('the fetch' if fetch else '`git fetch`')}"]),
+            *([] if here else [f"  {if_git_lacks_it()}"]),
             "  Then, back on its branch, make a snapshot again: the newest is the one made last.",
             # This check fetches nothing, so it names what this pipeline lacks and no more
             "  To see all there is to build, in order, with what it reads in turn:", f"    chartbook run{there}",

@@ -366,7 +366,7 @@ def test_a_pinned_commit_that_nobody_pushed_has_a_next_step(work, monkeypatch):
     folder = _reader(work, ("a",))
     monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "mine"))
     said = _say_in(folder, monkeypatch, "run", code=1)
-    asks = "If git lacks the commit after the fetch, ask whoever made the snapshot to push it"
+    asks = "If git lacks the commit after a fetch, ask whoever made it to push it"
     assert f"checkout {unpushed[:7]}" in said and said.count(asks) == 1, said
     _git(ann / "a", "push", "-q", "origin", "main")
     _git(work / "a", "fetch", "-q")

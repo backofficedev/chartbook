@@ -177,13 +177,13 @@ def unpushed(work, monkeypatch):  # noqa: F811
 class TestACommitThatNobodyPushed:
     """`chartbook lock --check` said `git checkout 1f2e3d4`, and git: "pathspec '1f2e3d4' did not match any file(s)"."""
 
-    ASKS = "ask whoever made the snapshot to push it or share its store."
+    ASKS = "ask whoever made it to push it or to share the store."
 
     @pytest.mark.parametrize("typed", ["lock --check", "lock inputs --check"])
     def test_a_check_which_fetches_nothing_says_whom_to_ask_if_git_lacks_it(self, unpushed, work, monkeypatch, typed):  # noqa: F811
         said = " ".join(_say_in(work / "r", monkeypatch, typed, code=1).split())
         assert f"git fetch origin {unpushed} git checkout {unpushed[:7]}" in said, said
-        assert said.count(f"If git lacks the commit after the fetch, {self.ASKS}") == 1, said
+        assert said.count(f"If git lacks the commit after a fetch, {self.ASKS}") == 1, said
 
     def test_a_run_which_fetched_the_repository_gives_no_lines_that_cannot_work(self, unpushed, work, monkeypatch):  # noqa: F811
         """`git clone`, `git checkout` of a commit that it had just seen is not there, and `chartbook run --snapshot`."""
