@@ -6976,6 +6976,8 @@ def materialize(
     def has_whole(record: dict) -> bool:
         try:
             return store.has(record["content_hash"], taken.pipeline) and not not_whole(store, record, taken.pipeline)
+        except (StoreNotAvailableError, StoreUnreachableError):
+            raise  # a store that is away holds every document it held: nothing is laid out as if it had none
         except (StoreError, ValueError, OSError):
             return False
 
