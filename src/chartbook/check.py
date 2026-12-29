@@ -2692,6 +2692,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     link syntax, query keys, cross-pipeline ``[dependencies]`` declarations,
     and target asset/series existence.
     """
+    from chartbook import claims as claims_mod
     from chartbook import crosslinks
     from chartbook.refs import KIND_TABLES
     from chartbook.reviews import with_pinned_ids
@@ -2699,11 +2700,16 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     problems: list[Problem] = []
 
     def _text_of(path: Path, table: str, field: str) -> str:
-        """A file's text; one that is not UTF-8 is a problem said at its table, and checked as no text."""
+        """A file's text; one that is not UTF-8 is a problem said at its table, and checked as no text. Said here alone: check_claims reads the same pages."""
         try:
             return path.read_text(encoding="utf-8")
         except UnicodeDecodeError as error:
-            problems.append(Problem(path, table, field, f"is not UTF-8 text ({error.reason} at byte {error.start}): save it as UTF-8 so its links can be checked."))
+            kind = claims_mod.not_latex_source(path)  # by its ending: a PDF, a Word file
+            problems.append(Problem(path, table, field, (
+                f"is {kind}, and only Markdown and notebooks are read, so its links and numbers are not checked. Declare it under [files]."
+                if kind else
+                f"is not UTF-8 text ({error.reason} at byte {error.start}), so its links and numbers are not checked. Save it as UTF-8."
+            )))
             return ""
 
     pipeline_dirs = get_pipeline_dirs(manifest)
@@ -3254,13 +3260,13 @@ def check_claims(
     def _cannot_read(file: Path, table: str, field: str, error: Optional[Exception] = None) -> None:
         """A page that is there and cannot be read: its links and numbers are held to nothing, so it fails.
 
-        A page that is no text at all, a PDF declared as a note, has none to check.
+        One that is not UTF-8 text is a problem of check_crosslinks, which
+        reads the same pages and says at which byte: it is not said twice.
         """
         if reading is not None:
             reading.unread.append(file)
-        notebook = file.suffix.lower() == ".ipynb"
-        if notebook or file.suffix.lower() in (".md", ".markdown", ".txt"):
-            why = "it is no whole notebook (JSON)" if notebook else (getattr(error, "strerror", None) or "it is no UTF-8 text")
+        if not isinstance(error, UnicodeDecodeError):
+            why = "it is no whole notebook (JSON)" if error is None else getattr(error, "strerror", None) or str(error)
             problems.append(Problem(file, table, field, f"cannot be read, so its links and numbers are not checked: {why}."))
 
     def _notebook_cells(file: Path, table: str) -> list:
