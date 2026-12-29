@@ -158,22 +158,36 @@ _ASKS_NOTHING = (
 _NEGATES = (
     r"(^| )(not|no|never|none|nothing|nor|neither|without|wrong(ly)?|incorrect(ly)?|false|untrue|invalid|inaccurate|mistaken|mistakes?"
     r"|fail(ed|s|ing|ure)?|reject(ed|s|ion)?|refus(e|ed|al)|denied|disapproved?|refuted|errors?|bugs?|broken|flawed|bad|doubt(s|ful)?"
-    r"|unsure|unclear|unverified|cannot|\S+n't|cant|dont|doesnt|didnt|isnt|wasnt|wont|arent|couldnt|shouldnt|wouldnt)( |$)"
+    r"|unsure|unclear|unverified|problems?|issues?|concerns?|mismatch(es|ed)?|discrepanc(y|ies)|inconsistent|differs?|missing"
+    r"|withdrawn|revoked|retracted|cannot|\S+n't|cant|dont|doesnt|didnt|isnt|wasnt|wont|arent|couldnt|shouldnt|wouldnt)( |$)"
 )
 #: And what qualifies it: the changes, conditions or reservations it comes with, in any of the words for them
 _QUALIFIES = (
     r"(^| )(with (\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)"
     r"|but|pending|subject to|conditional(ly)?|provisional(ly)?|tentative(ly)?|preliminar(y|ily)|in principle|in part|partly|partially|mostly|largely"
+    r"|(changes?|conditions?|comments?|revisions?|corrections?) (are |is )?(requested|required|needed)|revise|to be (revised|corrected|fixed|changed)"
     r"|if|once|until|unless|when|provided|providing|assuming|as long as|except|apart from|other than|however|though|although|for now|so far"
     r"|needs?|must|should|please|fix|todo)( |$)"
 )
 
 
-def _words(verdict: Any) -> str:
-    """A verdict as its words are read: small letters, and one space for ``_``, blanks and the marks that set a comment off (``: - , . ! ( )``); a question mark is a word of its own."""
+#: What sets a comment off in a verdict (a hyphen does with a space before and after it), and what is a space in it: written
+#: out, since what a pattern's ``\\s`` takes is not the same in Python and in a browser
+_MARKS = r"[ _]-+ |[–—:;,.!()\[\]{}\"“”/|]"
+_BLANKS = r"[\s\u001c-\u001f\u0085\ufeff]"
+
+
+def _parts(verdict: Any) -> str:
+    """A verdict as its words are read, in small letters with one space between them, and ``|`` where a mark sets a comment off; a question mark is a word of its own."""
     if not isinstance(verdict, str):
         return ""
-    return re.sub(r"[_\s\-–—:;,.!()\[\]{}\"“”/]+", " ", verdict.lower().replace("’", "'").replace("?", " ? ")).strip()
+    said = re.sub(_BLANKS, " ", verdict.lower().replace("’", "'").replace("?", " ? "))
+    return re.sub(r"[ _-]+", " ", re.sub(_MARKS, " | ", said)).strip(" ")
+
+
+def _words(verdict: Any) -> str:
+    """A verdict as its words are read: small letters, and one space for ``_``, blanks and the marks that set a comment off (``: - , . ! ( )``); a question mark is a word of its own."""
+    return re.sub(r"[ |]+", " ", _parts(verdict)).strip(" ")
 
 
 def taken_back_by(verdict: Any) -> Optional[str]:
@@ -182,14 +196,15 @@ def taken_back_by(verdict: Any) -> Optional[str]:
     ``in principle`` of ``approved in principle``, ``wrong`` of ``checked and
     wrong``, ``not`` of ``approved - not the footnote``, and ``?`` of
     ``approved?``. What says that nothing is asked (``with no changes``,
-    ``no comments``) takes nothing back.
+    ``no comments``) takes nothing back, where it is said in one breath:
+    ``Verified: no. Errors in table 2`` says no.
     """
     said = _words(verdict)
     if re.match(_APPROVES, said) is None:
         return None
     if "?" in said:
         return "?"
-    rest = re.sub(_ASKS_NOTHING, "", said)
+    rest = re.sub(r"[ |]+", " ", re.sub(_ASKS_NOTHING, "", _parts(verdict)))
     found = [m for m in (re.search(_NEGATES, rest), re.search(_QUALIFIES, rest)) if m]
     return min(found, key=lambda m: m.start()).group(2) if found else None
 

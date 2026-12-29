@@ -322,7 +322,18 @@ class TestOddThings:
         monkeypatch.setattr(cli, "_catalog_or_make_one", lambda *a, **k: _catalog().with_name("nowhere.toml"))
         result = CliRunner().invoke(main, ["catalog", "open"])
         assert result.exit_code == 1 and opened == []
-        assert result.output.splitlines()[0] == f"Error: There is no catalog at {_say.near(_catalog().with_name('nowhere.toml'))}, where the settings say it is."
+        assert "nowhere.toml, the catalog your settings name ([catalog] path), is not there" in " ".join(result.output.split())
+        # One made with `catalog init` would be this machine's own, which the settings then still pass over
+        assert "catalog init" not in result.output
+
+    def test_build_says_of_one_that_is_not_there_what_ls_says(self, stored, monkeypatch):
+        from chartbook import config
+
+        away = stored / "away" / "catalog.toml"
+        config.get_global_settings_path().write_text(f"[catalog]\npath = {json.dumps(str(away))}\n", encoding="utf-8", newline="\n")
+        said = [CliRunner().invoke(main, args) for args in (["ls"], ["catalog", "build"], ["catalog", "open"])]
+        assert [result.exit_code for result in said] == [1, 1, 1]
+        assert len({result.output for result in said}) == 1 and "is not there either" in said[0].output
 
     def test_settings_that_name_a_pipelines_own_manifest(self, stored, opened, monkeypatch):
         """Its site is its own, of no stores: opened as before, and never called behind."""

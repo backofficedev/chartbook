@@ -606,6 +606,10 @@ class TestPin:
             said = " ".join(ended.output.split())
             assert ended.exit_code == 1 and "chartbook.lock pins what this project reads from acme/rates: nothing was changed" in said, (line, ended.output)
             assert (downstream / LOCK_FILE).read_bytes() == before, line
+        # Nor by an entry that `chartbook add` writes in it: the file then depended on that one alone
+        ended = CliRunner().invoke(main, ["add", "acme/other", "--project-dir", str(downstream)])
+        assert ended.exit_code == 1 and "chartbook.lock pins what this project reads from acme/rates: nothing was changed" in " ".join(ended.output.split()), ended.output
+        assert (downstream / LOCK_FILE).read_bytes() == before and (downstream / "chartbook.toml").read_text(encoding="utf-8") == left
         # One that says [project] is taken at its word
         (downstream / "chartbook.toml").write_text("[project]\n", encoding="utf-8", newline="\n")
         ended = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(downstream)])

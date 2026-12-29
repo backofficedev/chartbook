@@ -729,7 +729,7 @@ def docs_open(output_dir, project_dir):
 
     project_given = project_dir
     project_dir = _enclosing_project(project_dir)
-    index_path = (project_dir / Path(output_dir) / "index.html").resolve()
+    index_path = (project_dir / _from_here(output_dir, "output_dir", project_given, project_dir) / "index.html").resolve()
 
     if not index_path.is_file():
         if not (project_dir / "catalog.toml").is_file():
@@ -822,6 +822,7 @@ def _render_site(
 
     # The project, before anything is asked or written: with no manifest
     # there is nothing to render, as `chartbook docs build` says it
+    project_given = project_dir
     project_dir = _enclosing_project(project_dir)
     if not (project_dir / "chartbook.toml").is_file() and not (project_dir / "catalog.toml").is_file():
         from chartbook.errors import no_manifest_said
@@ -834,6 +835,11 @@ def _render_site(
     # trusted is rendered as a build of files from a store is
     untrusted = _require_trust_to_render(project_dir)
     _say_site_look()
+    output_dir = _from_here(output_dir, "output_dir", project_given, project_dir)
+    docs_build_dir = _from_here(docs_build_dir, "docs_build_dir", project_given, project_dir)
+    temp_docs_src_dir = _from_here(temp_docs_src_dir, "temp_docs_src_dir", project_given, project_dir)
+    if publish_dir is not None:
+        publish_dir = _from_here(publish_dir, "publish_dir", project_given, project_dir)
 
     if untrusted:
         for given in (output_dir, docs_build_dir, temp_docs_src_dir):
@@ -1530,9 +1536,12 @@ def publish(
     from chartbook.manifest import load_manifest
     from chartbook.publish import in_a_source, links_not_staged, publish_pipeline, staged_asset_summary
 
+    project_given = project_dir
     project_dir = _enclosing_project(project_dir)
     if not (project_dir / "catalog.toml").is_file():  # a catalog is refused below, by what it is
         _stop_without_a_manifest(project_dir)
+    if publish_dir is not None:
+        publish_dir = _from_here(publish_dir, "publish_dir", project_given, project_dir)
     # Publishing copies the files the manifest names: in a folder the user
     # has not trusted, as a build of files from a store, nothing outside it
     from chartbook.store import StoreError
@@ -1634,7 +1643,7 @@ def _enclosing_project(project_dir=None, *, say: bool = True) -> Path:
     """
     import os
 
-    from chartbook.errors import ManifestNotFoundError
+    from chartbook.errors import ManifestNoFileError, ManifestNotFoundError
     from chartbook.missing import _quoted
     from chartbook.resolve import find_manifest_dir
 
@@ -1643,6 +1652,8 @@ def _enclosing_project(project_dir=None, *, say: bool = True) -> Path:
         return base
     try:
         found = find_manifest_dir(base)
+    except ManifestNoFileError as error:  # the nearest project's, damaged: one further up is another project
+        raise click.ClickException(_said(error)) from None
     except (ManifestNotFoundError, OSError):
         return base
     try:
@@ -1656,6 +1667,45 @@ def _enclosing_project(project_dir=None, *, say: bool = True) -> Path:
             shown = str(found)
         click.echo(f"Using the project in {_quoted(shown)}, found above the current folder.", err=True)
     return found
+
+
+def _project_named(project_dir, *, say: bool = True) -> Path:
+    """The project a command that reads or writes one asset works on: :func:`_enclosing_project`, and with ``--project-dir`` never one above that folder.
+
+    The functions such a command calls (``claims.load``, ``tables.write``)
+    look above the folder they are given, as a script inside a project
+    needs; a folder that a person named is that one, and a write to
+    another project's file is not theirs.
+    """
+    base = _enclosing_project(project_dir, say=say)
+    if project_dir is not None and not (base / "catalog.toml").is_file():
+        _stop_without_a_manifest(base)
+    return base
+
+
+def _from_here(typed, name: str, project_given, project_dir):
+    """An output folder as the project in *project_dir* names it: one typed on the command line in a folder inside the project is from that folder, where the shell completes it.
+
+    A default is the project's (``./docs``), and so is one typed beside
+    ``--project-dir``. Given from the project's folder, so that a path
+    inside it is still seen to be (:func:`_refuse_a_link_out`).
+
+    :param name: The parameter's name in the command.
+    """
+    import os
+
+    from click.core import ParameterSource
+
+    context = click.get_current_context(silent=True)
+    if project_given is not None or context is None or context.get_parameter_source(name) is not ParameterSource.COMMANDLINE:
+        return typed
+    here = Path.cwd()
+    if os.path.isabs(typed) or here == Path(project_dir):
+        return typed
+    try:
+        return Path(os.path.relpath(here / typed, project_dir))
+    except ValueError:  # another drive, on Windows
+        return here / typed
 
 
 def _as_named(path=None) -> Path:
@@ -3493,9 +3543,9 @@ def _refuse_an_empty_site(catalog_path, site):
 
 def _no_catalog_there(path) -> None:
     """The settings name a catalog, and there is no file."""
-    _say.error(f"There is no catalog at {_near(path)}, where the settings say it is.")
-    _say.to_type("To point at another:", "chartbook config", err=True)
-    _say.to_type("Or to make one:", "chartbook catalog init", err=True)
+    from chartbook.config import catalog_not_there_said
+
+    _say.error(catalog_not_there_said(path))  # as every other command says it: `catalog init` makes this machine's own, which the settings then still pass over
     raise SystemExit(1)
 
 
@@ -5126,6 +5176,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
 
 
 def _add_dependency_now(project_dir, pipeline, key, commit):
+    from chartbook import lock
     from chartbook.identity import validate_pipeline_id
     from chartbook.manifest import dependency_line, validate_dependencies, with_dependency
     from chartbook.missing import _quoted
@@ -5145,6 +5196,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
 
         if manifest_file.is_file():
             require_chartbook(_read_manifest_file(project_dir), str(manifest_file))
+            # An entry in an emptied file reads as "this project depends on that alone", and the other pins would go
+            lock._refuse_an_emptied_manifest(project_dir, lock.read_lock(project_dir))
         repository = None
         if "://" in pipeline or pipeline.startswith("git@"):
             from chartbook.identity import id_from_address, remote_to_web_url
@@ -5209,7 +5262,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         # A bare name left by an older `chartbook add`, which code naming the bare name reads instead
         bare = pipeline.rsplit("/", 1)[-1]
         stale = _unpinnable_bare_name(declared, bare, stored) if bare != pipeline and bare != key else None
-    except (ValueError, OSError, StoreError) as e:
+    except (ValueError, OSError, StoreError, lock.LockError) as e:
         _say.error(_explain_os_error(e))
         raise SystemExit(1)
     try:
@@ -9992,7 +10045,7 @@ def claims_show(ref, project_dir):
     """Display a claim's body, metadata, values/table, depends_on, and hashes."""
     from chartbook import claims as claims_mod
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir)
     try:
         data = claims_mod.load(ref, project_dir=base)
     except Exception as error:  # noqa: BLE001
@@ -10020,7 +10073,7 @@ def claims_get(ref, as_unit, project_dir):
     """Print a single #part value from a claim (script-friendly for shell/R/Stata)."""
     from chartbook import claims as claims_mod
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir, say=False)
     try:
         cv = claims_mod.get(ref, project_dir=base)
         assert isinstance(cv, claims_mod.ClaimValue)
@@ -10137,7 +10190,7 @@ def claims_write(name, sets, from_json, project_dir):
     if sets and from_json is not None:
         raise click.UsageError("Use either --from-json or --set, not both.")
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir)
     try:
         if from_json is not None:
             payload = _payload_in(from_json)
@@ -10232,7 +10285,7 @@ def tables_show(ref, project_dir):
     """Display a table's files (display, data, or both), hashes, and its values or rows."""
     from chartbook import tables as tables_mod
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir)
     try:
         data = tables_mod.load(ref, project_dir=base)
     except Exception as error:  # noqa: BLE001
@@ -10259,7 +10312,7 @@ def tables_get(ref, as_unit, project_dir):
     from chartbook import claims as claims_mod
     from chartbook import tables as tables_mod
 
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir, say=False)
     try:
         cv = tables_mod.get(ref, project_dir=base)
         if not isinstance(cv, claims_mod.ClaimValue):
@@ -10295,7 +10348,7 @@ def tables_write(name, sets, from_json, project_dir):
         raise click.UsageError("Provide --from-json PATH or at least one --set KEY=VALUE.")
     if sets and from_json is not None:
         raise click.UsageError("Use either --from-json or --set, not both.")
-    base = resolve_project_dir(project_dir)
+    base = _project_named(project_dir)
     try:
         if from_json is not None:
             payload = _payload_in(from_json)
@@ -10330,7 +10383,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     from chartbook.check import display_path, tex_problem
     from chartbook.manifest import load_manifest
 
-    base = _enclosing_project(project_dir)
+    base = _project_named(project_dir)
     tex_files: list[Path] = [Path(p).resolve() for p in paths]
     for given, path in zip(paths, tex_files):
         kind = claims_mod.not_latex_source(path)

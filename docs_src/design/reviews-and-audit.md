@@ -354,12 +354,12 @@ label = "Human legal clearance on current value"
   free-form key Core reads a meaning from, and `chartbook review add` asks for it with `--verdict`.
 - **Which verdicts approve (0.9.0).** A verdict approves when it begins with a word of approval and
   nothing in it negates it (`not`, `no`, `never`, `wrong`, `incorrect`, `false`, `failed`, `rejected`,
-  `errors`, `cannot`, a word ending in `n't`) or qualifies it (`in principle`, `provisionally`,
-  `conditionally`, `subject to`, `pending`, `with changes`, `but`, `except`, `partly`, `if`, `once`,
+  `errors`, `problems`, `mismatch`, `missing`, `withdrawn`, `cannot`, a word ending in `n't`) or qualifies it (`in principle`, `provisionally`,
+  `conditionally`, `subject to`, `pending`, `with changes`, `changes requested`, `revise`, `but`, `except`, `partly`, `if`, `once`,
   `until`, `unless`, a question mark). What follows a colon, a dash or a comma, or stands in brackets,
   is a comment and is read by the same rule: `Approved: all good` and `approved (second pass)` count,
   `Approved: but fix the unit` and `approved - not the footnote` do not. What says that nothing is
-  asked (`with no changes`, `no comments`) takes nothing back. In doubt, it is no approval. Before,
+  asked (`with no changes`, `no comments`) takes nothing back; `Verified: no. Errors in table 2` says no. In doubt, it is no approval. Before,
   only the words right after the approving word were read, so `approved in principle`, `checked and
   wrong` and `verified incorrect` met a rule, and `Approved: all good` did not. The audit and
   `chartbook review ls` say each verdict that begins as an approval and is not counted as one, once

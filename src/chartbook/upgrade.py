@@ -578,6 +578,17 @@ def _v1_to_v2(doc, base_dir: Path, by_hand: list):
     return new
 
 
+def _head_with_project(table) -> None:
+    """Give a ``[pipeline]`` table the heading ``[project]``, and each table inside it, ``[pipeline.x]``, that of ``[project.x]``: each is written from a heading of its own."""
+    under = table.display_name or ""
+    table.name = "project" if table.name == "pipeline" else table.name
+    table.display_name = "project" + under[len("pipeline"):] if under.partition(".")[0] == "pipeline" else under or "project"
+    for _, item in table.value.body:
+        for one in item.body if isinstance(item, AoT) else [item]:
+            if isinstance(one, Table):
+                _head_with_project(one)
+
+
 def _pipeline_as_project(doc):
     """A document whose ``[pipeline]`` is a ``[project]`` under a guessed name, with the table renamed where it is: every key and comment kept."""
     new = tomlkit.TOMLDocument(parsed=True)  # parsed: tomlkit adds no blank lines of its own
@@ -585,7 +596,10 @@ def _pipeline_as_project(doc):
         if key is None:
             new.add(item)
         elif key.key == "pipeline":
-            item.name = item.display_name = "project"  # which a table writes its heading from
+            if isinstance(item, Table):
+                _head_with_project(item)
+            else:
+                item.name = item.display_name = "project"
             new.append("project", item)
         else:
             new.append(key, item)
@@ -805,7 +819,7 @@ def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan
     :raises FileNotFoundError: If the folder holds no manifest.
     :raises ValueError: If a file is not TOML, or ``[project] includes`` is not what 0.7.0 reads.
     """
-    from chartbook.manifest import _expand_include_files, detect_v1_format, project_called_pipeline
+    from chartbook.manifest import _expand_include_files, beside_a_project, detect_v1_format, project_called_pipeline
     from chartbook.refs import declared_kinds_of
 
     folder = Path(project_dir).resolve()
@@ -816,6 +830,9 @@ def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan
     def read(path: Path):
         text, bom, doc = _read(path)
         upgraded = Upgraded(path=path, before=text, after=text, bom=bom)
+        both = beside_a_project(doc.unwrap())
+        if both:
+            raise ValueError(f"{path} {both}")
         if project_called_pipeline(doc.unwrap()):
             doc = _pipeline_as_project(doc)
         elif detect_v1_format(doc.unwrap()):

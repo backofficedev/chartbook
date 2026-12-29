@@ -45,6 +45,15 @@ def test_the_table_has_the_cases_that_were_read_wrongly():
     assert said["Approved: all good"] and said["approved (second pass)"]
 
 
+
+def test_changes_asked_for_and_faults_found_are_no_approval():
+    """Found by a review: these met a rule, and were said nowhere."""
+    said = {case["verdict"]: case["taken_back_by"] for case in CASES}
+    assert said["approved; changes requested"] == "changes requested" and said["checked, problems in row 3"] == "problems"
+    # "no" at the end of a sentence says no, and asks for nothing only in one breath with what it asks nothing of
+    assert said["Verified: no. Errors in table 2"] == "no" and said["approved, no problems, no errors"] is None
+
+
 def test_what_is_no_text_approves_nothing():
     assert not any(map(reviews.approves, [None, 3, True, ["approved"], {"verdict": "approved"}]))
     assert all(reviews.taken_back_by(value) is None for value in (None, 3, True, ["approved"]))
@@ -52,7 +61,8 @@ def test_what_is_no_text_approves_nothing():
 
 def test_the_site_reads_a_verdict_by_the_same_patterns():
     words = (WEB / "src" / "snapshotWords.ts").read_text(encoding="utf-8")
-    for name, pattern, flags in (("APPROVES", reviews._APPROVES, ""), ("ASKS_NOTHING", reviews._ASKS_NOTHING, "g"), ("NEGATES", reviews._NEGATES, ""), ("QUALIFIES", reviews._QUALIFIES, "")):
+    for name, pattern, flags in (("APPROVES", reviews._APPROVES, ""), ("ASKS_NOTHING", reviews._ASKS_NOTHING, "g"), ("NEGATES", reviews._NEGATES, ""), ("QUALIFIES", reviews._QUALIFIES, ""),
+                                 ("MARKS", reviews._MARKS, "g"), ("BLANKS", reviews._BLANKS, "g")):
         assert f"const {name} = /{pattern}/{flags};" in words, name
     assert f"const REFUSES = /{reviews._OBJECTS.partition('|^(')[0]}/;" in words
     assert f"const ASKS = /^({reviews._OBJECTS.partition('|^(')[2]}/;" in words

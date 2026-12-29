@@ -201,6 +201,7 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
     """
     pipeline_ids = _working_pipeline_ids(manifest)
     publishing_plan = {}
+    entries_kept_back: dict[int, list] = {}
 
     def _add_file_to_plan(base_dir, file_path):
         if (file_path == "") or (file_path is None):
@@ -213,7 +214,10 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
         found = hashing.find_files(base_dir / file_path)
         if found is None:
             return
+        kept_back = set() if found.single else _kept_back(base_dir, pipeline_manifest, found.root)
         for candidate in found.files:
+            if kept_back and os.path.realpath(candidate) in kept_back:
+                continue  # the folder or the glob is published, and this file of it has an entry that says it is not
             full_path = candidate.resolve()
             if not full_path.is_file():
                 continue
@@ -256,21 +260,27 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                 # By the path as declared: a link and its target, both declared, are both staged
                 publishing_plan[Path(os.path.abspath(candidate))] = dest
 
-    def _kept_back(base_dir, pipeline_manifest):
-        """The files of the entries that say ``publish = false``, by where they really are."""
+    def _kept_back(base_dir, pipeline_manifest, within=None):
+        """The files of the entries that say ``publish = false``, by where they really are.
+
+        :param within: The folder of an entry that is published: a folder that is kept back further up says nothing of
+            one inside it that is declared to be published. A file or a pattern that is kept back always counts.
+        """
         from chartbook import hashing
         from chartbook.refs import KIND_TABLES
 
-        kept = set()
-        for table in KIND_TABLES.values():
-            for entry in (pipeline_manifest.get(table) or {}).values():
-                if not isinstance(entry, dict) or entry.get("publish") is not False:
-                    continue
-                for key, declared in entry.items():
-                    if (key == "path" or key.endswith("_path")) and isinstance(declared, str) and declared:
-                        found = hashing.find_files(base_dir / declared)
-                        kept.update(os.path.realpath(one) for one in (found.files if found is not None else ()))
-        return kept
+        if id(pipeline_manifest) not in entries_kept_back:  # found once: each folder that is published asks
+            entries_kept_back[id(pipeline_manifest)] = [
+                (os.path.realpath(found.root) if os.path.isdir(base_dir / declared) else None, {os.path.realpath(one) for one in found.files})
+                for table in KIND_TABLES.values()
+                for entry in (pipeline_manifest.get(table) or {}).values()
+                if isinstance(entry, dict) and entry.get("publish") is False
+                for key, declared in entry.items()
+                if (key == "path" or key.endswith("_path")) and isinstance(declared, str) and declared
+                and (found := hashing.find_files(base_dir / declared)) is not None
+            ]
+        inside = os.path.realpath(within) if within is not None else ""
+        return {one for folder, files in entries_kept_back[id(pipeline_manifest)] if folder is None or not inside.startswith(os.path.join(folder, "")) for one in files}
 
     def _add_scripts_of(base_dir, html_path, pipeline_manifest):
         """The scripts, styles and pictures an ``.html`` exhibit loads from files in the project beside it.
