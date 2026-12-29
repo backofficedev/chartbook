@@ -214,6 +214,13 @@ def _snippet(record: Mapping[str, Any], sought: _Sought) -> str | None:
             if placed is None:
                 continue
             idx, length = placed
+            link = None if clean is _plain_text else next((m for m in _PLAIN_LINK_RE.finditer(text) if m.start() <= idx < m.end()), None)
+            if link is not None:
+                # Said by a link's address (`#ten_year`, the key of a value): a page shows the link's text there, and so does this
+                before, label, after = _plain_text(text[: link.start()]), _plain_text(link.group(1)), _plain_text(text[link.end():])
+                before += " " if before and text[link.start() - 1].isspace() else ""
+                idx, length = len(before), len(label)
+                text = before + label + (" " if after and text[link.end(): link.end() + 1].isspace() else "") + after
             start, end = max(0, idx - 45), idx + length + 85
             prefix = "…" if start > 0 or cut_before else ""
             suffix = "…" if end < len(text) or cut_after else ""

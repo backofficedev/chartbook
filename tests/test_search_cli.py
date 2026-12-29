@@ -356,6 +356,14 @@ def test_a_claim_is_found_by_the_words_of_its_body_and_by_its_keys_close_to_a_na
         assert rank(claim, typed) == RANKS["claim_words"], typed
     assert [r["id"] for r in search_records([written, described, claim], query="10-year yield")["items"]] == [claim["id"], described["id"], written["id"]]
     assert search_records([claim], query="ten-year")["items"][0]["snippet"] == "value ten_year"
+    # Words that only a link's address says (the key it reads) show the sentence as its page does: the link's text, and no brackets
+    cites = {
+        "kind": "claim", "id": "p:claim/band", "name": "A band",
+        "body": "From [4.37%](#ten_year) on [March 31, 2026](#as_of), the forecast ([61 bps](#slope) wide) puts the 10-year yield in a band.",
+    }
+    shown = search_records([cites], query="ten-year yield")["items"][0]["snippet"]
+    assert shown == "From 4.37% on March 31, 2026, the forecast (61 bps wide) puts the 10-year yield in a band.", shown
+    assert search_records([cites], query="slope band")["items"][0]["snippet"].startswith("From 4.37% on March 31, 2026, the forecast (61 bps wide)")
     # no word stands for a digit, and a word is not found inside another: "ten" is not in "often"
     assert rank({"kind": "claim", "name": "Rents", "body": "Rents often rise within a year."}, "ten year") == -1
     assert rank({"kind": "claim", "name": "Rents", "body": "The 10-year lease."}, "ten year") == -1
