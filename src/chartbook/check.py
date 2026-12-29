@@ -3262,9 +3262,7 @@ def check_claims(
             ref = crosslinks.by_its_key(link.ref, deps_by_pipe.get(pipeline_id))
             written = crosslinks.as_written(link)
             if not crosslinks.names_a_value(link):
-                if ref.kind == "claim" and ref.part is None and not link.query and not crosslinks.is_its_own_label(link) and (
-                    units_mod.parse_prose_value(crosslinks.text_of(link)).kind == "numeric"
-                ):
+                if crosslinks.is_a_number_of_no_key(link) and not link.query:
                     # A number linked to a whole claim looks checked, and is held to nothing
                     whole, _ = crosslinks.qualify_ref(ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids)
                     said = _no_key_said(link, ref, whole, pipeline_dir) if whole is not None else None

@@ -464,7 +464,7 @@ def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[Near
     links = [
         (found.start, NearLink(label=markdown[found.label_start : found.label_end], raw_href=found.raw_href,
                                line=_line_number(markdown, found.start), shape=shape, style="html", written=markdown[found.start : found.end]))
-        for found in _html_anchors(markdown, blanked)
+        for found in _anchors_in_html(markdown, blanked)
         if (shape := _shape_of_near_link(found.raw_href, owner_claim)) is not None
     ]
     inline = []
@@ -560,7 +560,7 @@ class _HtmlAnchor:
     label_end: int
 
 
-def _html_anchors(markdown: str, blanked: str) -> Iterator[_HtmlAnchor]:
+def _anchors_in_html(markdown: str, blanked: str) -> Iterator[_HtmlAnchor]:
     """Each HTML anchor of *markdown* that a reader can follow: none in code, in a comment or behind a backslash, where it is text.
 
     An anchor ends at its ``</a>``, or where the next one opens, as a
@@ -603,7 +603,7 @@ def _html_anchors(markdown: str, blanked: str) -> Iterator[_HtmlAnchor]:
 def _html_links(markdown: str, blanked: str, owner_claim: Optional[str], require_kind: bool) -> list[ProseLink]:
     """The HTML anchors whose address is a ``cb:`` link (or ``#key`` in a claim's own text), each as the Markdown link of that address and text."""
     links = []
-    for found in _html_anchors(markdown, blanked):
+    for found in _anchors_in_html(markdown, blanked):
         raw_href = found.raw_href
         if not _is_cb_or_local(raw_href, owner_claim):
             continue
@@ -830,6 +830,13 @@ def names_a_value(link: ProseLink) -> bool:
 def is_its_own_label(link: ProseLink) -> bool:
     """Whether *link* shows its address, as ``<cb:claim/fit#k10>`` does: the 10 in it is no value."""
     return link.label.strip() == link.raw_href
+
+
+def is_a_number_of_no_key(link: ProseLink) -> bool:
+    """Whether *link* shows a number and is to a whole claim, ``[4.26%](cb:claim/curve)``: it looks checked, and is held to nothing."""
+    if link.error is not None or link.ref is None or link.ref.kind != "claim" or link.ref.part is not None or is_its_own_label(link):
+        return False
+    return units.parse_prose_value(text_of(link)).kind == "numeric"
 
 
 def label_is_checked(link: ProseLink) -> bool:
