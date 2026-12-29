@@ -241,10 +241,20 @@ def _as_left(path: Path, tracked: Optional[str] = None) -> list:
 
 
 def _same(was: Any, now: Any) -> bool:
-    """Whether an asset's files are the very ones a build left, none written since."""
+    """Whether an asset's files are the very ones they were as a build began, none written since: the build that copies a file with its times (``cp -p``) wrote it."""
     return isinstance(was, dict) and isinstance(now, dict) and bool(was) and was.keys() == now.keys() and all(
         isinstance(was[name], list) and was[name][:4] == now[name][:4] for name in was
     )
+
+
+def _unwritten(was: Any, now: list) -> bool:
+    """Whether a file is as a build left it, between two builds: by its size, its time of last change and its inode.
+
+    Not by the time its attributes changed. macOS notes on a file that it was
+    opened, and a sync that it was sent: to look at the chart that is said to
+    be old made it a new one.
+    """
+    return isinstance(was, list) and [*was[:2], *was[3:4]] == [*now[:2], *now[3:4]]
 
 
 def _may_be_new(files: Mapping, began: int) -> bool:
@@ -260,14 +270,19 @@ def _still(directory: Path, was: Any) -> bool:
         return False
     for name, one in was.items():
         try:
-            if not isinstance(one, list) or _as_left(directory / name) != one[:4]:
+            if not _unwritten(one, _as_left(directory / name)):
                 return False
         except OSError:
             return False
     return True
 
 
-def _is_code(files: Iterable[Path]) -> bool:
+#: What a person writes, and no build: the scripts and texts that a notebook is made from, and those of a paper
+_CODE = (".py", ".r", ".jl", ".md", ".rmd", ".qmd", ".do", ".sql")
+_PAPER = (".tex", ".bib", ".sty", ".cls", ".bst", ".typ", ".rst")
+
+
+def _is_code(files: Iterable[Path], texts: tuple = _CODE) -> bool:
     """Whether a notebook is the source of one, with no result in it to be old: a script, a text file, an ``.ipynb`` that was not run."""
     from chartbook import jsonfile
 
@@ -280,7 +295,7 @@ def _is_code(files: Iterable[Path]) -> bool:
                 return False
             if any(isinstance(cell, dict) and cell.get("outputs") for cell in cells or ()):
                 return False
-        elif file.suffix.lower() not in (".py", ".r", ".jl", ".md", ".rmd", ".qmd", ".do", ".sql"):
+        elif file.suffix.lower() not in texts:
             return False
     return True
 
@@ -299,11 +314,14 @@ class Since:
         by_hand: The outputs that were written by hand, with their files:
             of the data that lay there, where that was as it was left.
         same: What is as it was left.
+        as_it_began: The files of *same* as they are now, with whatever
+            was noted on them since (:func:`_unwritten`).
     """
 
     put_back: frozenset = frozenset()
     by_hand: Mapping = field(default_factory=dict)
     same: frozenset = frozenset()
+    as_it_began: Mapping = field(default_factory=dict)
 
 
 def since(directory: Path, made: Mapping) -> Since:
@@ -317,7 +335,7 @@ def since(directory: Path, made: Mapping) -> Since:
         for file, was in of.items() if isinstance(of, dict) else ():
             with contextlib.suppress(OSError):
                 now.setdefault(name, {})[file] = _as_left(directory / file)
-                if isinstance(was, list) and len(was) > 4 and now[name][file] != was[:4]:
+                if isinstance(was, list) and len(was) > 4 and not _unwritten(was, now[name][file]):
                     tracked.setdefault(name, []).append((file, was))
     modified = built._listed_by_git(directory, "--modified") if tracked else ()
     put_back = set()
@@ -329,9 +347,13 @@ def since(directory: Path, made: Mapping) -> Since:
                     put_back.add(name)
         else:
             del tracked[name]
-    same = {name for name in files if _same(files[name], now.get(name)) or (name in tracked and name not in put_back)}
+    left = {
+        name for name, of in files.items() if isinstance(of, dict) and of and now.get(name, {}).keys() == of.keys()
+        and all(_unwritten(was, now[name][file]) for file, was in of.items())
+    }
+    same = left | {name for name in tracked if name not in put_back}
     by_hand = {name: now[name] for name in files if name not in same and name not in tracked and now.get(name, {}).keys() == files[name].keys()}
-    return Since(frozenset(put_back), by_hand, frozenset(same))
+    return Since(frozenset(put_back), by_hand, frozenset(same), {name: now[name] for name in left})
 
 
 def noted(
@@ -372,8 +394,10 @@ def noted(
             with contextlib.suppress(OSError):
                 files[name][inside] = _as_left(path, hashed)
 
+    between = building.since or Since()
+
     def is_left(name: str) -> bool:
-        return _same(was_files.get(name), files.get(name)) and not _may_be_new(files[name], building.hashed_at)
+        return _same(between.as_it_began.get(name, was_files.get(name)), files.get(name)) and not _may_be_new(files[name], building.hashed_at)
 
     data: dict = {name: {"pin": pin} for name, pin in _pins_said(building.pins).items() if name in concerned}
     by_name = {one.name: one for one in checks if one.kind == "dataframe" and one.actual_content_hash}
@@ -401,7 +425,6 @@ def noted(
         return data.get(name)
 
     moved_here = building.pins_here == pins_digest(building.pins)
-    between = building.since or Since()
     made_with: dict = {}
     older: dict = {}
     for name, output in sorted(outputs.items()):
@@ -426,8 +449,10 @@ def noted(
             made_with.setdefault(name, {})[one] = then
             if changed and not output["kept"]:
                 older.setdefault(name, {})[one] = changed
-    for name in [one for one in older if one.startswith("notebook/")]:
-        if _is_code(paths.get(name, ())):
+    for name in list(older):
+        # The source of a paper under [files], kept in git, is prose as a note is: its numbers are held to the data by `run --check`
+        of_a_paper = name.startswith("file/") and name in tracked and _is_code(paths.get(name, ()), (*_CODE, *_PAPER))
+        if of_a_paper or (name.startswith("notebook/") and _is_code(paths.get(name, ()))):
             del older[name]
     under = {name: sorted(_resting_on(name, outputs) - set(older)) for name in older}
     return {
@@ -579,7 +604,8 @@ def to_do(older: Iterable[Older], here: str = "") -> list[str]:
     one = len(list(older)) == 1
     it, file = ("it", "this file") if one else ("them", "these files")
     return [
-        f"If the build writes {file}, delete {it}, so that it does so again. If not, add {it} to the build, or make {it} again by hand. Then:",
+        f"If the build writes {file}, delete {it}, so that it does so again. If not, add {it} to the build, or make {it} again by hand.",
+        f"If {'it is' if one else 'they are'} to stay as {'it is' if one else 'they are'} while the data changes, mark {it} `keep = true` in chartbook.toml. Then:",
         f"  chartbook run{here}",
     ]
 
