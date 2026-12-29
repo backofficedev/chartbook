@@ -1218,7 +1218,11 @@ def evaluate_review_policies(
                     if _counts_but_for_its_verdict(r, rule)
                 ]
                 asks = f"requires >= {min_count} current {scope} {'review' if min_count == 1 else 'reviews'}" + (f" matching {match_desc}" if match_desc else "")
-                here = not (root and owner and owner != root)
+                # Recorded again, that one review is one reviewer more: all the rule lacks, where nothing else is said
+                settled = bool(
+                    before_0_9 and not before_0_9[-1].get("adopted") and not no_approval and not stale_whole and not rescored
+                    and len(reviewers | {_reviewer_of(before_0_9[-1])}) >= min_count
+                )
                 violations.append(
                     PolicyViolation(
                         rule=label,
@@ -1226,11 +1230,7 @@ def evaluate_review_policies(
                         severity=severity,
                         asks=asks,
                         recorded_before=before_0_9[-1] if before_0_9 else None,
-                        # Recorded again, that one review is one reviewer more: all the rule lacks, where nothing else is said
-                        settled_by_it=bool(
-                            before_0_9 and here and not before_0_9[-1].get("adopted") and not no_approval and not stale_whole and not rescored
-                            and len(reviewers | {_reviewer_of(before_0_9[-1])}) >= min_count
-                        ),
+                        settled_by_it=settled,
                         message=(
                             asks
                             + f", found {len(reviewers)}"
@@ -1248,7 +1248,7 @@ def evaluate_review_policies(
                             + (
                                 # Another pipeline's asset is reviewed here, and nothing else said how
                                 f" To review it here:\n  {' '.join(_quoted(word) for word in to_review)}{there}"
-                                if root and owner and owner != root else ""
+                                if root and owner and owner != root and not settled else ""
                             )
                         ),
                     )
