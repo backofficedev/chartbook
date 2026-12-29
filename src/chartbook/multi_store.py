@@ -332,7 +332,7 @@ def _went_to() -> dict:
     from chartbook.config import get_cache_path
 
     try:
-        with open(get_cache_path() / WENT_TO_FILE, encoding="utf-8") as file:
+        with open(get_cache_path() / WENT_TO_FILE, encoding="utf-8", opener=jsonfile.small) as file:
             noted = jsonfile.load(file)
     except (OSError, ValueError):
         return {}
@@ -382,7 +382,7 @@ def note_where_a_snapshot_went(directory, root) -> None:
         finally:
             with contextlib.suppress(OSError):
                 os.unlink(beside)
-    except (OSError, ValueError, StoreError):
+    except (OSError, ValueError):
         pass
 
 
