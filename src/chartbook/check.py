@@ -142,6 +142,12 @@ class Problem:
     snippet: Optional[str] = None
     #: Where on its line ``cited`` starts, counted from 1 in characters (:func:`placed`); None where the line does not have it as written
     position: Optional[int] = None
+    # Of a rule of the policy that a review recorded before 0.9.0 would meet (None for any other problem):
+    #: The message as a person reads it, with a few words for that review: what to type is said once, after the problems.
+    #: ``--json`` has ``message``, whole
+    read: Optional[str] = None
+    #: What that review says to do (:class:`chartbook.reviews.RecordedBefore`)
+    again: Any = None
 
     def format(self, relative_to: Optional[Path] = None) -> str:
         """Render on one line, as every command says it: ``file:line: message`` where the line is known, else ``file: [table] field: message``.
@@ -162,8 +168,8 @@ class Problem:
             # Within the project with forward slashes on every system, as a paper's files always were: paper/main.tex:66
             return f"{shown if shown.is_absolute() else shown.as_posix()}:{self.line}: {section}{self.message}"
         if not self.field:  # a fault of the whole table: no key to name
-            return f"{shown}: [{self.table}] {self.told()}"
-        return f"{shown}: [{self.table}] {self.field}: {self.told()}"
+            return f"{shown}: [{self.table}] {self.read or self.told()}"
+        return f"{shown}: [{self.table}] {self.field}: {self.read or self.told()}"
 
     def told(self) -> str:
         """What is wrong, after the line of its text where the file's own line is not known: ``line 2: ...`` of a claim's body."""
@@ -3550,7 +3556,8 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     if policy.get("reviews") or policy.get("units"):
         built = index_mod.build_index(manifest)
         for v in audit_mod.policy_violations(manifest, base, built.get("records", []), policy):
-            problems.append(Problem(toml_file, v.rule, v.asset, v.message))
+            old = reviews_mod.recorded_before(v.recorded_before) if v.recorded_before else None
+            problems.append(Problem(toml_file, v.rule, v.asset, v.message, read=v.said() if old else None, again=old))
 
     return problems
 

@@ -2478,7 +2478,7 @@ def _recorded_before(own) -> list:
 def _old_said(review: Mapping[str, Any]) -> str:
     """A review that is listed with the line that records it again, in a few words: who it is by, and the version it is from."""
     old = reviews_mod.recorded_before(review)
-    return f"The review by {_format_review_tags([review])} was recorded before ChartBook {old.version if old else reviews_mod.BEFORE_0_9}"
+    return f"The review by {_format_review_tags([review])} was recorded before {old.version if old else reviews_mod.BEFORE_0_9}"
 
 
 #: What is said once of all the reviews recorded before a version: ``(of one, of many)``, each a line of 100 columns at most
@@ -2494,7 +2494,15 @@ _BEFORE = {
 }
 
 
-def _to_record_again(reviews: Sequence[Mapping[str, Any]], there: str = "") -> list:
+def to_record_again(old: Sequence, there: str = "", wide: Optional[int] = None) -> str:
+    """What ``chartbook run --check`` prints after its problems, of the reviews its policy lines name: :func:`_to_record_again`.
+
+    :param old: What :func:`chartbook.reviews.recorded_before` says of each review, once.
+    """
+    return _folded(_to_record_again([(None, one) for one in old], there), wide)
+
+
+def _to_record_again(reviews: Sequence, there: str = "") -> list:
     """The reviews that are out of date only for the version that recorded them: the cause once, then the lines to paste, one per review.
 
     :param reviews: Review records, each once.
@@ -2502,7 +2510,7 @@ def _to_record_again(reviews: Sequence[Mapping[str, Any]], there: str = "") -> l
     :return: Lines as :func:`_folded` takes them.
     """
     lines: list = []
-    found = [(r, reviews_mod.recorded_before(r)) for r in reviews]
+    found = [r if isinstance(r, tuple) else (r, reviews_mod.recorded_before(r)) for r in reviews]
     for version in dict.fromkeys(old.version for _, old in found if old is not None and old.version in _BEFORE):
         mine = [old for _, old in found if old is not None and old.version == version and old.owner is None]
         if mine:
@@ -2701,11 +2709,15 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
             more = f" and {len(which) - 3} more" if len(which) > 3 else ""
             lines.append(f"{mark} upstream, {what}: {', '.join(which[:3])}{more}")
     # Two claims it rests on that come from one source are one piece of evidence, not two
-    lines += [
-        f"- not independent: {_listed([_here(by, root) for by in sh.shared_by])} {'both' if len(sh.shared_by) == 2 else 'all'} "
-        f"rest on {_here(sh.source_id, root)}"
-        for sh in c.shared_sources
-    ]
+    if len(c.shared_sources) > 1 and not c.rests_on:
+        # Among every claim and table, how many: the audit of this one alone names each
+        lines.append(f"- not independent: {len(c.shared_sources)} sources are each under several of the claims it rests on (its own audit names them)")
+    else:
+        lines += [
+            f"- not independent: {_listed([_here(by, root) for by in sh.shared_by])} {'both' if len(sh.shared_by) == 2 else 'all'} "
+            f"rest on {_here(sh.source_id, root)}"
+            for sh in c.shared_sources
+        ]
     return lines
 
 
@@ -2755,8 +2767,9 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     drawn = any(any(c.rests_on.values()) for c in report.claims)
     # Each asset's reviews once: those audited, what they rest on, and what no claim or table rests on
     summaries: dict = {}
+    unread_ids = {aid for c in report.claims for aid in c.unresolved_ids}  # nothing is known of what could not be read
     for of in (*(c.own_reviews for c in report.claims), *(a for c in report.claims for a in c.cone_assets), *report.reviews_out_of_date):
-        if of is not None:
+        if of is not None and of.asset_id not in unread_ids:
             summaries.setdefault(of.asset_id, of)
     # The reviews recorded before a version, each once: an asset's own, and the one a rule of the policy would count
     again: dict = {}
