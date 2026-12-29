@@ -34,6 +34,7 @@ import contextlib
 import csv
 import difflib
 import io
+import json
 import math
 import os
 import re
@@ -1271,6 +1272,13 @@ def _arrays_listed(item: Any, *, one_too: bool = False) -> Any:
     return item
 
 
+def as_its_file(rendered: str, path: Union[str, Path]) -> str:
+    """The text to write to a data file: TOML as :func:`serialize_toml_payload` has it, or the same in JSON where the file is a ``.json``."""
+    if not str(path).lower().endswith(".json"):
+        return rendered
+    return json.dumps(tomlfile.loads(rendered), indent=2, ensure_ascii=False, default=str, allow_nan=True) + "\n"
+
+
 def _normalize_write_payload(
     payload: Mapping[str, Any], *, where: str
 ) -> dict[str, Union[ClaimValue, ClaimVector]]:
@@ -1401,15 +1409,20 @@ def parse_provenance(
 
 
 def read_data_file(path: Union[str, Path]) -> dict:
-    """What a claim's or table's TOML or JSON data file holds. :raises ValueError: That names the file, where it is neither."""
+    """What a claim's or table's TOML or JSON data file holds. :raises ValueError: That names the file, where it is neither.
+
+    A snapshot keeps either as ``data.toml``, so that it is JSON is told by
+    its first character: no TOML begins with ``{``.
+    """
     try:
-        if str(path).endswith(".json"):
-            return jsonfile.loads(tomlfile.read_text(path))
-        return tomlfile.read(path)
+        text = tomlfile.read_text(path)
+        if str(path).lower().endswith(".json") or text.lstrip("\ufeff \t\r\n").startswith("{"):
+            return jsonfile.loads(text)
+        return tomlfile.loads(text)
     except tomlfile.NotUtf8Error:
         raise  # names the file already
     except ValueError as error:
-        kind = "JSON" if str(path).endswith(".json") else "TOML"
+        kind = "JSON" if str(path).lower().endswith(".json") else "TOML"
         raise ValueError(f"{path} is not valid {kind}: {error}") from None
 
 
@@ -1667,7 +1680,7 @@ def write(
                 f"{where}: data_path claim expects a mapping of keys to values, got {type(payload).__name__}."
             )
         normalized = _normalize_write_payload(payload, where=where)
-        rendered = serialize_toml_payload(normalized)
+        rendered = as_its_file(serialize_toml_payload(normalized), loc.path)
     else:
         entry = dict(loc.entry or {})
         key_col = entry.get("key_col")

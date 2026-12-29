@@ -43,7 +43,7 @@ payrolls_added = 2344
 [claims.growth.data.ols]
 beta = 0.42
 """
-RIGHT_BODY = "Growth was [2.5%](#latest), from [1.9%](#year_ago); see [the readme](claims/readme.md) and [a word](somewhere)."
+RIGHT_BODY = "Growth was [2.5%](#latest), from [1.9%](#year_ago); see [the readme](claims/readme.md) and [a word](somewhere). A {nokey}, `{latest}`, $x_{latest}$ and {abbr}`GDP`."
 RIGHT_NOTE = """\
 # Outlook
 
@@ -117,6 +117,7 @@ def test_what_is_like_a_near_miss_and_right_passes(project):
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[9.9%](claim/growth#latest)", "notes/outlook.md:6: [9.9%](claim/growth#latest): this reads as a reference, and without cb: it is no link to one: nothing is checked. Write [9.9%](cb:claim/growth#latest)."),
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[9.99%](rates:claim/curve_at_end#ten_year)", "Write [9.99%](cb:rates:claim/curve_at_end#ten_year)."),
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[the claim](claim/growth)", "Write [the claim](cb:claim/growth)."),
+        ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[9.9%](CB:claim/growth#latest)", "Write [9.9%](cb:claim/growth#latest)."),
         # In a note: #key, which is a key only in a claim's own body
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[8.8%](#latest)", "notes/outlook.md:6: [8.8%](#latest): #latest names a key only in a claim's own body. Here it is an anchor of the page, which has no such heading: nothing is checked. Name the claim: [8.8%](cb:claim/growth#latest)."),
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[8.8%](#latset)", "Name the claim: [8.8%](cb:claim/NAME#latset)."),
@@ -125,6 +126,8 @@ def test_what_is_like_a_near_miss_and_right_passes(project):
         # In a claim's body: a key with no #, a word that is no key, another pipeline's with no cb:
         ("chartbook.toml", "[1.9%](#year_ago)", "[9.9%](year_ago)", "chartbook.toml:16: [claims.growth] body: [9.9%](year_ago): year_ago is a key of this claim, and a link to its value starts with #. Write [9.9%](#year_ago)."),
         ("chartbook.toml", "[1.9%](#year_ago)", "[0.5](ols/beta)", "Write [0.5](#ols/beta)."),
+        # A key in braces, as Python's own format has it: the page showed the braces
+        ("chartbook.toml", "[1.9%](#year_ago)", "{year_ago}", "chartbook.toml:16: [claims.growth] body: {year_ago} is shown as it is typed, and no value is put there. Write the number, linked to its key: [0.0](#year_ago)."),
         ("chartbook.toml", "[1.9%](#year_ago)", "[9.8%](yaer_ago)", "[9.8%](yaer_ago): a value linked to 'yaer_ago', which is no key of this claim, no file and no address: nothing is checked. A value of this claim is linked as [9.8%](#KEY); its keys: latest, year_ago, payrolls_added, ols."),
         ("chartbook.toml", "[1.9%](#year_ago)", "[9.99%](rates:claim/curve_at_end#ten_year)", "Write [9.99%](cb:rates:claim/curve_at_end#ten_year)."),
     ],
@@ -282,3 +285,33 @@ def test_a_file_of_text_with_a_citation_is_checked_whatever_its_name(project):
     (project / "EXAMPLE.md").write_text("Write `\\cbcheck{2.5\\%}{claim/growth\\#latest}`.\n\n\\cbcheck{2.5\\%}{claim/growth\\#latest}\n", encoding="utf-8", newline="\n")
     said = _run("claims", "check-tex", "EXAMPLE.md")
     assert said.exit_code == 0 and "\\cbcheck citation" in said.output and "verified" in said.output, said.output
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A {latest}`x` and `x`{latest}.",  # a MyST role: it was said to be a key, since the code beside the braces was blanked first
+        "It is $y^{latest}$7 more.",  # Pandoc's rule: a digit after it, and no math
+        "So\n\n\\begin{align}\ny^{latest} &= {latest}\n\\end{align}\n\nholds.",
+        "So:\n\n    print(f'{latest}')\n\nThat is all.",
+        "See https://example.invalid/{latest}/x.csv and [the data](https://example.invalid/?day={latest}).",
+        "Is {{latest}}, {{ latest }}, \\{latest\\} and [x]{latest}.",
+    ],
+)
+def test_a_key_in_braces_that_are_part_of_something_else_passes(project, text):
+    (project / "claims").mkdir(exist_ok=True)
+    (project / "claims/body.md").write_text(text, encoding="utf-8", newline="\n")
+    _put(project / "chartbook.toml", next(line for line in (project / "chartbook.toml").read_text(encoding="utf-8").splitlines() if line.startswith("body = ")), 'body_path = "claims/body.md"')
+    checked = _run("run", "--check", "--allow-untracked")
+    assert checked.exit_code == 0, checked.output
+    _put(project / "claims/body.md", text, text + "\n\nIt is {latest} now.")
+    assert "claims/body.md:" in (said := _run("run", "--check", "--allow-untracked").output) and said.count("is shown as it is typed") == 1, said
+
+
+@pytest.mark.parametrize(("typed", "key"), [("{latest}", "latest"), ("{latest:.2f}", "latest"), ("{latest!r}", "latest"), ("{latest:,.1f}%", "latest"), ("{other:.2f}", ""), ("{latest: a word}", "")])
+def test_a_key_in_braces_is_found_with_a_format_after_it(project, typed, key):
+    """`{ten_year:.2f}` is as natural to type as `{ten_year}`, and the page showed either as it is."""
+    text = (project / "chartbook.toml").read_text(encoding="utf-8")
+    _put(project / "chartbook.toml", next(line for line in text.splitlines() if line.startswith("body = ")), f"body = 'It is {typed} now.'")
+    checked = _run("run", "--check", "--allow-untracked")
+    assert (checked.exit_code == 1 and f"[0.0](#{key})" in checked.output) if key else checked.exit_code == 0, checked.output

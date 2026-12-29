@@ -570,7 +570,7 @@ tags = ["Rates"]
 |---|---|
 | `body` or `body_path` | The statement, in Markdown with `$…$` math; `#key` links name the claim's own values and `cb:` links any asset. Required; one of the two |
 | `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`). `depends_on` is what the claim was made from: dataframes, charts, tables, models, notebooks, files, other claims, here or in a dependency |
-| `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes |
+| `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes. Or a `.json` file of the same |
 | `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |
 
 A claim has no `path`: `chartbook run --check` fails for one that names a `.toml`, `.md` or `.csv` file. A claim's data files must be tracked by git (`--allow-untracked` lets you draft). Keyed CSVs belong in `[tables.<name>]` ({ref}`config-tables`), not `[claims.*]`. Legacy keys `values` (now `data`) and `provenance_path` (now `depends_on`) are refused.

@@ -70,6 +70,7 @@ A number is checked only where its link names a value. A link that reads as a re
 | Where | Written | To write |
 |---|---|---|
 | a claim's body | `[4.31%](ten_year)`: the key, with no `#` | `[4.31%](#ten_year)` |
+| a claim's body or write-up | `{ten_year}` or `{ten_year:.2f}`: the key in braces, which a reader sees as they are | `[4.31%](#ten_year)` |
 | a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | anywhere | `[4.31%](cb:claim/forecast_band)`: the claim, and none of its values | `[4.31%](cb:claim/forecast_band#ten_year)` |
@@ -197,6 +198,8 @@ When a paper cites results from another pipeline whose underlying data you do no
 ```
 
 `chartbook lock inputs` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
+
+Until a dependency is pinned, none of the numbers cited from it is compared with anything. `chartbook run --check` and `chartbook audit` warn of it, and the audit's first line counts them: `1 number linked in its text, 1 more not compared`.
 
 A pin stays where it is until you move it. Where a store of yours has a snapshot of that pipeline which is newer than the commit pinned, `chartbook run` and `chartbook lock inputs` say what changed and the line that moves the pin:
 

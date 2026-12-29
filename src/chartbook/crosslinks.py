@@ -51,8 +51,11 @@ _INLINE_CODE_RE = re.compile(r"(`+)(?!`)([^\n]*?)\1(?!`)")
 _COMMENT_OR_CODE_RE = re.compile(_COMMENT_RE.pattern + "|" + _INLINE_CODE_RE.pattern, re.S)
 _DISPLAY_MATH_RE = re.compile(r"(?<!\\)\$\$.*?(?<!\\)\$\$", re.S)
 # Pandoc's rule: a closing ``$`` is never followed by a digit, so ``$5 ... [$9.9B](#a)`` is two
-# dollar amounts, not math (blanking it would hide the link from the check)
-_INLINE_MATH_RE = re.compile(r"(?<!\\)(?<!\$)\$(?!\$)(?!\s)([^\n$]*?(?<!\s)(?<!\\))\$(?!\$)(?!\d)")
+# dollar amounts, not math (blanking it would hide the link from the check). Nor does math begin with a linked
+# number: ``$[31.20](cb:a#x)/$[30.10](cb:a#y)``, and two such cells of a table, are amounts too
+_INLINE_MATH_RE = re.compile(
+    r"(?<!\\)(?<!\$)\$(?!\$)(?!\s)(?!\[[^\]\n]*\]\(\s*<?(?:cb:|\\?\#)|<a\s)([^\n$]*?(?<!\s)(?<!\\))\$(?!\$)(?!\d)"
+)
 
 # Span-level Markdown link patterns over the blanked mirror
 #: A link's label: brackets in it are balanced, one level deep ([the [10y] data](cb:x)), as CommonMark allows
@@ -510,6 +513,36 @@ def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[Near
         label = re.sub(r"\\([\[\]\\])", r"\1", markdown[m.start("label") : m.end("label")])
         links.append((m.start(), NearLink(label=label, raw_href=raw_href, line=_line_number(markdown, m.start()), shape=shape)))
     return [link for _at, link in sorted(links, key=lambda one: one[0])]
+
+
+#: ``{ten_year}`` or ``{ten_year:.2f}``, as Python's own format has it, and not an attribute ([x]{.red}) or a braced word of LaTeX (x^{low}, \\bf{low})
+_KEY_IN_BRACES_RE = re.compile(r"(?<![\\\]{$^\w])\{(?P<key>[A-Za-z_][A-Za-z0-9._-]*)(?:![rsa])?(?::[^{}\s`]*)?\}(?!\})")
+#: A formula of LaTeX with no dollars around it, which a page draws
+_ENVIRONMENT_RE = re.compile(r"\\begin\{(?P<name>[A-Za-z]+\*?)\}.*?\\end\{(?P=name)\}", re.S)
+
+
+def keys_in_braces(markdown: str) -> list[tuple[int, str]]:
+    """The words in braces of *markdown*, each with its line: in a claim's body, one that is a key of it was meant to become the value.
+
+    Not one that is part of something else: a MyST role ({term}`x`), code by its indent, a formula, the address of a
+    page or a query (https://example.com/{date}.csv).
+    """
+    if not markdown or "{" not in markdown:
+        return []
+    blanked = _ENVIRONMENT_RE.sub(lambda m: _filled(m.group(0), " "), blank_non_prose(markdown))
+    found = list(_KEY_IN_BRACES_RE.finditer(blanked))
+    if not found:
+        return []
+    code = {line for block in MarkdownIt("commonmark").parse(markdown) if block.type == "code_block" and block.map for line in range(block.map[0] + 1, block.map[1] + 1)}
+    keys = []
+    for m in found:
+        line = _line_number(markdown, m.start())
+        # A code span is blanked by now: whether one is right before or after the braces is asked of the text itself
+        beside_code = "`" in (markdown[m.start() - 1 : m.start()], markdown[m.end() : m.end() + 1])
+        word = blanked[blanked.rfind("\n", 0, m.start()) + 1 : m.start() + 1].split()[-1]
+        if line not in code and not beside_code and "://" not in word:
+            keys.append((line, m["key"]))
+    return keys
 
 
 _HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(?P<text>.*?)[ \t#]*$", re.M)
@@ -1664,12 +1697,13 @@ def prose_of(manifest: dict, folder: Path) -> Iterator[Prose]:
         table, publish = f"{section}.{name}", entry.get("publish") is not False
         owner = name if section == "claims" else None
         toml = Path(sources.get((section, name)) or folder / "chartbook.toml")
-        for text, path in (("body", "body_path"), ("docs", "docs_path")):
+        for text, path in (("description", ""), ("body", "body_path"), ("docs", "docs_path")):
             if text == "body" and section != "claims":
                 continue
             if isinstance(entry.get(text), str) and entry[text]:
-                yield Prose(toml, table, text, entry[text], None, owner, publish)
-            elif (file := named(entry, path)) is not None:
+                # A description is shown as it is typed: `[y](#top)` in one names no key of its claim, and a cb: link is still held to its value
+                yield Prose(toml, table, text, entry[text], None, None if text == "description" else owner, publish)
+            elif path and (file := named(entry, path)) is not None:
                 yield from read(file, table, path, owner, publish)
         if section in ("notes", "notebooks") and (file := named(entry, "path")) is not None and file.is_file():
             if section == "notebooks" or file.suffix.lower() == ".ipynb":
