@@ -43,7 +43,7 @@ import re
 import stat
 import warnings
 from pathlib import Path
-from typing import Optional, Union
+from typing import NamedTuple, Optional, Union
 
 import tomli
 import tomli_w
@@ -925,10 +925,11 @@ TRUST_LEVELS = ("render", "run")
 
 _TRUST_HEADER = """\
 # Pipelines you have trusted (chartbook trust): their queries and build scripts run here, and the
-# files their manifests name are read wherever they are. A [[pipeline]] entry covers its folder and
-# the folders inside it; a [[repository]] entry covers any clone whose origin remote is it. The
-# levels are "render" (queries run, files read) and "run" (the build script runs too). The id and
-# repository of a [[pipeline]] entry are notes for you: an entry is matched by its path.
+# files their manifests name are read wherever they are. A [[pipeline]] entry covers its folder, the
+# folders inside it and the same folders in the git worktrees of its repository; a [[repository]]
+# entry covers any clone whose origin remote is it. The levels are "render" (queries run, files
+# read) and "run" (the build script runs too). The id and repository of a [[pipeline]] entry are
+# notes for you: an entry is matched by its path.
 
 """
 
@@ -1081,8 +1082,9 @@ def trust_of(folder) -> Optional[str]:
 
     The highest level among the entries of the trust record that cover the
     folder: a ``[[pipeline]]`` entry whose path is the folder or a parent
-    of it, and a ``[[repository]]`` entry whose url is the repository the
-    folder's ``origin`` remote names (:func:`chartbook.identity.repository_key`;
+    of it, or the same place in the main checkout where the folder is in a
+    git worktree of one (:func:`_in_the_main_checkout`), and a
+    ``[[repository]]`` entry whose url is the repository the folder's ``origin`` remote names (:func:`chartbook.identity.repository_key`;
     a folder with no remote matches none). Before the record:
 
     - a build of files from a store (``CHARTBOOK_UNTRUSTED_SOURCE=1``,
@@ -1129,23 +1131,156 @@ def recorded_trust(folder) -> Optional[str]:
 
     :raises ValueError: If the trust record cannot be read.
     """
+    levels = [entry["level"] for entry, _ in trusted_by(folder)]
+    return max(levels, key=TRUST_LEVELS.index) if levels else None
+
+
+def trusted_by(folder) -> list[tuple[dict, Optional[Path]]]:
+    """Each entry of the trust record that covers *folder*, with the folder of the main checkout it covers, where *folder* is trusted as that one in a git worktree; None beside one that covers it as it is.
+
+    :raises ValueError: If the trust record cannot be read.
+    """
     from chartbook.identity import get_git_remote_url, repository_key
 
     here = Path(folder).resolve()
+    entries = read_trust()
+    found: list = []
     remote: Optional[str] = None  # asked of git once, and only if a repository is trusted
-    levels: list = []
-    for entry in read_trust():
+    through = []
+    main = _in_the_main_checkout(here) if any(entry["kind"] == "pipeline" for entry in entries) else None
+    for entry in entries:
         if entry["kind"] == "pipeline":
             if _covers(Path(entry["path"]), here):
-                levels.append(entry["level"])
+                found.append((entry, None))
+            elif main is not None and _covers(Path(entry["path"]), main.folder):
+                through.append((entry, main.folder))
         else:
             if remote is None:
                 remote = repository_key(get_git_remote_url(here))
             if remote and entry["url"] == remote:
-                levels.append(entry["level"])
-    if not levels:
+                found.append((entry, None))
+    # Looked at last, and only where the record trusts the repository that is to confirm it: until then the claim is a
+    # stranger's, and nothing that it names is opened
+    if through and main is not None and _lists_as_its_worktree(main):
+        # Where the claim leads by its links: a link inside a trusted folder carries no trust to what it points to
+        leads_to = main.main.resolve() / main.folder.relative_to(main.main)
+        found += [(entry, place) for entry, place in through if _covers(Path(entry["path"]), leads_to)]
+    return found
+
+
+class _Claim(NamedTuple):
+    """What the ``.git`` file of a folder says it is: a git worktree of a repository on this computer. Whoever made the folder wrote it."""
+
+    #: The folder's own place in the main checkout
+    folder: Path
+    #: The main checkout's folder
+    main: Path
+    #: The top of the worktree, which holds the ``.git`` file
+    top: Path
+    #: The repository's own folder for the worktree, ``<main>/.git/worktrees/<name>``
+    listed_in: Path
+
+
+def _in_the_main_checkout(here: Path) -> Optional[_Claim]:
+    """The place in the main checkout of a folder that says it is in a git worktree; None where it says no such thing.
+
+    ``git worktree add`` leaves a ``.git`` file at the worktree's top, ``gitdir:
+    <main>/.git/worktrees/<name>``. It is a claim and no more: what it
+    names is told by its text alone here, with nothing there opened, and
+    no git is run. The first ``.git`` above the folder is the one that counts: a clone
+    or a submodule inside a worktree has its own, and is no worktree.
+
+    :param here: The folder, resolved.
+    """
+    for top in (here, *here.parents):
+        marker = top / ".git"
+        try:
+            found = os.lstat(marker)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except (OSError, ValueError):
+            return None
+        if not stat.S_ISREG(found.st_mode):
+            return None  # a repository of its own; or a link, which git never makes
+        named = _one_path_in(marker, "gitdir: ")
+        if named is None:
+            return None
+        listed_in = Path(os.path.normpath(os.path.join(top, named)))
+        if listed_in.parent.name != "worktrees" or listed_in.parent.parent.name != ".git":
+            return None  # a submodule's, or a worktree of a repository with no folder of its own
+        main = listed_in.parent.parent.parent
+        return _Claim(main / here.relative_to(top), main, top, listed_in)
+    return None
+
+
+def _lists_as_its_worktree(claim: _Claim) -> bool:
+    """Whether the repository that a folder says it is a worktree of has it on its own list, at the place where it is.
+
+    ``<main>/.git/worktrees/<name>/gitdir`` names the worktree's ``.git`` file.
+    git writes it as the worktree is made, moved (``git worktree move``)
+    or repaired, and takes it away with it. A stranger's folder that names a
+    repository of yours is not on that list, and neither is a copy of a worktree.
+    """
+    place = _listed_place(claim.main, claim.listed_in)
+    if place is None:
+        return False
+    if str(place) == str(claim.top):
+        return True
+    try:
+        return _same_but_case(place, claim.top) and _same_folder(place.stat(), claim.top.stat())
+    except OSError:
+        return False
+
+
+def _listed_place(main: Path, listed_in: Path) -> Optional[Path]:
+    """The top of the worktree that a folder of ``<main>/.git/worktrees`` is for: the folders above it resolved, itself as written, so that a link since put there carries no trust to where it leads."""
+    if (main / ".git").is_symlink() or listed_in.is_symlink():
         return None
-    return max(levels, key=TRUST_LEVELS.index)
+    named = _one_path_in(listed_in / "gitdir", "")
+    if named is None:
+        return None
+    marker = Path(os.path.normpath(os.path.join(listed_in, named)))
+    return Path(_trusted_path(marker.parent)) if marker.name == ".git" else None
+
+
+def _one_path_in(file: Path, begins: str) -> Optional[str]:
+    """The path that a small file of git's holds after the word it begins with; None where it is no such file."""
+    try:
+        with open(file, "rb") as f:
+            text = os.fsdecode(f.read(16_384))
+    except (OSError, ValueError):
+        return None
+    named = text[len(begins):].rstrip("\r\n")
+    if not text.startswith(begins) or not named or "\0" in named or "\n" in named:
+        return None
+    return named
+
+
+def worktrees_trusted_with(folder) -> list[Path]:
+    """The places in git worktrees that an entry of the trust record for *folder* covers with it, as the folder's repository lists them now.
+
+    Of the repository that the folder is in. An entry for a folder that holds
+    several repositories covers the worktrees of each, and those are not looked for.
+    """
+    here = Path(_trusted_path(Path(folder).expanduser().absolute()))
+    for main in (here, *here.parents):
+        if not os.path.lexists(main / ".git"):
+            continue
+        listed = main / ".git" / "worktrees"
+        try:
+            names = sorted(os.listdir(listed))
+        except OSError:
+            return []
+        found = []
+        for name in names:
+            top = _listed_place(main, listed / name)
+            there = top / here.relative_to(main) if top is not None else None
+            if there is None or _covers(here, there) or not there.is_dir():
+                continue
+            if any(through is not None for _, through in trusted_by(there)):
+                found.append(there)
+        return found
+    return []
 
 
 def _trusted_path(written: Path) -> str:

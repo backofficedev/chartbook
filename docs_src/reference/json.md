@@ -260,8 +260,8 @@ answer["result"]["path"]
 | `chartbook tables get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
 | `chartbook tables show` | `id`, `kind`, `pipeline`?, `name`?, `description`?, `tier`?, `key_cols`, `display_path`?, `data_format`?, `path`?, `spec_hash`?, `content_hash`?, `depends_on`, `tags`, `verified_by`?, `values`?, `table`? |
 | `chartbook tables write` | `id`, `path`, `changed` |
-| `chartbook trust` | `path`, `id`?, `repository`?, `level` |
-| `chartbook trust --forget` | `path`, `repository`?, `removed_count`, `level`? |
+| `chartbook trust` | `path`, `id`?, `repository`?, `level`, `worktrees` |
+| `chartbook trust --forget` | `path`, `repository`?, `removed_count`, `level`?, `worktrees` |
 | `chartbook trust --list` | `path`, `everything`, `ci_folder`?, `folders` [trusted_folder], `repositories` [trusted_repository] |
 | `chartbook upgrade` | `written`, `diff`, `old_catalog`, `manifests` [manifest], `undecided_notebooks` [notebook] |
 
@@ -337,7 +337,7 @@ answer["result"]["path"]
 | stored_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `path`, `complete`, `made_by`, `added_bytes`, `elsewhere_count`, `builds_on`?, `missing_count` |
 | to_build | `pipeline`, `commit`?, `repository`?, `folder`? |
 | trash | `run_count`, `size_bytes` |
-| trusted_folder | `path`, `level`, `id`?, `repository`?, `since`? |
+| trusted_folder | `path`, `level`, `id`?, `repository`?, `since`?, `worktrees` |
 | trusted_repository | `repository`, `level`, `since`? |
 | unbuilt_asset | `id`, `declared_path` |
 | unlinked_number | `file`, `line`?, `position`?, `section`, `typed`, `beside`? {cited_beside}, `also_beside` [cited_beside] |
@@ -693,6 +693,7 @@ answer["result"]["path"]
 | `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do |
 | `why` | text | Why the review is not current, where there is more to say than that it was changed |
 | `without_snapshot` | a list of objects | Pipelines of the old catalog with no snapshot in a store |
+| `worktrees` | a list of paths | The same folder in each git worktree of its repository that is trusted because it is; after `trust --forget`, those that are no longer |
 | `written` | true or false | Whether the file was written |
 | `yours` | true or false | Whether the store is yours |
 

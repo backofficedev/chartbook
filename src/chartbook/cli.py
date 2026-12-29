@@ -1193,7 +1193,7 @@ def _ask_to_trust_a_folder(folder, command=None, may_render=True, script="build"
         if later:
             lines.append("Trusting it also lets `chartbook run` run its build command, without asking:")
             lines += [f"    {line}" for line in _shown_command(later)]
-    lines.append("  y  it's mine: trust this folder and the folders inside it, and don't ask again")
+    lines.append("  y  it's mine: trust this folder, the folders inside it and its git worktrees, and don't ask again")
     if may_render:
         lines.append(
             "  r  render its site only, without running its code" if command
@@ -1238,7 +1238,7 @@ def _ask_to_trust_folders(folders: list, running: bool, script: str = "build") -
         "Rendering them as your own runs their manifests' SQL queries and reads the files they name, wherever they "
         "are; trusting them also lets `chartbook run` run their build commands, without asking."
     )
-    lines += ["  y  they're mine: trust them and the folders inside them, and don't ask again", "  n  stop"]
+    lines += ["  y  they're mine: trust them, the folders inside them and their git worktrees, and don't ask again", "  n  stop"]
     click.echo("\n".join(lines), err=True)
     if _ask("Trust them?", "yn") != "y":
         return False
@@ -9401,7 +9401,9 @@ def trust(path, render_only, repository, list_, forget):
 
     With no PATH, this folder. A folder's trust covers the folders inside
     it, so `chartbook trust ~/GitRepositories/ftsfr` trusts every pipeline
-    under it. --repository trusts the folder's origin repository instead:
+    under it. It covers the same folders in every git worktree of its
+    repository too, so agents that each work in a worktree do not stop
+    here; trust of a worktree covers that worktree alone. --repository trusts the folder's origin repository instead:
     every clone of it, wherever it is. A catalog's folder is trusted the
     same way (its logo, favicon and pages go into its site); the snapshots it
     renders need none, and are rendered as files from a store.
@@ -9460,9 +9462,11 @@ def trust(path, render_only, repository, list_, forget):
             _say.to_type("To trust one, in the pipeline's folder:", "chartbook trust")
             return
         if pipelines:
-            click.echo("Trusted, each with the folders inside it:")
-            for line in _table([(_near(one["path"]), one["level"], one["id"] or one["repository"] or "", (one["since"] or "")[:10]) for one in pipelines]):
+            click.echo("Trusted, each with the folders inside it and its git worktrees:")
+            lines = _table([(_near(one["path"]), one["level"], one["id"] or one["repository"] or "", (one["since"] or "")[:10]) for one in pipelines])
+            for one, line in zip(pipelines, lines):
                 click.echo(line)
+                _say_worktrees("trusted with it", config.worktrees_trusted_with(one["path"]))
         if repositories:
             click.echo("Trusted repositories, every clone of each:")
             for line in _table([(_printable(one["url"]), one["level"], (one["since"] or "")[:10]) for one in repositories]):
@@ -9476,6 +9480,8 @@ def trust(path, render_only, repository, list_, forget):
     manifest_path = folder / "chartbook.toml"
 
     if forget:
+        # Trusted only as worktrees of this folder until now
+        followed = _worktrees_trusted_with(folder) if not repository else []
         try:
             if repository:
                 remote = repository_key(get_git_remote_url(folder))
@@ -9494,10 +9500,14 @@ def trust(path, render_only, repository, list_, forget):
             fail(error)
         if removed:
             click.echo(f"No longer trusted: {named if repository else _near(named)}")
+            still = [one for one in followed if _trusted_to(one) is not None]
+            followed = [one for one in followed if one not in still]
+            _say_worktrees("nor", followed)
+            _say_worktrees("trusted still, by an entry of its own or of a folder above", still)
         else:
             click.echo(f"{named if repository else _near(named)} has no entry of its own in {_near(config.get_trust_path())}: nothing to take out.")
         if _answer:
-            _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder))
+            _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder), worktrees=followed if removed else [])
         _say_what_still_trusts(folder, None)
         return
 
@@ -9514,7 +9524,7 @@ def trust(path, render_only, repository, list_, forget):
             fail(error)
         click.echo(f"{verb[level]}: {remote}, every clone of it")
         if _answer:
-            _answer.give(path=folder, id=None, repository=remote, level=level)
+            _answer.give(path=folder, id=None, repository=remote, level=level, worktrees=[])
         return
 
 
@@ -9531,11 +9541,29 @@ def trust(path, render_only, repository, list_, forget):
     except (ValueError, OSError) as error:
         fail(error)
     click.echo(f"{verb[level]}: {_near(folder)}" + (f" ({pipeline_id})" if pipeline_id else ""))
+    follow = _worktrees_trusted_with(folder)
+    _say_worktrees("and", follow)
     if _answer:
-        _answer.give(path=folder, id=pipeline_id, repository=remote, level=level)
+        _answer.give(path=folder, id=pipeline_id, repository=remote, level=level, worktrees=follow)
     _say_what_still_trusts(folder, level)
     if not manifest_path.is_file():
         click.echo("It has no chartbook.toml, so this trusts every pipeline in the folders inside it.")
+
+
+def _worktrees_trusted_with(folder: Path) -> list:
+    """The git worktrees that are trusted because *folder* is (:func:`chartbook.config.worktrees_trusted_with`); none where the record cannot be read, which its writer says."""
+    from chartbook import config
+
+    with contextlib.suppress(ValueError, OSError), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return config.worktrees_trusted_with(folder)
+    return []
+
+
+def _say_worktrees(how: str, worktrees: list) -> None:
+    """One line below a folder's, of its git worktrees."""
+    if worktrees:
+        click.echo(f"    {how}: {_counted(len(worktrees), 'git worktree')} ({_say.a_few(_near(one) for one in worktrees)})")
 
 
 def _trusted_to(folder: Path) -> "str | None":
@@ -9558,14 +9586,13 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
     import warnings as _warnings
 
     from chartbook import config
-    from chartbook.identity import get_git_remote_url, repository_key
 
     rank = {None: 0, "render": 1, "run": 2}
     try:
         with _warnings.catch_warnings():
             _warnings.simplefilter("ignore")
             now = config.trust_of(folder)
-            entries = config.read_trust()
+            entries = config.trusted_by(folder)
     except (ValueError, OSError):
         return
     if rank[now] <= rank[meant]:
@@ -9575,18 +9602,14 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
     elif config.in_ci() and config._covers(config._ci_checkout(), folder.resolve()):
         by = ["CI (the environment variable), which trusts the checkout"]
     else:
-        here = folder.resolve()
-        remote = None
         by = []
-        for entry in entries:
+        for entry, main in entries:
             if rank[entry["level"]] <= rank[meant]:
                 continue
-            if entry["kind"] == "pipeline" and config._covers(Path(entry["path"]), here):
-                by.append(f"the entry for {entry['path']}")
-            elif entry["kind"] == "repository":
-                remote = remote if remote is not None else (repository_key(get_git_remote_url(here)) or "")
-                if remote and entry["url"] == remote:
-                    by.append(f"the entry for the repository {entry['url']}")
+            if entry["kind"] == "repository":
+                by.append(f"the entry for the repository {entry['url']}")
+            else:
+                by.append(f"the entry for {entry['path']}" + (", of which it is a git worktree" if main is not None else ""))
     if not by:
         return
     click.echo(

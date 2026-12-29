@@ -366,9 +366,14 @@ class Results:
 
     def trusted(self, path, everything: bool, ci_folder, pipelines: list, repositories: list) -> None:
         """``trust --list``."""
+        from chartbook.config import worktrees_trusted_with
+
         self.give(
             path=path, everything=everything, ci_folder=ci_folder,
-            folders=[{key: one[key] or None for key in ("path", "level", "id", "repository", "since")} for one in pipelines],
+            folders=[
+                {**{key: one[key] or None for key in ("path", "level", "id", "repository", "since")}, "worktrees": worktrees_trusted_with(one["path"])}
+                for one in pipelines
+            ],
             repositories=[{"repository": one["url"], "level": one["level"], "since": one["since"] or None} for one in repositories],
         )
 

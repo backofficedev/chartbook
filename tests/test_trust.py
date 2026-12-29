@@ -516,7 +516,7 @@ class TestTheCommand:
         result = _trust("--list")
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        assert lines[0] == "Trusted, each with the folders inside it:"
+        assert lines[0] == "Trusted, each with the folders inside it and its git worktrees:"
         assert lines[1].split()[:3] == [pipeline_project.name, "render", "test_pipeline"]
         assert lines[2] == "Trusted repositories, every clone of each:"
         assert lines[3].split()[:2] == ["https://github.com/acme/rates", "run"]

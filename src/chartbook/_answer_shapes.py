@@ -375,6 +375,7 @@ KEYS = {
     "what_changed": ("texts", "For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do"),
     "why": ("text", "Why the review is not current, where there is more to say than that it was changed"),
     "without_snapshot": ("list", "Pipelines of the old catalog with no snapshot in a store"),
+    "worktrees": ("paths", "The same folder in each git worktree of its repository that is trusted because it is; after `trust --forget`, those that are no longer"),
     "written": ("flag", "Whether the file was written"),
     "yours": ("flag", "Whether the store is yours"),
 }
@@ -468,7 +469,7 @@ OBJECTS = {
     "versions_apart": "pipeline message hint read_by[read_by]",
     "read_by": "reader commit? made_at?",
     # This machine
-    "trusted_folder": "path level id? repository? since?",
+    "trusted_folder": "path level id? repository? since? worktrees",
     "trusted_repository": "repository level since?",
     "unmoved": "pipeline path?",
     "installed": "path version? changed version_before?",
@@ -565,8 +566,8 @@ RESULTS = {
     "tables get": _VALUE,
     "tables show": _VALUES.format("tier? key_cols display_path?"),
     "tables write": _WROTE,
-    "trust": "path id? repository? level",
-    "trust --forget": "path repository? removed_count level?",
+    "trust": "path id? repository? level worktrees",
+    "trust --forget": "path repository? removed_count level? worktrees",
     "trust --list": "path everything ci_folder? folders[trusted_folder] repositories[trusted_repository]",
     "upgrade": "written diff old_catalog manifests[manifest] undecided_notebooks[notebook]",
 }

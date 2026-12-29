@@ -160,9 +160,10 @@ class TestNotes:
         assert result.exit_code == 0 and "read-only for you" not in result.output, "asked once, and not at each run"
         # Another snapshot is another thing to ask for
         _git(tmp_path / "rates", "commit", "-q", "--allow-empty", "-m", "later")
-        later = snapshot.make(tmp_path / "rates", store=personal)
+        snapshot.make(tmp_path / "rates", store=personal)
+        later = _git(tmp_path / "rates", "rev-parse", "HEAD")
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
-        assert f"acme/rates at {later.commit[:7]}" in " ".join(result.output.split()), result.output
+        assert f"acme/rates at {later[:7]}" in " ".join(result.output.split()), result.output
 
 
 class TestOwners:
