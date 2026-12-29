@@ -92,7 +92,7 @@ export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boole
  * reviews stand: their pipelines record no review, or the site shows none.
  *
  * @param states One for each thing counted: its `review.state`, or undefined where its record has no `review`.
- * @param lead What is counted, before the counts: written by the number that have a state.
+ * @param lead What is counted, before the counts: written by how many there are, those with no state among them.
  */
 export function StandingLine({ states, lead, to }: { states: (string | undefined)[]; lead: (counted: number) => string; to: (state: string) => void }) {
   const counts = standingCounts(states);
@@ -100,7 +100,7 @@ export function StandingLine({ states, lead, to }: { states: (string | undefined
   const unsaid = states.filter((s) => s === undefined).length;
   return (
     <p data-standing-line="" className="basis-full text-[13px] leading-relaxed text-ink-3">
-      {lead(states.length - unsaid)}{" "}
+      {lead(states.length)}{" "}
       {counts.map((c, i) => (
         <span key={c.state}>
           {i > 0 && <span aria-hidden>{" · "}</span>}
