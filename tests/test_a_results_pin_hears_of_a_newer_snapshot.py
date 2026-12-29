@@ -118,7 +118,7 @@ def test_where_the_commit_is_not_pushed_the_update_and_the_next_run_say_so_and_g
     for command in (("lock", "inputs", "--update"), ("run",), ("lock", "inputs")):
         said = _typed(*command)
         assert said.exit_code == 0, said.output
-        assert f"The store has a newer snapshot of it, at {commit[:7]}" in said.output and "did not have when it was last asked" in said.output, said.output
+        assert f"The store has a newer snapshot of it, at {commit[:7]}" in said.output and "did not have that commit when it was last asked" in said.output, said.output
         assert "changed upstream" not in said.output and "--update" not in said.output, said.output
     _git(work / "up", "push", "--quiet", "../up.git", "HEAD:main")
     assert "acme/up: 1 moved, 1 already pinned" in _typed("lock", "inputs", "--update").output
