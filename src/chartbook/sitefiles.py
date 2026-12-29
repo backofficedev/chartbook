@@ -1502,6 +1502,21 @@ def built_sites(folder: Path) -> list:
     return sorted({marker.parent for marker in Path(folder).rglob(OWN_FILE)})
 
 
+def site_pages(folder: Path, notebooks: bool = False) -> list:
+    """The Markdown files of a site folder that are pages of the site, by their path there, sorted; its notebooks too if *notebooks*.
+
+    A site that ChartBook built in the folder is no page of it (:func:`copy_site_pages`).
+    """
+    built = built_sites(folder)
+    found = [*folder.rglob("*.md"), *(folder.rglob("*.ipynb") if notebooks else ())]
+    return sorted(
+        page.relative_to(folder).as_posix()
+        for page in found
+        if page.is_file() and _a_site_page(page.relative_to(folder)) and ".ipynb_checkpoints" not in page.relative_to(folder).parts
+        and not any(page.is_relative_to(site) for site in built)
+    )
+
+
 def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES, writer=None, size_threshold: float = 50) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 

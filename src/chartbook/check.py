@@ -311,7 +311,7 @@ def _at(kind, file: Path, table: str, field: str, where, message: str, **more):
         label = getattr(where, "label", None)
         snippet = f"[{label}]({where.raw_href})" if label is not None and getattr(where, "style", "inline") == "inline" else where.raw_href
         snippet = getattr(where, "written", "") or snippet  # an HTML anchor, as the text has it
-    line: Optional[int] = text_line if table == "site" or field in _WHOLE_FILE_FIELDS else None
+    line: Optional[int] = text_line if field in _WHOLE_FILE_FIELDS or (table == "site" and file.suffix.lower() != ".ipynb") else None
     if line is None and snippet and file.suffix.lower() in (".toml", ".ipynb"):
         line = _line_of_text(file, table, field, text_line, snippet)
     more["snippet"] = snippet
@@ -2754,18 +2754,15 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
 
     problems: list[Problem] = []
 
-    def _text_of(path: Path, table: str, field: str) -> str:
-        """A file's text; one that is not UTF-8 is a problem said at its table, and checked as no text. Said here alone: check_claims reads the same pages."""
-        try:
-            return path.read_text(encoding="utf-8")
-        except UnicodeDecodeError as error:
-            kind = claims_mod.not_latex_source(path)  # by its ending: a PDF, a Word file
-            problems.append(Problem(path, table, field, (
+    def _not_text(page: crosslinks.Prose) -> None:
+        """A file that is not UTF-8 text is a problem said at its table. Said here alone: check_claims reads the same pages."""
+        if isinstance(page.error, UnicodeDecodeError):
+            kind = claims_mod.not_latex_source(page.file)  # by its ending: a PDF, a Word file
+            problems.append(Problem(page.file, page.table, page.field, (
                 f"is {kind}, and only Markdown and notebooks are read, so its links and numbers are not checked. Declare it under [files]."
                 if kind else
-                f"is not UTF-8 text ({error.reason} at byte {error.start}), so its links and numbers are not checked. Save it as UTF-8."
+                f"is not UTF-8 text ({page.error.reason} at byte {page.error.start}), so its links and numbers are not checked. Save it as UTF-8."
             )))
-            return ""
 
     pipeline_dirs = get_pipeline_dirs(manifest)
     known_pipeline_ids = set(pipeline_dirs.keys())
@@ -2943,86 +2940,9 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
             _validate_target(emb.ref, emb.raw_href, emb.line, is_embed=True)
 
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
-        pm = get_pipeline_manifest(manifest, pipeline_id)
-        toml_file = pipeline_dir / "chartbook.toml"
-        source_map = pm.get("_source_map") or {}
-
-        # 1. Project README
-        readme = (pm.get("project") or {}).get("readme")
-        if isinstance(readme, str) and readme.strip():
-            rp = (pipeline_dir / readme).resolve()
-            if rp.is_file():
-                try:
-                    _check_text(rp, "project", "readme", _text_of(rp, "project", "readme"), pipeline_id, source_publish=True)
-                except OSError:
-                    pass
-
-        # 2. Pipeline site_dir pages (`docs_src/site/*.md`)
-        site_dir_rel = (pm.get("project") or {}).get("site_dir")
-        site_root = (pipeline_dir / site_dir_rel) if isinstance(site_dir_rel, str) and site_dir_rel.strip() else (pipeline_dir / "docs_src" / "site")
-        if site_root.is_dir():
-            for md_file in sorted(site_root.rglob("*.md")):
-                if md_file.is_file():
-                    try:
-                        _check_text(md_file, "site", md_file.relative_to(site_root).as_posix(), _text_of(md_file, "site", md_file.relative_to(site_root).as_posix()), pipeline_id, source_publish=True)
-                    except OSError:
-                        pass
-
-        # 3. Asset docs / docs_path + Notes + Notebooks + Claims (all 8 sections)
-        for section in ("dataframes", "charts", "tables", "models", "files", "notes", "notebooks", "claims"):
-            for name, entry in (pm.get(section) or {}).items():
-                if not isinstance(entry, dict):
-                    continue
-                owner = name if section == "claims" else None
-                src_toml = Path(source_map.get((section, name)) or toml_file)
-                src_pub = entry.get("publish") is not False
-                if section == "claims":
-                    if isinstance(entry.get("body"), str) and entry["body"]:
-                        _check_text(src_toml, f"claims.{name}", "body", entry["body"], pipeline_id, owner_claim=owner, source_publish=src_pub)
-                    elif isinstance(entry.get("body_path"), str) and entry["body_path"].strip():
-                        bp = (pipeline_dir / entry["body_path"]).resolve()
-                        if bp.is_file():
-                            try:
-                                _check_text(bp, f"claims.{name}", "body_path", _text_of(bp, f"claims.{name}", "body_path"), pipeline_id, owner_claim=owner, source_publish=src_pub)
-                            except OSError:
-                                pass
-                if isinstance(entry.get("docs"), str) and entry["docs"]:
-                    _check_text(src_toml, f"{section}.{name}", "docs", entry["docs"], pipeline_id, owner_claim=owner, source_publish=src_pub)
-                elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
-                    dp = (pipeline_dir / entry["docs_path"]).resolve()
-                    if dp.is_file():
-                        try:
-                            _check_text(dp, f"{section}.{name}", "docs_path", _text_of(dp, f"{section}.{name}", "docs_path"), pipeline_id, owner_claim=owner, source_publish=src_pub)
-                        except OSError:
-                            pass
-                if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
-                    np_file = (pipeline_dir / entry["path"]).resolve()
-                    if np_file.is_file():
-                        if np_file.suffix.lower() == ".ipynb":
-                            for cell_idx, cell_text in crosslinks.extract_notebook_markdown(np_file):
-                                _check_text(np_file, f"notes.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, source_publish=src_pub)
-                        else:
-                            try:
-                                _check_text(np_file, f"notes.{name}", "path", _text_of(np_file, f"notes.{name}", "path"), pipeline_id, source_publish=src_pub)
-                            except OSError:
-                                pass
-                elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
-                    nb_file = (pipeline_dir / entry["path"]).resolve()
-                    if nb_file.is_file():
-                        for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file):
-                            _check_text(nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, source_publish=src_pub)
-                elif section == "tables":
-                    # A table drawn from a .md file is Markdown the site draws: its cb: links are prose's
-                    for field in ("path", "preview_path"):
-                        written = entry.get(field)
-                        if not (isinstance(written, str) and written.strip().lower().endswith((".md", ".markdown"))):
-                            continue
-                        md_file = (pipeline_dir / written).resolve()
-                        if md_file.is_file():
-                            try:
-                                _check_text(md_file, f"tables.{name}", field, _text_of(md_file, f"tables.{name}", field), pipeline_id, source_publish=src_pub)
-                            except OSError:
-                                pass
+        for page in crosslinks.prose_of(get_pipeline_manifest(manifest, pipeline_id), pipeline_dir):
+            _not_text(page)
+            _check_text(page.file, page.table, page.field, page.text, pipeline_id, owner_claim=page.owner_claim, source_publish=page.publish)
 
     return problems
 
@@ -3312,24 +3232,17 @@ def check_claims(
             return cdata
         return None
 
-    def _cannot_read(file: Path, table: str, field: str, error: Optional[Exception] = None) -> None:
+    def _cannot_read(page: crosslinks.Prose) -> None:
         """A page that is there and cannot be read: its links and numbers are held to nothing, so it fails.
 
         One that is not UTF-8 text is a problem of check_crosslinks, which
         reads the same pages and says at which byte: it is not said twice.
         """
         if reading is not None:
-            reading.unread.append(file)
-        if not isinstance(error, UnicodeDecodeError):
-            why = "it is no whole notebook (JSON)" if error is None else getattr(error, "strerror", None) or str(error)
-            problems.append(Problem(file, table, field, f"cannot be read, so its links and numbers are not checked: {why}."))
-
-    def _notebook_cells(file: Path, table: str) -> list:
-        unread: list = []
-        cells = crosslinks.extract_notebook_markdown(file, unread)
-        if unread:
-            _cannot_read(file, table, "path")
-        return cells
+            reading.unread.append(page.file)
+        if not isinstance(page.error, UnicodeDecodeError):
+            why = getattr(page.error, "strerror", None) or str(page.error)
+            problems.append(Problem(page.file, page.table, page.field, f"cannot be read, so its links and numbers are not checked: {why}."))
 
     def _no_key_said(link, ref: AssetRef, qref: AssetRef, pipeline_dir: Path) -> Optional[str]:
         """What to say of a number linked to a whole claim (*qref*), with no key: the claim's keys, and the link to write.
@@ -3364,18 +3277,11 @@ def check_claims(
             said += f" Its keys: {', '.join(keys[:10])}{', ...' if len(keys) > 10 else ''}."
         return f"{said} Write [{label}]({address}#{meant})."
 
-    def _check_prose_claim_values(
-        source_file: Path,
-        table: str,
-        field: str,
-        text: str,
-        pipeline_id: str,
-        pipeline_dir: Path,
-        *,
-        owner_claim: Optional[str] = None,
-    ) -> None:
-        if reading is not None:
-            reading.pages.append((source_file, table, field, text, owner_claim))
+    def _check_prose_claim_values(page: crosslinks.Prose, pipeline_id: str, pipeline_dir: Path) -> None:
+        source_file, table, field, text, owner_claim = page.file, page.table, page.field, page.text, page.owner_claim
+        noted = reading if not page.built else None  # the numbers of a text that no person typed are none of `claims unlinked`'s
+        if noted is not None:
+            noted.pages.append((source_file, table, field, text, owner_claim))
         for link in crosslinks.extract_links(text, owner_claim=owner_claim):
             if link.error or link.ref is None:
                 continue
@@ -3459,8 +3365,8 @@ def check_claims(
                 continue
             if crosslinks.is_its_own_label(link):
                 continue  # <cb:claim/fit#k10>: the label is the address, and the 10 in it no value
-            if reading is not None:
-                reading.cited.append((source_file, table, field, link, str(qref), cv.value, cv.unit))
+            if noted is not None:
+                noted.cited.append((source_file, table, field, link, str(qref), cv.value, cv.unit))
             shown = crosslinks.text_of(link)
             match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False)
             if not match.ok:
@@ -3568,89 +3474,17 @@ def check_claims(
         pm = get_pipeline_manifest(manifest, pipeline_id)
         toml_file = pipeline_dir / "chartbook.toml"
 
-        # README
-        readme = (pm.get("project") or {}).get("readme")
-        if isinstance(readme, str) and readme.strip():
-            rp = (pipeline_dir / readme).resolve()
-            if rp.is_file():
-                try:
-                    _check_prose_claim_values(rp, "project", "readme", rp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir)
-                except (OSError, UnicodeDecodeError) as err:
-                    _cannot_read(rp, "project", "readme", err)
-
-        # site_dir pages
-        site_dir_rel = (pm.get("project") or {}).get("site_dir")
-        site_root = (pipeline_dir / site_dir_rel) if isinstance(site_dir_rel, str) and site_dir_rel.strip() else (pipeline_dir / "docs_src" / "site")
-        if site_root.is_dir():
-            for md_file in sorted(site_root.rglob("*.md")):
-                if md_file.is_file():
-                    try:
-                        _check_prose_claim_values(
-                            md_file, "site", md_file.relative_to(site_root).as_posix(),
-                            md_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir,
-                        )
-                    except (OSError, UnicodeDecodeError) as err:
-                        _cannot_read(md_file, "site", md_file.relative_to(site_root).as_posix(), err)
-
-        # Asset docs, notes, notebooks, and claim bodies (all 8 sections)
-        source_map = pm.get("_source_map") or {}
-        for section in ("dataframes", "charts", "tables", "models", "files", "notes", "notebooks", "claims"):
-            for name, entry in (pm.get(section) or {}).items():
-                if not isinstance(entry, dict):
-                    continue
-                owner = name if section == "claims" else None
-                src_toml = Path(source_map.get((section, name)) or toml_file)
-                if section == "claims":
-                    if isinstance(entry.get("body"), str) and entry["body"]:
-                        _check_prose_claim_values(
-                            src_toml, f"claims.{name}", "body", entry["body"], pipeline_id, pipeline_dir, owner_claim=owner
-                        )
-                    elif isinstance(entry.get("body_path"), str) and entry["body_path"].strip():
-                        bp = (pipeline_dir / entry["body_path"]).resolve()
-                        if bp.is_file():
-                            try:
-                                _check_prose_claim_values(
-                                    bp, f"claims.{name}", "body_path", bp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
-                                )
-                            except (OSError, UnicodeDecodeError) as err:
-                                _cannot_read(bp, f"claims.{name}", "body_path", err)
-                if isinstance(entry.get("docs"), str) and entry["docs"]:
-                    _check_prose_claim_values(
-                        src_toml, f"{section}.{name}", "docs", entry["docs"], pipeline_id, pipeline_dir, owner_claim=owner
-                    )
-                elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
-                    dp = (pipeline_dir / entry["docs_path"]).resolve()
-                    if dp.is_file():
-                        try:
-                            _check_prose_claim_values(
-                                dp, f"{section}.{name}", "docs_path", dp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
-                            )
-                        except (OSError, UnicodeDecodeError) as err:
-                            _cannot_read(dp, f"{section}.{name}", "docs_path", err)
-                if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
-                    np_file = (pipeline_dir / entry["path"]).resolve()
-                    if np_file.is_file():
-                        if np_file.suffix.lower() == ".ipynb":
-                            for cell_idx, cell_text in _notebook_cells(np_file, f"notes.{name}"):
-                                _check_prose_claim_values(
-                                    np_file, f"notes.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
-                                )
-                        else:
-                            try:
-                                _check_prose_claim_values(
-                                    np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir
-                                )
-                            except (OSError, UnicodeDecodeError) as err:
-                                _cannot_read(np_file, f"notes.{name}", "path", err)
-                elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
-                    nb_file = (pipeline_dir / entry["path"]).resolve()
-                    if nb_file.is_file():
-                        for cell_idx, cell_text in _notebook_cells(nb_file, f"notebooks.{name}"):
-                            _check_prose_claim_values(
-                                nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
-                            )
-                    elif reading is not None and os.path.lexists(nb_file):
-                        reading.unread.append(nb_file)  # a folder in its place, or a link that leads nowhere: check_paths says so
+        for page in crosslinks.prose_of(pm, pipeline_dir):
+            if page.error is not None:
+                _cannot_read(page)
+            else:
+                _check_prose_claim_values(page, pipeline_id, pipeline_dir)
+        if reading is not None:
+            for entry in (pm.get("notebooks") or {}).values():
+                named = entry.get("path") if isinstance(entry, dict) else None
+                file = (pipeline_dir / named).resolve() if isinstance(named, str) and named.strip() else None
+                if file is not None and os.path.lexists(file) and not file.is_file():
+                    reading.unread.append(file)  # a folder in its place, or a link that leads nowhere: check_paths says so
 
         # 4. \cbcheck verification in [project] tex_files and in .tex tables, in reading order
         if not tex:

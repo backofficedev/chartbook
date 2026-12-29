@@ -1714,15 +1714,10 @@ def _site_pages(project: dict, base_dir: Path) -> Optional[tuple[dict, list[str]
     resolved = project.get("_resolved_site_dir")
     if not resolved:
         return None
-    from chartbook.sitefiles import _a_site_page, built_sites
+    from chartbook.sitefiles import site_pages
 
     folder = Path(resolved)
-    built = built_sites(folder)  # a site built in the folder is no page of it (sitefiles.copy_site_pages)
-    pages = sorted(
-        page.relative_to(folder).as_posix()
-        for page in folder.rglob("*.md")
-        if page.is_file() and _a_site_page(page.relative_to(folder)) and not any(page.is_relative_to(site) for site in built)
-    )
+    pages = site_pages(folder)
     try:
         shown = Path(os.path.relpath(folder, base_dir)).as_posix()
     except ValueError:  # on another drive (Windows), where no relative path reaches it
