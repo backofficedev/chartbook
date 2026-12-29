@@ -65,26 +65,29 @@ Write them in, as after a refresh below, and run again.
 
 ### A link that only looks like one fails
 
-A number is checked only where its link names a value. A link that reads as a reference and is none was passed over in silence, and now fails with the form to write:
+A number is checked only where its link names a value. A link that reads as a reference and is none was passed over in silence, and so was a number linked to a whole claim. Both now fail, with the form to write:
 
 | Where | Written | To write |
 |---|---|---|
 | a claim's body | `[4.31%](ten_year)`: the key, with no `#` | `[4.31%](#ten_year)` |
 | a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| anywhere | `[4.31%](cb:claim/forecast_band)`: the claim, and none of its values | `[4.31%](cb:claim/forecast_band#ten_year)` |
 
 ```console
 $ chartbook run --check
 notes/outlook.md:5: [9.9%](claim/growth#latest): this reads as a reference, and without cb: it is no link to one: nothing is checked. Write [9.9%](cb:claim/growth#latest).
 ```
 
-A link to a file that is there, to a heading of the page (`[Growth](#growth)`), to a web address or a footnote is left alone. A name mistyped, `cb:claim/grwoth#latest`, is one problem, and names the claim you may have meant.
+A link to a file that is there, to a heading of the page (`[Growth](#growth)`), to a web address or a footnote is left alone. A name mistyped, `cb:claim/grwoth#latest`, is one problem, and names the claim you may have meant. Words linked to a whole claim, `[the forecast](cb:claim/forecast_band)`, are a reference to it, and pass.
+
+A link written in HTML, `<a href="cb:claim/forecast_band#ten_year">4.31%</a>`, is read as the Markdown link is: checked against the stored value, and refused where the Markdown link would be.
 
 A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.
 
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
 
-Every command names a stale number the same way, by the file and the line it is on: `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`. The message gives the stored value rounded as you wrote it (`expected`), the value in full where that says more (`exact`), and the value as it is stored where its unit is another (`stored 0.6073 pp` of a slope written in bps).
+Every command names a stale number the same way, by the file and the line it is on: `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`. They list them in one order: `chartbook.toml`, then the notes and pages, then the paper. The message gives the stored value rounded as you wrote it (`expected`), the value in full where that says more (`exact`), and the value as it is stored where its unit is another (`stored 0.6073 pp` of a slope written in bps).
 
 ### After a refresh: bring the numbers up to date
 

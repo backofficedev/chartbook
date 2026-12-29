@@ -60,7 +60,8 @@ chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken pa
 # `expected` is null where no number would be right: `fault` and the message say why
 # A number is checked only where its link names a value: `[4.26%](#key)` in a claim's own body, `[4.26%](cb:claim/NAME#KEY)` in a note or
 # notebook, `[4.26%](cb:PIPELINE:claim/NAME#KEY)` for a dependency's (in a claim's body too). A link that reads as one and is none fails,
-# with the form to write: `[9.9%](year_ago)` (no #), `[9.9%](claim/growth#latest)` (no cb:), `[8.8%](#latest)` in a note.
+# with the form to write: `[9.9%](year_ago)` (no #), `[9.9%](claim/growth#latest)` (no cb:), `[8.8%](#latest)` in a note,
+# `[9.9%](cb:claim/growth)` (a whole claim, no #KEY). `<a href="cb:claim/NAME#KEY">4.26%</a>` is checked as the Markdown link is.
 # A new claim: write its sentence with placeholders, `[0.0%](#key)` and `[January 1, 2000](#as_of)`; after the first `chartbook run`,
 # `chartbook run --check` says the value to write for each. A round figure takes a tolerance: `[2,300](#jobs?tol=50)` for 2344.
 chartbook trust             # Say this folder's pipeline is yours to build (at a terminal, the first `run` or `docs build` asks instead: y trusts, Enter stops; `docs build` also offers r, which renders without its code). Until then `docs` renders it as a store build (no query run, nothing read from outside the folder, a warning) and `run` REFUSES to run its script. A project `chartbook init` made is trusted already; CI trusts its checkout; CHARTBOOK_TRUST=all trusts every folder
