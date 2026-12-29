@@ -640,6 +640,13 @@ def test_the_other_branch_of_an_iffalse_is_typeset_and_is_checked(work, store, t
     assert result.exit_code == 1 and ("9.99" in result.output or "nope" in result.output), result.output
 
 
+@pytest.mark.parametrize("line", ["% \\else", "% \\fi", "5\\\\% \\else"])
+def test_a_comment_in_an_iffalse_ends_nothing(work, store, line):
+    folder = _paper(work, tex=f"\\iffalse\n{line}\n\\cbcheck{{9.99}}{{claim/fitc#r2}}\n\\fi\nR2 \\cbval{{claim/fitc}}{{r2}}.\n")
+    result = _cli("claims", "check-tex", "--project-dir", str(folder))
+    assert result.exit_code == 0, result.output
+
+
 def test_c18_a_link_naming_this_pipeline_in_full_leaves_no_name():
     from chartbook import publish
 

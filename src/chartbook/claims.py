@@ -1927,6 +1927,9 @@ class _Nesting:
         for found in _TEX_CONDITIONAL.finditer(text, start):
             if _is_escaped(text, found.start()):
                 continue  # \\fi: a line break, then letters
+            opens = text.rfind("\n", 0, found.start()) + 1
+            if any(not _is_escaped(text, opens + at.start()) for at in re.finditer("%", text[opens:found.start()])):
+                continue  # in a comment, which TeX passes over here too
             word = found.group(1)
             if word == "else":
                 if depth == 1:
