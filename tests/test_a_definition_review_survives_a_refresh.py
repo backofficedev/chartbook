@@ -10,6 +10,7 @@ such review went out of date at every refresh.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -331,7 +332,7 @@ def test_what_a_pin_shows_is_the_text_as_typed(tmp_path):
 # Reviews recorded before 0.9.0 ----------------------------------------------------------------------
 
 
-def _recorded_before_0_9(folder: Path, asset: str = "claim/curve_slope") -> None:
+def _recorded_before_0_9(folder: Path, asset: str = "claim/curve_slope", **said) -> None:
     """The reviews ChartBook 0.8 wrote: of the hash of the definition with its numbers as typed."""
     kind, _, name = asset.partition("/")
     manifest = load_manifest(folder)
@@ -340,15 +341,16 @@ def _recorded_before_0_9(folder: Path, asset: str = "claim/curve_slope") -> None
     assert typed != _spec(folder, kind, name)
     (record,) = [r for r in index.build_index(manifest)["records"] if r["id"] == f"ann/rates:{asset}"]
     _write(folder / "reviews" / f"{name}.toml", {"review": [
-        {"asset": asset, "target_hash": typed, "scope": "definition", **PERSON, "reviewed_at": "2026-12-14T05:34:17Z"},
-        {"asset": asset, "target_hash": record["content_hash"], "scope": "value", "spec_hash": typed, **PERSON, "reviewed_at": "2026-12-14T05:34:17Z"},
+        {"asset": asset, "target_hash": typed, "scope": "definition", **PERSON, **said, "reviewed_at": "2026-12-14T05:34:17Z"},
+        {"asset": asset, "target_hash": record["content_hash"], "scope": "value", "spec_hash": typed, **PERSON, **said, "reviewed_at": "2026-12-14T05:34:17Z"},
     ]})
     _commit(folder, "Reviews, recorded with 0.8")
 
 
 def test_a_review_recorded_before_0_9_is_out_of_date_and_says_what_to_type(tmp_path):
     paper = _project(tmp_path / "paper")
-    _recorded_before_0_9(paper)
+    more = {"notes": "Read against the source; it's right.", "score": 95, "tags": ["method", "units"], "blind": True}
+    _recorded_before_0_9(paper, **more)
     assert _standing(paper) == {"definition": False, "value": False}  # no review is read under two hashes
 
     said = _check(paper)
@@ -371,6 +373,23 @@ def test_a_review_recorded_before_0_9_is_out_of_date_and_says_what_to_type(tmp_p
         assert done.exit_code == 0, done.output
     assert _standing(paper) == {"definition": True, "value": True}
     assert _check(paper).exit_code == 0
+    # with everything the reviewer had said, whatever its type: but for a quote on Windows, which the line says
+    again = tomli.loads((paper / "reviews" / "curve_slope.toml").read_text(encoding="utf-8"))["review"][2:]
+    by_hand = {"tags"} if os.name == "nt" else set()
+    assert ("Its tags cannot be typed in every shell" in report) is bool(by_hand)
+    assert [{key: review.get(key) for key in (*PERSON, *more)} for review in again] == [{**PERSON, **{k: None if k in by_hand else v for k, v in more.items()}}] * 2
+
+
+def test_a_field_no_shell_of_windows_takes_is_left_to_be_copied(monkeypatch):
+    import functools
+
+    from chartbook import missing
+
+    monkeypatch.setattr(missing, "_quoted", functools.partial(missing._quoted, windows=True))
+    record = {"content_hash": "sha256:" + "c" * 64, "spec_hash": "sha256:" + "d" * 64, "files": [{"path": "definition.json", "content_hash": "sha256:" + "a" * 64}]}
+    said = reviews.hashed_before_0_9("definition", "sha256:" + "a" * 64, None, record, "claim/peak", "acme/rates", fields={"reviewer": "Ann Lee", "tags": ["a"], "score": 9})
+    assert '`chartbook review add claim/peak --scope definition --set "reviewer=Ann Lee" --set-toml "score=9"`' in said
+    assert missing.NOT_TEXT not in said and said.endswith("Its tags cannot be typed in every shell: copy from the review above it in the file.")
 
 
 def test_after_a_refresh_an_old_review_is_out_of_date_like_any_other(tmp_path):

@@ -510,24 +510,37 @@ def hashed_before_0_9(
     typed = in_bundle or typed
     if typed != named or typed == record.get("spec_hash"):
         return None
-    from chartbook.missing import _quoted
+    from chartbook.missing import NOT_TEXT, _quoted
 
     typed_again = f"chartbook review add {_quoted(raw_asset)}" + (" --scope definition" if scope == "definition" else "")
+    by_hand = []
     for key, value in (fields or {}).items():
-        if key == "reviewed_at":
+        if key == "reviewed_at" or value is None:
             continue  # the time it is recorded again
-        if isinstance(value, str):
-            typed_again += f" --set {_quoted(f'{key}={value}')}"
-        elif isinstance(value, (bool, int, float)):
-            typed_again += f" --set-toml {_quoted(f'{key}={json.dumps(value)}')}"
+        word = _quoted(f"{key}={value}" if isinstance(value, str) else f"{key}={_toml_literal(value)}")
+        if word == NOT_TEXT:
+            by_hand.append(str(key))  # a quote or a sign that no one spelling makes text in every shell of Windows
+        else:
+            typed_again += f" {'--set' if isinstance(value, str) else '--set-toml'} {word}"
     again = (
         f"its owner, {owner}, records it again (`{typed_again}` there): a review of a dependency is adopted from its own files"
         if adopted else f"record it again, `{typed_again}`"
     )
+    more = f" Its {' and '.join(by_hand)} cannot be typed in every shell: copy from the review above it in the file." if by_hand else ""
     return (
         "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. "
-        f"Nothing it reviewed has changed: {again}."
+        f"Nothing it reviewed has changed: {again}.{more}"
     )
+
+
+def _toml_literal(value: Any) -> str:
+    """A review's field as ``--set-toml KEY=...`` takes it, on one line: ``95``, ``true``, ``["a", "b"]``, ``{ k = 1 }``."""
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_toml_literal(item) for item in value if item is not None) + "]"
+    if isinstance(value, Mapping):
+        pairs = (f"{tomlkit.key(str(k)).as_string()} = {_toml_literal(v)}" for k, v in value.items() if v is not None)
+        return "{ " + ", ".join(pairs) + " }"
+    return tomlkit.item(value).as_string()
 
 
 def canonical_dependency_id(name: str, dependencies: Optional[Mapping[str, Any]]) -> Optional[str]:
