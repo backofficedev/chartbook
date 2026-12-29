@@ -314,7 +314,7 @@ answer["result"]["path"]
 | pipeline_pins | `pipeline`, `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |
-| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `fields` |
+| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `fields` |
 | review_state | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `value_review`, `definition_review` |
 | reviews | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced` |
 | shared_source | `id`, `shared_by` |
@@ -456,6 +456,7 @@ answer["result"]["path"]
 | `gc` | an object | The answer of `chartbook store gc`, where `--gc` ran it |
 | `git` | true or false | Whether it is a git repository with one commit |
 | `going` | a list of objects | The snapshots that go to the trash, or would |
+| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version, and nothing it reviewed has changed; else null |
 | `help` | text | The help, as a person reads it |
 | `hint` | text | What to do about it, a command to type on a line of its own; null where the message says it |
 | `holds` | a list of objects | The pipelines with a snapshot in the store |

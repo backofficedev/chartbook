@@ -1091,6 +1091,11 @@ def evaluate_review_policies(
                     if r.get("scope") == reviews_mod.PIPELINE_SCOPE and not r.get("current")
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
+                # A review the rule would count, had it not been recorded before 0.9.0: said, with what to type
+                before_0_9 = [
+                    r for r in reviews_by_asset.get(aid, ())
+                    if not r.get("current") and _from_before_0_9(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
+                ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
                 to_review = ["chartbook", "review", "add", _shown(aid), *(["--scope", "definition"] if scope == "definition" else []), "--verdict", "approved"]
                 # Reviews the rule would count but for their verdict: said, with how a rule counts a word of one's own
@@ -1116,6 +1121,7 @@ def evaluate_review_policies(
                                 if no_approval else ""
                             )
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
+                            + "".join(f" The review by {_format_review_tags([r])} is out of date: {r['why']}" for r in before_0_9[-1:])
                             + (
                                 # Another pipeline's asset is reviewed here, and nothing else said how
                                 f" To review it here:\n  {' '.join(_quoted(word) for word in to_review)}{there}"
@@ -2108,7 +2114,10 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Se
     names = {of.asset_id: _here(of.asset_id, root) for of in assets}
     widest = max(len(name) for name in names.values())
     for which in "!·✓":
-        lines += [f"  {which} {names[of.asset_id].ljust(widest)}   {_reviews_said(of)}" for of in assets if _mark_of(of) == which]
+        for of in assets:
+            if _mark_of(of) == which:
+                lines.append(f"  {which} {names[of.asset_id].ljust(widest)}   {_reviews_said(of)}")
+                lines += [f"      ! {said}" for said in _recorded_before(of)]
     if problems:
         lines.append(f"{_say.count(len(problems), 'review')} of nothing {root} declares:")
         lines += [f"  ! {said}" for said in problems]
@@ -2366,10 +2375,39 @@ def _reviews_said(of) -> str:
     if of.stale_value and not of.current_value:
         # A value review holds its definition too (its unit, its text), and that alone may have changed
         same = any(r.get("target_hash") == of.content_hash for r in of.stale_value)
-        said.append(f"the review of its numbers is out of date: {'its definition' if same else 'they'} changed since")
+        said.append("the review of its numbers is out of date" + _what_changed(of.stale_value, "its definition" if same else "they"))
     if of.stale_definition and not of.current_definition:
-        said.append("the review of its definition is out of date: it changed since")
+        said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "it"))
     return "; ".join(said) or "not reviewed"
+
+
+def _what_changed(stale: Sequence[Mapping[str, Any]], what: str) -> str:
+    """What changed since reviews that are out of date; nothing where it was ChartBook's hashing, which the review says for itself.
+
+    One review from before 0.9.0 is enough: it names what is there now, so nothing has changed since it, whatever
+    older reviews beside it saw.
+    """
+    return "" if any(_from_before_0_9(r) for r in stale) else f": {what} changed since"
+
+
+def _recorded_before(own) -> list[str]:
+    """Each review of an asset that is out of date only for the version that recorded it, with the line that records it again.
+
+    Said under the asset's line by ``chartbook audit`` and by ``chartbook review ls``.
+    """
+    # A review recorded before 0.7.0 is out of date for that alone
+    old = [r for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why")]
+    # And one recorded before 0.9.0, of its numbers and of its definition: each has its own line to type
+    old += [
+        r for stale, current in ((own.stale_value, own.current_value), (own.stale_definition, own.current_definition))
+        for r in [r for r in stale if _from_before_0_9(r)][-1:] if not current and r not in old
+    ]
+    return [f"the review by {_format_review_tags([r])} is out of date: {r['why']}" for r in old]
+
+
+def _from_before_0_9(review: Mapping[str, Any]) -> bool:
+    """Whether a review is out of date for how 0.9.0 hashes a definition alone (:func:`chartbook.reviews.hashed_before_0_9`)."""
+    return review.get("hashed_before") == reviews_mod.BEFORE_0_9
 
 
 def _not_approved(of) -> bool:
@@ -2465,9 +2503,7 @@ def _of_one_audited(c, root: str = "") -> list[str]:
     lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
     own = c.own_reviews
     if own is not None:
-        # A review recorded before 0.7.0 is out of date for that alone: said, with the line that records it again
-        old = [r for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why")]
-        lines += [f"! the review by {_format_review_tags([r])} is out of date: {r['why']}" for r in old]
+        lines += [f"! {said}" for said in _recorded_before(own)]
         if own.open_hole:
             lines += [f"! {said}" for said in _stale_pipeline_said(own.stale_pipeline)]
     for v in c.verifiers:

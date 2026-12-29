@@ -141,6 +141,12 @@ compares `target_hash` against the asset's current hash:
       `data_format`, `key_col`, `units`, `bounds`, `verified_by`, and `docs` text — identical to the
       SHA-256 of `definition.json` in the claim's store bundle ({doc}`claims`, Section 7.1). Routine
       data refreshes that leave prose valid never invalidate a `definition` review!
+      *(Since 0.9.0, a refresh that moves a cited number does not either: the text of each
+      link that the check holds to a stored value, `4.26%` in `[4.26%](#ten_year)`, is left out
+      of the body and the `docs` before they are hashed, here and for every other kind. The
+      bundle's `definition.json` holds the text as typed, so `spec_hash` is its SHA-256 only
+      where it cites no checked number; `chartbook.hashing.spec_hash_of_definition` gives it from the
+      file.)*
     - For a **Dataframe, Chart, Model, Notebook, Note, or File:** canonicalized manifest declaration
       (`inputs`/`trained_on`, declared `series` units/bounds, declared metadata, `docs`/`docs_path`
       text, excluding runtime `content_hash`, `rows`, `glimpse`, `last_dates`, and machine paths).

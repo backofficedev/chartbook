@@ -549,7 +549,8 @@ def review_line(one: dict) -> dict:
     return {
         "review": one.get("id"), "id": asset_id(one.get("asset")) if one.get("asset") else None, "scope": one.get("scope"),
         "target_hash": one.get("target_hash"), "current": bool(one.get("current")), "source": one.get("source_path"),
-        "adopted": bool(one.get("adopted")), "why": one.get("why") or None, "fields": one.get("fields") or {},
+        "adopted": bool(one.get("adopted")), "why": one.get("why") or None, "hashed_before": one.get("hashed_before") or None,
+        "fields": one.get("fields") or {},
     }
 
 

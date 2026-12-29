@@ -19,7 +19,7 @@ import polars as pl
 import pytest
 from click.testing import CliRunner
 
-from chartbook import audit, index
+from chartbook import audit, hashing, index
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
@@ -271,11 +271,32 @@ def _replace(path: Path, old: str, new: str) -> None:
 
 NUMBERS, BOTH = ("out of date", "current"), ("out of date", "out of date")
 
+
+def _refreshed(folder: Path) -> None:
+    """The data moves, and the number is typed again where the text and the paper cite it: no word changes."""
+    _replace(folder / "claims/headline.toml", "14.0", "14.5")
+    _replace(folder / "chartbook.toml", "[14.0 bps](#spread)", "[14.5 bps](#spread)")
+    _replace(folder / "paper/main.tex", "\\cbcheck{14.0}", "\\cbcheck{14.5}")
+
+
+def _recorded_by_0_8(folder: Path) -> None:
+    """The claim's reviews as ChartBook 0.8 wrote them: of the hash of its definition with its number as typed."""
+    entry = load_manifest(folder)["claims"]["headline"]
+    now, typed = hashing.hash_asset_spec("claim", entry, folder), hashing.spec_hash_as_typed("claim", entry, folder)
+    assert typed and typed != now
+    _replace(folder / "reviews/headline.toml", now, typed)
+
+
 #: Each way an asset can change: ``(the asset, what changes, how, what lapses)``
 CHANGES = [
     ("claim/headline", "a value", lambda f: _replace(f / "claims/headline.toml", "14.0", "14.04"), NUMBERS),
     ("claim/headline", "a value's unit", lambda f: _replace(f / "claims/headline.toml", '"bps"', '"bps/yr"'), NUMBERS),
     ("claim/headline", "the words of its text", lambda f: _replace(f / "chartbook.toml", "The spread is", "The spread was"), BOTH),
+    # A review of a definition is of its words and its method: it stands when a checked number is typed again
+    ("claim/headline", "its data, and the number typed again", _refreshed, NUMBERS),
+    ("claim/headline", "the same number, rounded otherwise", lambda f: _replace(f / "chartbook.toml", "[14.0 bps]", "[14 bps]"), NUMBERS),
+    # Its reviews, not the claim: recorded before 0.9.0 left a checked number out of a definition's hash, none is read
+    ("claim/headline", "its reviews are those 0.8 recorded", _recorded_by_0_8, BOTH),
     ("claim/headline", "what it is made from", lambda f: _replace(f / "chartbook.toml", '"chart/curve", "table/fit"]', '"table/fit"]'), BOTH),
     ("table/fit", "a cell", lambda f: _replace(f / "tables/fit.csv", "23.8", "23.9"), NUMBERS),
     ("table/fit", "a column's unit", lambda f: _replace(f / "chartbook.toml", 'rmse = "bps"', 'rmse = "pct"'), BOTH),
