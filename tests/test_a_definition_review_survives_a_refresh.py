@@ -315,6 +315,41 @@ def test_a_write_up_that_cites_numbers_is_the_same_definition_after_a_refresh(tm
     assert _standing(paper, "ann/rates:table/errors")["definition"] is False
 
 
+def test_a_table_is_another_definition_when_its_units_or_its_keys_change(tmp_path):
+    paper = _with_a_write_up(tmp_path / "paper")
+    _reviewed(paper, "table/errors")
+    for change in (
+        lambda table: table.update(units={"rmse": "bps"}),
+        lambda table: table.update(bounds={"rmse": {"min": 0}}),
+        lambda table: table.update(depends_on=["claim/curve_slope"]),
+    ):
+        before = _spec(paper, "table", "errors")
+        _edit(paper, lambda raw: change(raw["tables"]["errors"]))  # noqa: B023 - called in this turn of the loop
+        assert _spec(paper, "table", "errors") != before
+        assert _standing(paper, "ann/rates:table/errors")["definition"] is False
+
+
+def test_what_changed_between_two_builds_names_the_words_only_where_words_changed(tmp_path):
+    """``chartbook index diff`` after a refresh: the values changed; the prose, typed again number by number, did not."""
+    from chartbook import indexdiff
+
+    paper = _project(tmp_path / "paper")
+    first = index.build_index(load_manifest(paper))
+    _refresh(paper)
+    second = index.build_index(load_manifest(paper))
+    (change,) = [c for c in indexdiff.diff(first, second).changed if c.id == "ann/rates:claim/curve_slope"]
+    assert change.words == ["claim values changed"] and "spec_hash" not in change.fields
+    _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
+    (change,) = [c for c in indexdiff.diff(second, index.build_index(load_manifest(paper))).changed if c.id == "ann/rates:claim/curve_slope"]
+    assert change.words == ["claim definition changed", "claim prose changed"]
+
+
+def test_a_link_inside_a_link_is_cut_once():
+    text = "Was [the [4.26%](#ten_year) yield][4.3%] then.\n\n[4.3%]: #ten_year\n"
+    assert crosslinks.without_checked_text(text, owner_claim="c") == crosslinks.without_checked_text(text.replace("4.26%", "4.37%"), owner_claim="c")
+    assert "Was [" in crosslinks.without_checked_text(text, owner_claim="c") and "then." in crosslinks.without_checked_text(text, owner_claim="c")
+
+
 def test_what_a_pin_shows_is_the_text_as_typed(tmp_path):
     """Only the hash leaves the numbers out: ``definition.json``, which a pin and ``claims show`` read, holds them."""
     paper = _project(tmp_path / "paper")

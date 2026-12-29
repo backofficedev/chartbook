@@ -34,6 +34,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - `content_hash` is as it was and covers the text as typed. A `value` review goes stale when a number moves, and also when one is typed with another rounding.
   - A review recorded before 0.9.0 of an asset that cites a checked number names the old hash and is out of date. `chartbook audit` and `chartbook run --check` say so, and print the line that records it again. An asset that cites none keeps its hash and its reviews.
   - `chartbook.lock` needs no change. `chartbook lock inputs --update` writes the new `spec_hash` of each pinned claim and table.
+  - `chartbook index diff` says "claim prose changed" where words changed, and no longer where only the numbers were typed again.
 - **`chartbook ls`, `chartbook search` and `chartbook catalog build` list the rest where two projects have one ID.** They stopped altogether. That pipeline is left out, and a warning has the line that chooses either project. What reads or pins by that ID still stops.
 - **What a command asks can be answered beforehand:** `chartbook init --name NAME`, `chartbook config --catalog PATH` and `chartbook store forget EMAIL --yes`.
 - **A tag is kept as you write it, and its capitals count (breaking).** `GDP` became `Gdp`, and a site showed `#gdp`. `chartbook run --check` names tags that differ only in capitals, and so does `chartbook search --tag`. A review of an asset holds when its tags' capitals change.

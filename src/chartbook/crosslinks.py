@@ -619,9 +619,11 @@ def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) ->
             cuts.add((link.label_start, link.label_end))
             if link.id_start >= 0:
                 cuts.add((link.id_start, link.id_end))
-    for start, end in sorted(cuts, reverse=True):
-        markdown = markdown[:start] + markdown[end:]
-    return markdown
+    kept, at = [], 0
+    for start, end in sorted(cuts):  # one inside another (a link in a label) is cut once
+        kept.append(markdown[at:max(at, start)])
+        at = max(at, end)
+    return "".join(kept) + markdown[at:]
 
 
 def _tracked_image(state, silent: bool) -> bool:

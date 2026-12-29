@@ -154,7 +154,7 @@ A `--scope definition` review now stands when the data is refreshed: the text of
 
 The line is printed while the words and numbers are the ones that were reviewed. After the next refresh of the data, an old review is out of date like any other, and its reviewer looks again. So record them before you refresh.
 
-`chartbook.lock` holds as it is: no `content_hash` changed. The next `chartbook lock inputs --update` writes the new `spec_hash` of each claim and table you pin. With `[policy.dependencies] reviews = "adopt"`, a dependency's reviews count until then; after it, they count once the owner has recorded them again and you pin that commit. `chartbook index diff` between a site built with 0.8.0 and one built with 0.9.0 lists those assets as declared differently.
+`chartbook.lock` holds as it is: no `content_hash` changed. The next `chartbook lock inputs --update` writes the new `spec_hash` of each claim and table you pin. With `[policy.dependencies] reviews = "adopt"`, a dependency's reviews count until then; after it, they count once the owner has recorded them again and you pin that commit. `chartbook index diff` between a site built with 0.8.0 and one built with 0.9.0 lists those assets as declared differently. ChartBook 0.8.0 reads a review recorded with 0.9.0 as out of date, so upgrade together with those you share reviews with.
 
 ## Tags, units and reviews
 
