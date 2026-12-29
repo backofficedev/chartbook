@@ -2904,9 +2904,10 @@ def _search_records_from_manifest(manifest, base_dir=None):
                     if kind in ("claim", "table"):
                         # The keys of its values, which it is found by: written in the manifest, or in its file of values
                         values = entry.get("data") if isinstance(entry.get("data"), dict) else entry.get("values")
-                        if not isinstance(values, dict) and folder is not None and isinstance(entry.get("data_path"), str) and entry["data_path"].lower().endswith(".toml"):
+                        if not isinstance(values, dict) and folder is not None and isinstance(entry.get("data_path"), str) and entry["data_path"].lower().endswith((".toml", ".json")):
                             with contextlib.suppress(ValueError):
-                                values = tomlfile.loads(_write_up_in(folder, entry["data_path"]))
+                                text = _write_up_in(folder, entry["data_path"])
+                                values = jsonfile.loads(text) if entry["data_path"].lower().endswith(".json") else tomlfile.loads(text)
                         if isinstance(values, dict) and values:
                             rec["values"] = values
                     if not rec.get("tags"):

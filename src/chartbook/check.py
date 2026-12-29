@@ -3518,7 +3518,7 @@ def check_claims(
                 return None  # words linked to `chart/curve.html`: a file, there or not, or a page of the built site
             return (
                 f"this reads as a reference, and without cb: it is no link to one: nothing is checked. "
-                f"Write {written}(cb:{href})."
+                f"Write {written}(cb:{re.sub(r'^cb:', '', href, flags=re.I)})."  # CB: is no cb:
             )
         if near.shape == "word":
             assert owner_claim is not None
