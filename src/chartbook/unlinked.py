@@ -11,16 +11,13 @@ linked one beside it is corrected.
 (:class:`chartbook.check.Reading`) and gives each number that is typed
 with a unit, with decimals or with grouped thousands, and is in no link,
 no code and no mathematics. Each is set beside the citations of its file
-(of the whole paper, for LaTeX):
+(of the whole paper, for LaTeX) that have its unit:
 
-- **the same**: it is written as a citation is, the same number to the
-  same places with the same unit;
-- **close**: it has the unit of a citation and is within
-  :data:`CLOSE` of the value stored for it, or of the value the citation
-  writes. A number with no unit says less about what it is, and must have
-  as many decimals as the citation too. A cell of a table is never close:
-  a column sets like beside like, a yield of each year, and every one of
-  them would be near the one that is cited.
+- one that writes the same number, to the same places;
+- else one whose stored value it is within :data:`CLOSE` of. A number with
+  no unit says less about what it is, and must have as many decimals as
+  the citation too. A cell of a table is never near: a column sets like
+  beside like, a yield of each year, and every one of them would be.
 
 What is beside none is given only where every number is asked for.
 """
@@ -29,36 +26,50 @@ from __future__ import annotations
 
 import re
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, NamedTuple, Optional, Sequence
 
 from chartbook import units
 
-#: How near a typed number is to a cited value to be set beside it: a twentieth of the value
+#: How near a typed number is to a stored value to be set beside it: a twentieth of the value
 CLOSE = Fraction(5, 100)
 
 #: A number as it is typed: 4.26, 1,250, 95
 _NUMBER = re.compile(r"(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?")
-#: What may stand between a number and its unit: a space; in LaTeX a tie or a thin space too
-_GAP = {False: r"[ \u00a0\u202f]?", True: r"(?:[ ~]|\\[,;: ])?"}
-#: A unit after a number: a percent sign, or one or two words (``basis points``)
+#: A unit after a number: a percent sign, or one or two words (``basis points``). In LaTeX a tie or a thin space may stand before it
 _UNIT = {
-    latex: re.compile(_GAP[latex] + (r"\\%" if latex else "%") + "|" + r"(?P<gap>" + _GAP[latex] + r")(?P<first>[A-Za-z]+)(?P<second> [A-Za-z]+)?")
-    for latex in (False, True)
+    latex: re.compile(rf"{gap}{percent}|(?P<gap>{gap})(?P<first>[A-Za-z]+)(?P<second> [A-Za-z]+)?")
+    for latex, gap, percent in ((False, r"[ \u00a0\u202f]?", "%"), (True, r"(?:[ ~]|\\[,;: ])?", r"\\%"))
 }
-#: The words a number follows where it names a part of the document, and is no quantity: Table 2, Section 3.1
+#: A length: 0.85\textwidth
+_LENGTH = re.compile(r"\\[a-z]*(?:width|height|skip|indent|sep)\b")
+#: What a number follows where it names a part of the document, and is no quantity: Table 2.1, Sections 3.1 and 3.2
 _NAMES_A_PART = re.compile(
-    r"(?i)(?:\b(?:table|tab\.|figure|fig\.?|section|sec\.?|chapter|appendix|equation|eq\.?|panel|column|col\.?|model|step|page|pp?\.|footnote|note|exhibit|"
-    r"chart|part|no\.?|version|lemma|theorem|proposition|corollary|assumption|hypothesis|row|item|specification|listing|algorithm|python|release)|§)"
-    r"[ ~\u00a0]*\(?\Z"
+    r"(?i)(?:\b(?:table|tab\.|figure|fig\.|section|sec\.|chapter|appendix|equation|eq\.|panel|version|python)s?|§)"
+    r"[ ~\u00a0]*\(?(?:[\d.]+(?:, | and |-+|\u2013))*\Z"
 )
 #: Where a heading's text begins: its number, ``## 3.1 Results``, is no quantity
 _HEADING_OPENS = re.compile(r"(?:(?:\A|\n)[ \t]{0,3}#{1,6}[ \t]+|\\(?:sub)*(?:section|chapter|paragraph)\*?\s*\{[ \t]*)\Z")
 #: What a number typed in a sentence, a heading or a cell follows: a space, a bracket, a mark of emphasis, a dash
 _OPENS_A_NUMBER = " \t\n([{>|*_~&\"'\u201c\u2018\u2014\u2013="
+#: A table: in Markdown a line that begins with a bar, in LaTeX from \\begin{tabular} to its \\end
+_TABLE = {
+    False: re.compile(r"^[ \t]*\|[^\n]*$", re.M),
+    True: re.compile(r"\\begin\s*\{(tabular\*?|tabularx|tabulary|longtable)\}.*?(?:\\end\s*\{\1\}|\Z)", re.S),
+}
+
+
+class Typed(NamedTuple):
+    """A number of a text: where it starts and ends, with its sign and unit, and how the reader of values reads it."""
+
+    start: int
+    end: int
+    value: Decimal
+    decimals: int
+    unit: Optional[units.UnitSpec]
 
 
 @dataclass(frozen=True)
@@ -66,7 +77,7 @@ class Cited:
     """A citation of one value, as the check read it."""
 
     file: Path
-    #: The line of the file where it is known; else None
+    #: The line of the file, where it is known
     line: Optional[int]
     #: What the text writes for it: ``94.8 basis points``
     written: str
@@ -74,11 +85,8 @@ class Cited:
     ref: str
     stored_value: Any
     stored_unit: Optional[str]
-    value: Decimal
-    decimals: int
-    unit: Optional[units.UnitSpec]
-    #: Whether the stored value can be set beside a typed one as it is (no ``?scale``)
-    plain: bool = True
+    query: Optional[dict]
+    number: units.ParsedLabel
 
 
 @dataclass(frozen=True)
@@ -89,271 +97,127 @@ class Unlinked:
     #: The table and the field of the manifest it is declared by, as a :class:`chartbook.check.Problem` has them
     table: str
     field: str
-    #: The line of the file, counted from 1, where it is known; else ``text_line`` is the line within the text
+    #: The line of the file, where it is known
     line: Optional[int]
-    text_line: Optional[int]
-    #: Where on the line it starts, counted from 1
+    #: The line of the text: the file's own, but for a text in a manifest or a notebook
+    text_line: int
+    #: Where on the line of the file it starts, counted from 1, where it is known
     position: Optional[int]
     #: The number as the file has it, with its sign and unit
     typed: str
-    value: Decimal
-    decimals: int
-    unit: Optional[units.UnitSpec]
-    #: Whether it is a cell of a table, where only one written as a citation is sits beside it
-    in_table: bool = False
-    #: The citation it sits beside, and whether it is written the same
+    #: The citation it sits beside
     beside: Optional[Cited] = None
-    same: bool = False
-
-    def where(self, relative_to: Optional[Path] = None) -> str:
-        """``file:line`` as every command says it; ``file: [table] field: line N`` where only the line of the text is known."""
-        from chartbook.check import display_path
-
-        shown = display_path(self.file, relative_to)
-        shown = str(shown) if shown.is_absolute() else shown.as_posix()
-        if self.line is not None:
-            return f"{shown}:{self.line}"
-        return f"{shown}: [{self.table}] {self.field}: line {self.text_line}"
+    #: Whether it is right for the value stored for that citation, as a link would be
+    matches: bool = False
 
 
 @dataclass
 class Report:
     """What :func:`find` found: each unlinked number in the order of the files, the files read, and how many citations they hold."""
 
-    numbers: list
-    files: list
-    cited: int
+    numbers: list = field(default_factory=list)
+    files: list = field(default_factory=list)
+    cited: int = 0
+    #: The ID of the project, where it is one: its own claims are named without it
+    own: str = ""
 
 
-def _number_in(text: str, at: "re.Match", latex: bool) -> Optional[tuple]:
-    """The number *at* stands for with its sign, currency and unit, or None where it is no quantity typed in prose.
-
-    :returns: Where it starts and ends, and how the reader of values reads it.
-    """
+def _number_at(text: str, at: re.Match, latex: bool) -> Optional[Typed]:
+    """The number *at* stands for, with its sign, currency and unit; None where it is no quantity typed in prose."""
     start, end = at.span()
-    before, after = text[start - 1:start], text[end:end + 2]
-    if after[:1] in ".,:/" and after[1:].isdigit():
-        return None  # 1.2.3, 0,500, 10:30, 1/2
-    if after[:1] == "/" and after[1:].isalnum():
-        return None  # 10.1000/j.x
-    if after[:1] == "-" and after[1:].isalpha():
-        return None  # 2.5-year
-    # A currency, and a sign before it or the number
-    currency = bool(before) and before in "$\u20ac\u00a3"
-    if currency:
-        start -= 2 if latex and before == "$" and text[start - 2:start - 1] == "\\" else 1
-        before = text[start - 1:start]
-    if before and before in "-\u2212+":
+    if re.match(r"\.\d", text[end:end + 2]) or (latex and _LENGTH.match(text, end)):
+        return None  # 1.2.3
+    if text[max(0, start - 2):start] == "\\$":
+        start -= 2
+    elif text[start - 1:start] in ("$", "\u20ac", "\u00a3"):
+        start -= 1
+    if text[start - 1:start] in ("-", "\u2212", "+"):
         ahead = text[start - 2:start - 1]
-        if before != "+" and (ahead.isalnum() or ahead in ")]}"):
-            if not ahead.isdigit():
-                return None  # COVID-19, t-1
-        else:
-            start -= 1  # a range, 3.78-4.74, has no sign; this has
-            before = ahead
-    if before and before not in _OPENS_A_NUMBER:
-        return None  # k10, v2.5, 1.2.3, #4
-    numeral = at.group(0)
-    # Its unit: the longest text after it that the reader of values takes for one
-    parsed, stop = None, end
+        if ahead.isalpha():
+            return None  # COVID-19, t-1
+        if not re.match(r"[\d%)\-]", ahead):
+            start -= 1  # a sign; in a range, 3.78-4.74 or 3.78--4.74, it is none
+    elif start and text[start - 1] not in _OPENS_A_NUMBER:
+        return None  # k10, v2.5, #4
+    parsed = None
     unit = _UNIT[latex].match(text, end)
     if unit is not None:
-        ends = [unit.end()] if unit.group("first") is None else [unit.end(), unit.end("first")] if unit.group("second") else [unit.end("first")]
-        for one in ends:
-            word = text[end:one].strip(" ~\u00a0\u202f\\,;:")
-            if len(word) < 2 and word != "%" and not currency:
-                continue  # s, d and h are seconds, days and hours to the reader, and letters in a sentence; $1.9T is 1.9 trillion
-            found = units.parse_prose_value(text[start:one], latex=latex)
-            if found.kind == "numeric" and found.unit is not None:
-                parsed, stop = found, one
+        # The longest text after it that the reader of values takes for a unit
+        for stop in {unit.end(): None, (unit.end("first") if unit["first"] else unit.end()): None}:
+            if text[start].isdigit() and unit["first"] and stop == unit.start("first") + 1:
+                break  # 2s10s: one letter is a unit only after a currency, $1.9T
+            read = units.parse_prose_value(text[start:stop], latex=latex)
+            if read.kind == "numeric" and read.unit is not None:
+                parsed, end = read, stop
                 break
-        if parsed is None and unit.group("first") is not None and not unit.group("gap"):
-            return None  # 1.5em, 3x, 2e5: letters on the number that are no unit
+        else:
+            if unit["first"] and not unit["gap"]:
+                return None  # 1.5em, 3x: letters on the number that are no unit
     if parsed is None:
-        parsed = units.parse_prose_value(text[start:end], latex=latex)
-        if parsed.kind != "numeric":
+        if not re.search(r"[.,]", at.group()):
+            return None  # a year, a count, a number of a list: 2025, 12, 3
+        if _NAMES_A_PART.search(text[max(0, start - 40):start]) or _HEADING_OPENS.search(text[max(0, start - 40):start]):
             return None
-    if parsed.unit is None and "." not in numeral and "," not in numeral:
-        return None  # a year, a count, a number of a list: 2025, 12, 3
-    if parsed.unit is None and (_NAMES_A_PART.search(text[max(0, start - 24):start]) or _HEADING_OPENS.search(text[max(0, start - 40):start])):
-        return None
-    return start, stop, parsed
+        parsed = units.parse_prose_value(text[start:end], latex=latex)
+    return Typed(start, end, parsed.value, parsed.decimals or 0, parsed.unit) if parsed.kind == "numeric" else None
 
 
 def numbers_in(prose: str, *, latex: bool = False) -> list:
-    """Each quantity typed in *prose*, which has only words left in it: where it starts and ends, and its value, decimals and unit as read."""
-    found = []
-    for at in _NUMBER.finditer(prose):
-        one = _number_in(prose, at, latex)
-        if one is not None:
-            found.append(one)
-    return found
+    """Each quantity typed in *prose*, which has only words left in it (:class:`Typed`)."""
+    return [one for at in _NUMBER.finditer(prose) if (one := _number_at(prose, at, latex)) is not None]
 
 
-def _stored_in(cited: Cited, unit: Optional[units.UnitSpec]) -> Optional[Fraction]:
-    """The stored value of *cited* in *unit*, the unit of a typed number; None where it is no number or does not convert."""
-    stored = cited.stored_value
-    if not cited.plain or isinstance(stored, bool) or not isinstance(stored, (int, float, Decimal)):
-        return None
+def _stored_in(cited: Cited, unit: Optional[units.UnitSpec]) -> Fraction:
+    """The value stored for *cited*, in *unit*; what the citation writes where the two do not compare as they are (``?scale``, a text)."""
     try:
-        if unit is None or cited.stored_unit is None:
-            return units._to_fraction(stored)
-        return units.convert(stored, cited.stored_unit, unit, allow_strip_period=True)
-    except (units.UnitError, ValueError, ArithmeticError):
+        if not (cited.query or {}).get("scale"):
+            if unit is None or cited.stored_unit is None:
+                return Fraction(str(cited.stored_value))
+            return units.convert(cited.stored_value, cited.stored_unit, unit, allow_strip_period=True)
+    except (units.UnitError, ValueError, ArithmeticError, TypeError):
+        pass
+    return Fraction(cited.number.value)
+
+
+def _rank(number: Typed, in_table: bool, cited: Cited) -> Optional[tuple]:
+    """How *number* sits beside *cited*, the nearest first; None where it does not."""
+    unit = cited.number.unit
+    if unit is None and number.unit is not None and cited.stored_unit is not None:
+        unit = units.parse_unit(cited.stored_unit)  # a cell that writes 95 for 95.19 bps
+    if (unit and unit.canonical) != (number.unit and number.unit.canonical):
         return None
-
-
-def _one_unit(number: Unlinked, cited: Cited) -> bool:
-    """Whether a typed number and a citation are written in one unit; a citation written with none has its stored one."""
-    if number.unit is None:
-        return cited.unit is None
-    if cited.unit is not None:
-        return number.unit.canonical == cited.unit.canonical
-    try:
-        return cited.stored_unit is not None and units.parse_unit(str(cited.stored_unit)).canonical == number.unit.canonical
-    except units.UnitError:
-        return False
-
-
-def nearness(number: Unlinked, cited: Cited) -> Optional[Fraction]:
-    """How far *number* is from *cited*, as a share of the cited value: 0 where it is written the same, None where it is not beside it."""
-    if not _one_unit(number, cited):
+    same_places = number.decimals == (cited.number.decimals or 0)
+    same = same_places and number.value == cited.number.value
+    stored = _stored_in(cited, number.unit)
+    gap = abs(Fraction(number.value) - stored)
+    if not same and (in_table or gap > CLOSE * abs(stored) or (number.unit is None and not same_places)):
         return None
-    if number.value == cited.value and number.decimals == cited.decimals:
-        return Fraction(0)
-    if number.in_table or (number.unit is None and number.decimals != cited.decimals):
-        return None
-    typed = Fraction(number.value)
-    gaps = []
-    for target in (Fraction(cited.value), _stored_in(cited, number.unit)):
-        if target:  # a share of nothing is no measure
-            gaps.append(abs(typed - target) / abs(target))
-    gap = min(gaps, default=None)
-    # Never 0 for one that is only close: 0 says it is written the same
-    return max(gap, Fraction(1, 10**12)) if gap is not None and gap <= CLOSE else None
+    return not same, gap, not same_places
 
 
-def _beside(number: Unlinked, pool: Sequence[Cited]) -> Optional[tuple]:
-    """The citation of *pool* that *number* sits beside: one written the same before one that is close, the nearest, one of its own file first."""
-    best = None
-    for order, cited in enumerate(pool):
-        gap = nearness(number, cited)
-        if gap is None:
-            continue
-        rank = (gap, cited.file != number.file, order)
-        if best is None or rank < best[0]:
-            best = (rank, cited)
-    return (best[1], best[0][0] == 0) if best is not None else None
-
-
-def _placed(file: Path, table: str, field: str, text: str, start: int, end: int) -> tuple:
-    """The line of *file* and the place on it of ``text[start:end]``, where *text* is a text of the file: the line in the text where the file's is not found."""
+def _placed(file: Path, table: str, field: str, text: str, number: Typed) -> tuple:
+    """The line of *file* that *number* of *text* is on, the line of the text, and the place on the file's line; None for what is not found."""
     from chartbook import check
 
-    line_start = text.rfind("\n", 0, start) + 1
-    text_line = text.count("\n", 0, start) + 1
-    if table == "site" or field in check._WHOLE_FILE_FIELDS:
-        return text_line, None, start - line_start + 1
-    typed = text[start:end]
-    line_end = text.find("\n", end)
-    whole = text[line_start:len(text) if line_end == -1 else line_end]
-    # A text in a manifest or in a notebook's cell: the line is looked for by what is written round the number
-    for snippet in (whole, text[max(line_start, start - 24):end + 24].split("\n")[0], typed):
-        line = check._line_of_text(file, table, field, text_line, snippet) if snippet.strip() else None
+    opens = text.rfind("\n", 0, number.start) + 1
+    text_line = text.count("\n", 0, number.start) + 1
+    if file.suffix.lower() not in (".toml", ".ipynb"):
+        return text_line, text_line, number.start - opens + 1
+    # The line is looked for by all that is written on it, and by the number where the file writes the rest in another way (an escaped quote)
+    for snippet, before in ((text[opens:].split("\n", 1)[0], number.start - opens), (text[number.start:number.end], 0)):
+        line = check._line_of_text(file, table, field, text_line, snippet)
         if line is not None:
-            break
-    else:
-        return None, text_line, None
-    lines = check._lines_of(file)
-    on_file = lines[line - 1] if 0 < line <= len(lines) else ""
-    # The same characters stand in the same order in the text and in the file: the nth in one is the nth in the other
-    nth, at = whole[:start - line_start].count(typed), -1
-    for _ in range(nth + 1):
-        at = on_file.find(typed, at + 1)
-        if at < 0:
-            return line, None, None
-    return line, None, at + 1
+            written = check._lines_of(file)[line - 1]
+            return line, text_line, written.index(snippet) + before + 1 if written.count(snippet) == 1 else None
+    return None, text_line, None
 
 
-def _cited_in_pages(reading) -> dict:
-    """The citations of each Markdown file that write a number, by file, as the check loaded them."""
-    from chartbook import check, crosslinks
-
-    pool: dict = {}
-    for file, table, field, link, ref, value, unit in reading.cited:
-        written = crosslinks.text_shown(link.label)
-        parsed = units.parse_prose_value(written)
-        if parsed.kind != "numeric" or parsed.value is None:
-            continue
-        placed = check._at(check.Problem, file, table, field, link, "")
-        pool.setdefault(file, []).append(Cited(
-            file, placed.line, written, ref, value, str(unit) if unit is not None else None, parsed.value, parsed.decimals or 0, parsed.unit,
-            plain="scale" not in (link.query or {}),
-        ))
-    return pool
-
-
-def _cited_in_tex(results) -> list:
-    """The citations of a paper that write a number, in reading order."""
-    pool = []
-    for one in results:
-        hit = one.hit
-        if hit.problem is not None:
-            continue
-        written = units.strip_tex_decorations(hit.written)[0]
-        parsed = units.parse_prose_value(written, latex=True)
-        if parsed.kind != "numeric" or parsed.value is None:
-            continue
-        pool.append(Cited(
-            hit.file, hit.line, hit.written, one.resolved_ref or hit.raw_ref, one.stored_value,
-            str(one.stored_unit) if one.stored_unit is not None else None, parsed.value, parsed.decimals or 0, parsed.unit,
-            plain="scale" not in (hit.query or {}),
-        ))
-    return pool
-
-
-#: A row of a table in Markdown: a line that begins with a bar
-_ROW = re.compile(r"^[ \t]*\|[^\n]*$", re.M)
-
-
-def _in_text(file: Path, table: str, field: str, text: str, prose: str, latex: bool) -> list:
-    from chartbook import claims
-
-    # The tables are looked for in the text as it is typed: the prose has their \begin and \end blanked
-    tables = claims.tex_tables(text) if latex else [found.span() for found in _ROW.finditer(prose)]
-    return [
-        Unlinked(file, table, field, *_placed(file, table, field, text, start, end), typed=text[start:end], value=parsed.value,
-                 decimals=parsed.decimals or 0, unit=parsed.unit, in_table=any(first <= start < last for first, last in tables))
-        for start, end, parsed in numbers_in(prose, latex=latex)
-    ]
-
-
-def _tex_text(path: Path) -> Optional[str]:
-    """A LaTeX file as the check reads it; None for one that cannot be read, or that ``chartbook export tex`` wrote."""
-    from chartbook import claims
-
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        return None
-    if claims.not_latex_source(path, raw[:8192]) is not None:
-        return None
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = raw.decode("latin-1")
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    return None if text.startswith("% Written by `chartbook export tex`") else text
-
-
-def _built_files(manifest: dict, base_dir: Path) -> set:
-    """The display files of the project's tables: the build writes them, and no person types their numbers."""
-    built = set()
-    for entry in (manifest.get("tables") or {}).values():
-        display = entry.get("path") if isinstance(entry, dict) else None
-        if isinstance(display, str) and display.strip():
-            built.add((base_dir / display).resolve())
-    return built
+def _cited(file: Path, line: Optional[int], written: str, ref: str, value: Any, unit: Any, query: Optional[dict], latex: bool) -> list:
+    """The citation, where it writes a number; none where it writes a date or words, or its value could not be read."""
+    number = units.parse_prose_value(units.strip_tex_decorations(written)[0] if latex else written, latex=latex)
+    if value is None or number.kind != "numeric":
+        return []
+    return [Cited(file, line, written, ref, value, None if unit is None else str(unit), query, number)]
 
 
 def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bool = False) -> Report:
@@ -371,80 +235,70 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
     from chartbook.resolve import reads_only
 
     base_dir = Path(base_dir).resolve()
+    folders = get_pipeline_dirs(manifest)
+    asked = [Path(one).resolve() for one in only]
     reading = check.Reading()
     with reads_only(), declared_in(base_dir), warnings.catch_warnings():
         warnings.simplefilter("ignore")
         check.check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, reading=reading)
-        asked = [Path(one).resolve() for one in only]
         pages = {file for file, *_ in reading.pages}
         # A LaTeX file that is named is read as `claims check-tex` reads one, whether or not the manifest names it
-        own_tex = [one for one in asked if one not in pages and one not in reading.tex_files]
-        for one in own_tex:
+        papers = [one for one in asked if one not in pages]
+        for one in papers:
             if one.suffix.lower() != ".tex":
                 raise ValueError(
                     f"{check.display_path(one, Path.cwd())} is no file whose numbers are checked: not a chartbook.toml, not a note or another page "
                     f"that the project declares, and no LaTeX file. Declare it as a note, [notes.NAME] with its path, and its numbers are read."
                 )
-        more_read: list = []
-        more_results = claims.check_tex_files(own_tex, base_dir, read=more_read) if own_tex else []
-    if asked:
-        # What a named LaTeX file reads in is listed with it
-        chosen: list = []
-        claims.scan_tex_cbchecks([one for one in asked if one.suffix.lower() == ".tex"], root_dir=base_dir, read=chosen)
-        wanted = set(asked) | set(chosen)
-    else:
-        wanted = None
+        read_in: list = []
+        named = claims.check_tex_files(papers, base_dir, read=read_in)
+    wanted = {*asked, *read_in}
 
-    found: list = []
-    files: list = []
-    cited_in = _cited_in_pages(reading)
-    # The manifests first, then each other page, in the order the check reads them
+    # Each text with the citations it is set beside: those of its file, and for the paper those of all of it
+    beside: dict = {}
+    for file, table, field, link, ref, value, unit in reading.cited:
+        at = check._at(check.Problem, file, table, field, link, "")
+        beside.setdefault(file, []).extend(_cited(file, at.line, crosslinks.text_shown(link.label), ref, value, unit, link.query, False))
+    paper: list = []
+    for pipeline, one in [*reading.tex_results, *((next(iter(folders), ""), one) for one in named if one.hit.file not in reading.tex_files)]:
+        ref = one.resolved_ref or ""
+        ref = ref if ":" in ref else f"{pipeline}:{ref}"
+        paper += _cited(one.hit.file, one.hit.line, one.hit.written, ref, one.stored_value, one.stored_unit, one.hit.query, True)
+    texts = [(file, table, field, text, crosslinks.prose_alone(text), beside.get(file, [])) for file, table, field, text, _ in reading.pages]
+    texts.sort(key=lambda one: one[0].suffix.lower() != ".toml")  # the manifests first
+    # The build writes a table's display file, and `chartbook export tex` its own: no person types their numbers
+    built = {
+        (Path(folder) / entry["path"]).resolve() for name, folder in folders.items()
+        for entry in (get_pipeline_manifest(manifest, name).get("tables") or {}).values() if entry.get("path")
+    }
+    for file in dict.fromkeys([*reading.tex_files, *read_in]):
+        text, is_no_latex = claims.read_tex(file)
+        if file not in built and not is_no_latex and not text.startswith("% Written by `chartbook export tex`"):
+            texts.append((file, "tex", "path", text, claims.tex_prose(text), paper))
+
+    report = Report(own=next(iter(folders)) if len(folders) == 1 else "")
     seen: set = set()
-    for manifests in (True, False):
-        for file, table, field, text, _owner in reading.pages:
-            if (file.suffix.lower() == ".toml") != manifests or (wanted is not None and file not in wanted):
+    counted: dict = {}
+    for file, table, field, text, prose, pool in texts:
+        if (wanted and file not in wanted) or (file, table, field) in seen:
+            continue  # a file that two entries declare is read once
+        seen.add((file, table, field))
+        counted[id(pool)] = len(pool)
+        if file not in report.files:
+            report.files.append(file)
+        latex = table == "tex"
+        tables = [found.span() for found in _TABLE[latex].finditer(prose)]
+        for number in numbers_in(prose, latex=latex):
+            in_table = any(first <= number.start < last for first, last in tables)
+            ranked = [((rank[0], cited.file != file, *rank[1:]), at) for at, cited in enumerate(pool) if (rank := _rank(number, in_table, cited))]
+            if not ranked and not every:
                 continue
-            if (file, table, field) in seen:
-                continue  # a file that two entries declare is read once
-            seen.add((file, table, field))
-            if file not in files:
-                files.append(file)
-            pool = cited_in.get(file, [])
-            for number in _in_text(file, table, field, text, crosslinks.prose_alone(text), False):
-                found.append((number, pool))
-    # Then the paper: each file in reading order, set beside the citations of all of it
-    tex_files = list(dict.fromkeys([*reading.tex_files, *more_read]))
-    paper = _cited_in_tex([*reading.tex_results, *more_results])
-    built: set = set()
-    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
-        built |= _built_files(get_pipeline_manifest(manifest, pipeline_id), Path(pipeline_dir))
-    for file in tex_files:
-        if (wanted is not None and file not in wanted) or file in built:
-            continue
-        text = _tex_text(file)
-        if text is None:
-            continue
-        files.append(file)
-        for number in _in_text(file, "tex", "path", text, claims.tex_prose(text), True):
-            found.append((number, paper))
-
-    import dataclasses
-
-    numbers = []
-    for number, pool in found:
-        beside = _beside(number, pool)
-        if beside is not None:
-            numbers.append(dataclasses.replace(number, beside=beside[0], same=beside[1]))
-        elif every:
-            numbers.append(number)
-    order = {file: at for at, file in enumerate(files)}
-    numbers.sort(key=lambda one: (order[one.file], one.line is None, one.line or one.text_line or 0, one.position or 0))
-    cited = sum(len(cited_in.get(file, ())) for file in files if file not in tex_files) + (len(paper) if any(file in tex_files for file in files) else 0)
-    return Report(numbers, files, cited)
-
-
-def stored_said(cited: Cited) -> str:
-    """The stored value of a citation with its unit, as a person reads it: ``94.8 bps``; ``not loaded`` where the check could not read it."""
-    if cited.stored_value is None:
-        return "not loaded"
-    return f"{cited.stored_value} {cited.stored_unit}" if cited.stored_unit else str(cited.stored_value)
+            typed = text[number.start:number.end]
+            cited = pool[min(ranked)[1]] if ranked else None
+            matches = cited is not None and units.check_prose_match(
+                cited.stored_value, typed, stored_unit=cited.stored_unit, query=cited.query or None, latex=latex
+            ).ok
+            report.numbers.append(Unlinked(file, table, field, *_placed(file, table, field, text, number), typed, cited, matches))
+    report.numbers.sort(key=lambda one: (report.files.index(one.file), one.line or 0, one.position or 0))
+    report.cited = sum(counted.values())
+    return report

@@ -10395,12 +10395,13 @@ def claims_unlinked(paths, every, project_dir):
 
     A number is checked only where it is linked. One typed again without
     its link, in a title or a caption, goes stale unseen. This reads what
-    `chartbook run --check` reads, the claims' text, the notes and pages,
-    and the LaTeX files with what they read in, or only FILE(s), and lists
-    each number that is written as a citation of its file is, or has its
-    unit and is within 5% of its value. A report: it fails nothing.
+    `chartbook run --check` reads: the claims' text, the notes and pages,
+    and the LaTeX files with what they read in; or only PATHS. It lists
+    each number that a citation in its file writes too, or that has its unit
+    and is within 5% of its value. It is a report, and fails nothing.
     """
     from chartbook import unlinked
+    from chartbook.check import Problem, display_path
     from chartbook.manifest import load_manifest
 
     base = _enclosing_project(project_dir)
@@ -10413,26 +10414,26 @@ def claims_unlinked(paths, every, project_dir):
         return
     here = Path.cwd()
     for one in report.numbers:
-        line = f"{one.where(here)}: {one.typed}"
+        said = one.typed
         if one.beside is not None:
             cited = one.beside
-            at = f" on line {cited.line}" if cited.line is not None and cited.file == one.file else ""
-            how = "written as" if one.same else "close to"
-            line += f": {how} {cited.ref}{at}, stored {unlinked.stored_said(cited)}"
-        click.echo(line)
-    files = _counted(len(report.files), "file")
-    beside = sum(1 for one in report.numbers if one.beside is not None)
+            stored = f"{cited.stored_value} {cited.stored_unit or ''}".strip()
+            said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
+            if cited.line is not None:
+                linked = "" if cited.file == one.file else f" of {display_path(cited.file, here).as_posix()}"
+                said += f" (linked on line {cited.line}{linked})"
+        click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))
+    beside = [one for one in report.numbers if one.beside is not None]
+    read = f"({_counted(len(report.files), 'file')} read, {_counted(report.cited, 'cited number')})"
     if not report.numbers:
-        what = "no number is typed without a link" if every else "no number typed without a link sits beside a cited value"
-        click.echo(f"None: {what} ({files} read, {_counted(report.cited, 'cited number')}).")
+        click.echo(f"None: no number {'is typed without a link' if every else 'typed without a link sits beside a cited value'} {read}.")
         return
     click.echo("")
-    if every:
-        click.echo(f"{_counted(len(report.numbers), 'number')} typed without a link, {beside} beside a cited value ({files} read).")
-    else:
-        click.echo(f"{_counted(beside, 'number')} typed without a link beside a cited value ({files} read, {_counted(report.cited, 'cited number')}).")
+    differ = sum(1 for one in beside if not one.matches)
+    said = f"{len(beside)} beside a cited value" if every else "beside a cited value"
+    click.echo(f"{_counted(len(report.numbers), 'number')} typed without a link{', ' if every else ' '}{said}: {differ} {'differs' if differ == 1 else 'differ'} from it {read}.")
     if beside:
-        click.echo("Where one is the cited value, link it as the citation is linked, and the check holds it to the stored value.")
+        click.echo("Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.")
 
 
 def _audit_command(*arguments):

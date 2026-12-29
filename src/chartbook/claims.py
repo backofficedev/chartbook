@@ -2021,19 +2021,26 @@ class TexInput:
         return self.command not in ("input", "include", "InputIfFileExists")
 
 
-def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
-    """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
+def read_tex(tex_path: Path) -> tuple[str, Optional[str]]:
+    """The text of a LaTeX file, and None; or no text and what the file is, where it is no LaTeX source (:func:`not_latex_source`)."""
     raw = tex_path.read_bytes()
     kind = not_latex_source(tex_path, raw[:8192])
     if kind is not None:
-        return [("not_latex", kind)]
+        return "", kind
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         # A paper in Latin-1 (\usepackage[latin1]{inputenc}): its commands and numbers are ASCII,
         # read alike in either, so it is read, not refused
         text = raw.decode("latin-1")
-    text = text.replace("\r\n", "\n")
+    return text.replace("\r\n", "\n"), None
+
+
+def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
+    """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
+    text, kind = read_tex(tex_path)
+    if kind is not None:
+        return [("not_latex", kind)]
     events: list[tuple[str, Any]] = []
     may_be_absent: set[str] = set()
     nesting = _Nesting()
@@ -2608,49 +2615,33 @@ def _iffalse_end(text: str, start: int) -> int:
     return len(text)
 
 
-#: Environments that typeset mathematics, and \begin{tikzpicture} and its kin, which draw: no number in them is one of the prose
+#: Environments that typeset mathematics or draw, and the list of references: no number in them is one of the prose
 _NOT_PROSE_ENVS = frozenset({
-    "math", "displaymath", "equation", "align", "alignat", "flalign", "gather", "multline", "eqnarray", "split", "subequations",
-    "tikzpicture", "pgfpicture", "axis", "thebibliography", "filecontents",
+    "math", "displaymath", "equation", "align", "alignat", "flalign", "gather", "multline", "eqnarray",
+    "tikzpicture", "pgfpicture", "thebibliography",
 })
-#: Commands whose arguments name something, or measure the page, and are no words of the paper: every {...} and [...] after them is passed over
-_NOT_PROSE_COMMANDS = frozenset({
-    "label", "ref", "eqref", "pageref", "autoref", "cref", "Cref", "nameref", "vref", "hyperref", "hypertarget", "hyperlink",
-    "cite", "citep", "citet", "citealp", "citealt", "citeauthor", "citeyear", "parencite", "textcite", "autocite", "footcite", "nocite",
-    "bibliography", "bibliographystyle", "addbibresource", "includegraphics", "graphicspath", "usepackage", "RequirePackage", "documentclass",
-    "vspace", "hspace", "vskip", "hskip", "setlength", "addtolength", "setcounter", "addtocounter", "rule", "fontsize", "linespread",
-    "geometry", "definecolor", "color", "textcolor", "colorbox", "hypersetup", "pagestyle", "pagenumbering", "resizebox", "scalebox",
-    "raisebox", "parbox", "multicolumn", "multirow", "cmidrule", "cline", "captionsetup", "sisetup", "renewcommand", "newcommand",
-    "providecommand", "newenvironment", "renewenvironment", "newtheorem", "DeclareMathOperator", "ensuremath", "cbval", "cbvallink",
-    "cbtable", "cbchart", "cbcheck", "cbchecklink",
-})
-#: Of those, the commands whose last argument is words of the paper all the same: \textcolor{red}{4.26\%}, \multicolumn{2}{c}{4.26\%}
-_LAST_IS_PROSE = {"textcolor": 2, "colorbox": 2, "resizebox": 3, "scalebox": 2, "raisebox": 2, "parbox": 2, "multicolumn": 3, "multirow": 3,
-                  "hyperref": 1, "hyperlink": 2, "hypertarget": 2}
-#: Environments whose first argument says how they are set, and is no prose: \begin{tabular}{p{3.5cm}r}
-_SPEC_ENVS = {"tabular": 1, "tabular*": 2, "tabularx": 2, "tabulary": 2, "longtable": 1, "array": 1, "minipage": 1, "subfigure": 1, "subtable": 1,
-              "wrapfigure": 2, "thebibliography": 1, "multicols": 1, "adjustbox": 1}
+#: Commands whose arguments name something, set the type or are a checked number, by how many of them are no words of the paper
+_NOT_PROSE_ARGUMENTS = {
+    **dict.fromkeys((
+        "label", "ref", "eqref", "pageref", "autoref", "cref", "Cref", "nameref", "vref", "cite", "citep", "citet", "citealp", "citealt",
+        "citeauthor", "citeyear", "parencite", "textcite", "autocite", "footcite", "includegraphics", "ensuremath", "linespread", "setstretch",
+        "color", "textcolor", "scalebox", "cbtable", "cbchart",
+    ), 1),
+    **dict.fromkeys(("fontsize", "cbcheck", "cbval", "cbvallink"), 2),
+    "cbchecklink": 3,
+}
+_TEX_MATH_RE = re.compile(r"\$\$.*?\$\$|\$(?:\\.|[^\\$\n]|\n(?!\s*\n))+\$|\\\(.*?\\\)|\\\[.*?\\\]", re.S)
 
 
 def tex_prose(text: str) -> str:
     """*text* with all but the words of the paper blanked, newlines kept, so that each character left stands where it does in the file.
 
     What LaTeX never typesets goes, as for the checks, and with it
-    mathematics, the preamble, the arguments of commands that name or
-    measure (``\\label``, ``\\ref``, ``\\cite``, ``\\url``,
-    ``\\includegraphics``, ``\\vspace``), and every ``\\cbcheck`` and
+    mathematics, the preamble, the list of references, the definitions of
+    macros, addresses, labels and references, and every ``\\cbcheck`` and
     ``\\cbval``, whose number is a checked one.
     """
-    return _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"), prose=True)
-
-
-#: A table of the paper, from its \\begin to its \\end
-_TEX_TABLE = re.compile(r"\\begin\s*\{(tabular\*?|tabularx|tabulary|longtable|array)\}.*?(?:\\end\s*\{\1\}|\Z)", re.S)
-
-
-def tex_tables(text: str) -> list[tuple[int, int]]:
-    """Where each table of *text* begins and ends: ``tabular`` and its kin."""
-    return [found.span() for found in _TEX_TABLE.finditer(text)]
+    return _blank_tex_non_code(text, prose=True)
 
 
 def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
@@ -2670,44 +2661,25 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
             if out[k] != "\n":
                 out[k] = " "
 
-    def arguments(at: int, most: int = 9, options: bool = True) -> int:
-        """Past the ``[...]`` and, at most *most*, the ``{...}`` that follow a command at *at*."""
-        taken = 0
-        while at < n:
-            after = _skip_ws_and_comments(text, at)
-            if after < n and text[after] == "[" and options:
-                close = text.find("]", after + 1)
-                stop = text.find("\n\n", after)
-                if close == -1 or -1 < stop < close:
-                    break
-                at = close + 1
-            elif after < n and text[after] == "{" and taken < most:
-                group, end = _read_brace_group(text, after)
-                if group is None:
-                    break
-                at, taken = end, taken + 1
-            else:
+    def arguments(at: int, most: int) -> int:
+        """Past the first *most* ``{...}`` that follow a command at *at*, and the ``[...]`` before each."""
+        for _ in range(most):
+            opens = _skip_ws_and_comments(text, at)
+            if text.startswith("[", opens):
+                opens = _skip_ws_and_comments(text, text.find("]", opens) + 1 or n)
+            group, end = _read_brace_group(text, opens)
+            if group is None:
                 break
+            at = end
         return at
-
-    def math_end(start: int, closing: str) -> int:
-        """Where the mathematics opened before *start* closes: past *closing*, in its paragraph; -1 where it does not close."""
-        at = start
-        while True:
-            at = text.find(closing, at)
-            if at == -1:
-                return -1
-            if not _is_escaped(text, at) or closing[0] == "\\":
-                return at + len(closing)
-            at += 1
 
     i = 0
     if prose:
         # The preamble sets the page and defines macros: none of it is typeset
         document = re.search(r"\\begin\s*\{\s*document\s*\}", text)
         if document is not None:
-            blank(0, document.end())
             i = document.end()
+            blank(0, i)
     while i < n:
         ch = text[i]
         if ch == "%" and not _is_escaped(text, i):
@@ -2716,33 +2688,20 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
             blank(i, end)
             i = end
             continue
-        if prose and ch == "$" and not _is_escaped(text, i):
-            closing = "$$" if text.startswith("$$", i) else "$"
-            end = math_end(i + len(closing), closing)
-            stop = text.find("\n\n", i)
-            if end != -1 and not (closing == "$" and -1 < stop < end):  # a $ that closes nowhere in its paragraph is a sign, and no mathematics
-                blank(i, end)
-                i = end
-                continue
+        mathematics = _TEX_MATH_RE.match(text, i) if prose and ch in "$\\" and not _is_escaped(text, i) else None
+        if mathematics is not None:
+            blank(i, mathematics.end())
+            i = mathematics.end()
+            continue
         if ch != "\\":
             nesting.character(ch)
             i += 1
             continue
         if i + 1 < n and text[i + 1] == "\\":
             i += 2
-            if prose:  # \\[1.5ex]: the space after a line, and no words
-                end = arguments(i, most=0)
-                blank(i, end)
-                i = end
             continue
         m = _CONTROL_RE.match(text, i)
         if not m:
-            if prose and text[i + 1:i + 2] in ("(", "["):
-                end = math_end(i + 2, "\\)" if text[i + 1] == "(" else "\\]")
-                if end != -1:
-                    blank(i, end)
-                    i = end
-                    continue
             i += 2
             continue
         cmd, cmd_end = m.group(1), i + len(m.group(0))
@@ -2756,23 +2715,16 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
             break
         if cmd != "iffalse":  # its block is passed over whole, below
             nesting.command(text, cmd, cmd_end)
-        if prose and (cmd in _DEF_MACROS or cmd in _NAMES_FOLLOW):
-            end = arguments(_after_names(text, cmd, cmd_end))
-            blank(i, end)
-            i = end
-            continue
-        if cmd in _NAMES_FOLLOW or cmd in _DEF_MACROS:
-            i = _after_names(text, cmd, cmd_end)
-            continue
-        if cmd in _ADDRESS_MACROS:
-            end = _after_address(text, cmd_end)
+        if cmd in _NAMES_FOLLOW or cmd in _DEF_MACROS or cmd in _ADDRESS_MACROS or (prose and cmd in _NOT_PROSE_ARGUMENTS):
+            if cmd in _ADDRESS_MACROS:
+                end = _after_address(text, cmd_end)
+            elif cmd in _NAMES_FOLLOW or cmd in _DEF_MACROS:
+                end = _after_names(text, cmd, cmd_end)
+                end = arguments(end, 2) if prose and cmd in _DEF_MACROS else end  # what the macro is defined as
+            else:
+                end = arguments(cmd_end, _NOT_PROSE_ARGUMENTS[cmd])
             if prose:
                 blank(i, end)
-            i = end
-            continue
-        if prose and (cmd in _NOT_PROSE_COMMANDS or cmd in _INPUT_MACROS):
-            end = arguments(cmd_end, most=_LAST_IS_PROSE[cmd] - 1) if cmd in _LAST_IS_PROSE else arguments(cmd_end)
-            blank(i, end)
             i = end
             continue
         if cmd == "iffalse":
@@ -2783,29 +2735,12 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
         if cmd == "begin":
             j = _skip_ws_and_comments(text, cmd_end)
             env_name, after = _read_brace_group(text, j)
-            if env_name is not None and env_name.strip() in _VERBATIM_ENVS:
+            if env_name is not None and (env_name.strip() in _VERBATIM_ENVS or (prose and env_name.strip().rstrip("*") in _NOT_PROSE_ENVS)):
                 found = re.compile(r"\\end\s*\{" + re.escape(env_name.strip()) + r"\}").search(text, after)
                 end = n if found is None else found.end()
                 blank(i, end)
                 i = end
                 continue
-            if prose and env_name is not None:
-                name = env_name.strip()
-                if name.rstrip("*") in _NOT_PROSE_ENVS:
-                    found = re.compile(r"\\end\s*\{" + re.escape(name) + r"\}").search(text, after)
-                    end = n if found is None else found.end()
-                    blank(i, end)
-                    i = end
-                    continue
-                end = arguments(after, most=_SPEC_ENVS.get(name, 0))  # \begin{table}[htbp], \begin{tabular}{lrr}
-                blank(i, end)
-                i = end
-                continue
-        if prose and cmd == "end":
-            end = arguments(cmd_end, most=1, options=False)
-            blank(i, end)
-            i = end
-            continue
         i = cmd_end
     return "".join(out)
 

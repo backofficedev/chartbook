@@ -92,20 +92,21 @@ def _listed(*words) -> list[str]:
     """Each line that names a place in a file, up to the citation's name."""
     said = _run(*words)
     assert said.exit_code == 0, said.output
-    return [line.split(" on line ")[0].split(", stored ")[0] for line in said.output.splitlines() if ": " in line and line[:1] not in ("N", "W") and ":" in line.split(" ")[0]]
+    return [line.split(", now ")[0].replace("[claims.curve] body: ", "") for line in said.output.splitlines() if ":" in line.split(" ")[0] and line[0] != "N"]
 
 
 def test_a_number_typed_again_without_its_link_is_listed_in_the_order_of_the_files(project):
     assert _listed() == [
-        "chartbook.toml:12: 95.2 basis points: written as acme/p:claim/curve#slope",
-        "notes/outlook.md:5: 95.2 basis points: written as acme/p:claim/curve#slope",
-        "notes/outlook.md:14: 95.2 bps: written as acme/p:claim/curve#slope",
-        "paper.tex:4: 95.2 basis points: written as claim/curve#slope",
-        "paper.tex:13: 96 basis points: close to claim/curve#slope",
+        "chartbook.toml:12: 95.2 basis points: matches claim/curve#slope",
+        "notes/outlook.md:5: 95.2 basis points: matches claim/curve#slope",
+        "notes/outlook.md:14: 95.2 bps: matches claim/curve#slope",
+        "paper.tex:4: 95.2 basis points: matches claim/curve#slope",
+        "paper.tex:13: 96 basis points: differs from claim/curve#slope",
     ]
     said = _run().output
-    assert "notes/outlook.md:5: 95.2 basis points: written as acme/p:claim/curve#slope on line 3, stored 95.19 bps" in said
-    assert "5 numbers typed without a link beside a cited value (3 files read, 4 cited numbers)." in said
+    assert "chartbook.toml:12: [claims.curve] body: 95.2 basis points: matches claim/curve#slope, now 95.19 bps (linked on line 12)\n" in said
+    assert "notes/outlook.md:5: 95.2 basis points: matches claim/curve#slope, now 95.19 bps (linked on line 3)\n" in said
+    assert "5 numbers typed without a link beside a cited value: 1 differs from it (3 files read, 4 cited numbers)." in said
 
 
 def test_after_a_refresh_the_number_that_stayed_is_listed_beside_the_new_value(project):
@@ -117,9 +118,62 @@ def test_after_a_refresh_the_number_that_stayed_is_listed_beside_the_new_value(p
     checked = CliRunner().invoke(main, ["run", "--check"])
     assert "mismatch" not in checked.output, checked.output
     said = _run().output
-    assert "paper.tex:4: 95.2 basis points: close to claim/curve#slope on line 6, stored 94.83 bps" in said
-    assert "chartbook.toml:12: 95.2 basis points: close to acme/p:claim/curve#slope on line 12, stored 94.83 bps" in said
-    assert "notes/outlook.md:5: 95.2 basis points: close to acme/p:claim/curve#slope on line 3, stored 94.83 bps" in said
+    assert "paper.tex:4: 95.2 basis points: differs from claim/curve#slope, now 94.83 bps (linked on line 6)" in said
+    assert "chartbook.toml:12: [claims.curve] body: 95.2 basis points: differs from claim/curve#slope, now 94.83 bps (linked on line 12)" in said
+    assert "notes/outlook.md:5: 95.2 basis points: differs from claim/curve#slope, now 94.83 bps (linked on line 3)" in said
+
+
+def test_before_the_linked_numbers_are_corrected_a_copy_is_listed_however_far_the_value_moved(project):
+    text = (project / "chartbook.toml").read_text(encoding="utf-8")
+    (project / "chartbook.toml").write_text(text.replace("value = 95.19", "value = 140.2"), encoding="utf-8", newline="\n")
+    assert "paper.tex:4: 95.2 basis points: differs from claim/curve#slope, now 140.2 bps (linked on line 6)\n" in _run().output
+
+
+def test_a_number_is_set_beside_the_citation_written_to_its_places(project):
+    """The table of the paper cites the slope as 95, and the text as 94.8: a stale 95.2 is a copy of the second."""
+    paper = r"The table: \cbcheck{95}{claim/curve\#slope}." + "\n" + r"The slope: \cbcheck{95.2 bps}{claim/curve\#slope}." + "\n\n" + r"Up from 95.4 bps and near 96 bps."
+    (project / "paper.tex").write_text(paper, encoding="utf-8", newline="\n")
+    said = _run("paper.tex").output
+    assert "paper.tex:4: 95.4 bps: differs from claim/curve#slope, now 95.19 bps (linked on line 2)\n" in said
+    assert "paper.tex:4: 96 bps: differs from claim/curve#slope, now 95.19 bps (linked on line 1)\n" in said
+
+
+def test_a_number_with_no_unit_is_near_only_one_with_as_many_decimals(project):
+    note = "The fit has [0.42](cb:claim/curve#r2), and 0.43 before; 0.4 of the days, and 0.42 in all.\n"
+    (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
+    assert _listed("notes/outlook.md") == ["notes/outlook.md:1: 0.43: differs from claim/curve#r2", "notes/outlook.md:1: 0.42: matches claim/curve#r2"]
+
+
+def test_a_citation_with_a_scale_is_near_what_it_writes(project):
+    note = "In all [380.8 bps](cb:claim/curve#slope?scale=4), up from 379.5 bps, and 95.3 bps a quarter.\n"
+    (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
+    assert _listed("notes/outlook.md") == ["notes/outlook.md:1: 379.5 bps: differs from claim/curve#slope?scale=4"]
+
+
+def test_a_file_that_the_build_or_an_export_writes_is_not_listed(project):
+    """No person typed the numbers of a table the build wrote, nor those of `chartbook export tex`."""
+    manifest = (project / "chartbook.toml").read_text(encoding="utf-8") + '\n[tables.fit]\nname = "Fit"\npath = "fit.tex"\n'
+    (project / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    row = "\\begin{tabular}{lr}\nSlope & 95.2 bps \\\\\n\\end{tabular}\n"
+    (project / "fit.tex").write_text(row, encoding="utf-8", newline="\n")
+    (project / "values.tex").write_text("% Written by `chartbook export tex`: values.\n95.2 bps\n", encoding="utf-8", newline="\n")
+    (project / "body.tex").write_text(row, encoding="utf-8", newline="\n")
+    paper = PAPER.replace("About 96", "\\input{fit}\n\\input{values}\n\\input{body}\nAbout 96")
+    (project / "paper.tex").write_text(paper, encoding="utf-8", newline="\n")
+    listed = _listed("paper.tex")
+    assert "body.tex:2: 95.2 bps: matches claim/curve#slope" in listed  # typed by hand, and read in
+    assert not any(line.startswith(("fit.tex", "values.tex")) for line in listed), listed
+
+
+def test_a_number_in_a_notebook_and_in_a_text_with_escapes_has_its_line(project):
+    cell = {"cell_type": "markdown", "metadata": {}, "source": ["# Slope\n", "At [95.2 bps](cb:claim/curve#slope), \"steep\";\n", "a slope of 95.2 bps.\n"]}
+    (project / "nb.ipynb").write_text(json.dumps({"cells": [cell], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}, indent=1), encoding="utf-8", newline="\n")
+    manifest = MANIFEST.replace("A slope of 95.2 basis points is steep.", 'A \\"slope\\" of 95.2 bps is steep.') + '\n[notes.nb]\nname = "Nb"\npath = "nb.ipynb"\n'
+    (project / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    row = 1 + (project / "nb.ipynb").read_text(encoding="utf-8").splitlines().index('    "a slope of 95.2 bps.\\n"')
+    said = _run("nb.ipynb", "chartbook.toml").output
+    assert f"nb.ipynb:{row}: cell[1]: 95.2 bps: matches claim/curve#slope" in said
+    assert "chartbook.toml:12: [claims.curve] body: 95.2 bps: matches claim/curve#slope" in said
 
 
 def test_all_lists_every_number_with_a_unit_or_decimals_and_never_a_year_a_part_code_or_a_link(project):
@@ -130,13 +184,13 @@ def test_all_lists_every_number_with_a_unit_or_decimals_and_never_a_year_a_part_
     assert len(every) == 9, every
     typed = [line.split(": ")[1] for line in every]
     assert sorted(set(typed)) == ["110 basis points", "2.7\\%", "250 bps", "94.9 bps", "95.2 basis points", "95.2 bps", "96 basis points"]
-    assert "9 numbers typed without a link, 5 beside a cited value (3 files read)." in _run("--all").output
+    assert "9 numbers typed without a link, 5 beside a cited value: 1 differs from it (3 files read, 4 cited numbers)." in _run("--all").output
 
 
 @pytest.mark.parametrize("text", [
     "In 2025, on December 31, 2025 and 2025-12-31.", "See Table 2, Figure 3, Section 3.1 and page 12.", "Version 1.4.2 of Python 3.12.",
     "Code `4.26%` here.", "Mathematics $4.26$ here.", "A link [4.26%](https://example.org/4.26) here.", "<https://example.org/4.26%>",
-    "![4.26%](curve-4.26.png)", "```\n4.26%\n```", "The 10-year yield and COVID-19.", "## 3.1 Results", "[4.26%](cb:claim/curve#ten_year)",
+    "![4.26%](curve-4.26.png)", "```\n4.26%\n```", "The 10-year yield and COVID-19.", "## 3.1 Results", "See Sections 3.1 and 3.2.", "The 2s10s slope.", "[4.26%](cb:claim/curve#ten_year)",
     "<!-- 4.26% -->", ":width: 80%",
 ])
 def test_what_is_no_typed_quantity_is_never_a_number_of_a_page(text):
@@ -145,7 +199,7 @@ def test_what_is_no_typed_quantity_is_never_a_number_of_a_page(text):
 
 @pytest.mark.parametrize("text", [
     r"\label{sec:4.26} and \ref{tab:4.26}", r"\url{https://example.org/4.26}", r"$y = 4.26$ and \(4.26\%\)", "\\[\n4.26\n\\]",
-    "\\begin{align*}\n4.26\n\\end{align*}", r"\includegraphics[width=0.85\textwidth]{f-4.26.pdf}", r"\vspace{1.5em} \\[2.5ex]",
+    "\\begin{align*}\n4.26\n\\end{align*}", r"\includegraphics[width=0.85\textwidth]{f-4.26.pdf}", r"\vspace{1.5em} \\[2.5ex]", r"\begin{minipage}{0.48\textwidth} \scalebox{0.85}{x} \renewcommand{\arraystretch}{1.25} \newcommand{\f}[1]{4.26 #1}",
     r"\cbcheck{4.26\%}{claim/curve\#ten_year} \cbval{claim/curve}{ten_year}", "% 4.26\\%\n", "\\iffalse 4.26\\% \\fi", r"\cite{smith2025} in 2025",
     r"Table~2 and Section 3.1", "\\documentclass[11pt]{article}\n\\setlength{\\parskip}{0.5em}\n\\begin{document}\n\\begin{tabular}{p{3.5cm}r}\\end{tabular}",
     "\\begin{verbatim}\n4.26%\n\\end{verbatim}", r"\verb|4.26\%|",
@@ -158,11 +212,12 @@ def test_what_is_no_typed_quantity_is_never_a_number_of_a_paper(text):
     ("A slope of 95.2 basis points.", False, ["95.2 basis points"]), ("Up 4.26% and -0.3 pp, or $1.9T.", False, ["4.26%", "-0.3 pp", "$1.9T"]),
     ("Over 1,250 days at 0.42.", False, ["1,250 days", "0.42"]), (r"\section{A slope of 95.2~basis points}", True, ["95.2~basis points"]),
     (r"At 4.26\% and \$1.9T\footnote{Or 25\,bps.}", True, [r"4.26\%", r"\$1.9T", r"25\,bps"]), ("From 3.78% to 4.74%.", False, ["3.78%", "4.74%"]),
+    ("A band of 3.78-4.74%.", False, ["3.78", "4.74%"]), (r"A band of 10--15 bps, or $x$ -0.42.", True, ["15 bps", "-0.42"]),
 ])
 def test_a_quantity_is_read_with_its_sign_and_unit_where_it_stands(text, latex, typed):
     prose = claims.tex_prose(text) if latex else crosslinks.prose_alone(text)
     assert len(prose) == len(text)
-    assert [text[start:end] for start, end, _ in unlinked.numbers_in(prose, latex=latex)] == typed
+    assert [text[one.start:one.end] for one in unlinked.numbers_in(prose, latex=latex)] == typed
 
 
 def test_a_cell_of_a_table_sits_beside_a_citation_only_where_it_is_written_the_same(project):
@@ -193,7 +248,7 @@ def test_with_files_only_those_are_listed(project):
 
 def test_a_latex_file_the_manifest_does_not_name_is_read_and_another_file_is_refused(project):
     (project / "draft.tex").write_text("A slope of 95.2 basis points, linked: \\cbcheck{95.2 basis points}{claim/curve\\#slope}.\n", encoding="utf-8", newline="\n")
-    assert _listed("draft.tex") == ["draft.tex:1: 95.2 basis points: written as claim/curve#slope"]
+    assert _listed("draft.tex") == ["draft.tex:1: 95.2 basis points: matches claim/curve#slope"]
     (project / "draft.md").write_text("A slope of 95.2 basis points.\n", encoding="utf-8", newline="\n")
     said = _run("draft.md")
     assert said.exit_code == 1
@@ -212,8 +267,8 @@ def test_in_json_each_number_has_its_place_and_the_citation_it_is_beside(project
     assert title == {
         "file": str(project / "paper.tex"), "line": 4, "position": 21, "section": "tex", "typed": "95.2 basis points",
         "beside": {
-            "ref": "claim/curve#slope", "cited": "95.2 basis points", "file": str(project / "paper.tex"), "line": 6,
-            "stored_value": 95.19, "stored_unit": "bps", "as_cited": True,
+            "ref": "acme/p:claim/curve#slope", "cited": "95.2 basis points", "file": str(project / "paper.tex"), "line": 6,
+            "stored_value": 95.19, "stored_unit": "bps", "matches": True,
         },
     }
     # The place is where the number starts on its line, in a manifest too

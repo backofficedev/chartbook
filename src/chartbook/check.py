@@ -383,7 +383,7 @@ class Reading:
     cited: list = _listed(default_factory=list)
     #: The LaTeX files read, those read in among them, in reading order
     tex_files: list = _listed(default_factory=list)
-    #: Each ``\\cbcheck`` of those files (:class:`chartbook.claims.TexCheckResult`)
+    #: The pipeline and each ``\\cbcheck`` of its files (:class:`chartbook.claims.TexCheckResult`)
     tex_results: list = _listed(default_factory=list)
 
 
@@ -3518,7 +3518,7 @@ def check_claims(
             tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes, read=tex_read)
             if reading is not None:
                 reading.tex_files.extend(tex_read)
-                reading.tex_results.extend(tex_results)
+                reading.tex_results.extend((pipeline_id, one) for one in tex_results)
             # An \input not read (an export not written yet, a file outside the project) is no failure: said
             for note in tex_notes if tex_warnings else ():
                 warnings.warn(

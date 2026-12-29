@@ -191,7 +191,7 @@ class Results:
                 "file": Path(one.file), "line": one.line, "position": one.position, "section": one.table, "typed": one.typed,
                 "beside": None if one.beside is None else {
                     "ref": one.beside.ref, "cited": one.beside.written, "file": Path(one.beside.file), "line": one.beside.line,
-                    "stored_value": one.beside.stored_value, "stored_unit": one.beside.stored_unit, "as_cited": one.same,
+                    "stored_value": one.beside.stored_value, "stored_unit": one.beside.stored_unit, "matches": one.matches,
                 },
             } for one in report.numbers],
             read_files=[Path(one) for one in report.files], cited_count=report.cited,
