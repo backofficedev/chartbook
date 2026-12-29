@@ -709,6 +709,14 @@ class Stores:
             if entry.name == name:
                 return entry
         self.refuse_a_missing_catalog()  # which may well list it
+        if self.from_settings and self.catalog is not None:
+            from chartbook.missing import _quoted
+
+            # A catalog that is there and lists none: the one store is the settings' own, under the name every store has there
+            raise ValueError(
+                f"No store is named {name!r}. {self.catalog} lists no store, so the only one is the store of your settings, "
+                f"{self.entries[0].name!r}.\nTo list one in the catalog:\n  chartbook store add {_quoted(name)} FOLDER"
+            )
         raise ValueError(f"No store is named {name!r}. You have: {', '.join(e.name for e in self.entries)}.")
 
     def for_writing(self, pipeline, names=None):

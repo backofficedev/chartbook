@@ -2725,7 +2725,7 @@ def _output_locks_said(locks: Mapping) -> list[str]:
         if one not in fine:
             said = one.get("message") or f"{'-' if one['status'] == 'UNBUILT' else '✗'} {one['name']}: {one['detail']}"
             wrong.append(f"  {said}{reach(one)}")
-    wrong += [f"  ✗ {one['name']} ({one['kind']}): locked, and no longer declared{reach(one)}" for one in locks.get("orphans") or []]
+    wrong += [f"  ✗ {one['name']} ({one['kind']}): locked, and no longer declared in chartbook.toml{reach(one)}" for one in locks.get("orphans") or []]
     wrong += [
         f"  ✗ {one['name']} ({one['kind']}): date_col is {one['manifest_date_col']!r} in chartbook.toml but {one['lock_date_col']!r} in chartbook.lock{reach(one)}"
         for one in locks.get("date_col_drift") or []

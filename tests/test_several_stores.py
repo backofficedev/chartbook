@@ -636,3 +636,26 @@ def test_something_else_where_a_stores_marker_belongs_is_a_store_that_is_damaged
         assert "nothing in" not in result.output, result.output
     result = CliRunner().invoke(main, ["store", "gc", "--undo", "--yes"])
     assert "two is left as it is: Cannot read" in " ".join(result.output.split()), result.output
+
+
+def test_a_store_named_that_a_catalog_with_no_stores_does_not_list_names_the_catalog(tmp_path, monkeypatch):
+    """With catalog.toml emptied, `chartbook snapshot --store team` said "No store is named 'team'. You have: default.", and nothing of the file that lists them."""
+    path = configure(tmp_path, monkeypatch, {})
+    monkeypatch.setattr(config, "get_global_settings_path", lambda: tmp_path / "home" / "settings.toml")
+    with pytest.raises(ValueError) as said:
+        Stores.configured().named("team")
+    assert str(said.value) == (
+        f"No store is named 'team'. {path} lists no store, so the only one is the store of your settings, 'default'.\n"
+        "To list one in the catalog:\n  chartbook store add team FOLDER"
+    )
+    result = CliRunner().invoke(main, ["store", "remove", "team"])
+    assert result.exit_code == 1 and "No store is named 'team'." in result.output and "catalog.toml lists no store." in result.output, result.output
+
+
+@pytest.mark.parametrize("command", ["disable", "enable"])
+def test_a_catalog_that_is_no_toml_is_named_by_the_command_that_edits_it(tmp_path, monkeypatch, command):
+    """`chartbook catalog disable` said "Expected ']' at the end of a table declaration (at line 1, column 3)", of no file."""
+    path = configure(tmp_path, monkeypatch, {})
+    path.write_text("[1, 2, 3]", encoding="utf-8")
+    result = CliRunner().invoke(main, ["catalog", command, "acme/upstream"])
+    assert result.exit_code == 1 and "catalog.toml is not valid TOML: " in result.output, result.output

@@ -93,7 +93,7 @@ class TestWhatIsNotKnownIsNotClaimed:
         catalog.unlink()
         catalog.mkdir()
         said = _impact(chain.curve, "claim/level").stdout.splitlines()
-        assert said[1].startswith("Other pipelines were not looked at: ") and said[1].endswith("catalog.toml is no file that can be read."), said
+        assert said[1].startswith("Other pipelines were not looked at: the catalog cannot be read (") and "catalog.toml, your catalog, is a folder" in said[1], said
 
     def test_a_catalog_that_cannot_be_read_does_not_stop_the_projects_answer(self, chain):
         (Path(os.environ["HOME"]) / ".chartbook" / "catalog.toml").write_text("[stores\n", encoding="utf-8")

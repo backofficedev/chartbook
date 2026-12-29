@@ -3034,6 +3034,8 @@ def check_claims(
                 tables_mod.load(f"table/{tname}", project_dir=pipeline_dir)
             except FileNotFoundError:
                 continue  # not built yet, or check_paths says so
+            except OSError as error:  # one that may not be read is a problem, as a claim's is, and no traceback
+                problems.append(Problem(t_src_toml, f"tables.{tname}", "data", f"{error.filename} cannot be read ({error.strerror or error})"))
             except (ValueError, KeyError, TypeError) as error:
                 problems.append(Problem(t_src_toml, f"tables.{tname}", "data", str(error).strip("'\"")))
 

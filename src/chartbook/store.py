@@ -4719,7 +4719,7 @@ class FolderStore(Store):
                 # thread or process has open: another made it first, and is reading it
                 with contextlib.suppress(OSError):
                     os.remove(temporary)
-                if not isinstance(error, PermissionError) or not marker.is_file():
+                if not isinstance(error, PermissionError) or not marker_there(self.root):
                     raise
                 return self._check_layout()
             for empty_name in (V2_LAYOUT.pipelines, V2_LAYOUT.roots, V2_LAYOUT.origins, V2_LAYOUT.tmp):

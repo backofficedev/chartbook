@@ -171,7 +171,9 @@ def _edit_store(name, spec, path, said):
         raise ValueError(f"{path}: [stores] must be a table")
     if spec is None:
         if name not in tables:
-            raise ValueError(f"No store is named {name!r}. You have: {', '.join(tables) or 'none'}.")
+            if not tables:
+                raise ValueError(f"No store is named {name!r}. {path} lists no store.")
+            raise ValueError(f"No store is named {name!r}. You have: {', '.join(tables)}.")
         if said is not None and name == next(iter(tables)):
             said.append(name)  # the first store listed, which took every snapshot that no store is named for
         del tables[name]

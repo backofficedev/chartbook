@@ -21,7 +21,7 @@ import tomli
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import config, run, scaffold
+from chartbook import _say, config, run, scaffold
 from chartbook.cli import main
 from chartbook.identity import clear_git_remote_cache
 from chartbook.manifest import catalog_member_dirs
@@ -547,7 +547,7 @@ class TestTheCommand:
         result = _trust("--forget")
         assert result.exit_code == 0, result.output
         assert result.output.strip() == (
-            f"{pipeline_project.resolve()} has no entry of its own: nothing to take out."
+            f"{pipeline_project.resolve()} has no entry of its own in {_say.near(config.get_trust_path())}: nothing to take out."
         )
 
     def test_forget_a_folder_that_is_gone(self, work, monkeypatch):

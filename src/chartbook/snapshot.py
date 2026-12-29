@@ -1880,6 +1880,24 @@ def ignored_by_git(path: Union[str, Path]) -> Optional[bool]:
     return {0: True, 1: False}.get(result.returncode)
 
 
+def _origins_can_be_read(store, code) -> None:
+    """Stop before a snapshot's record is written where the store's note of the folders this commit was taken from cannot be read.
+
+    The note is added to once the record is there. With a folder in the
+    note's place, the snapshot was made, and the command then ended on the
+    system's own error for the note, as if none had been.
+
+    :raises SnapshotError: Naming the note, with nothing written.
+    """
+    try:
+        store.origins(code.commit, record_name(code.subdirectory))
+    except OSError as error:
+        raise SnapshotError(
+            f"No snapshot was made: {error.filename or 'a note of the store'}, the store's note of the folders that snapshots of this "
+            f"commit were made from, cannot be read ({error.strerror or error}). Move it away, and snapshot again."
+        ) from None
+
+
 def record_name(subdirectory: str) -> str:
     """The name a pipeline's records are kept under in a store, from its folder in its repository.
 
@@ -5533,6 +5551,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         )
         if tells and not wanted_complete:
             pending.discard()
+            _origins_can_be_read(store, code)
             store.note_origin(code.commit, record_name(code.subdirectory), str(code.top))
             return SnapshotReport(
                 same, False, not_built, skipped_labels=labels_skipped(raw), not_hashed=_not_hashed(same), not_hashed_now=not_now,
@@ -5593,6 +5612,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     # What a reader would refuse is not written: the one snapshot that cannot be read stops `store gc` for the whole store
     if wrong := next(filter(None, (misshapen(record) for record in snapshot.assets.values())), None):
         raise SnapshotError(f"No snapshot was made, since none could be read again: {wrong}. Correct its entry in chartbook.toml")
+    _origins_can_be_read(store, code)
     path = pending.write(snapshot.to_document())
     store.note_origin(code.commit, record_name(code.subdirectory), str(code.top))
     snapshot = dataclasses.replace(snapshot, path=path)

@@ -952,9 +952,7 @@ def read_trust() -> list:
         if cached is not None and cached[0] == stamp:
             return [dict(e) for e in cached[1]]
     except FileNotFoundError:
-        if not path.is_symlink():
-            _trust_cache.pop(key, None)
-            return []
+        _trust_cache.pop(key, None)  # not there, or a link that leads nowhere: the reader below says which
     except OSError:
         pass
     raw = _read_toml(path, "the trust record")
@@ -1794,20 +1792,19 @@ def write_global_settings(settings: dict) -> None:
 
     # Through a link (a dotfiles repository's copy), to the file itself
     path = Path(os.path.realpath(get_global_settings_path()))
-    if path.exists() and not path.is_file():
-        raise ValueError(f"{path} is not a file; ChartBook's settings file is a TOML file there.")
+    there = jsonfile.is_file(path, "the user's settings")  # a folder in its place stops here, and is named
     import uuid
 
     # Edited in place, so the comments and the order a person wrote are kept
-    document = tomlfile.parse_for_edit(path) if path.is_file() else tomlkit.document()
+    document = tomlfile.parse_for_edit(path) if there else tomlkit.document()
     _keep_in_step(document, settings)
     text = tomlkit.dumps(document)
-    if path.is_file() and path.read_bytes() == text.encode("utf-8"):
+    if there and path.read_bytes() == text.encode("utf-8"):
         return
     staged = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         staged.write_text(text, encoding="utf-8", newline="\n")
-        if path.is_file():
+        if there:
             shutil.copymode(path, staged)  # a file kept private stays so
         replace_when_let(staged, path)
     except BaseException:
@@ -1902,13 +1899,14 @@ def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
     :returns: Path to the created ``catalog.toml``.
     :rtype: Path
     :raises FileExistsError: If ``~/.chartbook/catalog.toml`` already exists.
+    :raises ValueError: If something that is no file is in its place.
     """
     config_dir = get_global_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)
     get_global_artifacts_dir().mkdir(exist_ok=True)
 
     catalog_path = get_global_catalog_path()
-    if catalog_path.is_file():
+    if jsonfile.is_file(catalog_path, "your catalog"):  # a folder in its place is said as that, and is no catalog that exists
         raise FileExistsError(f"Global catalog already exists: {catalog_path}")
 
     url = get_store_url()
