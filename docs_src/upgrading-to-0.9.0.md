@@ -188,4 +188,8 @@ The line is printed while the words and numbers are the ones that were reviewed.
 
 `chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. The line names the file and what brings it back. A lockfile that 0.8.0 wrote may not name the file, and then only `chartbook lineage --check` says so. If you have another build of the same commit, its file is read instead, and the read says so. `chartbook run` prints a warning and goes on, since the table's data is there.
 
+If your settings name a catalog on a drive or a synced folder that is not there, `chartbook ls versions`, a read outside a project and a first read of a dependency stop and name it. They answered from the store of your settings. Mount the drive, or name another catalog with `chartbook config`.
+
+`chartbook lock inputs` stops on an emptied `chartbook.toml` where `chartbook.lock` has pins. To let them go, write `[project]` in the file.
+
 The {doc}`changelog` has the rest.

@@ -4259,7 +4259,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         _say.line(lock.floor_said(floor, _near(floor.manifest), report.lockfile.name, lock.where_to_pin(floor)))
     if report.written:
         if only is None:
-            click.echo(f"Wrote {shown}.")
+            click.echo(f"Wrote {shown}." if report.lockfile.exists() else f"Removed {shown}, which held nothing else.")
     elif not moving and only is None and report.lockfile.exists() and not (listed and all(event.dependency in listed for event in report.events)):
         # With everything on the list of what is not in the store, the list says what there is to say
         click.echo(f"{shown} is unchanged.")
@@ -9841,6 +9841,10 @@ def ls_versions(ctx):
         if not resolved.is_file():
             raise click.ClickException(f"Catalog file not found: {resolved}")
     stores = Stores.configured(resolved)
+    try:
+        stores.refuse_a_missing_catalog()
+    except ValueError as error:
+        raise click.ClickException(str(error)) from None
     with stores.reading():
         found, unreadable = readable_snapshots(stores)  # a store that is not read is said by the group (_Ls)
         if _answer:

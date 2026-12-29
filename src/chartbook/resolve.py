@@ -568,6 +568,8 @@ def resolve_catalog_path(catalog_path: Optional[Union[str, Path]] = None) -> Pat
     :rtype: Path
     :raises ValueError: If the settings are faulty, or the catalog there is
         one of ChartBook 0.3.
+    :raises CatalogNotThereError: If the settings name a catalog that is not
+        there.
     """
     if catalog_path is not None:
         catalog_path = Path(catalog_path)
@@ -577,6 +579,11 @@ def resolve_catalog_path(catalog_path: Optional[Union[str, Path]] = None) -> Pat
 
     default_path = get_default_catalog_path()
     if default_path is not None:
+        if not jsonfile.is_file(default_path, "the catalog your settings name ([catalog] path)"):
+            from chartbook.config import catalog_not_there_said
+            from chartbook.store import CatalogNotThereError
+
+            raise CatalogNotThereError(catalog_not_there_said(default_path))
         return default_path
     # By default a store and a catalog are one unit: the first read that
     # needs the catalog makes it over this machine's store, and says so
@@ -1253,6 +1260,9 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             )
         from chartbook.store import where_said
 
+        from chartbook.multi_store import refuse_a_missing_catalog
+
+        refuse_a_missing_catalog(store)  # one of the stores it lists may have it
         binned = locks.in_trash_said(store, pipeline, str((listed.get("location") or {}).get("commit") or ""))
         raise AssetNotPinnedError(
             asset_id,
@@ -1531,6 +1541,9 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
                 if not locks.in_lockfile(rec) and not store.has(content_hash, pinned_pipe):
                     continue
                 if not store.has(content_hash, pinned_pipe):
+                    from chartbook.multi_store import refuse_a_missing_catalog
+
+                    refuse_a_missing_catalog(store)  # one of the stores it lists may have it
                     raise AssetNotPinnedError(
                         asset_id, "not_in_store",
                         f"{not_pinned}. {rec.get('id', content_hash)!r} is pinned at {content_hash}, and the store at {store} does not have it.",
@@ -1592,6 +1605,9 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
     make = locks.make_said(location, folder)
     build_it = f"in {'its folder, ' if location.get('kind') == 'path' else 'a clone of '}{where}, at {commit[:7]}, `{make}`"
     if not at_commit:
+        from chartbook.multi_store import refuse_a_missing_catalog
+
+        refuse_a_missing_catalog(store)  # one of the stores it lists may have it
         raise AssetNotPinnedError(
             asset_id, "not_in_store",
             f"{not_pinned}. It is read from a snapshot of {pipeline} at {commit[:7]}, the commit the lockfile "
@@ -2019,6 +2035,9 @@ def _resolve_pinned_version(
         None,
     )
     if pinned_snapshot is None:
+        from chartbook.multi_store import refuse_a_missing_catalog
+
+        refuse_a_missing_catalog(store)  # one of the stores it lists may have it
         raise AssetNotPinnedError(
             asset_id,
             "not_in_store",

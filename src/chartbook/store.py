@@ -914,6 +914,10 @@ class StoreUnreachableError(StoreError):
     """Raised when a remote store cannot be reached at all: no network, no service."""
 
 
+class CatalogNotThereError(StoreUnreachableError, ValueError):
+    """The settings name a catalog, and it is not there: which stores there are is not known, so nothing is looked for in another (:func:`chartbook.config.catalog_not_there_said`)."""
+
+
 @dataclass(frozen=True)
 class StoredObject:
     """An object in the store.

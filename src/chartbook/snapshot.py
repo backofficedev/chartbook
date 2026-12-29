@@ -2412,6 +2412,9 @@ def newest_for(
     :raises SnapshotError: If the folder is not in a git repository.
     """
     store = store if store is not None else default_store()
+    from chartbook.multi_store import refuse_a_missing_catalog
+
+    refuse_a_missing_catalog(store)
     code = code_of(directory)
     commits = store.snapshot_commits()
     # A record that cannot be read is said to be, not passed over: its folder names its commit

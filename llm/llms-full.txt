@@ -1041,6 +1041,8 @@ Location: `~/.chartbook/settings.toml`
 path = "/absolute/path/to/catalog/catalog.toml"
 ```
 
+Where the settings name a catalog and it is not there (a drive not mounted), whatever needs the stores it lists stops and names it: snapshots, `ls`, `search`, a read of the newest snapshot, `lock inputs --update`. What a lockfile pins is still read, by its hash, and a project's own build goes on.
+
 When a default catalog is configured, `data.load()`, `data.get_data_path()`,
 `data.get_docs()`, and `data.get_docs_path()` can be called without an explicit
 `catalog_path` argument:

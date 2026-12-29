@@ -123,6 +123,24 @@ def why_unread(entry, alone: bool = False) -> str:
     return f"{named} has no store in it, and had one" if not alone and _seen_here(store.root) else ""
 
 
+def refuse_a_missing_catalog(store) -> None:
+    """Stop where a store stands in for a catalog that the settings name and that is not there (``missing_catalog``), before it is asked which snapshots there are.
+
+    What a pin names is found by its hash, and is the same bytes in any
+    store: that is read as ever. Which snapshot is the newest, or what there
+    is, only the stores that the catalog lists can say.
+
+    :raises CatalogNotThereError: Naming the catalog and what to do.
+    """
+    missing = getattr(store, "missing_catalog", None)
+    if missing is None:
+        return
+    from chartbook.config import catalog_not_there_said
+    from chartbook.store import CatalogNotThereError
+
+    raise CatalogNotThereError(catalog_not_there_said(missing))
+
+
 def seen_and_missing(store) -> bool:
     """Whether a store's folder is missing where this machine has seen a store (:func:`_remember`): its drive is not mounted, or its sync has not started, and a write would make it anew at that path."""
     return isinstance(store, FolderStore) and _nothing_of_a_store_in(store.root) and _seen_here(store.root)
@@ -564,8 +582,8 @@ class Stores:
         if path and path.is_dir():
             path /= "catalog.toml"
         raw = {}
-        # Named by the settings, and not there (a synced or network folder not mounted): reads go on from the
-        # settings' store, and a write, or a listing of the stores, stops (:meth:`refuse_a_missing_catalog`)
+        # Named by the settings, and not there (a synced or network folder not mounted): what a pin names is read from
+        # the settings' store, by its hash, and all else stops (:func:`refuse_a_missing_catalog`)
         try:
             there = bool(path) and jsonfile.is_file(path, "the catalog")
         except jsonfile.NoFileError as error:
@@ -672,19 +690,9 @@ class Stores:
     def refuse_a_missing_catalog(self) -> None:
         """Stop where the settings name a catalog that is not there: what is written, or listed, would be another store's.
 
-        :raises ValueError: Naming the catalog and what to do.
+        :raises CatalogNotThereError: Naming the catalog and what to do.
         """
-        missing = self.missing_catalog
-        if missing is None:
-            return
-        from chartbook.config import get_global_settings_path
-
-        raise ValueError(
-            f"{missing}, the catalog your settings name ([catalog] path), is not there, so the stores it lists "
-            f"are not known. If it is on a synced or network folder, mount it and try again. `chartbook config` "
-            f"names another catalog; to use this machine's own instead, take [catalog] path out of "
-            f"{get_global_settings_path()}."
-        )
+        refuse_a_missing_catalog(self)
 
     def find(self, commit, subdirectory=""):
         from chartbook.snapshot import find
@@ -1135,4 +1143,6 @@ def with_dependencies(folder, store=None):
                 ) from None
             entries.append(NamedStore(f"dependency-{len(entries)}", url, opened, read_only=True))
             seen.add(url)
-    return Stores(entries, getattr(base, "catalog", None))
+    listed = Stores(entries, getattr(base, "catalog", None))
+    listed.missing_catalog = getattr(base, "missing_catalog", None)
+    return listed
