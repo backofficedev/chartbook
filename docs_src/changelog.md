@@ -189,6 +189,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- A catalog whose `pipelines` is no table is named: `chartbook ls` and `chartbook search` said `[pipelines] must be a table of optional notes`, and not which file.
 - **A `chartbook.toml` that is a folder, or a link that leads to no file, is said, and its folder is not read as a place outside any project.** There, `chartbook path` and `chartbook data get-path` of another pipeline's asset printed the copy in that pipeline's newest snapshot, and not the one `chartbook.lock` pins, with no word; `assets.path()` did the same. They now stop and name the file (`ManifestNoFileError`, a `FileNotFoundError`).
 - **A folder where a settings file belongs is said.** With a folder, or a link that leads to no file, in the place of `~/.chartbook/trust.toml` or `~/.chartbook/settings.toml`, the file was read as if it were not there: `chartbook trust --forget` said "nothing to take out" and exited 0, and every pipeline read as untrusted. The command now stops and names the file.
 - **A run that shows five wrong numbers of many says how to see the rest.** After a data refresh `chartbook run` listed five and ended `and 18 more`. It now ends with the command that lists them all, `chartbook run --check`, on its own line, with `--project-dir` where you stand in another folder.
