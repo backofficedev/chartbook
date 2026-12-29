@@ -133,7 +133,7 @@ export function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
               return (
                 <tr key={rev.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-5 py-4 align-top sm:table-row sm:p-0">
                   <td className="p-0 sm:px-5 sm:py-3.5">
-                    <div className="font-medium text-ink [overflow-wrap:anywhere] sm:min-w-24">{said("reviewer") ?? "Reviewer"}</div>
+                    <div className="font-medium text-ink [overflow-wrap:anywhere] sm:min-w-24">{said("reviewer") ?? "Someone unnamed"}</div>
                     {meta && <div className="mt-0.5 text-[12px] text-ink-3">{meta}</div>}
                   </td>
                   <td className="order-3 col-span-2 min-w-0 p-0 sm:px-3 sm:py-3.5">

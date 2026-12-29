@@ -484,13 +484,13 @@ c.write_text("<html><body>gdp</body></html>\\n", encoding="utf-8")
         assert self._run_cli(paper, env, "claims", "check-tex").returncode == 1
         tex.write_text(orig_tex, encoding="utf-8")
 
-        # Add required human definition reviews and verify audit --check passes
+        # Add required human definition reviews and verify the audit passes
         assert self._run_cli(paper, env, "review", "add", "us_treasury_curve:claim/curve_at_end", "--scope", "definition", "--set", "reviewer=alice", "--set", "reviewer_type=human", "--set", "verdict=approved").returncode == 0
         assert self._run_cli(paper, env, "review", "add", "claim/headline", "--scope", "definition", "--set", "reviewer=alice", "--set", "reviewer_type=human", "--set", "verdict=approved").returncode == 0
         from tests.test_model_versions import _git
         _git(paper, "add", "-A")
         _git(paper, "commit", "--quiet", "-m", "Add reviews")
-        assert self._run_cli(paper, env, "audit", "--check").returncode == 0
+        assert self._run_cli(paper, env, "audit").returncode == 0
         assert self._run_cli(paper, env, "snapshot", "--as-is").returncode == 0
 
         # 4. Build catalog over the store and verify repo_url + pinned_inputs

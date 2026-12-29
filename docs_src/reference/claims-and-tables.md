@@ -153,7 +153,7 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 
 - **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
 - **Which review is a person's last word:** the one with the latest `reviewed_at`, whatever its time zone. One written by hand may leave its moment open, with no `reviewed_at`, a day alone, or a time with no zone. It is then after the reviews above it in its file and before those below, as far as their times allow. So a rejection added below an approval takes it back. Where that does not settle it, as between two files, the approval counts as the earlier: give both a time with a zone, `2026-12-01T10:00:00Z`.
-- **Policies (`[[policy.reviews]]` and `[policy.units]`):**
+- **Policies (`[[policy.reviews]]` and `[policy.units]`):** a review rule counts approvals. A rejection, a review with no verdict, or a verdict in a word of your own meets a rule only where the rule's `match` names that verdict.
 
 ```toml
 [[policy.reviews]]
@@ -168,9 +168,9 @@ require_units = true  # or ["claims", "tables"]
 ```
 
 - **Dependencies (`[policy.dependencies]`):**
-  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name ...`.
+  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name --verdict approved`.
   - `reviews = "adopt"`: adopt current reviews from the dependency's pinned commit or snapshot.
-  - Whole-dependency review: `chartbook review add acme/rates --set reviewer=desk ...` vouches for all of `acme/rates` at the pinned commit/snapshot.
+  - Whole-dependency review: `chartbook review add acme/rates --verdict approved --set reviewer=desk` vouches for all of `acme/rates` at the pinned commit/snapshot.
 
 - **Automated verifiers (`verified_by`):**
 

@@ -42,7 +42,8 @@ from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
 from chartbook.hashing import escapes
 from chartbook.manifest import load_manifest
-from chartbook.refs import AssetRef, parse_asset_ref
+from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.run import in_its_folder
 from chartbook.snapshot import safe_relative
 
 #: Entry-point group for optional third-party or experimental claim auditors.
@@ -572,6 +573,12 @@ class ClaimAuditReport:
     license_issues: list[LicenseIssue] = field(default_factory=list)
     #: Upstream assets a ``depends_on`` names that nothing describes: not declared, or not readable
     unresolved_upstream: list[str] = field(default_factory=list)
+    #: Where one asset was asked for: what it and each asset upstream is made from directly, to draw the chain
+    rests_on: dict[str, list[str]] = field(default_factory=dict)
+    #: And the commit each asset of another pipeline is pinned at
+    pinned_at: dict[str, str] = field(default_factory=dict)
+    #: Whether a policy finds something wrong with it: said under it, and listed with the findings
+    fails_policy: bool = False
 
     @property
     def ok(self) -> bool:
@@ -647,6 +654,8 @@ class AuditReport:
     tex_checks_of_dependencies: int = 0
     #: Each number cited in the text or the paper that is not the stored one (:class:`chartbook.check.Problem`, its ``fault`` set)
     numbers: list = field(default_factory=list)
+    #: Assets no audited claim or table rests on (a chart, a model, a note) that have a review out of date and none current
+    reviews_out_of_date: list[AssetReviewSummary] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -667,6 +676,7 @@ class AuditReport:
             "warnings": list(self.warnings),
             "problems": list(self.problems),
             "numbers": list(self.numbers),
+            "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
         }
         if self.output_locks is not None:
             out["output_locks"] = self.output_locks
@@ -999,13 +1009,27 @@ def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
     return [r for position, r in enumerate(revs) if not withdrawn(r, position)]
 
 
+def _counts_but_for_its_verdict(review: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:
+    """Whether a rule would count *review* had its verdict been an approval: it rejects, says a word of its own, or says nothing."""
+    fields = review.get("fields") or {}
+    if "verdict" in (rule.get("match") or {}) or reviews_mod.approves(fields.get("verdict")):
+        return False
+    return reviews_mod.match_review_rule({**review, "fields": {**fields, "verdict": "approved"}}, rule)
+
+
 def evaluate_review_policies(
     records: Sequence[Mapping[str, Any]],
     policy: Optional[Mapping[str, Any]],
     *,
     reviews_by_asset: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
+    root: str = "",
+    there: str = "",
 ) -> list[PolicyViolation]:
     """Evaluate ``[[policy.reviews]]`` and ``[policy.units]`` over *records*.
+
+    :param root: The pipeline that is held to the policy: a finding about
+        another pipeline's asset ends with the line that reviews it here.
+    :param there: `` --project-dir FOLDER`` for that line (:func:`chartbook.run.in_its_folder`).
 
     What a policy writes is required: every finding is an error. A review of
     a whole dependency at its pinned commit counts for each of its assets.
@@ -1015,6 +1039,8 @@ def evaluate_review_policies(
     """
     if not policy:
         return []
+    from chartbook.missing import _quoted
+
     severity: Literal["error", "warning"] = "error"
 
     by_asset: dict[str, list[Mapping[str, Any]]] = {}
@@ -1066,19 +1092,35 @@ def evaluate_review_policies(
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
+                to_review = ["chartbook", "review", "add", _shown(aid), *(["--scope", "definition"] if scope == "definition" else []), "--verdict", "approved"]
+                # Reviews the rule would count but for their verdict: said, with how a rule counts a word of one's own
+                no_approval = [
+                    r for r in _by_reviewer(_without_withdrawn([*reviews_by_asset.get(aid, ()), *covering]))
+                    if _counts_but_for_its_verdict(r, rule)
+                ]
                 violations.append(
                     PolicyViolation(
                         rule=label,
                         asset=aid,
                         severity=severity,
                         message=(
-                            f"{label}: requires >= {min_count} current {scope} {'review' if min_count == 1 else 'reviews'}"
+                            f"requires >= {min_count} current {scope} {'review' if min_count == 1 else 'reviews'}"
                             + (f" matching {match_desc}" if match_desc else "")
                             + f", found {len(reviewers)}"
                             + (f" ({len(matched)} reviews, by {_say.count(len(reviewers), 'reviewer')}; min_count counts "
                                f"distinct reviewers)" if len(matched) > len(reviewers) else "")
                             + "."
+                            + (
+                                f" Not counted: {_format_review_tags(no_approval)}. A rule counts approvals; to count "
+                                f"another verdict, name it in the rule: match = {{ verdict = \"...\" }}."
+                                if no_approval else ""
+                            )
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
+                            + (
+                                # Another pipeline's asset is reviewed here, and nothing else said how
+                                f" To review it here:\n  {' '.join(_quoted(word) for word in to_review)}{there}"
+                                if root and owner and owner != root else ""
+                            )
                         ),
                     )
                 )
@@ -1212,6 +1254,8 @@ def policy_violations(
         [*records, *(r for aid, r in by_id.items() if aid not in listed_ids)],
         policy,
         reviews_by_asset=reviews_by_asset,
+        root=str((manifest.get("project") or {}).get("id") or ""),
+        there=in_its_folder(base_dir),
     )
 
 
@@ -1224,8 +1268,12 @@ def _load_pinned_claim_records(
     project_dir: Path,
     manifest: Mapping[str, Any],
     store=None,
+    commits: Optional[dict[str, str]] = None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], set[str]]:
-    """Inspect ``chartbook.lock`` + store to populate pinned upstream claim records & provenance stamps."""
+    """Inspect ``chartbook.lock`` + store to populate pinned upstream claim records & provenance stamps.
+
+    :param commits: Filled with the commit each dependency is pinned at, by its ID.
+    """
     from chartbook.resolve import ClaimLocation, resolve
 
     pinned_records: dict[str, dict[str, Any]] = {}
@@ -1239,6 +1287,9 @@ def _load_pinned_claim_records(
     for dep in locked.dependencies:
         if dep.get("mode") == "results" and isinstance(dep.get("id"), str):
             claims_only_deps.add(dep["id"])
+        at = (dep.get("location") or {}).get("commit") if isinstance(dep.get("location"), Mapping) else None
+        if commits is not None and isinstance(dep.get("id"), str) and isinstance(at, str):
+            commits[dep["id"]] = at
 
     for asset_id, lrec in locked.assets.items():
         if not isinstance(lrec, dict):
@@ -1475,8 +1526,16 @@ def _audit(
     root_id = project["id"]
     is_pipeline = project.get("type") == "pipeline"
 
-    built_index = index.build_index(manifest)
+    # A review file that cannot be read leaves the index with no review at all: said below as a problem, which
+    # fails, and not as the index's warning above lines that say `not reviewed`
+    with warnings.catch_warnings(record=True) as index_said:
+        warnings.simplefilter("always")
+        built_index = index.build_index(manifest)
+    for one in index_said:
+        if "reviews skipped in index" not in str(one.message):
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
     all_records = list(built_index.get("records", []))
+    review_problems = _review_file_problems(manifest, base, root_id, all_records) if is_pipeline else []
 
     records_by_id: dict[str, dict[str, Any]] = {}
     reviews_by_asset: dict[str, list[dict[str, Any]]] = {}
@@ -1492,10 +1551,11 @@ def _audit(
 
     provenance_by_id: dict[str, dict[str, Any]] = {}
     claims_only_deps: set[str] = set()
+    pinned_commits: dict[str, str] = {}
     lock_errors_global: list[str] = []
 
     if is_pipeline:
-        pinned_recs, prov_map, co_deps = _load_pinned_claim_records(base, manifest, store=store)
+        pinned_recs, prov_map, co_deps = _load_pinned_claim_records(base, manifest, store=store, commits=pinned_commits)
         provenance_by_id.update(prov_map)
         claims_only_deps.update(co_deps)
         for aid, prec in pinned_recs.items():
@@ -1552,6 +1612,21 @@ def _audit(
 
     # Pre-check inline claim checks and tex_files \cbcheck for pipelines
     inline_problems_by_claim: dict[str, list[str]] = {}
+
+    def _cited(raw_ref: str) -> str:
+        """The asset a citation names, as the report names it; empty where it names none that can be read."""
+        try:
+            tref = parse_asset_ref(raw_ref, require_kind=True)
+            if tref.is_local:
+                return str(AssetRef(kind=tref.kind, name=tref.name).in_pipeline(root_id))
+            return reviews_mod.canonical_asset_id(
+                str(AssetRef(scope=tref.scope, pipeline=tref.pipeline, kind=tref.kind, name=tref.name)),
+                root_id,
+                manifest.get("dependencies") if is_pipeline else None,
+            )
+        except ValueError:
+            return ""
+
     tex_results_all: list[claims_mod.TexCheckResult] = []
     tex_warned: list[str] = []
     tex_notes: list[claims_mod.TexNote] = []
@@ -1578,9 +1653,15 @@ def _audit(
                 # (a \cbcheck that fails has its fault, and is said below, by the asset it cites)
                 tex_macro_problems.append(prob.format(base))
             elif prob.table != "tex":
-                # A wrong number in a note, a page or a chart's docs: `chartbook run --check` fails it, so this does
-                prose_problems.append(prob.format(base))
-                if prob.fault is not None and target is None:
+                # A wrong number in a note, a page or a chart's docs: `chartbook run --check` fails it, so this does.
+                # Under the claim or table it cites, as one in the paper is, where that is one of those audited
+                link = re.search(r"\]\(cb:([^)\s#?]+)", prob.message)
+                owner = _cited(link[1]) if link else ""
+                if prob.line is not None and owner in target_ids and Path(prob.file).suffix != ".toml":
+                    inline_problems_by_claim.setdefault(owner, []).append(prob.format(base))
+                else:
+                    prose_problems.append(prob.format(base))
+                if prob.fault is not None and (target is None or owner in target_ids):
                     numbers.append(prob)
         try:
             tex_files = claims_mod.tex_scan_paths(manifest, base)
@@ -1596,21 +1677,7 @@ def _audit(
     tex_by_asset: dict[str, list[claims_mod.TexCheckResult]] = {}
     tex_unattributed: list[claims_mod.TexCheckResult] = []
     for tr in tex_results_all:
-        t_canon = ""
-        if tr.hit.problem is None:
-            try:
-                tref = parse_asset_ref(tr.hit.raw_ref, require_kind=True)
-                t_canon = (
-                    str(AssetRef(kind=tref.kind, name=tref.name).in_pipeline(root_id))
-                    if tref.is_local
-                    else reviews_mod.canonical_asset_id(
-                        str(AssetRef(scope=tref.scope, pipeline=tref.pipeline, kind=tref.kind, name=tref.name)),
-                        root_id,
-                        manifest.get("dependencies") if is_pipeline else None,
-                    )
-                )
-            except ValueError:
-                t_canon = ""
+        t_canon = _cited(tr.hit.raw_ref) if tr.hit.problem is None else ""
         if t_canon:
             tex_by_asset.setdefault(t_canon, []).append(tr)
         else:
@@ -1766,7 +1833,8 @@ def _audit(
                 tex_checks_total=c_tex_total,
                 tex_errors=c_tex_errs,
                 lock_errors=list(lock_errors_global),
-                own_reviews=own_summary,
+                # Where the review files could not be read, nothing is said of its reviews: `not reviewed` would be a guess
+                own_reviews=None if any(whole for whole, _ in review_problems) else own_summary,
                 cone_assets=cone_summaries,
                 open_holes=open_holes,
                 shared_sources=shared,
@@ -1774,6 +1842,8 @@ def _audit(
                 verifiers=verifier_runs,
                 license_issues=lic_issues,
                 unresolved_upstream=unresolved,
+                rests_on={} if target is None else {aid: list(parents_map.get(aid, ())) for aid in (cid, *cone_order)},
+                pinned_at={aid: pinned_commits[aid.rpartition(":")[0]] for aid in cone_order if aid.rpartition(":")[0] in pinned_commits},
             )
         )
 
@@ -1783,7 +1853,11 @@ def _audit(
         [*all_records, *(r for aid, r in records_by_id.items() if aid not in listed_ids)],
         active_policy,
         reviews_by_asset=reviews_by_asset,
+        root=root_id if is_pipeline else "",
+        there=in_its_folder(base),
     )
+    for one in claim_reports:
+        one.fails_policy = any(v.severity == "error" and v.asset.partition("#")[0] == one.claim_id for v in policy_violations)
     if target is not None:
         # An audit of one claim covers that claim and what it rests on, not the policy's findings on others
         # A finding names an asset, or one value of it (`<id>#<key>`, of require_units)
@@ -1792,7 +1866,18 @@ def _audit(
     # What fails and no audited asset owns: a \cbcheck of no declared claim or table (a typo), one not read,
     # a tex_files pattern refused. Said and failed, as `chartbook run --check` fails them
     report_problems: list[str] = [f"tex_files: {said}" for said in inline_problems_by_claim.get("*", ())]
+    # Reviews that cannot be read are of every asset; one of an asset that is not declared is of the whole pipeline
+    report_problems.extend(said for whole, said in review_problems if whole or target is None)
     tex_of_dependencies = 0
+    # A review that lapsed on an asset no claim or table above rests on: a chart, a model, a note, a dataframe
+    lapsed: list[AssetReviewSummary] = []
+    if target is None and is_pipeline:
+        for aid in sorted(reviews_by_asset):
+            if aid in audited_ids or aid not in records_by_id:
+                continue
+            of = _summarize_reviews(aid, records_by_id[aid], reviews_by_asset)
+            if (of.stale_value and not of.current_value) or (of.stale_definition and not of.current_definition):
+                lapsed.append(of)
     if target is None:
         credited = set(target_ids)
         for t_canon, trs in tex_by_asset.items():
@@ -1973,7 +2058,84 @@ def _audit(
         warnings=report_warnings,
         problems=report_problems,
         output_locks=output_locks_data,
+        reviews_out_of_date=lapsed,
     )
+
+
+def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSummary], list[str]]:
+    """How the reviews of each asset a pipeline declares stand, as an audit reads them.
+
+    :return: The pipeline's ID, a summary for each of its own assets in the
+        order they are declared, and what is wrong with a review file.
+    :raises ValueError: A review file cannot be read: no review is counted until it can be.
+    """
+    base = Path(project_dir).resolve()
+    manifest = load_manifest(base)
+    root_id = manifest["project"]["id"]
+    with warnings.catch_warnings(record=True) as index_said:
+        warnings.simplefilter("always")
+        records = [rec for rec in index.build_index(manifest).get("records", []) if isinstance(rec, dict)]
+    for one in index_said:
+        if "reviews skipped in index" not in str(one.message):
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
+    problems = _review_file_problems(manifest, base, root_id, records)
+    unreadable = [said for whole, said in problems if whole]
+    if unreadable:
+        raise ValueError("\n".join(unreadable))
+    reviews_by_asset: dict[str, list[dict[str, Any]]] = {}
+    for rec in records:
+        if rec.get("kind") == "Review" and isinstance(rec.get("asset"), str):
+            reviews_by_asset.setdefault(reviews_mod.as_the_lock_names_it(rec["asset"], manifest.get("dependencies")), []).append(rec)
+    kinds = {_record_kind(kind) for kind in KIND_TABLES}
+    own = [rec for rec in records if rec.get("kind") in kinds and str(rec.get("id", "")).startswith(f"{root_id}:")]
+    return root_id, [_summarize_reviews(rec["id"], rec, reviews_by_asset) for rec in own], [said for _, said in problems]
+
+
+def review_state(of: AssetReviewSummary, scope: str) -> str:
+    """``current``, ``out of date`` or ``none``: how the reviews of an asset's numbers (``value``) or of its definition stand."""
+    current, stale = (of.current_value, of.stale_value) if scope == "value" else (of.current_definition, of.stale_definition)
+    return "current" if current else "out of date" if stale else "none"
+
+
+def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Sequence[str] = ()) -> str:
+    """What ``chartbook review ls`` prints: first what has a review out of date, then what has none, then the rest."""
+
+    if not assets:
+        return f"{root} declares no asset to review."
+    behind, none = sum(1 for of in assets if _lapsed(of)), sum(1 for of in assets if _reviews_said(of) == "not reviewed")
+    counts = [f"{behind:,} with a review out of date" if behind else "", f"{none:,} not reviewed" if none else ""]
+    lines = [f"Reviews of {root}: {', '.join([_say.count(len(assets), 'asset'), *filter(None, counts)])}"]
+    names = {of.asset_id: _here(of.asset_id, root) for of in assets}
+    widest = max(len(name) for name in names.values())
+    for which in "!·✓":
+        lines += [f"  {which} {names[of.asset_id].ljust(widest)}   {_reviews_said(of)}" for of in assets if _mark_of(of) == which]
+    if problems:
+        lines.append(f"{_say.count(len(problems), 'review')} of nothing {root} declares:")
+        lines += [f"  ! {said}" for said in problems]
+    return "\n".join(lines)
+
+
+def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str, records: Sequence[Any]) -> list[tuple[bool, str]]:
+    """What is wrong with a pipeline's review files, as ``chartbook run --check`` fails it: ``(of every asset, what to say)``.
+
+    A file that cannot be read (git's conflict marks after a merge, a key
+    that is not one) leaves no review counted, of any asset. A review of an
+    asset the pipeline does not declare, renamed or removed since, counts
+    for nothing.
+    """
+    found: list[tuple[bool, str]] = []
+    listed = {r.get("id") for r in records if isinstance(r, Mapping) and r.get("kind") != "Review"}
+    read = [r for r in records if isinstance(r, Mapping) and r.get("kind") == "Review"]
+    if not read:
+        try:
+            reviews_mod.load_reviews(manifest, base)
+        except ValueError as err:
+            said = str(err).replace(f"{base}{os.sep}", "").replace(f"{base.as_posix()}/", "")
+            found.append((True, f"{said.rstrip('.')}. No review of {root_id} is counted until it can be read."))
+    for rec in read:
+        if reviews_mod.is_of_no_asset(rec.get("asset"), root_id, listed):
+            found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {reviews_mod.of_no_asset_said(rec, root_id)}"))
+    return found
 
 
 def impact_analysis(
@@ -2177,9 +2339,10 @@ def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
     parts: list[str] = []
     for r in _by_reviewer(revs):
         f = r.get("fields") or {}
-        who = f.get("reviewer") or "reviewer"
-        # What they concluded, or "Bob" would read as an approval where Bob rejected it
-        more = [str(f[key]) for key in ("role", "verdict") if f.get(key)]
+        # A file written by hand may name nobody: said as that, never by a word that reads as a name
+        who = f.get("reviewer") if isinstance(f.get("reviewer"), str) and f["reviewer"].strip() else "someone unnamed"
+        # What they concluded, or "Bob" would read as an approval where Bob rejected it, or said nothing
+        more = [str(f[key]) for key in ("role", "verdict") if f.get(key)] + ([] if f.get("verdict") else ["no verdict"])
         parts.append(f"{who} ({', '.join(more)})" if more else str(who))
     return ", ".join(parts)
 
@@ -2209,11 +2372,96 @@ def _reviews_said(of) -> str:
     return "; ".join(said) or "not reviewed"
 
 
-def _of_one_audited(c) -> list[str]:
-    """What the report says of one claim or table below its line: what is wrong, and what is upstream that a reader should know."""
+def _not_approved(of) -> bool:
+    """Whether a current reviewer's last word on an asset is no approval: a rejection, a word of their own, or no verdict."""
+    current = _by_reviewer([*of.current_value, *of.current_definition])
+    return any(not reviews_mod.approves((r.get("fields") or {}).get("verdict")) for r in current)
+
+
+def _lapsed(of) -> list[tuple]:
+    """Each review of an asset that is out of date with none current in its place: of its numbers, of its definition, of the whole dependency."""
+    said = [(of.asset_id, "value")] if of.stale_value and not of.current_value else []
+    said += [(of.asset_id, "definition")] if of.stale_definition and not of.current_definition else []
+    if not of.current_value and not of.current_definition:
+        # One review of a whole dependency is one review, under however many of its assets it is said
+        said += [(r.get("asset"), _reviewer_of(r), r.get("target_hash")) for r in of.stale_pipeline]
+    return said
+
+
+def _mark(c) -> str:
+    """The mark a claim's or a table's line starts with.
+
+    A tick says that its checks pass and that it is reviewed, by reviews
+    that hold and approve. ``!`` says the checks pass and a review does not
+    hold, or is no approval; ``·`` that they pass and nobody reviewed it: a
+    tick beside either read as "reviewed and fine".
+    """
+    own = c.own_reviews
+    if not c.ok or c.fails_policy:
+        return "✗"
+    return "!" if own is None else _mark_of(own)
+
+
+def _out_of_date(report: "AuditReport") -> int:
+    """How many reviews the report says are out of date, each counted once."""
+    of_each = [of for c in report.claims for of in (c.own_reviews, *c.cone_assets) if of is not None]
+    return len({one for of in (*of_each, *report.reviews_out_of_date) for one in _lapsed(of)})
+
+
+def _here(asset_id: str, root: str) -> str:
+    """An asset as the report names it: one of the audited pipeline's own without the pipeline (``claim/peak``)."""
+    shown = _shown(asset_id)
+    return shown.removeprefix(f"{root}:") if root else shown
+
+
+def _listed(names: Sequence[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _chain_said(c, root: str) -> list[str]:
+    """What one asset rests on, as a tree: each asset upstream with the commit it is pinned at, and how its reviews stand.
+
+    Drawn where one asset was asked for (``chartbook audit claim/peak``). An
+    asset that two branches reach is drawn in full once, and named after that.
+    """
+    if not any(c.rests_on.values()):
+        return []
+    of = {a.asset_id: a for a in c.cone_assets}
+    rows: list[tuple[str, str]] = []
+    drawn: set[str] = set()
+
+    def draw(aid: str, before: str, last: bool) -> None:
+        again = aid in drawn
+        drawn.add(aid)
+        at = f" at {c.pinned_at[aid][:7]}" if c.pinned_at.get(aid) else ""
+        said = "above" if again else f"{_mark_of(of[aid])} {_reviews_said(of[aid])}" if aid in of else "not found"
+        rows.append((f"{before}{'└── ' if last else '├── '}{_here(aid, root)}{at}", said))
+        below = [] if again else c.rests_on.get(aid, ())
+        for position, parent in enumerate(below):
+            draw(parent, before + ("    " if last else "│   "), position == len(below) - 1)
+
+    top = c.rests_on.get(c.claim_id, ())
+    for position, parent in enumerate(top):
+        draw(parent, "", position == len(top) - 1)
+    widest = max(len(name) for name, _ in rows)
+    return [f"{_here(c.claim_id, root)} rests on:", *(f"  {name.ljust(widest)}   {said}" for name, said in rows)]
+
+
+def _mark_of(of) -> str:
+    """The mark of how an asset's reviews stand: they hold, one does not or is no approval, or there is none."""
+    return "!" if _lapsed(of) or _not_approved(of) else "✓" if of.current_value or of.current_definition else "·"
+
+
+def _of_one_audited(c, root: str = "") -> list[str]:
+    """What the report says of one claim or table below its line: what is wrong, and what is upstream that a reader should know.
+
+    :param root: The audited pipeline, whose own assets are named without it.
+    """
     lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors, *c.unresolved_upstream)]
     if c.lock_errors:
         lines.append("✗ it rests on pins that do not hold: see below")
+    if c.fails_policy:
+        lines.append("✗ the policy asks more of it: see below")
     lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
     own = c.own_reviews
     if own is not None:
@@ -2230,9 +2478,10 @@ def _of_one_audited(c) -> list[str]:
         shown = _shown(a.asset_id)
         if any(said.startswith((f"{shown} ", f"{shown}:")) for said in c.unresolved_upstream):
             continue  # said above
+        shown = _here(a.asset_id, root)
         stale = _stale_pipeline_said(a.stale_pipeline) if not a.current_value and not a.current_definition else []
         lines += [f"! {shown}: {said}" for said in stale]
-        if (a.stale_value and not a.current_value) or (a.stale_definition and not a.current_definition):
+        if (a.stale_value and not a.current_value) or (a.stale_definition and not a.current_definition) or _not_approved(a):
             lines.append(f"! {shown}: {_reviews_said(a)}")
         elif a.open_hole and not stale:
             not_reviewed.append(shown)
@@ -2242,7 +2491,12 @@ def _of_one_audited(c) -> list[str]:
         if which:
             more = f" and {len(which) - 3} more" if len(which) > 3 else ""
             lines.append(f"- upstream, {what}: {', '.join(which[:3])}{more}")
-    lines += [f"- {len(sh.shared_by)} claims rest on {sh.source_id}: {', '.join(sh.shared_by)}" for sh in c.shared_sources]
+    # Two claims it rests on that come from one source are one piece of evidence, not two
+    lines += [
+        f"- not independent: {_listed([_here(by, root) for by in sh.shared_by])} {'both' if len(sh.shared_by) == 2 else 'all'} "
+        f"rest on {_here(sh.source_id, root)}"
+        for sh in c.shared_sources
+    ]
     return lines
 
 
@@ -2261,13 +2515,20 @@ def format_audit_report(report: AuditReport, there: str = "") -> str:
         has = ", ".join(_say.count(number, kind) for kind, number in kinds.items())
         cited = sum(c.tex_checks_total for c in report.claims) + report.tex_checks_of_dependencies
         has += f", {_say.count(cited, f'{chr(92)}cbcheck citation')}" if cited else ""
-        lines.append(f"Audit of {report.root}: {_say.good('OK') if report.ok else _say.bad('FAILED')} ({has})")
+        # A bare OK beside a review that no longer holds read as "all reviewed": whether that fails is the policy's to say
+        lapsed = _out_of_date(report)
+        behind = f", {_say.count(lapsed, 'review')} out of date" if report.ok and lapsed else ""
+        lines.append(f"Audit of {report.root}: {_say.good('OK') if report.ok else _say.bad('FAILED')}{behind} ({has})")
         shown = [(_shown(c.claim_id).removeprefix(f"{report.root}:"), c) for c in report.claims]
         widest = max(len(name) for name, _ in shown)
         for name, c in shown:
-            reviews = "" if c.own_reviews is None else _reviews_said(c.own_reviews)
-            lines.append(f"  {'✓' if c.ok else '✗'} {name.ljust(widest) if reviews else name}{'   ' + reviews if reviews else ''}")
-            lines += [f"      {said}" for said in _of_one_audited(c)]
+            # What the checks found is said in words beside who reviewed it, and the mark is for both (:func:`_mark`)
+            passes = [] if not c.ok else ["numbers match" if c.to_dict()["kind"] in ("claim", "table") else "checks pass"]
+            said = "; ".join([*passes, *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
+            lines.append(f"  {_mark(c)} {name.ljust(widest) if said else name}{'   ' + said if said else ''}")
+            lines += [f"      {said}" for said in _of_one_audited(c, report.root)]
+        for c in report.claims:
+            lines += _chain_said(c, report.root)
         pins = list(dict.fromkeys(said for c in report.claims for said in c.lock_errors))
         if pins:
             lines += ["The pins that do not hold:", *_say.first(f"  ✗ {said}" for said in pins)]
@@ -2275,6 +2536,12 @@ def format_audit_report(report: AuditReport, there: str = "") -> str:
     else:
         lines.append(f"Nothing to audit: {report.root} declares no claim and no table.")
 
+    if report.reviews_out_of_date:
+        many = len(report.reviews_out_of_date)
+        lines.append(f"{_say.count(many, 'other asset')} {'has' if many == 1 else 'have'} a review that is out of date:")
+        lines += [
+            f"  ! {_shown(of.asset_id).removeprefix(f'{report.root}:')}   {_reviews_said(of)}" for of in report.reviews_out_of_date
+        ]
     if report.output_locks is not None:
         lines += _output_locks_said(report.output_locks)
     if report.problems:
@@ -2282,7 +2549,12 @@ def format_audit_report(report: AuditReport, there: str = "") -> str:
         lines += [f"  ✗ {said}" for said in report.problems]
     if report.policy_violations:
         lines.append(f"{_say.count(len(report.policy_violations), 'finding')} of the policy:")
-        lines += [f"  {'✗' if v.severity == 'error' else '!'} {_shown(v.asset) if v.asset else ''}: {v.message}" for v in report.policy_violations]
+        for v in report.policy_violations:
+            # A review rule by its label, once; what follows the first line of a finding is a command to type
+            rule = "" if v.rule.startswith(("policy.units", "locks.")) else f"{v.rule}: "
+            first, *more = v.message.split("\n")
+            lines.append(f"  {'✗' if v.severity == 'error' else '!'} {_shown(v.asset) if v.asset else ''}: {rule}{first}")
+            lines += [f"    {line}" for line in more]
     for pr in report.plugin_results:
         lines.append(f"Auditor {pr.auditor}: {'OK' if pr.ok else 'FAILED'}. {pr.summary}")
         lines += [f"  [{f.severity}] ({f.code}) {f'{f.asset}: ' if f.asset else ''}{f.message}" for f in pr.findings]

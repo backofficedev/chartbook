@@ -433,7 +433,7 @@ class TestReviews:
             ],
         )
         assert res.exit_code == 0, res.output
-        assert "Added a review of the numbers of acme/alpha:claim/headline, at " in res.output
+        assert "Added a review of the numbers of acme/alpha:claim/headline, whose hash is " in res.output
 
         loaded = reviews.load_reviews(load_manifest(proj), proj)
         assert len(loaded) == 1
@@ -447,6 +447,10 @@ class TestReviews:
                 "review",
                 "add",
                 "claim/headline",
+                "--verdict",
+                "approved",
+                "--set",
+                "reviewer=alice",
                 "--set",
                 "target_hash=sha256:00000000",
                 "--project-dir",
@@ -756,14 +760,14 @@ class TestVerifiersAndTrust:
         assert rep_run.ok
         assert [v.status for v in rep_run.claims[0].verifiers] == ["passed", "passed"]
 
-        # Failing test -> report.ok is False and CLI --check exits 1
+        # Failing test -> report.ok is False and the command exits 1
         (proj / "tests" / "test_claim_math.py").write_text(
             "def test_identity():\n    assert 2 + 2 == 5\n", encoding="utf-8", newline="\n"
         )
         runner = CliRunner()
         res = runner.invoke(
             cli_main,
-            ["claims", "audit", "--run-verifiers", "--check", "--project-dir", str(proj)],
+            ["claims", "audit", "--run-verifiers", "--project-dir", str(proj)],
         )
         assert res.exit_code == 1
         assert "failed" in res.output
@@ -1110,7 +1114,7 @@ class TestAuditorPluginSeam:
         assert len(payload["auditors"]) == 1
         assert payload["auditors"][0]["data"] == {"threshold": 5, "trusted": False}
 
-        # Failing threshold with --check exits 1
+        # Failing threshold exits 1
         res_fail = runner.invoke(
             cli_main,
             [
@@ -1120,7 +1124,6 @@ class TestAuditorPluginSeam:
                 "mock_auditor",
                 "--auditor-opt",
                 "threshold=99",
-                "--check",
                 "--project-dir",
                 str(proj),
             ],
@@ -1166,7 +1169,7 @@ class TestReleaseGateBenchmarks:
           depended on via `mode = "results"` git dep with ZERO checkout & ZERO build
         - Downstream (`finm/quarterly_report`): combines claims, generates a LaTeX `tabular` file via
           a Python script calling `claims.load()`, verifies `report.tex` with `\\cbcheck` + `--appendix`,
-          records human + AI append-only reviews, passes `claims audit --check`, renders cleanly in
+          records human + AI append-only reviews, passes `claims audit`, renders cleanly in
           BOTH React (default) and Sphinx, and detects stale prose + preserves definition clearance
           across a data refresh.
         """
@@ -1379,7 +1382,7 @@ class TestReleaseGateBenchmarks:
         # 2. Layer 1 audit passes (and remote WRDS verifier is NEVER executed — skipped!)
         audit_res = runner.invoke(
             cli_main,
-            ["claims", "audit", "--check", "--json", "--project-dir", str(report)],
+            ["claims", "audit", "--json", "--project-dir", str(report)],
         )
         assert audit_res.exit_code == 0, audit_res.output
         audit_json = answer(audit_res)
@@ -1631,7 +1634,7 @@ class TestReviewsOfDependencies:
         report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         (said,) = _violations(report, store)
-        assert said.startswith("Method signed off: requires >= 1 current definition review")
+        assert said.startswith("requires >= 1 current definition review")
 
         # A review here of the pinned claim meets it
         reviews.add_review(report, "rates:claim/peak", scope="definition", extra_fields=_APPROVED)
@@ -1731,7 +1734,7 @@ class TestReviewsOfDependencies:
             ["review", "add", "rates", "--set", "reviewer=lead", "--set", "reviewer_type=human", "--set", "verdict=approved", "--project-dir", str(report)],
         )
         assert result.exit_code == 0, result.output
-        assert f"Added a review of all of rates, at {first[:7]}: " in result.output
+        assert f"Added a review of all of rates, at commit {first[:7]}: " in result.output
 
 
 class TestAuditOfTables:
