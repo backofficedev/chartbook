@@ -141,6 +141,7 @@ KEYS = {
     "gc": ("object", "The answer of `chartbook store gc`, where `--gc` ran it"),
     "git": ("flag", "Whether it is a git repository with one commit"),
     "going": ("list", "The snapshots that go to the trash, or would"),
+    "hashed_before": ("text", "`0.9.0` where the review is out of date only because it was recorded before that version, and nothing it reviewed has changed; else null"),
     "help": ("text", "The help, as a person reads it"),
     "hint": ("text", "What to do about it, a command to type on a line of its own; null where the message says it"),
     "holds": ("list", "The pipelines with a snapshot in the store"),
@@ -421,7 +422,7 @@ OBJECTS = {
         "id kind spec_hash? content_hash? current_definition[review] current_value[review] stale_definition[review] stale_value[review]"
         " unbuilt[review] stale_pipeline[review] open_hole value_refreshed_since_review unprovenanced"
     ),
-    "review": "review? id? scope? target_hash? current source? adopted why? fields",
+    "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? fields",
     "review_state": "+reviews value_review definition_review",
     "shared_source": "id shared_by",
     "verifier": "tool target? status message? exit_code? stdout? stderr? note?",
