@@ -1,6 +1,6 @@
 import { own } from "../own";
 import { dotted } from "../text";
-import { byId, fmtDate, fmtDateTime, shortHash, site, type Rec, type ReviewRecord } from "../data";
+import { byId, fmtDate, fmtDateTime, site, type Rec, type ReviewRecord } from "../data";
 import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 import { latestVerdict, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
@@ -133,9 +133,12 @@ function sentence(said = ""): string {
 /** The fields a review's line says in its own words; any other is listed under them by its name. */
 const SAID = new Set(["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes", "comment"]);
 
-/** What a review is of: a value, a definition, or a whole other pipeline at one commit. */
+const HAS_NUMBERS = new Set(["Claim", "Table", "Model", "Dataframe"]);
+
+/** What a review is of: the numbers (of what has none, the file), the definition, or a whole other pipeline at one commit. */
 function Of({ rev }: { rev: ReviewRecord }) {
-  if (rev.scope !== "pipeline") return <span className="text-ink-3"> · {rev.scope}</span>;
+  if (rev.scope === "definition") return <span className="text-ink-3"> · of its definition</span>;
+  if (rev.scope !== "pipeline") return <span className="text-ink-3"> · {HAS_NUMBERS.has(byId.get(rev.asset)?.kind ?? "Claim") ? "of its numbers" : "of its file"}</span>;
   const whole = byId.get(rev.asset);
   const commit = reviewedCommit(rev.target_hash);
   return (
@@ -186,11 +189,6 @@ function ReviewRow({ rev }: { rev: ReviewRecord }) {
         {reviewedAt && (
           <div className="tnum text-ink-2 max-sm:text-[12.5px]" title={isDate ? fmtDateTime(reviewedAt) : reviewedAt}>
             {isDate ? fmtDate(reviewedAt) : reviewedAt}
-          </div>
-        )}
-        {rev.target_hash && rev.scope !== "pipeline" && (
-          <div className="font-mono text-[11.5px] text-ink-3 sm:mt-0.5" title={rev.target_hash}>
-            {shortHash(rev.target_hash)}
           </div>
         )}
       </td>

@@ -1,0 +1,324 @@
+"""What a review keeps of what it was given for, and what has changed since, in words.
+
+A review names a hash, and a hash that differs says only that something is
+another. So ``chartbook review add`` writes beside it, where it is short,
+what the reviewer had before them: the numbers of a claim or a table
+(``reviewed_values``), the numbers a claim's text shows
+(``reviewed_text``), the rows and last date of a dataframe
+(``reviewed_data``), the definition of any asset (``reviewed_definition``).
+A model's scores are kept by :mod:`chartbook.reviews` (``scores``), which
+also compares them for whether the review holds; nothing here decides that.
+
+:func:`what_changed` is the one place that says why a review is out of
+date: ``chartbook audit``, ``chartbook review ls``, ``chartbook get-docs``
+and every site print its words.
+"""
+
+from __future__ import annotations
+
+import difflib
+import hashlib
+import re
+from typing import Any, Callable, Mapping, NamedTuple, Optional
+
+from chartbook import jsonfile
+
+#: The fields of a review that hold what it was given for, all of which ``chartbook review add`` writes itself
+VALUES, TEXT, DATA, DEFINITION = "reviewed_values", "reviewed_text", "reviewed_data", "reviewed_definition"
+KEPT_KEYS = (VALUES, TEXT, DATA, DEFINITION)
+
+#: The most values a review lists, and the longest list of them; and how long a definition's text may be to be kept as it is
+MOST, LONGEST = 50, 2000
+#: How many changes a sentence names, before how many more there are
+NAMED = 3
+#: The longest run of words of a text that is said as it was and as it is
+_FEW_WORDS = 12
+
+
+class Change(NamedTuple):
+    """Why a review is out of date: the sentence, and whether it names what was what (or only that something changed)."""
+
+    why: str
+    named: bool
+
+
+# What a review keeps ------------------------------------------------------------------------------------------------
+
+
+def values_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
+    """Each value of a claim's or a table's index record by its part (``ten_year``, ``ols/beta``, ``2026-10/rate``); None where it lists none, or not all."""
+    from chartbook.writers import values as shown
+
+    if not isinstance(record, Mapping):
+        return None
+    if isinstance(record.get("values"), Mapping):
+        return dict(shown.leaves(dict(record["values"])))
+    table = record.get("table")
+    if not isinstance(table, Mapping) or not isinstance(table.get("rows"), list):
+        return None
+    rows, columns, keys = table["rows"], table.get("columns"), shown.key_columns(dict(table))
+    count, wide = table.get("row_count"), table.get("column_count")
+    if not keys or not isinstance(columns, list) or (isinstance(count, int) and count > len(rows)) or (isinstance(wide, int) and wide > len(columns)):
+        return None  # the index has the first of them: of the others it cannot be said that they are as they were
+    units = table["units"] if isinstance(table.get("units"), Mapping) else {}
+    return {
+        f"{shown.row_key(row, keys)}/{column}": {"value": row[column], "unit": units[column]} if units.get(column) else row[column]
+        for row in rows if isinstance(row, dict) for column in columns if column not in keys and column in row
+    }
+
+
+def text_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, str]]:
+    """Each number that a claim's text shows, as it is typed there, by the link that says whose it is; None where the text shows none.
+
+    A claim may cite a number of another claim beside its own
+    (``It stands at [1.95%](cb:claim/curve#ten_year) today``). That one is
+    in no value of the claim, and a review was given for it all the same.
+    """
+    from chartbook import crosslinks
+
+    body = record.get("body") if isinstance(record, Mapping) and record.get("kind") == "Claim" else None
+    if not isinstance(body, str):
+        return None
+    found: dict[str, str] = {}
+    for link in crosslinks.extract_links(body, owner_claim="this"):
+        if crosslinks.label_is_checked(link):
+            times = sum(1 for one in found if one.partition(" ")[0] == link.raw_href)
+            found[f"{link.raw_href} ({times + 1})" if times else link.raw_href] = crosslinks.text_of(link)
+    return found or None
+
+
+def data_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
+    """How many rows a dataframe's record has, and its last date; None where it says neither."""
+    if not isinstance(record, Mapping) or record.get("kind") != "Dataframe":
+        return None
+    span = record.get("date_range")
+    last = span.get("last") if isinstance(span, Mapping) else record.get("last")
+    rows = record.get("row_count")
+    found = {
+        **({"rows": rows} if isinstance(rows, int) and not isinstance(rows, bool) else {}),
+        **({"last": last} if isinstance(last, str) and last else {}),
+    }
+    return found or None
+
+
+def definition_kept(definition: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
+    """*definition*, as a review of one covers it, as its review lists it: a long text by its hash, and nothing where the rest is long too."""
+    if not isinstance(definition, Mapping):
+        return None
+    kept = {str(k): _hashed(v) if isinstance(v, str) and len(v) > LONGEST // 2 else v for k, v in definition.items()}
+    return kept if _fits(kept) else None
+
+
+def to_keep(record: Mapping[str, Any], scope: str, definition: Optional[Mapping[str, Any]]) -> list[tuple[str, dict]]:
+    """What a review of *record* writes of what it is given for, as ``(field, table)``; empty where there is nothing, or too much, to list."""
+    if scope == "definition":
+        found = [(DEFINITION, definition_kept(definition))]
+    else:
+        values = values_of(record) if record.get("kind") in ("Claim", "Table") else None
+        found = [(VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (TEXT, text_of(record)), (DATA, data_of(record))]
+    return [(key, jsonfile.in_words(kept)) for key, kept in found if kept and _fits(kept)]
+
+
+def read(item: Mapping[str, Any]) -> dict[str, dict]:
+    """What a review's entry or record keeps of what it was given for, by its field."""
+    return {key: dict(item[key]) for key in KEPT_KEYS if isinstance(item.get(key), Mapping)}
+
+
+def _fits(kept: Mapping[str, Any]) -> bool:
+    try:
+        return len(jsonfile.dumps(kept, ensure_ascii=False)) <= LONGEST and not _has_none(kept)
+    except (TypeError, ValueError):
+        return False
+
+
+def _has_none(value: Any) -> bool:
+    """Whether a null is in it anywhere, which no TOML file holds."""
+    inside = value.values() if isinstance(value, Mapping) else value if isinstance(value, (list, tuple)) else ()
+    return value is None or any(_has_none(item) for item in inside)
+
+
+def _hashed(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+# What changed since -------------------------------------------------------------------------------------------------
+
+
+def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definition: Optional[Mapping[str, Any]] = None) -> Change:
+    """Why *review*, whose hash is not *target*'s, is out of date: what was what when it was given, where the review keeps that.
+
+    :param review: A review's record, with the fields :func:`to_keep` wrote.
+    :param target: The record of what it is of, as it is now.
+    :param definition: The definition there is now, as a review of one covers
+        it; None where who asks has only the record of the asset.
+    """
+    kept = read(review)
+    if (review.get("scope") or "value") == "definition":
+        said = _definition_changes(kept[DEFINITION], definition) if DEFINITION in kept and definition is not None else []
+        return _sentence("its definition", said)
+    seen = review.get("spec_hash") or review.get("definition_hash")
+    spec = target.get("spec_hash") or target.get("definition_hash")
+    redefined = bool(isinstance(seen, str) and isinstance(spec, str) and seen and spec and seen != spec)
+    same_files = target.get("content_hash") == review.get("target_hash")
+    kind = target.get("kind")
+    if kind in ("Claim", "Table"):
+        now = values_of(target)
+        if VALUES in kept and now is not None:
+            said = _values_changed(kept[VALUES], now)
+            shown_then, shown_now = kept.get(TEXT), text_of(target) or {}
+            said += _text_changed_numbers(shown_then or {}, shown_now, own=not said)
+            if said:
+                return _sentence("its numbers and its definition" if redefined else "its numbers", said)
+            if redefined:
+                return Change("its definition changed since, and its numbers did not", True)
+            if shown_now and shown_then is None:  # its text shows numbers, and nobody kept which it showed then
+                return Change("its text or its files were written again since, and its values are the same", True)
+            return Change("its files were written again since, and its numbers are the same", True)
+        if same_files:
+            return _sentence("its definition", [])
+        return Change("its definition changed since, and its numbers may have", False) if redefined else _sentence("its numbers", [])
+    if same_files:
+        return _sentence("its definition", [])
+    if kind == "Dataframe":
+        return _data_changed(kept.get(DATA), data_of(target))
+    return _sentence("its file" if isinstance(kind, str) else "it", [])
+
+
+def _sentence(what: str, said: list[str]) -> Change:
+    few = "; ".join(said[:NAMED]) + (f"; and {len(said) - NAMED:,} more" if len(said) > NAMED else "")
+    return Change(f"{what} changed since" + (f": {few}" if few else ""), bool(few))
+
+
+def _line(value: Any, longest: int = 60) -> str:
+    from chartbook.identity import plain_line
+
+    return plain_line(value, longest)
+
+
+def changes(then: Mapping[str, Any], now: Mapping[str, Any], same: Callable[[Any, Any], bool], shown: Callable[[Any], str]) -> list[str]:
+    """What differs between two tables of values, a few words for each: ``rmse was 0.214 and is 0.198``, ``n is gone``, ``auc is new (0.9)``."""
+
+    def moved(name: str) -> str:
+        was, now_is = shown(then[name]), shown(now[name])
+        # Two long texts may differ past where they are cut, and "1" and 1 look alike
+        return f"{_line(name)} was {was} and is {now_is}" if was != now_is else f"{_line(name)} is another"
+
+    said = [moved(name) if name in now else f"{_line(name)} is gone" for name in then if name not in now or not same(then[name], now[name])]
+    return said + [f"{_line(name)} is new ({shown(now[name])})" for name in now if name not in then]
+
+
+def _values_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:
+    from chartbook.reviews import _score_said
+    from chartbook.writers.values import short_text
+
+    return changes(
+        then, now, lambda a, b: _score_said(a) == _score_said(b),  # 0.3 and 0.30000000000000004 are one number, as of a model's scores
+        lambda value: _line(short_text(jsonfile.in_words(value))),
+    )
+
+
+def _text_changed_numbers(then: Mapping[str, Any], now: Mapping[str, Any], own: bool) -> list[str]:
+    """The numbers of a claim's text that are typed otherwise now: another claim's that it cites, and with *own* its own, written with another rounding."""
+    said = []
+    for link in (one for one in then if one in now and then[one] != now[one]):
+        part, was, is_now = _line(link.partition(" ")[0].rpartition("#")[2]), _line(then[link]), _line(now[link])
+        if not link.startswith("#"):
+            said.append(f"the cited {part} was {was} and is {is_now}")
+        elif own:
+            said.append(f"{part} was written {was} and is written {is_now}")
+    return list(dict.fromkeys(said))  # one cited twice is said once
+
+
+def _data_changed(then: Optional[Mapping[str, Any]], now: Optional[Mapping[str, Any]]) -> Change:
+    def held(data: Mapping[str, Any]) -> str:
+        rows, last = data.get("rows"), data.get("last")
+        counted = f"{rows:,} row{'' if rows == 1 else 's'}" if isinstance(rows, int) else "its rows"
+        if not isinstance(last, str):
+            return counted
+        day = re.sub(r"[T ]00:00:00(\.0+)?$", "", last)
+        return f"{counted} through {_line(day, 40)}"
+
+    if not then or not now or then.keys() != now.keys():
+        return _sentence("its data", [])
+    if dict(then) == dict(now):
+        return Change(f"its data changed since: it had {held(then)}, as it has now", True)
+    return Change(f"its data changed since: it had {held(then)} and has {held(now)}", True)
+
+
+#: What a field of a definition is called in a sentence, where its own name does not say it
+_CALLED = {"body": "its text", "docs": "its write-up", "key_col": "its key", "key_cols": "its key"}
+
+
+def _definition_changes(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:
+    """What differs between two definitions, the words of a claim first."""
+    said: list[str] = []
+    for name in sorted({*then, *now}, key=lambda n: (n != "body", n != "depends_on", n != "units", n)):
+        was, is_now = then.get(name), now.get(name)
+        if was == is_now or jsonfile.in_words(was) == jsonfile.in_words(is_now):
+            continue
+        if name in ("body", "docs"):
+            said += _text_changed(_CALLED[name], was, is_now)
+        elif name == "depends_on":
+            before, after = ([str(v) for v in value] if isinstance(value, (list, tuple)) else [] for value in (was, is_now))
+            said += [f"it is made from {_line(ref, 80)} too" for ref in after if ref not in before]
+            said += [f"it is no longer made from {_line(ref, 80)}" for ref in before if ref not in after]
+        elif name in ("units", "bounds"):
+            before, after = (value if isinstance(value, Mapping) else {} for value in (was, is_now))
+            said += [f"the {name[:-1]} of {one}" for one in changes(before, after, lambda a, b: a == b, _shown)]
+        elif name == "series":
+            before, after = (value if isinstance(value, Mapping) else {} for value in (was, is_now))
+            for column in sorted({*before, *after}):
+                a, b = (side.get(column) if isinstance(side.get(column), Mapping) else {} for side in (before, after))
+                said += [f"the {one} of column {_line(column)} {rest}" for one, rest in _fields_changed(a, b)]
+        elif name == "verified_by":
+            said.append("its tests changed")
+        else:
+            called = _CALLED.get(name, f"its {_line(name).replace('_', ' ')}")
+            said.append(f"{called} {_was_and_is(was, is_now)}")
+    return said
+
+
+def _fields_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[tuple[str, str]]:
+    return [(_line(name), _was_and_is(then.get(name), now.get(name))) for name in sorted({*then, *now}) if then.get(name) != now.get(name)]
+
+
+def _was_and_is(was: Any, is_now: Any) -> str:
+    if was is None:
+        return f"is new ({_shown(is_now)})"
+    if is_now is None:
+        return "is gone"
+    a, b = _shown(was), _shown(is_now)
+    return f"was {a} and is {b}" if a != b else "changed"
+
+
+def _shown(value: Any) -> str:
+    from chartbook.writers.values import cell_text
+
+    return _line(", ".join(str(v) for v in value) if isinstance(value, (list, tuple)) else cell_text(value))
+
+
+def _text_changed(called: str, was: Any, is_now: Any) -> list[str]:
+    """How a text differs: the words that were there and are, where they are few and stand together; else that it changed."""
+    if not isinstance(was, str) or not was.strip():
+        return [f"{called} is new"]
+    if not isinstance(is_now, str) or not is_now.strip():
+        return [f"{called} is gone"]
+    if re.fullmatch(r"sha256:[0-9a-f]{64}", was):
+        return [f"{called} changed"] if was != _hashed(is_now) else []
+    before, after = (_words(text) for text in (was, is_now))
+    blocks = [op for op in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes() if op[0] != "equal"]
+    if not blocks:
+        return [f"{called} is laid out otherwise"]
+    old, new = before[blocks[0][1]:blocks[-1][2]], after[blocks[0][3]:blocks[-1][4]]
+    if len(old) > _FEW_WORDS or len(new) > _FEW_WORDS:
+        return [f"{called} changed"]
+    if not old:
+        return [f"{called} says “{_line(' '.join(new), 120)}” too"]
+    if not new:
+        return [f"{called} no longer says “{_line(' '.join(old), 120)}”"]
+    return [f"{called} said “{_line(' '.join(old), 120)}” and says “{_line(' '.join(new), 120)}”"]
+
+
+def _words(text: str) -> list[str]:
+    """A text's words, with each checked number (a link, whose own text a review of a definition leaves out) as the key it comes from."""
+    return re.sub(r"\[\]\(([^)\s]+)\)", lambda m: f"[{m[1].rpartition('#')[2] or m[1]}]", text).split()

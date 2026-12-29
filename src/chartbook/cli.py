@@ -2823,22 +2823,37 @@ def _write_up_in(folder, named: str) -> str:
     return ""
 
 
+def _table_in(folder, entry: dict) -> "dict | None":
+    """A table's columns and rows, by its entry in a project's folder, where its data is a CSV with a key; else None."""
+    from chartbook import hashing
+    from chartbook.claims import parse_csv_payload
+
+    keys = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
+    named = hashing.table_data_file(entry)
+    text = _write_up_in(folder, named) if keys and named and named.lower().endswith(".csv") else ""
+    if text:
+        with contextlib.suppress(ValueError):
+            return parse_csv_payload(text.encode("utf-8"), keys, where=named, warn_size=False).to_index_dict()
+    return None
+
+
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
-    """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table. None where that file is not there or cannot be read."""
+    """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table, the links of its sources (a series code is in one). None where that file is not there or cannot be read."""
 
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
     with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
         site = jsonfile.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
-        words = ("docs_text", "body", "search_text", "pages")
+        words = ("docs_text", "body", "search_text", "pages", "table", "values", "sources", "providers", "provider_links", "maintainer", "contributors")
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
     return None
 
 
 def _of_plain_types(record: dict) -> dict:
     """A stored record without the fields ``search`` reads that are not of the type an index has: others can write to a store."""
-    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list, "values": dict}
+    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list, "values": dict,
+             "table": dict, "maintainer": str, "contributors": list, "sources": list, "providers": list, "provider_links": list}
     kept = {k: v for k, v in record.items() if k not in types or isinstance(v, types[k])}
     if "columns" in kept:
         kept["columns"] = [column for column in kept["columns"] if isinstance(column, dict)]
@@ -2858,6 +2873,9 @@ def _search_records_from_manifest(manifest, base_dir=None):
     by_id = {r["id"]: r for r in records}
 
     def _enrich_declared(pipeline_id, pipeline_manifest, folder=None):
+        whole = by_id.get(pipeline_id)
+        if whole is not None:
+            whole.update({k: v for k in ("maintainer", "contributors") if (v := (pipeline_manifest.get("project") or {}).get(k))})
         for kind, table in KIND_TABLES.items():
             for name, entry in (pipeline_manifest.get(table) or {}).items():
                 if not isinstance(entry, dict):
@@ -2870,8 +2888,11 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec[field] = entry[key]
                     if folder is not None and not rec.get("docs_text") and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                         rec["docs_text"] = _write_up_in(folder, entry["docs_path"])
-                    if kind == "claim":
-                        # The keys of its values, which a claim is found by: written in the manifest, or in its file of values
+                    rec.update({k: entry[k] for k in ("sources", "providers", "provider_links") if entry.get(k)})
+                    if kind == "table" and folder is not None and (rows := _table_in(folder, entry)):
+                        rec["table"] = rows
+                    if kind in ("claim", "table"):
+                        # The keys of its values, which it is found by: written in the manifest, or in its file of values
                         values = entry.get("data") if isinstance(entry.get("data"), dict) else entry.get("values")
                         if not isinstance(values, dict) and folder is not None and isinstance(entry.get("data_path"), str) and entry["data_path"].lower().endswith(".toml"):
                             with contextlib.suppress(ValueError):
@@ -2924,7 +2945,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec = None
                     if rec is None:
                         continue
-                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values"):
+                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values", "table", "maintainer", "contributors", "sources", "providers", "provider_links"):
                         if entry.get(field) and not rec.get(field):
                             rec[field] = entry[field]
                     docs_obj = entry.get("docs")
@@ -2980,8 +3001,9 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir)
 
     Finds what the site's search finds, in its order: names first, then what
     a claim says (its body, and the keys of its values), then tags,
-    descriptions, IDs, a dataset's columns and the words of write-ups, with
-    filters by asset type, pipeline and tag. Several words are found in any
+    descriptions, IDs, a dataset's columns, a table's rows and columns, the
+    sources (`H.15`, or a series code such as `DGS10`), the maintainer and
+    the words of write-ups, with filters by asset type, pipeline and tag. Several words are found in any
     order, with quotes around them or without, each where it starts a word,
     and a word typed with a hyphen is
     found written with an underscore or a space: `ten-year` finds the key

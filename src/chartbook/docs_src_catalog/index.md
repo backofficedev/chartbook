@@ -13,7 +13,7 @@ html_theme.secondary_sidebar.remove: true
 Last updated: {sub-ref}`today`
 
 
-::::{grid} 3
+::::{grid} 1 2 3 3
 
 :::{grid-item-card}  📈 [Charts](cb/charts.md)
 :link: cb/charts
@@ -27,6 +27,22 @@ Search among individual charts (chart haven entries) or browse charts by topic, 
 Browse dataframes that are produced by each pipeline, the dataframes that power the individual charts.
 :::
 
+{% if table_file_list %}
+:::{grid-item-card} 🧮 [Tables](cb/tables.md)
+:link: cb/tables
+:link-type: doc
+Browse the tables that pipelines publish, as their papers show them.
+:::
+
+{% endif %}
+{% if claim_file_list %}
+:::{grid-item-card} 💬 [Claims](cb/claims.md)
+:link: cb/claims
+:link-type: doc
+Browse what the pipelines say of their results: each statement, the numbers in it, and who reviewed them.
+:::
+
+{% endif %}
 {% if model_file_list %}
 :::{grid-item-card} 🤖 [Models](cb/models.md)
 :link: cb/models
@@ -77,7 +93,9 @@ View metadata quality reports and download CSV files that flag metadata gaps acr
 
 cb/charts.md
 cb/dataframes.md
-{% if model_file_list %}cb/models.md
+{% if table_file_list %}cb/tables.md
+{% endif %}{% if claim_file_list %}cb/claims.md
+{% endif %}{% if model_file_list %}cb/models.md
 {% endif %}{% if files_file_list %}cb/files.md
 {% endif %}cb/pipelines.md
 {% if has_versions %}cb/versions.md

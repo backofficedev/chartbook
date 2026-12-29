@@ -1321,6 +1321,9 @@ class ReactWriter(SphinxWriter):
         if view.get("kind") == "Chart":
             # The series it names: a catalog's own record of it counts documented columns, which a chart has none of
             view["series"] = (stored or record).get("series") or []
+            from chartbook.provenance import drawn_from
+
+            view["drawn_from"] = drawn_from(record, self.records)
         location = record.get("location") or {}
         view["location"] = {
             k: location[k]

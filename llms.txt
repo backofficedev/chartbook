@@ -152,11 +152,12 @@ chartbook review ls                          # Each asset with how its reviews s
                                              # An approval begins with an approving word and has nothing that negates or qualifies it: `Approved: all good` is one, `approved in principle` and `checked and wrong` are none, and both commands say so once
                                              # value: stale when a number moves; definition: stands through a data refresh, stale when a word, a link's key or depends_on changes
                                              # a value review of a model is of its scores too (metrics_path): scored again, it is out of date and the audit says which score
+                                             # one out of date says what was what (`ten_year was 4.31 pct and is 4.26 pct`), here and on the sites: `review add` keeps what the reviewer saw in the review
 chartbook data get-path --pipeline <id> --dataframe <id>   # Get parquet path
 chartbook data get-docs --pipeline <id> --dataframe <id>   # Print docs content
 # Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; `ok` is true exactly where the exit code is 0, and nothing is asked
 chartbook ls --json                       # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind
-chartbook search <query>                  # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag)
+chartbook search <query>                  # Search names, claims, columns, sources, series codes, maintainers and write-ups (--type, --pipeline, --tag)
 chartbook get-docs <pipeline>:chart/<name>  # Any asset's page, by its id: name, ID, snapshot, write-up; a bare <pipeline> is its README
 ```
 

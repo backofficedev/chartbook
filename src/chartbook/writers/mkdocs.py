@@ -56,7 +56,7 @@ class MkDocsWriter(SphinxWriter):
     ESCAPE_PIPES_IN_CODE = False
     #: The pages the writer renders besides the records': the catalog's own, and the chart listing.
     CATALOG_PAGES = (
-        "index.md", "cb/charts.md", "cb/dataframes.md", "cb/models.md", "cb/files.md", "cb/pipelines.md",
+        "index.md", "cb/charts.md", "cb/dataframes.md", "cb/tables.md", "cb/claims.md", "cb/models.md", "cb/files.md", "cb/pipelines.md",
         "cb/diagnostics.md", "cb/versions.md",
     )
 
@@ -153,6 +153,8 @@ class MkDocsWriter(SphinxWriter):
         if page_path == "index.md":
             return environment.get_template("index.md").render(
                 manifest={"project": {"name": catalog.get("name", "")}},
+                table_file_list=self._pages("Table"),
+                claim_file_list=self._pages("Claim"),
                 model_file_list=self._pages("Model"),
                 files_file_list=self._pages("File"),
                 readme_text="",
@@ -165,6 +167,10 @@ class MkDocsWriter(SphinxWriter):
                 dataframe_pages=self._pages("Dataframe", from_root=False),
                 stored_dataframes=self.from_the_store_assets(("dataframe",), page_path, exclude_indexed=True),
             )
+        if page_path == "cb/tables.md":
+            return environment.get_template("tables.md").render(table_pages=self._pages("Table", from_root=False))
+        if page_path == "cb/claims.md":
+            return environment.get_template("claims.md").render(claim_pages=self._pages("Claim", from_root=False))
         if page_path == "cb/models.md":
             return environment.get_template("models.md").render(model_pages=self._pages("Model", from_root=False))
         if page_path == "cb/files.md":
@@ -323,9 +329,8 @@ class MkDocsWriter(SphinxWriter):
             nav.append({"Charts": [{"All charts": "cb/charts.md"}, *titled(self._pages("Chart", plain=True))]})
             nav.append({"Dataframes": [{"All dataframes": "cb/dataframes.md"}, *titled(self._pages("Dataframe", plain=True))]})
             for heading, kind in (("Tables", "Table"), ("Claims", "Claim")):
-                pages = titled(self._pages(kind, plain=True))
-                if pages:
-                    nav.append({heading: pages})
+                if any(r["kind"] == kind for r in self.records.values()):
+                    nav.append({heading: [{f"All {heading.lower()}": f"cb/{heading.lower()}.md"}, *titled(self._pages(kind, plain=True))]})
             if any(r["kind"] == "Model" for r in self.records.values()):
                 nav.append({"Models": [{"All models": "cb/models.md"}, *titled(self._pages("Model", plain=True))]})
             if any(r["kind"] == "File" for r in self.records.values()):

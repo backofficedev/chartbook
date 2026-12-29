@@ -978,7 +978,7 @@ def test_a_number_of_a_pipeline_the_site_does_not_show_is_counted(desk, browser,
     try:
         reader.open(site, "/p/acme--outlook/note/outlook")
         said = reader.page.locator("main header [data-standing-line]").inner_text()
-        assert "Of the 8 numbers it cites from claims and tables:" in said and said.endswith("1 of a pipeline whose reviews are not here")
+        assert "Of the 8 numbers it cites from claims and tables:" in said and said.endswith("1 of a pipeline that records no reviews")
         assert _standing_line(reader.page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
     finally:
         reader.context.close()

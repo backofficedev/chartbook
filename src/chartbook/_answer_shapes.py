@@ -370,7 +370,7 @@ KEYS = {
     "violations": ("list", "The rules in `[audit]` that are broken"),
     "warnings": ("texts", "What is worth a look and is not wrong"),
     "what_changed": ("texts", "For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do"),
-    "why": ("text", "Why the review is not current, where there is more to say than that it was changed"),
+    "why": ("text", "Why the review is not current: what changed since, and what was what where the review or the store says"),
     "without_snapshot": ("list", "Pipelines of the old catalog with no snapshot in a store"),
     "written": ("flag", "Whether the file was written"),
     "yours": ("flag", "Whether the store is yours"),

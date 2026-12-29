@@ -4666,6 +4666,8 @@ def find_latest_source_modification(
 SOURCE_PATHS = ("src", "docs_src", "chartbook.toml")
 
 CODE_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+#: The same in UTC, as `chartbook publish` writes it in the chartbook.toml it stages. No other file has it in this form
+PUBLISHED_CODE_TIME = "%Y-%m-%d %H:%M:%S UTC"
 
 
 def _git(base_dir: Path, *args: str) -> Union[str, None]:
@@ -4686,6 +4688,16 @@ def _git(base_dir: Path, *args: str) -> Union[str, None]:
     except (OSError, subprocess.SubprocessError):
         return None
     return result.stdout if result.returncode == 0 else None
+
+
+def _published_code_time(base_dir: Path) -> Union[datetime, None]:
+    """When the code of a staged pipeline changed, as `chartbook publish` found it in the project's git; None for any other folder."""
+    try:
+        written = _read_manifest_file(base_dir).get("source_last_modified_date")
+        moment = datetime.strptime(written, PUBLISHED_CODE_TIME).replace(tzinfo=timezone.utc) if isinstance(written, str) else None
+        return datetime.fromtimestamp(moment.timestamp()) if moment else None  # noqa: DTZ006 - this machine's time, which is made UTC where it is shown
+    except (OSError, ValueError, OverflowError):
+        return None
 
 
 def find_latest_code_change(base_dir: Union[str, Path]) -> datetime:
@@ -4720,6 +4732,9 @@ def find_latest_code_change(base_dir: Union[str, Path]) -> datetime:
                 pass
         # A laid-out version has no git of its own: its files' times, not git's
         return find_latest_source_modification(base_dir)
+    published = _published_code_time(base_dir)
+    if published is not None:
+        return published
     uncommitted = _git(base_dir, "status", "--porcelain", "--", *SOURCE_PATHS)
     if uncommitted is not None and not uncommitted.strip():
         committed = _git(base_dir, "log", "-1", "--format=%ct", "--", *SOURCE_PATHS)

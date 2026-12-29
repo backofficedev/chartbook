@@ -37,6 +37,8 @@ THEME_FILES_NOT_AT_ROOT = (
     "index.md",
     "pipelines.md",
     "dataframes.md",
+    "tables.md",
+    "claims.md",
     "models",
     "models.md",
     "files",

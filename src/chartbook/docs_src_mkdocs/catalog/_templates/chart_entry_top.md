@@ -1,6 +1,6 @@
 ---
 date: "{{chart_date | yaml_escape}}"
-{% if dataframe_manifest.sources %}sources: "{{dataframe_manifest.sources | join(', ') | yaml_escape}}"
+{% if chart_sources %}sources: "{{chart_sources | join(', ') | yaml_escape}}"
 {% endif %}{% if tags %}category: "{{(tag_pages or tags) | join(', ') | yaml_escape}}"
 {% endif %}---
 
@@ -15,8 +15,8 @@ date: "{{chart_date | yaml_escape}}"
 {% elif chart_kind == "pdf" %}<iframe src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" height="500px" width="100%"></iframe>
 {% elif chart_kind == "pdf_link" %}<a href="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" target="_blank" rel="noopener noreferrer">Open PDF chart</a>
 {% else %}<iframe src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" height="500px" width="100%" sandbox="allow-scripts"></iframe>
-{% endif %}{% if dataframe_manifest.sources %}
-<p style="text-align: center;">Sources: {{dataframe_manifest.sources | map('e') | join(', ') | replace('`', '&#96;')}}</p>
+{% endif %}{% if sources_said %}
+<p style="text-align: center;">Sources: {{sources_said | map('e') | join(', ') | replace('`', '&#96;')}}</p>
 {% endif %}
 [Full Screen Chart](../download_chart/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}})
 {% endif %}

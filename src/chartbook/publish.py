@@ -8,6 +8,7 @@ import os
 import shutil
 import time
 import warnings
+from datetime import timezone
 from pathlib import Path
 from typing import Optional
 
@@ -15,6 +16,8 @@ import tomli_w
 
 from chartbook import jsonfile
 from chartbook.manifest import (
+    PUBLISHED_CODE_TIME,
+    find_latest_code_change,
     find_latest_source_modification,
     _working_pipeline_ids,
     get_pipeline_manifest,
@@ -815,6 +818,11 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
         if not (isinstance(written, str) and written.strip()):
             if str(project.get("site_url", "")).lower().startswith("file:"):
                 project["site_url"] = ""
+
+    # When the code changed is asked of the project's git, which the staged folder does not have: a site made from it
+    # gave the day of publishing (chartbook.manifest.find_latest_code_change reads this)
+    changed = find_latest_code_change(base_dir).astimezone(timezone.utc)
+    manifest["source_last_modified_date"] = changed.strftime(PUBLISHED_CODE_TIME)
 
     # Strip loader-derived keys so the published file is a clean flattened manifest,
     # then convert Path objects to strings for TOML serialization

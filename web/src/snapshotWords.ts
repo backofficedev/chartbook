@@ -43,6 +43,19 @@ export function changeWordsGrown(s: Said, oldest: boolean, grown: string): strin
   return [grown, ...s.words.split("; ").filter((w) => w !== "data changed" && w !== "data reaches further")].join("; ");
 }
 
+/** What a pipeline's snapshot did to one of its assets: how its data grew, what of it changed, or that it is no longer made. */
+export function assetChangeWords(now: Said & Grew, before: Grew | undefined, day: (iso: string) => string): string {
+  if (now.present === false) return "no longer made";
+  return changeWordsGrown(now, false, grownWords(now, before, day));
+}
+
+/** The changes a pipeline's snapshot counts and its site does not name: an asset that its owner keeps out of the site is one. */
+export function notNamed(s: Said, named: number): string {
+  const more = typeof s.changes === "number" ? s.changes - named : 0;
+  if (more <= 0 || named === 0) return "";
+  return `and ${more} more that this site does not show`;
+}
+
 /**
  * A pipeline's snapshot on the catalog's Activity: the assets that changed in it, by name, where any did. A
  * snapshot whose changes are elsewhere (the pipeline's own record, a note, an asset removed) is said as its
@@ -60,13 +73,14 @@ export function pinWords(location: { commit?: unknown } | undefined): string {
 
 /**
  * A review's badge, in the words `chartbook audit` uses: current, out of date (a review of another hash),
- * unbuilt, or unmatched (its asset is not here). One that a later review by the same reviewer took the place of
+ * not built, or not in this pipeline (its asset is not here). One that a later review by the same reviewer took the place of
  * (`in_force` false, as the writer says it) is "earlier", whatever else it is: nothing is to be done about it.
  */
 export function reviewStatusLabel(rev: { current?: boolean; status?: string; in_force?: boolean }): string {
   if (rev.in_force === false) return "earlier";
   if (rev.current) return "current";
-  if (rev.status === "unbuilt" || rev.status === "unmatched") return rev.status;
+  if (rev.status === "unbuilt") return "not built";
+  if (rev.status === "unmatched") return "not in this pipeline";
   return "out of date";
 }
 

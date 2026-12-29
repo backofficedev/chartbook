@@ -6,6 +6,7 @@ import html
 import re
 import unicodedata
 from typing import Any, Iterable, Mapping, NamedTuple
+from urllib.parse import unquote
 
 #: Words so common that a search neither asks a record for them nor shows the words around them, unless they are all
 #: that was typed. What was typed is still found whole with them in it ("curve at the end"). The site's search has the
@@ -21,11 +22,14 @@ RANKS = {
     "name_words": 1.1,  # its name has each word
     "claim_says": 1.2,  # a claim's body, or the key of one of its values: what a claim says is what it is
     "claim_words": 1.3,  # a claim's name, body and keys have each word
-    "column": 1.5,  # a dataset has a column of that very name
+    "column": 1.5,  # a dataset or a table has a column of that very name, or a table a row of that very key
     "tag": 2,
     "description": 3,
     "id": 4,
-    "column_part": 4.5,  # a column's name says it
+    "column_part": 4.5,  # a column's name or a row's key says it
+    "source": 4.6,  # its source or provider is called so, or a link to one ends in that code (DGS10)
+    "maintainer": 4.7,  # a pipeline that this person maintains, or contributes to
+    "maintained": 4.8,  # and what that pipeline makes
     "text": 5,  # its write-up, its pipeline's pages or a notebook's markdown say it
     "words": 6,  # each word is somewhere in the record
     "letters": 7,  # the letters typed, in order and close together, in its name or the last part of its ID
@@ -271,6 +275,63 @@ def _named(names: list[str], sought: _Sought) -> tuple[str, int] | None:
     return (whole or begun or hits)[0], len(hits) - 1
 
 
+class _Part(NamedTuple):
+    """What a record is found by that its own line does not say: a table's column, row or value, a source, or who maintains it."""
+
+    what: str
+    name: str
+
+
+def _texts(value: Any) -> list[str]:
+    return [one for one in (value if isinstance(value, list) else [value]) if isinstance(one, str) and one.strip()]
+
+
+def _keepers_of(records: Iterable[Mapping[str, Any]]) -> dict[str, list[_Part]]:
+    """By a pipeline's ID, who maintains it and who else worked on it (``keepersOf`` in web/src/search.ts)."""
+    return {
+        str(r.get("id")): [*(_Part("maintainer", one) for one in _texts(r.get("maintainer"))), *(_Part("contributor", one) for one in _texts(r.get("contributors")))]
+        for r in records if _is(r, "pipeline")
+    }
+
+
+def _code_of(link: str) -> str:
+    """The series or file a link to a source ends in: ``https://fred.stlouisfed.org/series/DGS10`` is DGS10. Its site and folders are no name of the data."""
+    path = re.sub(r"#.*$", "", re.sub(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*", "", link)).rstrip("/")
+    return unquote(re.split("[/=]", path)[-1])
+
+
+def _table_parts(record: Mapping[str, Any]) -> list[_Part]:
+    """A table's columns, and the keys of its rows and of its values, as written; a claim's too where a table is its data."""
+    from chartbook.writers.values import key_columns, row_key
+
+    parts: list[_Part] = []
+    table, values = record.get("table"), record.get("values")
+    if isinstance(table, Mapping) and (_is(record, "table") or _is(record, "claim")):
+        parts += [_Part("column", name) for name in _texts(table.get("columns"))]
+        keys = key_columns(table)
+        rows = table.get("rows")
+        if keys and isinstance(rows, list):
+            parts += [_Part("row", row_key(row, keys)) for row in rows if isinstance(row, Mapping)]
+    if _is(record, "table") and isinstance(values, Mapping):
+        parts += [_Part("value", str(key)) for key in values]
+    return parts
+
+
+def _source_parts(record: Mapping[str, Any]) -> list[_Part]:
+    """What the data of a record comes from: its sources, its providers, and the code each link to one ends in."""
+    names = [*_texts(record.get("sources")), *_texts(record.get("providers")), *filter(None, map(_code_of, _texts(record.get("provider_links"))))]
+    return [_Part("source", name) for name in dict.fromkeys(names)]
+
+
+def _said_by(among: list[_Part], sought: _Sought) -> tuple[_Part, int] | None:
+    """Of *among*, the one a search says where a word starts, the one it names whole first; and how many more of its kind say it."""
+    hits = [part for part in among if sought.at.search(folded(part.name))]
+    if not hits:
+        return None
+    best = next((part for part in hits if folded(part.name) == sought.anywhere), hits[0])
+    return best, sum(part.what == best.what for part in hits) - 1
+
+
 class _Fields(NamedTuple):
     """A record's own words, folded: its name, tags, description and ID; a dataset's columns; a claim's body as its page shows it, and the keys of its values.
 
@@ -285,6 +346,9 @@ class _Fields(NamedTuple):
     body: str
     keys: list[str]
     local: str
+    parts: list[_Part]  # of a table
+    sources: list[_Part]
+    keepers: list[_Part]
 
 
 def _name_of(record: Mapping[str, Any]) -> str:
@@ -322,7 +386,7 @@ def _ids_of(record: Mapping[str, Any]) -> tuple[str, str]:
     return "\n".join(forms), local.rpartition("/")[2]
 
 
-def _fields_of(record: Mapping[str, Any]) -> _Fields:
+def _fields_of(record: Mapping[str, Any], keepers: Mapping[str, list[_Part]]) -> _Fields:
     body = record.get("body") if _is(record, "claim") else None
     ids, local = _ids_of(record)
     return _Fields(
@@ -334,6 +398,9 @@ def _fields_of(record: Mapping[str, Any]) -> _Fields:
         body=folded(html.unescape(_AN_ADDRESS_RE.sub("]", body))) if isinstance(body, str) else "",
         keys=[folded(key) for key in _key_names(record)],
         local=local,
+        parts=_table_parts(record),
+        sources=_source_parts(record),
+        keepers=keepers.get(_pipeline_id(record) or "", []),
     )
 
 
@@ -361,7 +428,8 @@ def _rank(record: Mapping[str, Any], query: _Query, f: _Fields) -> float:
             return RANKS["claim_says"]
         if each(f.name, f.body, keyed):
             return RANKS["claim_words"]
-    if q in f.columns:
+    tabled, sourced, kept = ([folded(part.name) for part in parts] for parts in (f.parts, f.sources, f.keepers))
+    if q in f.columns or q in tabled:
         return RANKS["column"]
     if any(q in t for t in f.tags):
         return RANKS["tag"]
@@ -369,12 +437,20 @@ def _rank(record: Mapping[str, Any], query: _Query, f: _Fields) -> float:
         return RANKS["description"]
     if q in f.id:
         return RANKS["id"]
-    if "\n" not in q and any(q in column for column in f.columns):
+
+    def begins_a_word(texts: list[str]) -> bool:
+        return any(query.whole.at.search(text) for text in texts)
+
+    if ("\n" not in q and any(q in column for column in f.columns)) or begins_a_word(tabled):
         return RANKS["column_part"]
+    if begins_a_word(sourced):
+        return RANKS["source"]
+    if begins_a_word(kept):
+        return RANKS["maintainer" if _is(record, "pipeline") else "maintained"]
     words = folded(html.unescape(_text_of(record)))
     if q in words:
         return RANKS["text"]
-    if each(f.name, "\n".join(f"#{t}" for t in f.tags), f.description, f.id, "\n".join(f.columns), keyed, words):
+    if each(f.name, "\n".join(f"#{t}" for t in f.tags), f.description, f.id, "\n".join(f.columns), keyed, words, *tabled, *sourced, *kept):
         return RANKS["words"]
     compact = "".join(q.split())
     if len(compact) >= 3 and (_abbreviates(compact, f.name) or _abbreviates(compact, f.local)):
@@ -383,14 +459,22 @@ def _rank(record: Mapping[str, Any], query: _Query, f: _Fields) -> float:
 
 
 def _said(record: Mapping[str, Any], rank: float, query: _Query, f: _Fields) -> str | None:
-    """What of a record said so, where its own line does not: the words around it, the dataset's column, or the key of a claim's value."""
+    """What of a record said so, where its own line does not: the words around it, the dataset's column, the key of a claim's value, or another part of it: a table's column or row, a source, who maintains it."""
 
     def part(what: str, hit: tuple[str, int]) -> str:
         return f"{what} {hit[0]}" + (f" and {hit[1]} more" if hit[1] else "")
 
+    def by(among: list[_Part], sought: _Sought) -> str | None:
+        hit = _said_by(among, sought)
+        return part(hit[0].what, (hit[0].name, hit[1])) if hit else None
+
     if rank in (RANKS["column"], RANKS["column_part"]):
         hit = _named(_column_names(record), query.whole)
-        return part("column", hit) if hit else None
+        return part("column", hit) if hit else by(f.parts, query.whole)
+    if rank == RANKS["source"]:
+        return by(f.sources, query.whole)
+    if rank in (RANKS["maintainer"], RANKS["maintained"]):
+        return by(f.keepers, query.whole)
     if rank not in (RANKS["claim_says"], RANKS["claim_words"], RANKS["text"], RANKS["words"]):
         return None
     whole = _snippet(record, query.whole)
@@ -410,6 +494,9 @@ def _said(record: Mapping[str, Any], rank: float, query: _Query, f: _Fields) -> 
         key = _named(_key_names(record), sought)
         if key:
             return part("value", key)
+        other = by([*f.parts, *f.sources, *f.keepers], sought)
+        if other:
+            return other
     return None
 
 
@@ -523,12 +610,13 @@ def search_records(
 
     raw_list = list(records)
     collections = build_note_collections(raw_list)
+    keepers = _keepers_of(raw_list)
     text_matched: list[tuple[Mapping[str, Any], float, _Fields]] = []
     for rec in [*raw_list, *collections]:
         kind = normalize_kind(str(rec.get("kind") or ""))
         if kind == "catalog":
             continue
-        fields = _fields_of(rec)
+        fields = _fields_of(rec, keepers)
         rank = _rank(rec, asked, fields)
         if rank >= 0:
             text_matched.append((rec, rank, fields))

@@ -354,7 +354,7 @@ def test_much_wrong_is_said_in_the_order_it_is_done(made, tmp_path):
     assert "\n  claim/band (its numbers)\n" in said
     # The line of the claim says which review, and why, where there is a reason of its own
     (band,) = [line for line in lines if line.startswith("  ✗ claim/band ")]
-    assert band.endswith("numbers match; the review of its numbers is out of date: they changed since; the review of its definition is out of date")
+    assert band.endswith("numbers match; the review of its numbers is out of date: they changed since: draws was 5000 and is 6000; the review of its definition is out of date")
 
 
 def test_no_lockfile_is_said_first_and_once(made, tmp_path):
@@ -407,7 +407,7 @@ def test_one_review_out_of_date_is_said_on_its_line(project):
     for command in ("audit", "review ls"):
         said = _said(project, command)
         (line,) = [line for line in said.splitlines() if "out of date" in line and line.startswith("  ")]
-        assert line.startswith("  ! claim/band ") and line.endswith("the review of its numbers is out of date: they changed since")
+        assert line.startswith("  ! claim/band ") and line.endswith("the review of its numbers is out of date: they changed since: draws was 5000 and is 6000")
         assert not _typed(said) and "Someone has to look" not in said  # nothing to tell it apart from: the line has said it
     assert "OK, 1 review out of date (" in _said(project, "audit").splitlines()[0]
 

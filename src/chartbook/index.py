@@ -1911,16 +1911,13 @@ def build_index(
                     # A snapshot made before 0.9.0 is held to the hashes of its own record, as the catalog
                     # reads it: nobody can record a review again in it, and nothing reviewed has changed
                     target = {**target, "spec_hash": kept}
-                now = reviews_mod.judged(rec, target)
+                now = reviews_mod.judged_again(rec, target)
                 rec["current"], rec["status"] = now["current"], now["status"]
-                if now["current"]:
-                    rec.pop("why", None)
-                    rec.pop("hashed_before", None)
-                elif now["why"] and not rec.get("hashed_before"):
-                    # Why, where who read its file did not say (a catalog reads records): one that did also said what to type
-                    rec["why"] = now["why"]
-                    if now["hashed_before"]:
-                        rec["hashed_before"] = now["hashed_before"]
+                for key in ("why", "hashed_before"):
+                    if now[key]:
+                        rec[key] = now[key]
+                    else:
+                        rec.pop(key, None)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)

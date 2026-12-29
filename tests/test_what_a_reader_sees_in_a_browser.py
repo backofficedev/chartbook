@@ -15,9 +15,9 @@ import pytest
 
 from chartbook.writers import react
 from tests.browsing import browser, cannot_run, chartbook  # noqa: F401 (browser is a fixture)
-from tests.test_claims_lock import _git
+from tests.test_claims_lock import _commit, _git
 from tests.test_what_a_reader_is_told import history
-from tests.three_pipelines import cli, snapshot
+from tests.three_pipelines import _text, cli, snapshot
 
 if not react.is_installed():
     cannot_run("the React shell is not built here: cd web && npm ci && npm run build")
@@ -144,3 +144,131 @@ class TestWhatWasReadFromAnEarlierSnapshot:
         page.locator("[data-earlier] a", has_text="Back to this page in the catalog").click()
         page.wait_for_function("document.body.innerText.includes('Prices rose 3.4%')", timeout=20_000)
         assert page.url.endswith("#/p/acme--prices/claim/inflation") and "/versions/" not in page.url
+
+
+def test_a_snapshots_tab_names_what_changed_and_leads_to_it(catalog, page):
+    """It said "2 changed", and not which."""
+    site, commits = catalog
+    _open(page, site, "/p/acme--rates?tab=snapshots")
+    entry = page.locator("main ol > li").filter(has_text=commits["acme/rates"][1])
+    assert "Yields, Daily: 2 more rows, through Jan 7, 2026" in entry.inner_text()
+    assert "The yield now: claim values changed" in entry.inner_text()
+    entry.get_by_role("link", name="The yield now").click()
+    page.wait_for_function("document.querySelector('main h1').innerText === 'The yield now'", timeout=20_000)
+
+
+def test_the_source_line_of_a_chart_names_what_comes_in_through_a_model(catalog, page):
+    _open(page, catalog[0], "/p/acme--model/chart/path")
+    assert "Sources: Federal Reserve Board, H.15; Bureau of Labor Statistics" in page.locator("main").inner_text()
+
+
+@pytest.mark.parametrize(("typed", "name"), [("DGS10", "Yields, Daily"), ("Lindqvist", "The yield now"), ("3_months", "The forecast")])
+def test_the_sites_search_finds_the_words_a_reader_has(catalog, page, typed, name):
+    page.goto("about:blank")
+    page.goto(f"{(catalog[0] / 'index.html').as_uri()}#/search?q={typed}")
+    page.locator("main").get_by_role("link", name=name).first.wait_for(timeout=20_000)
+
+
+BOOK = """[project]
+id = "acme/all"
+name = "All"
+[dataframes.daily]
+path = "daily.csv"
+[claims.now]
+body = "It is [{n}](#n)."
+data = {{ n = {n} }}
+[tables.fit]
+path = "fit.csv"
+key_col = "k"
+depends_on = ["model/net"]
+[models.net]
+path = "net.txt"
+[files.paper]
+path = "paper.txt"
+"""
+
+
+def _all_kinds(folder, n):
+    _text(folder / "chartbook.toml", BOOK.format(n=n))
+    _text(folder / "daily.csv", f"n\n{n}\n")
+    _text(folder / "fit.csv", f"k,n\na,{n}\n")
+    _text(folder / "net.txt", str(n))
+    _text(folder / "paper.txt", str(n))
+
+
+#: Of an asset's page: what the value its code loads is, read as a reader's script would
+LOADS = {
+    "data/daily?tab=use": "frame.collect().item()", "claim/now": 'c["n"]', "table/fit": "str(t)",
+    "model/net": "open(path).read()", "file/paper": "open(paths[0]).read()",
+}
+
+
+class TestTheCodeOnAnEarlierSnapshotsPage:
+    """Under "Use in Python" the pages of an earlier claim, table, model and file gave a line that loads the newest, and did not say so."""
+
+    @pytest.fixture(scope="class")
+    def earlier(self, tmp_path_factory):
+        from tests.fixtures import kept_out_of_home
+
+        root = tmp_path_factory.mktemp("earlier").resolve()
+        with kept_out_of_home(root / "home"):
+            folder = root / "all"
+            _text(folder / "README.md", "# All\n")
+            _text(folder / ".gitignore", "docs/\n_docs*/\n")
+            _all_kinds(folder, 11)
+            _git(folder, "init", "--quiet", "-b", "main")
+            assert cli("review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
+            _commit(folder, "First")
+            _git(folder, "tag", "v1")  # so that its site is kept with the newest one's
+            assert cli("snapshot", "--as-is", folder=folder).exit_code == 0
+            _all_kinds(folder, 22)
+            snapshot(folder, "Second")
+            chartbook(root, "catalog build")
+            yield root, Path.home() / ".chartbook" / "docs"
+
+    @pytest.mark.parametrize("asset", LOADS)
+    def test_it_loads_what_the_page_shows(self, earlier, page, asset, monkeypatch):
+        from tests.fixtures import kept_out_of_home
+
+        root, site = earlier
+        first = _git(root / "all", "rev-parse", "v1").strip()[:7]
+        (old,) = (site / "versions" / "acme--all").glob(f"{first}-*")
+        _open(page, old, f"/p/acme--all/{asset}")
+        code = [one.strip() for one in page.locator("main pre").all_inner_texts()]
+        (toml,) = [one for one in code if "[dependencies]" in one]
+        line = next(one for one in code if one.startswith("from chartbook import"))
+        reader = root / f"reader-{asset.partition('/')[0]}"
+        _text(reader / "chartbook.toml", f'[project]\nid = "acme/reader"\nname = "Reader"\n{toml}\n')
+        with kept_out_of_home(root / "home"):
+            assert cli("lock", "inputs", "--update", folder=reader).exit_code == 0
+            monkeypatch.chdir(reader)
+            held: dict = {}
+            exec(line, held)
+            loaded = str(eval(LOADS[asset], held))
+        assert "11" in loaded and "22" not in loaded, line
+
+    def test_a_table_says_that_the_review_of_the_model_it_is_made_from_is_out_of_date(self, earlier, page):
+        """`chartbook audit` lists it under the table; the table's page had its own badge, and no word of what it rests on."""
+        _open(page, earlier[1], "/p/acme--all/table/fit")
+        assert page.locator("[data-related='Derived from'] a").inner_text().endswith("Its review is out of date")
+        (old,) = (earlier[1] / "versions" / "acme--all").glob(f"{_git(earlier[0] / 'all', 'rev-parse', 'v1').strip()[:7]}-*")
+        _open(page, old, "/p/acme--all/table/fit")
+        assert page.locator("[data-doubt]").count() == 0
+
+    def test_one_whose_commit_has_a_later_snapshot_says_that_no_line_reads_it(self, tmp_path, page):
+        """The data was made again and the code was not changed: the commit names the later snapshot, so the line would load that one."""
+        folder = tmp_path / "again"
+        _text(folder / "README.md", "# Again\n")
+        _text(folder / ".gitignore", "docs/\n_docs*/\ndaily.csv\n")
+        _text(folder / "chartbook.toml", '[project]\nid = "acme/again"\nname = "Again"\n[dataframes.daily]\npath = "daily.csv"\n')
+        _git(folder, "init", "--quiet", "-b", "main")
+        _commit(folder, "First")
+        _git(folder, "tag", "v1")
+        for n in (11, 22):
+            _text(folder / "daily.csv", f"n\n{n}\n")
+            assert cli("snapshot", "--as-is", folder=folder).exit_code == 0
+        chartbook(folder, "catalog build")
+        newest, old = sorted((Path.home() / ".chartbook" / "docs" / "versions" / "acme--again").glob("*-*"), reverse=True)
+        _open(page, old, "/p/acme--again/data/daily?tab=use")
+        said = page.locator("main").inner_text()
+        assert "the code below reads a later one" in said and "[dependencies]" not in said

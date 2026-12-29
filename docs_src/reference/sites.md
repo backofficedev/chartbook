@@ -75,6 +75,8 @@ is at `index.html#/p/{pipeline}/{kind}/{name}`, with the kind as a reference wri
 `dataframe`, `table`, `claim`, `model`, `note`, `notebook`, `file`); the site's own links say `data`
 for a dataframe. The page lists what the asset names in `depends_on`, what names it ("Used by"), and
 the notes, write-ups and tables whose text links to it or checks a number against it ("Cited by").
+The line under a chart names the `sources` of everything it is made from, through models and tables
+too, each once; on a pipeline's own site, data of another pipeline is named by that pipeline.
 Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
 `Reviewed`, `Review out of date`, `Not approved` or `Not reviewed`. The writer decides which, by the
 rule that marks a line of `chartbook audit` (`✓`, `!`, `!`, `·`), and writes it into the page's data

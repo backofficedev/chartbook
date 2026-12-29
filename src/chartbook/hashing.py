@@ -1500,6 +1500,17 @@ def hash_asset_spec(
     return _spec_hash(kind, entry, base_dir, body_text=body_text, docs_text=docs_text, inputs=inputs)
 
 
+def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[dict]:
+    """The definition of an asset as a review of it covers it (:func:`definition_reviewed`): what its ``spec_hash`` is of; None if unreadable."""
+    kind = str(kind).lower()
+    try:
+        if kind == "table" and table_is_structured(entry):
+            return definition_reviewed(table_definition_dict(entry, base_dir))
+        return definition_reviewed(asset_spec_dict(kind, entry, base_dir), claim=kind == "claim")
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 def spec_hash_as_typed(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[str]:
     """What ChartBook before 0.9.0 gave as an asset's ``spec_hash``: with its checked numbers as typed; None if unreadable.
 

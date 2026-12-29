@@ -275,6 +275,8 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
                         <ColumnFound column={r._column} />
                       ) : r._key ? (
                         <ColumnFound column={r._key} what="Value" />
+                      ) : r._by ? (
+                        <ColumnFound column={r._by} what={r._by.what} />
                       ) : (
                         withoutFormulas(r.description ?? "")
                       )}

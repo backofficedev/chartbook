@@ -57,9 +57,11 @@ If a data refresh changes the numbers, a review of them (`--scope value`) is out
 $ chartbook audit
 Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 tables, 54 \cbcheck citations)
   …
-  ! claim/forecast_band             numbers match; definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since
+  ! claim/forecast_band             numbers match; definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since: forecast was 4.25 pct and is 4.31 pct
   …
 ```
+
+The line names what was what. `chartbook review add` writes into the review what its reviewer had before them: each number of a claim or a table, a dataframe's rows and last date, or the definition. A site says the same words beside the review. Of a review with none of that, written by hand or before 0.9.0, a catalog looks for the reviewed version among the snapshots in the store, and elsewhere the line says only that the numbers changed.
 
 The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, a review of an asset that is not there (a typo, or one renamed since, here or in a dependency), or a finding of a policy. That is what CI needs, with no option.
 A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review ({doc}`../reference/claims-and-tables`).
@@ -118,7 +120,7 @@ To see only how the reviews stand, of every asset the pipeline declares, charts 
 ```console
 $ chartbook review ls
 Reviews of backofficedev/us_rates_outlook: 18 assets, 1 with a review out of date, 8 not reviewed
-  ! claim/forecast_band             definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since
+  ! claim/forecast_band             definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since: forecast was 4.25 pct and is 4.31 pct
   · chart/rmse_by_horizon           not reviewed
   …
   ✓ claim/curve_slope               definition reviewed by jeremy (approved)

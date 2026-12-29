@@ -69,6 +69,46 @@ def _content(record: dict) -> str:
     return " · ".join(parts)
 
 
+def drawn_from(record: dict, records: dict) -> dict:
+    """The sources behind an asset, each once, in the order they are met: ``{"sources": [...], "pipelines": [...]}``.
+
+    Its ``depends_on`` is followed through every asset on the way, a model, a
+    table or another dataframe, to those that name a source. A forecast made
+    from one series directly and from another through a model is of both. What
+    another pipeline names as its source is taken as it says it, and what is
+    behind that is not listed. *pipelines* are those an input is of that this
+    index has no record of, as a pipeline's own site has none: their sources
+    are not known here, and the line has to say so.
+    """
+    def field(of: dict, key: str) -> list:
+        stored = of.get("stored")
+        found = of.get(key) or (stored.get(key) if isinstance(stored, dict) else None)
+        return [one for one in found if isinstance(one, str) and one.strip()] if isinstance(found, list) else []
+
+    own_pipeline = records.get(record.get("pipeline"))
+    sources: dict = {}
+    pipelines: dict = {}
+    seen, waiting = {record.get("id")}, [(record, True)]
+    while waiting:
+        at, own = waiting.pop(0)
+        named = field(at, "sources")
+        sources.update(dict.fromkeys(named))
+        if named and not own:
+            continue
+        for input_id in field(at, "inputs"):
+            if input_id in seen:
+                continue
+            seen.add(input_id)
+            other = records.get(input_id)
+            if other is None:
+                # Its own index names it as [dependencies] does, which may be by a short name: a reader is told the ID
+                through = (_dependency_for(own_pipeline, input_id) or {}).get("location") or {}
+                pipelines[through.get("pipeline") or _owner(input_id)] = None
+            else:
+                waiting.append((other, other.get("pipeline") == record.get("pipeline")))
+    return {"sources": list(sources), "pipelines": [one for one in pipelines if one != record.get("pipeline")]}
+
+
 def _dependency_for(pipeline: Optional[dict], input_id: str) -> Optional[dict]:
     """The dependency entry of the pipeline that an input of another pipeline came through."""
     for entry in (pipeline or {}).get("dependencies") or []:

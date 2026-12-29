@@ -175,6 +175,19 @@ class TestCodeChangeTime:
         # ...whereas the file system says "just now"
         assert find_latest_source_modification(pipeline_project) > COMMIT_TIME
 
+    def test_a_published_folder_says_when_the_projects_code_changed(self, pipeline_project, git_env, tmp_path):
+        """It has no git of its own: its site gave the day of publishing as "Code changed", and the project's site another."""
+        from chartbook.publish import publish_pipeline
+
+        _commit_all(pipeline_project)
+        staged = tmp_path / "staged"
+        publish_pipeline(publish_dir=staged, base_dir=pipeline_project)
+        assert find_latest_code_change(staged) == COMMIT_TIME
+        # and so once it is committed in a repository of its own
+        _git(staged, "init", "-q")
+        _commit_all(staged, when=datetime(2026, 1, 1, 12, 0, 0), message="Published")
+        assert find_latest_code_change(staged) == COMMIT_TIME
+
     def test_only_commits_touching_the_source_count(self, pipeline_project, git_env):
         _commit_all(pipeline_project)
         (pipeline_project / "LICENSE").write_text("MIT\n", encoding="utf-8", newline="\n")
