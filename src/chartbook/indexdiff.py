@@ -48,6 +48,15 @@ RENDERED_KINDS = ("Chart", "Notebook")
 #: Kinds whose records carry their values (``values``, ``table``): a change is said value by value and cell by cell.
 VALUED_KINDS = ("Claim", "Table")
 
+
+def _words_changed(before, after) -> bool:
+    """Whether a claim's body differs in more than its checked numbers, which are typed again when its values change."""
+    from chartbook import crosslinks
+
+    if not (isinstance(before, str) and isinstance(after, str)):
+        return True
+    return crosslinks.without_checked_text(before, owner_claim="claim") != crosslinks.without_checked_text(after, owner_claim="claim")
+
 #: Fields that are worked out, not declared, with the words for a change in each.
 COMPUTED_WORDS = {
     "docs": "write-up changed",
@@ -112,7 +121,7 @@ class Change:
                 said.append("rendered differently")  # a display-only table: its file is a rendering
             elif values_changed or (content_changed and not spec_changed):
                 said.append(f"{noun} values changed")
-            if "body" in self.fields:
+            if "body" in self.fields and _words_changed(*self.fields["body"]):
                 said.append("claim prose changed")
             if "provenance" in self.fields:
                 said.append("provenance changed")
@@ -198,7 +207,7 @@ class Change:
                 else:
                     said.append("review became historical")
                 handled |= {"current", "status"}
-            handled |= {"why", "note"}  # what `status` says, in words
+            handled |= {"why", "hashed_before"}  # what `status` says, in words
         rest = sorted(name for name in self.fields if name not in handled)
         if rest:
             said.append("declared differently: " + ", ".join(rest))

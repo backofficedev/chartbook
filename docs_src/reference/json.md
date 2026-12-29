@@ -79,7 +79,7 @@ A command that was killed, or whose reader or disk could not take the answer, le
 A check that finds something wrong did what you asked: `ok` is false, and there is a `result`, which says what it found. Most have `passed`:
 
 ```bash
-chartbook audit --check --json | jq '.result | {passed, violations}'
+chartbook audit --json | jq '.result | {passed, violations}'
 ```
 
 A new version may add a key, a `code` or a word of `status`: take one you do not know as you would take `failed`. `schema` changes where one goes, or means something else.
@@ -183,7 +183,7 @@ answer["result"]["path"]
 | Command | Keys of `result` |
 |---|---|
 | `chartbook add` | `pipeline`, `dependency`, `path`, `pins` {pins} |
-| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check} |
+| `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check}, `reviews_out_of_date` [reviews] |
 | `chartbook audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
 | `chartbook catalog build` | `catalog`, `site`, `url`, `gc`? {gc} |
 | `chartbook catalog disable` | `catalog`, `pipeline`, `disabled`, `changed` |
@@ -191,7 +191,7 @@ answer["result"]["path"]
 | `chartbook catalog init` | `catalog`, `made` |
 | `chartbook catalog migrate` | `catalog`, `without_snapshot` [unmoved] |
 | `chartbook catalog open` | `catalog`, `site`, `url`, `opened`, `up_to_date`? |
-| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check} |
+| `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check}, `reviews_out_of_date` [reviews] |
 | `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
 | `chartbook claims check-tex` | `passed`, `citations` [citation], `appendices` |
 | `chartbook claims get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
@@ -231,6 +231,7 @@ answer["result"]["path"]
 | `chartbook push` | always an `error` |
 | `chartbook restore` | `restored` [restored_asset], `not_restored` [about_asset], `arriving` |
 | `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `scores_hash`?, `path`, `changed` |
+| `chartbook review ls` | `pipeline`, `assets` [review_state], `problems` [message] |
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
 | `chartbook search` | `query`, `match_count`, `results` [match], `by_kind`, `by_pipeline` |
@@ -313,7 +314,8 @@ answer["result"]["path"]
 | pipeline_pins | `pipeline`, `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |
-| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `note`?, `scores_hash`?, `scores`?, `fields` |
+| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `scores_hash`?, `scores`?, `fields` |
+| review_state | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `value_review`, `definition_review` |
 | reviews | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced` |
 | shared_source | `id`, `shared_by` |
 | skill | `path`, `version`?, `changed`, `version_before`?, `paths`? |
@@ -409,6 +411,7 @@ answer["result"]["path"]
 | `date_col_drift` | a list of objects | Dataframes whose `date_col` is not the lockfile's |
 | `dead_links` | a list of objects | Links in the staged pages that lead nowhere |
 | `declared_path` | text | Where the manifest says its file is |
+| `definition_review` | text | How the reviews of its definition stand: `current`, `out of date` or `none` |
 | `deleted` | true or false | Whether the lockfile was deleted, as nothing is left to lock |
 | `dependencies` | a list of objects | Each pipeline this one depends on, by its key in `[dependencies]` |
 | `dependency` | text | The key in `[dependencies]` |
@@ -450,6 +453,7 @@ answer["result"]["path"]
 | `gc` | an object | The answer of `chartbook store gc`, where `--gc` ran it |
 | `git` | true or false | Whether it is a git repository with one commit |
 | `going` | a list of objects | The snapshots that go to the trash, or would |
+| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null |
 | `help` | text | The help, as a person reads it |
 | `hint` | text | What to do about it, a command to type on a line of its own; null where the message says it |
 | `holds` | a list of objects | The pipelines with a snapshot in the store |
@@ -561,6 +565,7 @@ answer["result"]["path"]
 | `results` | a list of objects | The matches, the best first |
 | `review` | text | The review's ID |
 | `reviews_not_staged` | a list of IDs | What has reviews that are not in the folder |
+| `reviews_out_of_date` | a list of objects | Assets no audited claim or table rests on that have a review out of date and none current |
 | `root` | an object | The project, at the top of the lineage |
 | `routed` | a list of texts | The pipelines whose next snapshots the catalog sends to the store |
 | `row_count` | a whole number | How many rows the dataframe has; null where no snapshot says it |
@@ -637,6 +642,7 @@ answer["result"]["path"]
 | `value` | any JSON | The value, in `unit` |
 | `value_count` | a whole number | How many values the file has |
 | `value_refreshed_since_review` | true or false | Whether its definition is reviewed and its value has changed since |
+| `value_review` | text | How the reviews of its numbers stand: `current`, `out of date` or `none` |
 | `values` | any JSON | The values, by their keys |
 | `verified_by` | any JSON | The verifiers the manifest names |
 | `verifiers` | a list of objects | What each verifier said |

@@ -14,7 +14,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import audit, check, config, factcheck_xlsx, reviews, tomlfile
+from chartbook import check, config, reviews, tomlfile
 from chartbook.cli import main
 from chartbook.index import build_index
 from chartbook.manifest import load_manifest
@@ -85,16 +85,27 @@ def test_a_model_scored_again_puts_its_review_out_of_date_and_says_which_scores(
     assert "the file and the scores of acme/up:model/net" in _add(model, "reviewer=ann", "verdict=approved")
     (entry,) = tomlfile.read(model / "reviews" / "net.toml")["review"]
     assert dict(entry["scores"]) == FEW and entry["scores_hash"] == reviews.scores_hash(FEW)
-    assert "✓ model/net   numbers reviewed by ann (approved)\n" in _run(model, "audit", "model/net") + "\n"
+    assert "  ✓ model/net   checks pass; numbers reviewed by ann (approved)\n" in _run(model, "audit", "model/net")
 
     _score(model, {"rmse": 0.198, "mae": 0.171, "auc": 0.9})
     (now,) = _reviews(model)
     assert (now["current"], now["status"]) == (False, "stale")
     assert now["why"] == "its scores changed since: rmse was 0.214 and is 0.198; n is gone; auc is new (0.9)"
     said = _run(model, "audit", "model/net")
-    assert "! model/net" in said and f"ann (approved) is out of date: {now['why']}" in said
+    assert f"  ! model/net   checks pass; the review of its numbers is out of date: {now['why']}\n" in said
+    assert "Audit of acme/up: OK, 1 review out of date (1 model)\n" in said and "chartbook review add" not in said
     (held,) = json.loads(_run(model, "audit", "model/net", "--json"))["result"]["assets"][0]["own_reviews"]["stale_value"]
-    assert held["why"] == now["why"] and held["scores"] == FEW and held["note"] is None
+    assert held["why"] == now["why"] and held["scores"] == FEW and held["hashed_before"] is None
+    # No claim and no table rests on it: the audit of the pipeline says it all the same, and `chartbook review ls`
+    said = _run(model, "audit")
+    assert "1 other asset has a review that is out of date:\n" in said
+    assert f"  ! model/net   the review of its numbers is out of date: {now['why']}\n" in said
+    assert f"  ! model/net   the review of its numbers is out of date: {now['why']}\n" in _run(model, "review", "ls")
+    (listed,) = json.loads(_run(model, "review", "ls", "--json"))["result"]["assets"]
+    assert listed["value_review"] == "out of date" and listed["stale_value"][0]["why"] == now["why"]
+    # Scored as it was reviewed, the review holds again
+    _score(model, FEW)
+    assert "  ✓ model/net   checks pass; numbers reviewed by ann (approved)\n" in _run(model, "audit", "model/net")
 
 
 @pytest.mark.parametrize(("then", "now"), [
@@ -155,28 +166,76 @@ def test_names_and_texts_of_any_kind_are_read_back(model):
     assert _reviews(model)[0]["scores"] == odd and _reviews(model)[0]["current"]
 
 
-def test_a_review_of_0_8_0_stays_current_and_the_audit_says_what_it_lacks(model):
+AGAIN = "record it again, `chartbook review add model/net --verdict approved --set reviewer=ann`."
+OLD = (
+    "the review by ann (approved) is out of date: it was recorded before ChartBook 0.9.0, which keeps a model's scores "
+    f"with a review of it, and it has none. The model's file has not changed; if its scores are the ones reviewed, {AGAIN}"
+)
+
+
+def test_a_review_with_no_record_of_the_scores_is_out_of_date_and_says_what_to_type(model):
+    """It went on counting, as current, for scores that nobody could say it was given for."""
     _add(model, "reviewer=ann", "verdict=approved")
     _without_the_record(model)
-    _score(model, {"rmse": 0.1})
     (review,) = _reviews(model)
-    assert review["current"] and review["note"] == reviews.NO_SCORES_RECORDED
-    assert "✓ model/net   numbers reviewed by ann (approved, no record of its scores)" in _run(model, "audit", "model/net")
+    assert (review["current"], review["status"], review["hashed_before"]) == (False, "stale", "0.9.0")
+    assert f"the review by ann (approved) is out of date: {review['why']}" == OLD
+    lines = ["  ! model/net   checks pass; the review of its numbers is out of date", f"      ! {OLD}"]
+    assert _run(model, "audit", "model/net").splitlines()[1:] == lines
+    assert _run(model, "review", "ls").splitlines()[1:] == [lines[0].replace("checks pass; ", ""), lines[1]]
+    # No claim rests on it: said by the audit of the pipeline too, which fails for nothing here
+    assert _run(model, "audit").splitlines()[1:] == ["1 other asset has a review that is out of date:", lines[0].replace("checks pass; ", ""), lines[1]]
+    # The line it prints records the review again, of the scores that are there
+    _run(model, "review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann")
+    assert [r["current"] for r in _reviews(model)] == [False, True]
+    assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ✓ model/net   checks pass; numbers reviewed by ann (approved)"]
+
+
+def test_a_review_with_no_record_of_the_scores_holds_for_a_model_that_has_none(model):
     (model / "chartbook.toml").write_text((model / "chartbook.toml").read_text(encoding="utf-8").replace('metrics_path = "./net.json"\n', ""), encoding="utf-8")
-    assert "note" not in _reviews(model)[0]  # a model with no scores lacks nothing
+    _add(model, "reviewer=ann", "verdict=approved")
+    _without_the_record(model)
+    (review,) = _reviews(model)
+    assert review["current"] and "why" not in review and "hashed_before" not in review
 
 
-def test_an_older_word_does_not_come_back_when_the_scores_change(model):
-    """Approved with no record of the scores, then rejected with one: scored again, the rejection is out of date, and the approval counted once more."""
+def test_a_review_with_no_record_of_the_scores_of_another_file_is_out_of_date_as_any_other(model):
+    """The model's file changed since: that is why, and no line says to record the review again as it is."""
+    _add(model, "reviewer=ann", "verdict=approved")
+    _without_the_record(model)
+    (model / "net.bin").write_bytes(b"other weights")
+    (review,) = _reviews(model)
+    assert not review["current"] and "why" not in review and "hashed_before" not in review
+    assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ! model/net   checks pass; the review of its numbers is out of date: they changed since"]
+
+
+def test_the_last_review_says_why_where_an_older_one_has_no_record_of_the_scores(model):
+    """Approved with no record of the scores, then again with one, then scored again: one line, of the scores."""
     _add(model, "reviewer=ann", "verdict=approved", "reviewed_at=2026-12-01T10:00:00Z")
     _without_the_record(model)
-    _add(model, "reviewer=Ann", "verdict=rejected", "reviewed_at=2026-12-02T10:00:00Z")
-    assert [r["current"] for r in _reviews(model)] == [True, True]
-    _score(model, {"rmse": 0.1})
-    assert [r["current"] for r in _reviews(model)] == [False, False]
-    rule = {"reviews": [{"kinds": ["model"], "match": {"verdict": "approved"}}]}
-    (found,) = audit.evaluate_review_policies(build_index(load_manifest(model))["records"], rule)
-    assert "found 0" in found.message
+    _add(model, "reviewer=ann", "verdict=approved", "reviewed_at=2026-12-02T10:00:00Z")
+    assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ✓ model/net   checks pass; numbers reviewed by ann (approved)"]
+    _score(model, {**FEW, "rmse": 0.3})
+    why = "its scores changed since: rmse was 0.214 and is 0.3"
+    assert _run(model, "audit", "model/net").splitlines()[1:] == [f"  ! model/net   checks pass; the review of its numbers is out of date: {why}"]
+    assert _run(model, "review", "ls").splitlines()[1:] == [f"  ! model/net   the review of its numbers is out of date: {why}"]
+    raw = tomlfile.read(model / "chartbook.toml")
+    raw["policy"] = {"reviews": [{"kinds": ["model"], "match": {"verdict": "approved"}}]}
+    _manifest(model, raw)
+    said = " ".join(_run(model, "run", "--check", code=1).split())
+    assert f"found 0. The review by ann (approved) is out of date: {why}. " in said and "record it again" not in said
+
+
+def test_a_policy_says_the_line_that_records_an_old_review_again(model):
+    raw = tomlfile.read(model / "chartbook.toml")
+    raw["policy"] = {"reviews": [{"kinds": ["model"], "match": {"verdict": "approved"}}]}
+    _manifest(model, raw)
+    _add(model, "reviewer=ann", "verdict=approved")
+    _without_the_record(model)
+    said = " ".join(_run(model, "run", "--check", code=1).split())
+    assert f"requires >= 1 current value review matching verdict='approved', found 0. T{OLD[1:]}" in said
+    said = _run(model, "audit", "model/net", code=1)
+    assert f"found 0. T{OLD[1:]}\n" in said
 
 
 def test_the_policy_says_that_the_scores_are_others(model):
@@ -191,10 +250,12 @@ def test_the_policy_says_that_the_scores_are_others(model):
 
 
 def test_a_definition_review_and_one_of_another_kind_are_not_concerned(model):
-    _run(model, "review", "add", "model/net", "--scope", "definition", "--set", "reviewer=ann")
+    _run(model, "review", "add", "model/net", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=ann")
     _score(model, {"rmse": 0.1})
     (review,) = _reviews(model)
-    assert review["current"] and "scores_hash" not in review and "note" not in review
+    assert review["current"] and "scores_hash" not in review and "why" not in review
+    _without_the_record(model)
+    assert _reviews(model)[0]["current"]  # a definition's review never had a record of the scores
 
 
 def test_scores_of_the_reviewers_own_are_a_field_as_before(model):
@@ -203,8 +264,10 @@ def test_scores_of_the_reviewers_own_are_a_field_as_before(model):
     target = next(r for r in build_index(load_manifest(model))["records"] if r["kind"] == "Model")["content_hash"]
     file.write_text(f'[[review]]\nasset = "model/net"\ntarget_hash = "{target}"\nscores = {{ clarity = 4 }}\n', encoding="utf-8")
     (review,) = _reviews(model)
-    assert review["fields"] == {"scores": {"clarity": 4}} and review["current"]
-    result = CliRunner().invoke(main, ["review", "add", "model/net", "--set", "scores=4", "--project-dir", str(model)])
+    assert review["fields"] == {"scores": {"clarity": 4}}
+    # Written by hand with no record of the model's scores: out of date as any such, and the line to type leaves the name to them
+    assert not review["current"] and review["why"].endswith("record it again, `chartbook review add model/net`. It gave no verdict, and a review now says what was found: add `--verdict` and the word for it (approved, rejected, or a word of the reviewer's own).")
+    result = CliRunner().invoke(main, ["review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann", "--set", "scores=4", "--project-dir", str(model)])
     assert result.exit_code == 1 and "records its scores there" in " ".join(result.output.split())
 
 
@@ -266,22 +329,13 @@ def test_the_pages_say_why(model):
 
 
 @pytest.mark.parametrize(("verdict", "mark"), [
-    ("approved", "✓"), ("replicated", "✓"), ("looked at it", "✓"), ("changes_requested", "!"), ("rejected", "!"), ("Not approved", "!"), ("approved with changes", "!"),
+    ("approved", "✓"), ("replicated", "✓"), ("looked at it", "!"), ("changes_requested", "!"), ("rejected", "!"), ("Not approved", "!"), ("approved with changes", "!"),
 ])
 def test_a_line_whose_last_word_is_no_approval_has_no_check_mark(model, verdict, mark):
     _add(model, "reviewer=ann", "verdict=approved", "reviewed_at=2026-12-01T10:00:00Z")
     _add(model, "reviewer=ann", f"verdict={verdict}", "reviewed_at=2026-12-02T10:00:00Z")
     said = _run(model, "audit", "model/net")
     assert f"  {mark} model/net " in said and f"ann ({verdict})" in said
-
-
-def test_the_workbook_says_what_a_reviewer_concluded(model):
-    _add(model, "reviewer=ann", "verdict=rejected")
-    own = audit.audit_assets(model, target="model/net").to_dict()["assets"][0]["own_reviews"]
-    assert factcheck_xlsx._format_reviews(own) == "val: ann (rejected)"
-    _score(model, {"rmse": 9})
-    own = audit.audit_assets(model, target="model/net").to_dict()["assets"][0]["own_reviews"]
-    assert factcheck_xlsx._format_reviews(own) == "val: out of date, ann (rejected)"
 
 
 # --- A field that nothing reads -----------------------------------------------------
@@ -310,15 +364,8 @@ def test_a_field_of_the_reviewers_own_is_not_said(fields):
 
 
 def test_review_add_says_a_slip_too_and_writes_the_review(model):
-    said = " ".join(_add(model, "reviewer=ann", "status=approved").split())
-    assert "Warning: status = \"approved\" is not read as a verdict" in said and "Added a review" in said
-
-
-def test_a_policy_says_that_a_review_has_no_verdict(model):
-    _add(model, "reviewer=ann")
-    rule = {"reviews": [{"kinds": ["model"], "match": {"verdict": "approved"}}]}
-    (found,) = audit.evaluate_review_policies(build_index(load_manifest(model))["records"], rule)
-    assert "The review by ann has no `verdict`." in found.message
+    said = " ".join(_add(model, "reviewer=ann", "verdict=approved", "reviewd_at=2026-12-01").split())
+    assert "Warning: 'reviewd_at' is not read by ChartBook. Did you mean 'reviewed_at'?" in said and "Added a review" in said
 
 
 def test_the_hash_of_scores_is_one_on_every_computer():
@@ -355,18 +402,7 @@ def test_a_review_of_the_whole_dependency_is_of_the_scores_in_its_snapshot(model
     _commit(model)
     _run(model, *snapshot)
     _run(down, "lock", "inputs", "--update")
-    assert "  ! up:model/net   the review by bob (approved) is out of date: its scores changed since: rmse was 0.214 and is 0.3\n" in _run(down, "audit", "up:model/net")
+    assert "  ! up:model/net   checks pass; the review of its numbers is out of date: its scores changed since: rmse was 0.214 and is 0.3\n" in _run(down, "audit", "up:model/net")
     _run(down, "review", "add", "up", "--set", "reviewer=desk", "--set", "verdict=approved")
     said = _run(down, "audit", "up:model/net")
-    assert "  ✓ up:model/net   numbers reviewed by desk (approved); definition reviewed by desk (approved)\n" in said and "out of date" not in said
-
-
-def test_the_audit_says_once_that_a_reviewers_word_is_out_of_date(model):
-    """Approved with no record of the scores, then again with one, then scored again: one line, of the scores."""
-    _add(model, "reviewer=ann", "verdict=approved", "reviewed_at=2026-12-01T10:00:00Z")
-    _without_the_record(model)
-    _add(model, "reviewer=ann", "verdict=approved", "reviewed_at=2026-12-02T10:00:00Z")
-    _score(model, {**FEW, "rmse": 0.3})
-    said = _run(model, "audit", "model/net")
-    assert "  ! model/net   the review by ann (approved) is out of date: its scores changed since: rmse was 0.214 and is 0.3\n" in said
-    assert said.count("out of date") == 1 and reviews.SCORES_REVIEWED_SINCE not in said, said
+    assert "  ✓ up:model/net   checks pass; numbers reviewed by desk (approved); definition reviewed by desk (approved)\n" in said and "out of date" not in said

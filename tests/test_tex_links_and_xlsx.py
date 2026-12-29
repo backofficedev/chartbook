@@ -143,7 +143,7 @@ def test_claims_check_tex_writes_multiple_appendices_and_xlsx(tmp_path, monkeypa
         "Unit",
         "Check Status",
         "Content Hash",
-        "Current Reviews",
+        "Reviews",
         "Catalog Link",
         "IV&V Reviewer",
         "IV&V Verdict",

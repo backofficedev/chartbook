@@ -1900,12 +1900,14 @@ def build_index(
             if target is not None:
                 now = reviews_mod.judged(rec, target)
                 rec["current"], rec["status"] = now["current"], now["status"]
-                for said in ("why", "note"):
-                    if now[said]:
-                        rec[said] = now[said]
-                    elif now["current"] or said == "note":
-                        rec.pop(said, None)
-    reviews_mod.replaced_by_later([rec for rec in records if isinstance(rec, dict)])
+                if now["current"]:
+                    rec.pop("why", None)
+                    rec.pop("hashed_before", None)
+                elif now["why"] and not rec.get("hashed_before"):
+                    # Why, where who read its file did not say (a catalog reads records): one that did also said what to type
+                    rec["why"] = now["why"]
+                    if now["hashed_before"]:
+                        rec["hashed_before"] = now["hashed_before"]
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)

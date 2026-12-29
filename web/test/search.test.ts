@@ -1,7 +1,8 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { advancedSearch, decodeReferences, folded, matchesFilter, pipelinesOffered, score, search, snippet } from "../src/search.ts";
+import { advancedSearch, decodeReferences, folded, matchesFilter, pipelinesOffered, queryWords, score, search, snippet } from "../src/search.ts";
 
 const rec = (over: Record<string, any>) => ({ kind: "Dataframe", id: "p:data/x", key: "k", name: "X", ...over }) as any;
 
@@ -154,4 +155,21 @@ test("of forty pipelines, those with the most of what was found are offered, and
   const all = pipelinesOffered(forty, counts, new Set(), Infinity);
   assert.deepEqual([all.offered.length, all.more], [40, 0]);
   assert.deepEqual(pipelinesOffered(forty.slice(0, 3), new Map(), new Set(), 8).offered.length, 3);
+});
+
+test("an asset is found by the words of its name and ID in any order, with _ or - between them or a space", () => {
+  // the Lineage page's trace box asks the same search (parts.tsx): it had a matcher of its own, which found none of these but the last
+  const band = rec({ kind: "Claim", id: "acme/outlook:claim/forecast_band", name: "A band around the twenty-day forecast" });
+  const other = rec({ kind: "Claim", id: "acme/outlook:claim/curve_slope", name: "Yield curve level and slope" });
+  for (const typed of ["forecast band", "band forecast", "forecast-band", "Forecast_Band", "band around", "twenty day", "claim forecast"])
+    assert.deepEqual(advancedSearch([other, band], { query: typed }).items.map((r) => r.id), [band.id], typed);
+  assert.deepEqual(queryWords("forecast-band twenty_day"), ["forecast", "band", "twenty", "day"]);
+  assert.deepEqual(queryWords("#us-rates outlook"), ["#us-rates", "outlook"]);
+  assert.deepEqual(advancedSearch([band], { query: "forecast bond" }).items, []);
+});
+
+test("the trace box of the lineage has no matcher of its own", () => {
+  const parts = readFileSync(new URL("../src/components/parts.tsx", import.meta.url), { encoding: "utf8" });
+  assert.match(parts, /advancedSearch\(drawn, \{ query \}\)/);
+  assert.doesNotMatch(parts, /fuzzyScore|indexOf\(q\)/);
 });

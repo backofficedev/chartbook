@@ -328,8 +328,12 @@ def check_paths(
     # A kept output where a `chartbook restore` was cut short, or is running now: the files there may not be all of
     # it, and it is not on disk, as `chartbook run` and `chartbook snapshot` count it
     if not skip_outputs or gathered:
-        from chartbook.hashing import cut_short
-        from chartbook.snapshot import cut_short_said
+        from chartbook import built
+        from chartbook.hashing import cut_short, find_files
+        from chartbook.snapshot import cut_short_said, files_gone, gone_said
+        from chartbook.store import PathTooLongError
+
+        noted: dict = {}  # what the last build of each pipeline's folder left
 
         listed = {(missing.pipeline_id, _FILE_TYPE_FIELDS[missing.file_type][0], missing.item_id)
                   for missing in missing_files if missing.file_type in _FILE_TYPE_FIELDS}
@@ -347,6 +351,24 @@ def check_paths(
                         (not_built if gathered else problems).append(Problem(
                             _manifest_file(manifest, pipeline_id, base_dir), f"{section}.{item_id}", "path",
                             (f"{NOT_BUILT_YET}: " if gathered else "") + cut_short_said(str(full_path), left),
+                        ))
+                        continue
+                    # And one that has lost some of the files the last build here left: the next build would make those again
+                    try:
+                        found = find_files(full_path)
+                    except (OSError, PathTooLongError):
+                        continue  # said by what reads the output
+                    if found is None or not found.files or found.single:
+                        continue
+                    if pipeline_dir not in noted:
+                        noted[pipeline_dir] = built.left(pipeline_dir) or {}
+                    gone = files_gone(full_path, found, noted[pipeline_dir], directory=pipeline_dir)
+                    if gone is not None and gone.files:
+                        (not_built if gathered else problems).append(Problem(
+                            _manifest_file(manifest, pipeline_id, base_dir), f"{section}.{item_id}", "path",
+                            (f"{NOT_BUILT_YET}: " if gathered else "")
+                            + f"{gone_said(declared, gone)}, which the last build here left; it is marked keep = true, and "
+                            f"`chartbook restore` puts them back where the store has them",
                         ))
 
     # A series' write-up. The build does not render these yet, so nothing
@@ -2982,7 +3004,7 @@ def check_claims(
             if link.error or link.ref is None:
                 continue
             ref = link.ref
-            if ref.kind not in ("claim", "table") or ref.part is None:
+            if not crosslinks.names_a_value(link):
                 if link.query:
                     given = ", ".join(f"?{key}" for key in link.query)
                     problems.append(
@@ -3059,7 +3081,7 @@ def check_claims(
                     Problem(source_file, table, field, f"line {link.line}: [{link.label}]({link.raw_href}): {said}")
                 )
                 continue
-            if link.label.strip() == link.raw_href:
+            if crosslinks.is_its_own_label(link):
                 continue  # <cb:claim/fit#k10>: the label is the address, and the 10 in it no value
             match = units_mod.check_prose_match(
                 cv.value,
@@ -3179,7 +3201,7 @@ def check_claims(
                 problems.append(Problem(said.file, "tex", f"line {said.line}", f"{said.written}: {said.message}"))
             for said in old_values:
                 # A warning here, since `chartbook run` checks before the build that writes the file again;
-                # `claims check-tex` and `audit --check`, which are of the paper as it is, fail on it
+                # `claims check-tex` and `audit`, which are of the paper as it is, fail on it
                 if tex_warnings:
                     warnings.warn(f"{display_path(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", UserWarning, stacklevel=2)
                 else:
@@ -3275,12 +3297,12 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
             r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
         }
         for entry in own:
-            if entry.asset not in declared:
+            if reviews_mod.is_of_no_asset(entry.asset, pipeline_id, declared):
                 problems.append(
                     Problem(
                         Path(entry.source_path) if Path(entry.source_path).is_absolute() else base / entry.source_path,
                         "review", entry.id,
-                        f"asset {entry.raw_asset!r} is not an asset {pipeline_id} declares, so this review counts for nothing.",
+                        reviews_mod.of_no_asset_said({"raw_asset": entry.raw_asset, "asset": entry.asset}, pipeline_id),
                     )
                 )
 

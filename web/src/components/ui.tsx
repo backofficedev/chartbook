@@ -65,10 +65,10 @@ export function Card({ className, children }: { className?: string; children: Re
   return <div className={cx("rounded-xl border border-line bg-surface shadow-card", className)}>{children}</div>;
 }
 
-export function SectionTitle({ children, aside, id }: { children: ReactNode; aside?: ReactNode; id?: string }) {
+export function SectionTitle({ children, aside, id, title }: { children: ReactNode; aside?: ReactNode; id?: string; title?: string }) {
   return (
     <div id={id} className="mb-3 flex items-baseline justify-between gap-4 scroll-mt-20">
-      <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{children}</h2>
+      <h2 title={title} className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{children}</h2>
       {aside && <div className="text-[13px] text-ink-3">{aside}</div>}
     </div>
   );

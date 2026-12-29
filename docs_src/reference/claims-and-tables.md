@@ -35,6 +35,7 @@ range = { min = 0, max = 25 }
 - `?as=bps` checks against a converted value when the stored value has a unit.
 - `?scale=100` checks a unitless value multiplied by that factor (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`). A value with a unit ChartBook converts takes `?as=`, never `?scale=`; one whose unit is a label takes `?scale=`.
 - Only digits are checked; a label with no digit (`[the peak](#peak)`) checks only that the key exists. Mixing digits and words (`[about 5 percent](#peak)`) is refused, except where the stored value is that very text: a stored `"AR(1)"` is cited as `[AR(1)](#model)`. A label is read as its reader sees it: `[**5%**](#peak)` is `5%`.
+- A number is checked to the decimals you wrote: `[4.3%](#peak)` passes for a stored `4.312`, and `[4.31%](#peak)` too. A zero keeps the sign of the value it rounds: a stored `-0.02` is `[-0.0%](#low)`, never `[0.0%](#low)`, which would hide that it is negative. The message of a number that does not match says the one to write, `expected -0.0 pct`. For a number rounded further, `[2,300](#jobs?tol=50)` for a stored `2344`, give the tolerance.
 - `chartbook run --check` lists the numbers that do not match. `chartbook docs build` builds the site all the same, and warns of how many there are.
 - A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
 
@@ -88,14 +89,17 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 
 | `--scope` | Vouches for | Goes stale when |
 |---|---|---|
-| `value` (default) | these exact numbers; of a model, its file and its scores | the data changes, or the definition changes (write-up included), or a model's scores do |
+| `value` (default) | these exact numbers; of a model, its file and its scores | the data changes, or the definition changes (write-up included), or a number is typed otherwise (`4.4%` for `4.37%`), or a model's scores change |
 | `definition` | the method: text, lineage, units, and checks | the definition changes; a data refresh leaves it current |
 
+- **What a definition is:** the body and the write-up (`docs`), `depends_on`, `units`, `bounds`, `verified_by`, the format of the data and a table's key columns; for a chart, a dataframe or another asset, what its entry declares and its write-up. Never the data, a path, or `publish`, `keep` and `lock`.
+- **A checked number is not in it.** In the body and the write-up, the text of a link to one value, `[4.26%](#ten_year)` or `[4.26%](cb:claim/curve#ten_year)` or `[0.42](cb:table/fit#ar1/rmse)`, is left out of the definition's hash (`spec_hash`) when it has a digit in it: a number, a date, a name such as `AR(1)`. `chartbook run --check` holds that text to the stored value, and you type it again at each refresh. The link's key stays in, and so does a link whose text is words, a link to a whole claim or to a chart, and every word outside the links. The store's `definition.json` and a pin hold the text as typed; `content_hash` covers it.
+
 - **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
-- **A review of a model is of its scores too.** `chartbook review add model/net` writes their hash (`scores_hash`), and the scores themselves (`scores`) where they are at most 50 and short. Score the model again, on newer test data say, and the review is out of date, though the model's file is the same: the audit, the model's page and `chartbook get-docs` say which score changed, `rmse was 0.214 and is 0.198`. A score added or taken away counts, and so does a metrics file that is not there. One written another way does not (`0.50` for `0.5`, another order). Nothing is rounded: `0.3` and `0.30000000000000004` are two scores, so write the file with the digits you mean to stand by, `round(rmse, 6)`. A review made before 0.9.0 has no record of the scores: it stays current while the model's file is the same, and the audit says `no record of its scores`.
-- **Which fields a review has:** any you like, and each is shown. ChartBook reads `verdict` (what a policy matches and what gives the line its mark), `reviewer`, `role` and `reviewed_at`. A name that is nearly one of these, `verdit`, is said by `chartbook run --check`, and so is `status = "approved"` in a review with no `verdict`.
+- **A review of a model is of its scores too.** `chartbook review add model/net` writes their hash (`scores_hash`), and the scores themselves (`scores`) where they are at most 50 and short. Score the model again, on newer test data say, and the review is out of date, though the model's file is the same: the audit, the model's page and `chartbook get-docs` say which score changed, `rmse was 0.214 and is 0.198`. A score added or taken away counts, and so does a metrics file that is not there. One written another way does not (`0.50` for `0.5`, another order). Nothing is rounded: `0.3` and `0.30000000000000004` are two scores, so write the file with the digits you mean to stand by, `round(rmse, 6)`. A review made before 0.9.0 has no record of the scores. Of a model that has scores it is out of date, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` print the line that records it again, as they do for a definition reviewed before 0.9.0: `chartbook review add model/net --verdict approved --set reviewer=maya`. Look at the scores before you type it: the new review is of the ones there now. A model with no scores keeps its reviews.
+- **Which fields a review has:** any you like, and each is shown. ChartBook reads `verdict` (what a policy matches and what gives the line its mark), `reviewer`, `role` and `reviewed_at`. A name that is nearly one of these, `verdit`, is said by `chartbook run --check` and by `chartbook review add`, and so is `status = "approved"` in a review written by hand with no `verdict`.
 - **Which review is a person's last word:** the one with the latest `reviewed_at`, whatever its time zone. One written by hand may leave its moment open, with no `reviewed_at`, a day alone, or a time with no zone. It is then after the reviews above it in its file and before those below, as far as their times allow. So a rejection added below an approval takes it back. Where that does not settle it, as between two files, the approval counts as the earlier: give both a time with a zone, `2026-12-01T10:00:00Z`.
-- **Policies (`[[policy.reviews]]` and `[policy.units]`):**
+- **Policies (`[[policy.reviews]]` and `[policy.units]`):** a review rule counts approvals. A rejection, a review with no verdict, or a verdict in a word of your own meets a rule only where the rule's `match` names that verdict.
 
 ```toml
 [[policy.reviews]]
@@ -110,9 +114,9 @@ require_units = true  # or ["claims", "tables"]
 ```
 
 - **Dependencies (`[policy.dependencies]`):**
-  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name ...`.
+  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name --verdict approved`.
   - `reviews = "adopt"`: adopt current reviews from the dependency's pinned commit or snapshot. A model's scores are compared with the ones that the pinned snapshot holds.
-  - Whole-dependency review: `chartbook review add acme/rates --set reviewer=desk ...` vouches for all of `acme/rates` at the pinned commit/snapshot.
+  - Whole-dependency review: `chartbook review add acme/rates --verdict approved --set reviewer=desk` vouches for all of `acme/rates` at the pinned commit/snapshot.
 
 - **Automated verifiers (`verified_by`):**
 

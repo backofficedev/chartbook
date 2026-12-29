@@ -103,7 +103,7 @@ chartbook snapshot
 ```
 
 - `chartbook run` exports `paper/chartbook-values.tex`, builds Table 1–3 and Figure 1–3, compiles the institutional Outlook PDF (`paper/main.pdf`, if `xelatex` is on `PATH`; without it the build says so and makes the rest), generates `paper/fact-check.xlsx`, and verifies every `\cbcheck` citation in `paper/main.tex`.
-- `chartbook audit` checks what every claim and table rests on, and lists each with who reviewed it: here every claim has a current `definition` review by a person.
+- `chartbook audit` checks what every claim and table rests on, and lists each with who reviewed it: here every claim has a current `definition` review by a person, marked `✓`, and the tables, which nobody reviewed, are marked `·`.
 
 ## 6. Open your catalog and query it as an agent
 

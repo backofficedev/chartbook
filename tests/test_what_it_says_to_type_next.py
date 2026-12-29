@@ -50,7 +50,7 @@ class TestFromAnotherFolder:
         assert self._named(computer, "link acme/lone {here}/lone") == ["chartbook add acme/lone"]
 
     def test_a_review_of_what_is_not_pinned(self, computer):
-        assert self._named(computer, "review add acme/lone:dataframe/few") == ["chartbook lock inputs"]
+        assert self._named(computer, "review add acme/lone:dataframe/few --verdict approved") == ["chartbook lock inputs"]
 
     def test_a_pipeline_that_is_not_declared(self, computer):
         manifest = computer.study / "chartbook.toml"
@@ -62,7 +62,7 @@ class TestFromAnotherFolder:
 class TestItIsTrue:
     def test_a_review_of_a_pipeline_says_the_commit_it_is_at(self, computer):
         pinned = re.search(r"acme/up at (\w{7})", _typed(computer, "lineage"))[1]
-        assert f"Added a review of all of acme/up, at {pinned}: " in _typed(computer, "review add acme/up")
+        assert f"Added a review of all of acme/up, at commit {pinned}: " in _typed(computer, "review add acme/up --verdict approved")
 
     def test_a_lockfile_that_is_gone_is_to_be_committed_when_it_is_made_again(self, computer):
         (computer.study / "chartbook.lock").unlink()
@@ -210,7 +210,7 @@ class TestAPinNoStoreHas:
         assert len(problems) == 3 and all("\n  chartbook store add NAME FOLDER\n" in one["hint"] for one in problems)
 
     def test_an_audit_says_it_once_and_not_under_every_claim(self, away):
-        said = _typed(away, "audit")
+        said = _typed(away, "audit", code=1)
         assert said.count(self.LACKS) == 1 and said.count("it rests on pins that do not hold: see below") > 1
         assert "\n  chartbook lock inputs --check\n" in said
 

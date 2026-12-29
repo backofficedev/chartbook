@@ -99,6 +99,7 @@ KEYS = {
     "date_col_drift": ("list", "Dataframes whose `date_col` is not the lockfile's"),
     "dead_links": ("list", "Links in the staged pages that lead nowhere"),
     "declared_path": ("text", "Where the manifest says its file is"),
+    "definition_review": ("text", "How the reviews of its definition stand: `current`, `out of date` or `none`"),
     "deleted": ("flag", "Whether the lockfile was deleted, as nothing is left to lock"),
     "dependencies": ("list", "Each pipeline this one depends on, by its key in `[dependencies]`"),
     "dependency": ("text", "The key in `[dependencies]`"),
@@ -140,6 +141,7 @@ KEYS = {
     "gc": ("object", "The answer of `chartbook store gc`, where `--gc` ran it"),
     "git": ("flag", "Whether it is a git repository with one commit"),
     "going": ("list", "The snapshots that go to the trash, or would"),
+    "hashed_before": ("text", "`0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null"),
     "help": ("text", "The help, as a person reads it"),
     "hint": ("text", "What to do about it, a command to type on a line of its own; null where the message says it"),
     "holds": ("list", "The pipelines with a snapshot in the store"),
@@ -251,6 +253,7 @@ KEYS = {
     "results": ("list", "The matches, the best first"),
     "review": ("text", "The review's ID"),
     "reviews_not_staged": ("ids", "What has reviews that are not in the folder"),
+    "reviews_out_of_date": ("list", "Assets no audited claim or table rests on that have a review out of date and none current"),
     "root": ("object", "The project, at the top of the lineage"),
     "routed": ("texts", "The pipelines whose next snapshots the catalog sends to the store"),
     "row_count": ("count", "How many rows the dataframe has; null where no snapshot says it"),
@@ -327,6 +330,7 @@ KEYS = {
     "value": ("any", "The value, in `unit`"),
     "value_count": ("count", "How many values the file has"),
     "value_refreshed_since_review": ("flag", "Whether its definition is reviewed and its value has changed since"),
+    "value_review": ("text", "How the reviews of its numbers stand: `current`, `out of date` or `none`"),
     "values": ("any", "The values, by their keys"),
     "verified_by": ("any", "The verifiers the manifest names"),
     "verifiers": ("list", "What each verifier said"),
@@ -420,7 +424,8 @@ OBJECTS = {
         "id kind spec_hash? content_hash? current_definition[review] current_value[review] stale_definition[review] stale_value[review]"
         " unbuilt[review] stale_pipeline[review] open_hole value_refreshed_since_review unprovenanced"
     ),
-    "review": "review? id? scope? target_hash? current source? adopted why? note? scores_hash? scores? fields",
+    "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? fields",
+    "review_state": "+reviews value_review definition_review",
     "shared_source": "id shared_by",
     "verifier": "tool target? status message? exit_code? stdout? stderr? note?",
     "license": "id expiration? expired message",
@@ -436,7 +441,10 @@ OBJECTS = {
 _VALUES = "+asset {} data_format? path? spec_hash? content_hash? depends_on tags verified_by? values? table?"
 _VALUE = "id value? unit? se? ci? p_value? n? bounds? range? note? source_value? source_unit?"
 _WROTE = "id path changed"
-_AUDIT = "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] outputs_check{outputs_check}?"
+_AUDIT = (
+    "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] outputs_check{outputs_check}?"
+    " reviews_out_of_date[reviews]"
+)
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
 
@@ -490,6 +498,7 @@ RESULTS = {
     "push": None,  # it was removed, and says so: always an error
     "restore": "restored[restored_asset] not_restored[about_asset] arriving",
     "review add": "id review scope target_hash scores_hash? path changed",
+    "review ls": "pipeline assets[review_state] problems[message]",
     "run": "script ran[step] skipped[skipped_step] inputs[pipeline_pins] outputs[output] snapshots[made_snapshot]",
     "run --check": "path passed problems[manifest_problem] not_built[manifest_problem]",
     "search": "query match_count results[match] by_kind by_pipeline",

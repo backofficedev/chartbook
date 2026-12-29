@@ -201,7 +201,7 @@ class TableBundleLocation(FileLocation):
         definition_path: ``definition.json`` in a pinned bundle; None locally.
         preview_path: A declared ``preview_path``, locally.
         entry: The manifest entry (locally) or the stored record.
-        spec_hash: The bundle's ``definition.json`` hash, when pinned.
+        spec_hash: The hash of the bundle's definition, its checked numbers left out, when pinned.
         key_cols: The CSV key columns, ``key_col`` given as a list of one.
     """
 
@@ -302,7 +302,7 @@ class ClaimLocation(Location):
         entry: Raw manifest entry (for local claims) or metadata dict.
         base_dir: Pipeline root directory (for local claims); None for store bundles.
         content_hash: Canonical bundle content hash when pinned from the store.
-        spec_hash: Canonical ``definition.json`` hash when known.
+        spec_hash: The hash of its definition, its checked numbers left out, when known.
         inside: Mapping of bundle relative paths to concrete files when pinned.
     """
 

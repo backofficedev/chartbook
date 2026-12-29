@@ -1020,9 +1020,13 @@ def _reviews_to_show(records: list, record: dict, manifest: dict) -> list:
     if whole.get("show_reviews") is False or not reviews.shown_on_sites(manifest):
         return []
     found = [r for r in records if r.get("kind") == "Review" and r.get("asset") == record.get("id") and isinstance(r.get("fields"), dict)]
-    found = [{**r, **reviews.judged(r, record)} for r in found]
-    reviews.replaced_by_later(found)
-    return reviews.newest_first(found)
+    judged = []
+    for review in found:
+        now = reviews.judged(review, record)
+        # Why it is out of date, in few words: the line that records it again is for its owner, at its files
+        why = None if now["current"] else now["why"] or reviews.why_in_short(review)
+        judged.append({**review, "current": now["current"], "status": now["status"], "why": why})
+    return reviews.newest_first(judged)
 
 
 def _review_said(review: dict, line) -> str:
@@ -1032,8 +1036,6 @@ def _review_said(review: dict, line) -> str:
     about = [line(review.get("scope")) or "value"]
     if not review["current"]:
         about.append("not built" if review["status"] == "unbuilt" else "out of date" + (f": {line(review['why'])}" if review["why"] else ""))
-    elif review["note"]:
-        about.append(line(review["note"]))
     said = ", ".join(text for text in (line(fields.get("verdict")) or "no verdict", line(fields.get("reviewed_at"))[:10]) if text)
     return f"- {who}: {said} ({'; '.join(about)})"
 

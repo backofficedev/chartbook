@@ -1925,7 +1925,7 @@ class ReactWriter(SphinxWriter):
         reviews_by_asset: dict[str, list[dict]] = {}
         from chartbook.hubs import kept_for_a_page
         from chartbook.identity import plain_line
-        from chartbook.reviews import PIPELINE_SCOPE, newest_first
+        from chartbook.reviews import PIPELINE_SCOPE, newest_first, why_in_short
 
         records = self.index.get("records", [])
         for r in [*(r for r in records if r.get("kind") != "Review"), *newest_first([r for r in records if r.get("kind") == "Review"])]:
@@ -1951,12 +1951,20 @@ class ReactWriter(SphinxWriter):
                         "current": bool(r.get("current", False)),
                         "status": r.get("status") if r.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else ("fresh" if r.get("current") else "stale"),
                         "source_path": str(r.get("source_path") or "")[:500],
-                        **{key: plain_line(r[key], 600) for key in ("why", "note") if r.get(key)},
+                        # Why it is out of date, without the line that records it again: a reader of the page types nothing
+                        **({"why": plain_line(why_in_short(r), 600)} if not r.get("current") and why_in_short(r) else {}),
                         "fields": sanitized_fields,
                     }
                 )
         from chartbook import crosslinks
 
+        # In a catalog, the pipelines that alone show no reviews (chartbook.reviews.hide_from_site), read from the
+        # index as it is: a record from the store keeps only what its page shows, and this is not among it
+        reviews_hidden = {
+            r.get("id")
+            for r in self.index.get("records", [])
+            if isinstance(r, dict) and r.get("kind") == "Pipeline" and r.get("show_reviews") is False
+        }
         for record in self.records.values():
             kind = record.get("kind")
             if kind not in ("Pipeline", "Dataframe", "Chart", "Table", "Model", "Notebook", "Note", "File", "Claim"):
@@ -1964,6 +1972,9 @@ class ReactWriter(SphinxWriter):
             view = self._view(record)
             if record["id"] in reviews_by_asset:
                 view["reviews"] = reviews_by_asset[record["id"]]
+            if kind == "Pipeline" and record["id"] in reviews_hidden:
+                # Its assets have no reviews here, which is not to say that they have none
+                view["show_reviews"] = False
             pipe_id = record["id"] if kind == "Pipeline" else record.get("pipeline", "")
             owner_claim = _local_name(record) if kind == "Claim" else None
             if kind == "Pipeline":
@@ -2081,6 +2092,7 @@ class ReactWriter(SphinxWriter):
 
         catalog = next((r for r in self.records.values() if r.get("kind") == "Catalog"), None)
         from chartbook.config import get_site_catalog_url, stored_version_build, untrusted_source
+        from chartbook.reviews import shown_on_sites
 
         catalog_url = None
         if self.theme == "pipeline" and not stored_version_build():
@@ -2103,6 +2115,8 @@ class ReactWriter(SphinxWriter):
             "brand": self._brand(html_dir),
             # Which of the shell's looks (web/src/index.css): the settings' [site] theme
             "look": self._look()["theme"],
+            # Whether the site shows reviews at all: where it does not, no page says "Not reviewed" of an asset
+            "reviews_shown": shown_on_sites(self.manifest or {}),
             "records": views,
         }
         produced.update(self._files_of(views, html_dir))

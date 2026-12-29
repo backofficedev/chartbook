@@ -70,8 +70,13 @@ builds.
 The writer reads the index and the files the index names, and nothing else: no manifest, no folder
 walk, no git. `[site] writer` in the settings chooses the React shell (the default), Sphinx or
 MkDocs, the same for every site one builds ({doc}`../reference/configuration`). The React site has no page
-files: its pages are drawn in the browser from what the writer took from the index. For Sphinx and
-MkDocs there is one page per record:
+files: its pages are drawn in the browser from what the writer took from the index. An asset's page
+is at `index.html#/p/{pipeline}/{kind}/{name}`, with the kind as a reference writes it (`chart`,
+`dataframe`, `table`, `claim`, `model`, `note`, `notebook`, `file`); the site's own links say `data`
+for a dataframe. The page lists what the asset names in `depends_on`, what names it ("Used by"), and
+the notes, write-ups and tables whose text links to it or checks a number against it ("Cited by").
+Under the title of a claim, table, model, chart or dataframe a badge says whether it was reviewed,
+unless `show_reviews = false`. For Sphinx and MkDocs there is one page per record:
 
 | Record | Page |
 |---|---|

@@ -2,15 +2,18 @@ import { fmtScore } from "../claimValues";
 import { counted } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
 import { useMemo } from "react";
-import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
+import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, records, reviewsShown, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
 import { Chip, Filters, FromPipeline, inView, SortHead, useListView } from "../components/listing";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
+import { LatestVerdict, ReviewBadge } from "../components/Reviews";
 import { Words } from "../components/Words";
 import { PipelineGrid } from "./Home";
 import { decodeReferences, folded } from "../search";
+import { reviewCoverage } from "../snapshotWords";
 import { sorted } from "../sorting";
 import { titleOf } from "../exhibit";
+import { own } from "../own";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 
 const inCatalog = site.mode === "catalog";
@@ -347,7 +350,11 @@ export function TablesPage() {
                 <Table2 className="size-4 text-ink-2" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
+                  <ReviewBadge r={t} row />
+                  <LatestVerdict reviews={t.reviews} brief />
+                </span>
                 <span className="block truncate text-[12.5px] text-ink-3">{t.description}</span>
                 <FromPipeline r={t} className="mt-1 max-w-full md:hidden" />
               </span>
@@ -398,6 +405,8 @@ export function ClaimsPage() {
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{titleOf(c)}</span>
                     <Badge tone="neutral">{meta}</Badge>
+                    <ReviewBadge r={c} row />
+                    <LatestVerdict reviews={c.reviews} brief />
                   </span>
                   {preview && (
                     <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">
@@ -456,6 +465,67 @@ function DiagnosticLine({ row }: { row: DiagnosticRow }) {
         </span>
       )}
     </li>
+  );
+}
+
+const REVIEWED: Record<string, string> = { Claim: "Claims", Table: "Tables", Model: "Models" };
+
+/**
+ * Which claims, tables and models were reviewed as the catalog shows them: a count of each kind, and those that
+ * have no review or only one of an earlier version. Nothing where the catalog shows no reviews, and a pipeline that
+ * shows none is not counted: the catalog does not know of its reviews.
+ */
+function ReviewsOfTheCatalog() {
+  const { counts, without } = reviewCoverage(records.filter(reviewsShown), Object.keys(REVIEWED));
+  const { shown, pager } = usePaged(without, 25);
+  if (site.reviews_shown === false || !counts.some((c) => c.total)) return null;
+  const leftOut = pipelines.filter((p) => p.show_reviews === false).length;
+  return (
+    <section className="mt-12" data-reviews-of-the-catalog="">
+      <SectionTitle>Reviews</SectionTitle>
+      <p className="mb-4 max-w-3xl text-[13.5px] text-ink-2">
+        How many claims, tables and models have a review of the version shown here, as each pipeline's snapshot records it. Listed are those with no review, or with one of an earlier version only.
+      </p>
+      <Card className="mb-4 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
+        {counts
+          .filter((c) => c.total)
+          .map((c) => (
+            <Stat key={c.kind} label={`${own(REVIEWED, c.kind)} with a current review`} value={`${c.current} of ${c.total}`} />
+          ))}
+      </Card>
+      {without.length ? (
+        <>
+          <Card className="overflow-hidden">
+            <ul className="divide-y divide-line">
+              {shown.map((r) => (
+                <li key={r.id} className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:gap-4">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="w-[86px] shrink-0">
+                      <Badge>{r.kind}</Badge>
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
+                      <RecLink r={r} className="hover:underline">
+                        {titleOf(r)}
+                      </RecLink>
+                    </span>
+                  </div>
+                  <FromPipeline r={r} className="shrink-0" />
+                  <ReviewBadge r={r} row />
+                </li>
+              ))}
+            </ul>
+          </Card>
+          {pager}
+        </>
+      ) : (
+        <Empty>Every claim, table and model has a current review.</Empty>
+      )}
+      {leftOut > 0 && (
+        <p className="mt-3 text-[12.5px] text-ink-3">
+          Not counted: {counted(leftOut, "pipeline")} whose reviews this catalog does not show.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -539,6 +609,7 @@ export function DiagnosticsPage() {
           A catalog's <code className="font-mono">catalog.toml</code> can require fields of its own choice, under <code className="font-mono">[policy.required]</code>.
         </p>
       </section>
+      <ReviewsOfTheCatalog />
     </>
   );
 }

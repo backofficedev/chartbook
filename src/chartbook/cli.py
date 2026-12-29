@@ -1819,7 +1819,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         # What it has, each kind by its name, and none that it has none of
         pipelines = [get_pipeline_manifest(manifest, pid) for pid in _working_pipeline_ids(manifest)]
         sections = {
-            "dataframes": "dataframe", "charts": "chart", "notebooks": "notebook", "models": "model", "files": "file",
+            "dataframes": "dataframe", "charts": "chart", "notebooks": "notebook", "notes": "note", "models": "model", "files": "file",
             "tables": "table", "claims": "claim", "dependencies": "dependency",
         }
         numbers = {what: sum(len(p.get(section) or {}) for p in pipelines) for section, what in sections.items()}
@@ -5563,7 +5563,8 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     return lines
 
 
-@main.command("lineage", short_help="Show where this pipeline's data comes from")
+# What follows the options is kept, so that `chartbook lineage claim/peak` is answered with the line that draws one asset's chain
+@main.command("lineage", short_help="Show where this pipeline's data comes from", context_settings={"allow_extra_args": True})
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline")
 @click.option("--check", is_flag=True, help="Exit 1 if there is any gap: for CI")
 @click.option(
@@ -5571,7 +5572,8 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     is_flag=True,
     help="Also hash every asset of every snapshot again, with its display file and preview, which reads all of their bytes",
 )
-def lineage_command(project_dir, check, rehash):
+@click.pass_context
+def lineage_command(ctx, project_dir, check, rehash):
     """Show where this pipeline's data comes from: every snapshot upstream, and any gap.
 
     Follows the pins up from this pipeline's lockfile: each snapshot it is
@@ -5590,6 +5592,13 @@ def lineage_command(project_dir, check, rehash):
     from chartbook import snapshot as snapshots
     from chartbook.store import StoreError
 
+    if ctx.args:
+        from chartbook.missing import _quoted
+
+        raise click.UsageError(
+            "`chartbook lineage` is of the whole pipeline: the snapshots it is pinned to, and theirs. For what one asset rests on:\n"
+            f"  chartbook audit {' '.join(_quoted(one) for one in ctx.args)}{_in_its_folder(project_dir) if project_dir else ''}"
+        )
     project_dir = resolve_project_dir(project_dir)
     _stop_without_a_manifest(project_dir, code=2)
     try:
@@ -6243,7 +6252,9 @@ def restore_command(names, project_dir):
     """Put this pipeline's own assets back on disk, from its snapshots in the store.
 
     With no NAMES, every asset chartbook.toml marks `keep = true` that is
-    not on disk: a costly output, after a clean or in a fresh clone. Name
+    not on disk: a costly output, after a clean or in a fresh clone. A
+    folder that has lost some of its files gets them back beside the
+    others, where those are the files of the version that comes back. Name
     assets to put those back, kept or not, as `chartbook path` names them,
     kind first: `dataframe/embeddings`, `model/forecaster`, `chart/curve`.
 
@@ -6313,6 +6324,8 @@ def restore_command(names, project_dir):
     for name, why in report.left:
         said = f"{name} was not put back: {_printable(why)}"
         _say.error(said) if asked and len(report.left) == 1 else click.echo(said, err=True)
+        for words, command in report.ways.get(name, ()):
+            _say.to_type(words, command, err=True)
     if any(why.startswith("on disk at ") for _, why in report.left):
         click.echo("To have the store's version in its place, move the file to another folder or delete it, and type this again.", err=True)
     if any(why == snapshots.NO_SNAPSHOT_HOLDS_IT for _, why in report.left) and snapshots.is_shallow(directory):
@@ -10285,7 +10298,6 @@ def _audit_command_body(
     auditor_names,
     auditor_opts,
     policy_path,
-    check_mode,
     allow_untracked,
     project_dir,
 ):
@@ -10373,8 +10385,18 @@ def _audit_command_body(
     else:
         click.echo(audit_mod.format_audit_report(report, _in_its_folder(base)))
 
-    if check_mode and not report.ok:
+    # What it prints as FAILED fails: a check, a pin, a locked output or a policy's rule. An asset nobody has
+    # reviewed fails nothing, unless a policy asks for its review
+    if not report.ok:
         raise SystemExit(1)
+
+
+def _audit_fails_by_itself(context, _option, typed):
+    """``--check``, which the audit took before 0.9.0, is refused with what to type: the audit exits 1 by itself now."""
+    if typed:
+        raise click.UsageError(
+            f"`{context.command_path}` exits 1 by itself where it fails, since 0.9.0: type it without --check.", context
+        )
 
 
 @claims_group.command("audit", short_help="Check where claims and tables come from, or what one feeds")
@@ -10407,7 +10429,7 @@ def _audit_command_body(
     help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
 )
 @click.option("--policy", "policy_path", type=_Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
-@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
+@click.option("--check", is_flag=True, hidden=True, expose_value=False, callback=_audit_fails_by_itself)
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline or catalog")
 def claims_audit(
@@ -10417,12 +10439,14 @@ def claims_audit(
     auditor_names,
     auditor_opts,
     policy_path,
-    check_mode,
     allow_untracked,
     project_dir,
 ):
-    """Check where claims and tables come from; or, with --impact, list what depends on one asset."""
-    _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
+    """Check where claims and tables come from; or, with --impact, list what depends on one asset.
+
+    Exits 1 where a check, a pin, a locked output or a rule of the policy fails.
+    """
+    _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, allow_untracked, project_dir)
 
 
 @main.command("audit", short_help="Check where claims and tables come from")
@@ -10455,7 +10479,7 @@ def claims_audit(
     help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
 )
 @click.option("--policy", "policy_path", type=_Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
-@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when an audit check fails or a [policy] rule finds an error")
+@click.option("--check", is_flag=True, hidden=True, expose_value=False, callback=_audit_fails_by_itself)
 @click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim and table data files (and included manifests) while drafting")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline or catalog")
 def audit_cmd(
@@ -10465,7 +10489,6 @@ def audit_cmd(
     auditor_names,
     auditor_opts,
     policy_path,
-    check_mode,
     allow_untracked,
     project_dir,
 ):
@@ -10473,8 +10496,12 @@ def audit_cmd(
 
     Checks reviews, licenses, verifiers, \\cbcheck citations and policies across
     what the asset rests on; --impact lists what rests on it instead.
+
+    Exits 1 where a check, a pin, a locked output or a rule of the policy
+    fails, which the first line of the report says. An asset that nobody
+    has reviewed fails nothing, unless a policy asks for its review.
     """
-    _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
+    _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, allow_untracked, project_dir)
 
 
 @main.group("review", short_help="Record reviews of assets")
@@ -10511,16 +10538,35 @@ def review_group():
     metavar="KEY=TOML_LITERAL",
     help="Add a free-form TOML-typed field, e.g. score=95 or tags=[\"ivv\"] (repeatable)",
 )
+@click.option(
+    "--verdict",
+    default=None,
+    metavar="WORD",
+    help="What the reviewer found: approved, rejected, or a word of your own. Every review has one",
+)
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
-def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
+def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, project_dir):
     """Append one hash-bound [[review]] entry for ASSET_REF.
 
     ASSET_REF names an asset, or one of the pipeline's dependencies: a review of the whole dependency at the
     commit chartbook.lock pins, which vouches for every asset of it.
+
+    A review says who it is by and what they found. --verdict is required. The reviewer is the name git has
+    for you (`git config user.name`), unless --set reviewer=NAME names another; typed at a terminal, a review
+    in git's name is also marked reviewer_type = "human".
+
+    \b
+    Examples:
+        chartbook review add claim/peak --verdict approved
+        chartbook review add table/fit --scope definition --verdict rejected --set note="wrong sample"
+        chartbook review add acme/rates --verdict approved --set reviewer=desk --set reviewer_type=ai
     """
+    from chartbook import config
     from chartbook import reviews as reviews_mod
     from chartbook import tomlfile
+    from chartbook.missing import _quoted
 
+    typed_folder, typed_file = project_dir, file_path
     base = _enclosing_project(project_dir)
     if file_path is not None and not Path(file_path).is_absolute():
         # Named from the current folder, as every other file a command is given
@@ -10541,6 +10587,41 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
         except Exception as err:  # noqa: BLE001
             raise click.UsageError(f"--set-toml {raw!r}: invalid TOML literal: {err}") from None
         extra[key] = parsed["v"]
+
+    def to_type(*more: str) -> str:
+        """The command as it was typed, with *more*: one line that can be pasted."""
+        words = ["chartbook", "review", "add", asset_ref]
+        words += ["--scope", scope] if scope else []
+        words += ["--file", str(typed_file)] if typed_file else []
+        words += [word for raw in set_strings for word in ("--set", raw)]
+        words += [word for raw in set_toml for word in ("--set-toml", raw)]
+        words += ["--project-dir", str(typed_folder)] if typed_folder else []
+        return "  " + " ".join(_quoted(word) for word in [*words, *more])
+
+    if verdict is not None:
+        if "verdict" in extra and extra["verdict"] != verdict:
+            raise click.UsageError(f"--verdict {verdict} and --set verdict={extra['verdict']} say two things: give one.")
+        extra["verdict"] = verdict
+    if not (isinstance(extra.get("verdict"), str) and extra["verdict"].strip()):
+        raise click.ClickException(
+            "A review says what its reviewer found, and this one has no verdict. Give one:\n"
+            + to_type("--verdict", "approved")
+            + "\n`--verdict rejected`, or a word of your own, says otherwise."
+        )
+    named = [("--verdict", extra["verdict"])] if verdict is not None else []
+    if not (isinstance(extra.get("reviewer"), str) and extra["reviewer"].strip()):
+        name = config.get_person_name(base)
+        if not name:
+            raise click.ClickException(
+                "A review says who it is by, and git has no name for you here (`git config user.name`). Name the reviewer:\n"
+                + to_type(*(word for pair in named for word in pair), "--set", "reviewer=NAME")
+            )
+        extra["reviewer"] = name
+        # In git's name and typed by hand: a person. A script or an agent that runs the command says what it is
+        if "reviewer_type" not in extra and _can_ask():
+            extra["reviewer_type"] = "human"
+    first = [key for key in ("reviewer", "reviewer_type", "role", "verdict") if key in extra]
+    extra = {**{key: extra[key] for key in first}, **{key: value for key, value in extra.items() if key not in first}}
 
     try:
         entry = reviews_mod.add_review(
@@ -10564,18 +10645,41 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
         )
     elif entry.scope == reviews_mod.PIPELINE_SCOPE:
         click.echo(
-            f"Added a review of all of {entry.asset}, at {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
+            f"Added a review of all of {entry.asset}, at commit {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
         of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else "numbers"
         click.echo(
-            f"Added a review of the {of} of {entry.asset}, at {_short_hash(entry.target_hash)}: {where}"
+            f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
         )
     if _answer:
         _answer.give(
             id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash, scores_hash=entry.scores_hash,
             path=base / entry.source_path, changed=not getattr(entry, "already", False),
         )
+
+
+@review_group.command("ls", short_help="List how the reviews of each asset stand")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
+def review_ls(project_dir):
+    """List each asset this pipeline declares with how its reviews stand.
+
+    First those with a review that is out of date (marked !), then those nobody
+    has reviewed (·), then those whose reviews hold (✓). It reads, and changes
+    nothing; `chartbook audit` also says how the reviews of what a claim rests
+    on stand, in other pipelines too.
+    """
+    from chartbook import audit as audit_mod
+
+    base = _enclosing_project(project_dir)
+    try:
+        root, assets, problems = audit_mod.reviews_of(base)
+    except (FileNotFoundError, ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+    if _answer:
+        _answer.reviews(root, assets, problems)
+        return
+    click.echo(audit_mod.format_reviews(root, assets, problems))
 
 
 @main.command("link", short_help="Read a dependency's working folder in place of its pin")
