@@ -9441,7 +9441,7 @@ def _output_manifest(project_dir: Path, manifest: Optional[dict] = None) -> tupl
                 f"{source} is a catalog. A catalog has no output dataframes to lock; "
                 f"run this in a pipeline directory."
             )
-        manifest = load_manifest(project_dir)
+        manifest = load_manifest(project_dir, raw)
     root = manifest.get("project", {}).get("id") or derive_pipeline_id(manifest.get("project", {}), project_dir)
     return root, manifest
 
@@ -9456,7 +9456,7 @@ def _effective_require_outputs(manifest: dict, require_outputs: Optional[bool], 
     if require_outputs is not None:
         return bool(require_outputs)
     policy = manifest.get("policy") or {}
-    if project_dir is not None and "policy" not in _read_manifest_file(project_dir) and not _is_a_clone(project_dir):
+    if project_dir is not None and not manifest.get("_policy_declared", "policy" in manifest) and not _is_a_clone(project_dir):
         from chartbook.check import read_policy
         from chartbook.config import get_default_catalog_path
 

@@ -1687,13 +1687,12 @@ def _resolve_active_policy(manifest: dict, project_dir: Path, policy_path=None):
     """
     from chartbook.check import read_policy
     from chartbook.config import get_default_catalog_path
-    from chartbook.manifest import _read_manifest_file
 
     if policy_path is not None:
         return read_policy(policy_path)[0], f"the policy in {policy_path}"
     if manifest["project"]["type"] == "catalog":
         return manifest.get("policy"), "the catalog policy"
-    if "policy" in _read_manifest_file(project_dir):
+    if manifest["_policy_declared"]:
         return manifest.get("policy"), "the pipeline's policy"
     machine_catalog = get_default_catalog_path()
     if machine_catalog is not None:
