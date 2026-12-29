@@ -72,7 +72,7 @@ Built backofficedev/us_rates_outlook.
   chartbook audit
 ```
 
-The run still exits 0: a run builds, and the audit judges. The counts are the audit's own, and `chartbook run --json` has them for each pipeline it built, as `reviews_out_of_date_count` and `review_rules_not_met_count`. A project that records no review and whose policy asks for none is told nothing, and so is one where every review holds. Where a review file cannot be read, after a merge left its marks in one say, the line is `The reviews could not be read. To see why:`.
+The run still exits 0: a run builds, and the audit judges. The counts are the audit's own, and `chartbook run --json` has them for each pipeline it built, as `reviews_out_of_date_count` and `review_rules_not_met_count`. A project that records no review and whose policy asks for none is told nothing, and so is one where every review holds. Where a review file cannot be read, after a merge left its marks in one say, the line names it: `The reviews could not be read: reviews/slope.toml: ...`.
 
 A review of a model's numbers is of its scores too. Score the model again and the review is out of date, though the model's file is the same, and the line says which score:
 

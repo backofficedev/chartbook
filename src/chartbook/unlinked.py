@@ -24,6 +24,7 @@ What is beside none is given only where every number is asked for.
 
 from __future__ import annotations
 
+import os
 import re
 import warnings
 from dataclasses import dataclass
@@ -125,6 +126,8 @@ class Report:
     unread: list = _listed(default_factory=list)
     #: How many citations have no value to set a number beside: before the first build, or of a key that is not there
     no_value: int = 0
+    #: Why, once for each file that could not be loaded, in the words of the check
+    why_no_value: list = _listed(default_factory=list)
     #: The ID of the project, where it is one: its own claims are named without it
     own: str = ""
 
@@ -318,8 +321,12 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
             report.numbers.append(Unlinked(file, table, field, *_placed(file, table, field, text, number), typed, cited, matches))
     report.numbers.sort(key=lambda one: (report.files.index(one.file), one.line or 0, one.position or 0))
     report.cited = sum(counted.values())
-    report.no_value = sum(
-        1 for one in problems
+    without = [
+        one for one in problems
         if one.cited is not None and one.stored_value is None and one.fault in ("load", "key") and (not wanted or one.file.resolve() in wanted)
-    )
+    ]
+    report.no_value = len(without)
+    report.why_no_value = list(dict.fromkeys(
+        re.sub(r"^.*?cannot (?:load|resolve) '[^']*': ", "", one.message, flags=re.S).replace(f"{base_dir}{os.sep}", "") for one in without if one.fault == "load"
+    ))
     return report

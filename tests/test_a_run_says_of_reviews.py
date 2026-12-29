@@ -157,8 +157,9 @@ def test_reviews_that_cannot_be_read_are_said_and_the_run_still_exits_0(tmp_path
     ran = _typed(base, "run")
     assert ran.exit_code == 0, ran.output
     lines = _lines(ran)
-    at = lines.index("The reviews could not be read. To see why:")
-    assert lines[at - 1] == "Built acme/paper." and lines[at + 1] == "  chartbook audit"
+    at = next(n for n, line in enumerate(lines) if line.startswith("The reviews could not be read: "))
+    assert one.name in lines[at] and "conflict marks" in lines[at], "the file and the cause, here: the audit would say no more"
+    assert lines[at - 1] == "Built acme/paper." and lines[at + 1:at + 3] == ["To check them again:", "  chartbook audit"]
     assert "review rule" not in ran.output, "no rule is said to be unmet for reviews that nobody could read"
     step = json.loads((out := _typed(base, "run", "--json").output)[out.index('{\n  "schema"'):])["result"]["ran"][0]
     assert step["reviews_out_of_date_count"] is None and step["review_rules_not_met_count"] is None and one.name in step["reviews_problem"]
@@ -175,4 +176,4 @@ def test_an_audit_that_cannot_be_made_is_said_too(tmp_path, monkeypatch):
 
     monkeypatch.setattr(audit, "audit_assets", refuses)
     ran = _typed(base, "run")
-    assert ran.exit_code == 0 and "The reviews could not be checked. To see why:" in _lines(ran), ran.output
+    assert ran.exit_code == 0 and "The reviews could not be checked: the disk said no" in ran.output, ran.output

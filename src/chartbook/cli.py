@@ -5197,7 +5197,12 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         if manifest_file.is_file():
             require_chartbook(_read_manifest_file(project_dir), str(manifest_file))
             # An entry in an emptied file reads as "this project depends on that alone", and the other pins would go
-            lock._refuse_an_emptied_manifest(project_dir, lock.read_lock(project_dir))
+            try:
+                pins = lock.read_lock(project_dir)
+            except (lock.LockError, ValueError, OSError):
+                pins = None  # refused by the pin below, which also says that nothing was added
+            if pins is not None:
+                lock._refuse_an_emptied_manifest(project_dir, pins)
         repository = None
         if "://" in pipeline or pipeline.startswith("git@"):
             from chartbook.identity import id_from_address, remote_to_web_url
@@ -6527,7 +6532,8 @@ def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
 def _reviews_said(stand: _ReviewsStand) -> str:
     """The one line a run says of reviews after a build: ``2 reviews are out of date, and 1 review rule is not met. To see which:``; empty where all is well."""
     if stand.problem:
-        return f"The reviews could not be {'read' if stand.unreadable else 'checked'}. To see why:"
+        # The cause itself, with the file it names: `chartbook audit` would say no more
+        return f"The reviews could not be {'read' if stand.unreadable else 'checked'}: {' '.join(stand.problem.split())}\nTo check them again:"
     parts = [
         f"{_counted(stand.out_of_date, 'review is', 'reviews are')} out of date" if stand.out_of_date else "",
         f"{_counted(stand.rules_not_met, 'review rule is', 'review rules are')} not met" if stand.rules_not_met else "",
@@ -10557,7 +10563,8 @@ def claims_unlinked(paths, every, project_dir):
 
         _say.warning(
             f"{_counted(report.no_value, 'citation')} {'has' if report.no_value == 1 else 'have'} no stored value, so no number is set beside "
-            f"{'it' if report.no_value == 1 else 'them'}. To see why:\n  chartbook run --check{in_its_folder(base)}"
+            f"{'it' if report.no_value == 1 else 'them'}.\n" + "".join(f"  {why}\n" for why in _say.first(report.why_no_value, 3))
+            + f"To see each:\n  chartbook run --check{in_its_folder(base)}"
         )
     if _answer:
         _answer.unlinked(report)

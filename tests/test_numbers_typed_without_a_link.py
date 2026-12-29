@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 
+import re
+
 import pytest
 from click.testing import CliRunner
 
@@ -334,8 +336,8 @@ def test_before_the_values_are_there_it_says_that_nothing_could_be_set_beside_th
     (project / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
     (project / "new.md").write_text("At 1.23%, or [1.23%](cb:claim/later#x).\n", encoding="utf-8", newline="\n")
     said = _run("new.md")
-    assert said.exit_code == 0 and "1 citation has no stored value, so no number is set beside it. To see why:" in " ".join(said.output.split()), said.output
-    assert "\n  chartbook run --check\n" in said.output, said.output
+    assert said.exit_code == 0 and "1 citation has no stored value, so no number is set beside it.\n  Claim 'claim/later' declares data_path, but no file exists at later.toml.\n" in said.output, said.output
+    assert "To see each:\n  chartbook run --check\n" in said.output, said.output
     assert "2 citations have no stored value, so no number is set beside them." in _run().output  # the claim's own text has one
     (project / "later.toml").write_text('x = { value = 1.23, unit = "pct" }\n', encoding="utf-8", newline="\n")
     said = _run("new.md")
@@ -383,3 +385,28 @@ def test_a_number_in_an_html_link_is_a_citation_and_a_copy_of_it_is_beside_it(pr
     note = 'A slope of <a href="cb:claim/curve#slope">95.2 bps</a>.\n\nThat is 95.2 bps again.\n'
     (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
     assert _listed("notes/outlook.md") == ["notes/outlook.md:3: 95.2 bps: matches claim/curve#slope"]
+
+
+def test_a_value_that_cannot_be_loaded_is_said_with_its_file(project):
+    """"2 citations have no stored value" named no file: which one to put right was for another command to say."""
+    toml = project / "chartbook.toml"
+    toml.write_text(re.sub(r"(?ms)^\[claims\.curve\.data\].*?(?=^\[|\Z)", "", toml.read_text(encoding="utf-8")).replace(
+        "[claims.curve]\n", '[claims.curve]\ndata_path = "claims/curve.toml"\n'), encoding="utf-8", newline="\n")
+    (project / "claims").mkdir(exist_ok=True)
+    (project / "claims" / "curve.toml").write_text("slope = {", encoding="utf-8", newline="\n")
+    said = _run().output
+    assert "have no stored value" in said and said.count("claims/curve.toml is not valid TOML") == 1 and "\n  chartbook run --check" in said, said
+
+
+@pytest.mark.parametrize("content", ["null", "[]", None], ids=["null", "a list", "a folder"])
+def test_what_is_no_notebook_is_said(project, content):
+    """JSON that is no notebook was read as one with no text, and a folder in its place was passed over."""
+    toml = project / "chartbook.toml"
+    toml.write_text(toml.read_text(encoding="utf-8") + '\n[notebooks.work]\nname = "Work"\npath = "work.ipynb"\n', encoding="utf-8", newline="\n")
+    if content is None:
+        (project / "work.ipynb").mkdir()
+    else:
+        (project / "work.ipynb").write_text(content, encoding="utf-8", newline="\n")
+    assert "Warning: work.ipynb cannot be read, so its numbers are not listed." in _run().output
+    if content is not None:  # and the check fails it, as one that is cut short
+        assert "work.ipynb" in (checked := CliRunner().invoke(main, ["run", "--check"])).output and "no whole notebook" in checked.output, checked.output

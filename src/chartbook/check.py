@@ -3649,6 +3649,8 @@ def check_claims(
                             _check_prose_claim_values(
                                 nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
                             )
+                    elif reading is not None and os.path.lexists(nb_file):
+                        reading.unread.append(nb_file)  # a folder in its place, or a link that leads nowhere: check_paths says so
 
         # 4. \cbcheck verification in [project] tex_files and in .tex tables, in reading order
         if not tex:

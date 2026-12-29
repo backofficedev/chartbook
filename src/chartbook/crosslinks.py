@@ -1509,6 +1509,8 @@ def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None
         return []
     cells = data.get("cells") if isinstance(data, dict) else None
     if not isinstance(cells, list):
+        if unread is not None:
+            unread.append(notebook_path)  # JSON, and no notebook: null, or a list
         return []
     out: list[tuple[int, str]] = []
     for idx, cell in enumerate(cells, start=1):
