@@ -64,6 +64,18 @@ KIND_TABLES = {
     "claim": "claims",
 }
 
+#: An example ``path`` per table, used when telling someone what to add.
+PATH_EXAMPLES = {
+    "dataframes": "./_data/{name}.parquet",
+    "charts": "./_output/{name}.html",
+    "tables": "./_output/{name}.tex",
+    "notebooks": "./_output/{name}.ipynb",
+    "notes": "./docs_src/{name}.md",
+    "models": "./_models/{name}.joblib",
+    "files": "./_data/{name}/",
+    "claims": "./claims/data/{name}.toml",
+}
+
 # A part may be a path inside the asset, so it may contain "/"
 _PART_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+\Z")
 # A revision may be an algorithm-qualified hash, so it may contain ":"

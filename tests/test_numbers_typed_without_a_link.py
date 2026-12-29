@@ -17,7 +17,7 @@ import re
 import pytest
 from click.testing import CliRunner
 
-from chartbook import claims, crosslinks, unlinked
+from chartbook import claims, crosslinks, units, unlinked
 from chartbook.cli import main
 
 MANIFEST = """\
@@ -156,6 +156,29 @@ def test_a_number_written_as_a_citation_is_beside_that_one_and_not_beside_a_near
     (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
     assert _listed("notes/outlook.md")[-1:] == ["notes/outlook.md:3: 95.2 bps: differs from claim/curve#slope"]
     assert "Warning: 1 citation has no stored value, so no number is set beside it." in _run("notes/outlook.md").output
+
+
+def test_a_number_written_as_two_citations_names_both_and_first_the_one_it_differs_from(project):
+    """Growth of 2.1% and a forecast of 2.1%: after a refresh the title was set beside the forecast alone, which it still matched, or was nearer to."""
+    manifest = (project / "chartbook.toml").read_text(encoding="utf-8")
+    values = '{ value = 4.2631, unit = "pct" }\ngrowth = { value = -0.35, unit = "pct" }\nnext = { value = NEXT, unit = "pct" }'
+    paper = r"""\title{Growth of 2.1\%}
+Growth was \cbcheck{2.1\%}{claim/curve\#growth}, and by the forecast \cbcheck{2.1\%}{claim/curve\#next}.
+
+Then \cbcheck{2.1\%}{claim/curve\#growth} again.
+"""
+    (project / "paper.tex").write_text(paper, encoding="utf-8", newline="\n")
+    for forecast, how in (("2.14", "matches"), ("1.94", "differs from")):
+        text = manifest.replace('{ value = 4.2631, unit = "pct" }', values.replace("NEXT", forecast))
+        (project / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+        said = _run("paper.tex").output
+        assert (
+            f"paper.tex:1: 2.1\\%: differs from claim/curve#growth, now -0.35 pct (linked on line 2); {how} claim/curve#next, now {forecast} pct (linked on line 2)\n"
+        ) in said, said
+        assert "1 number typed without a link beside a cited value: 1 differs from it" in said
+        one, = json.loads(CliRunner().invoke(main, ["claims", "unlinked", "paper.tex", "--json"]).stdout)["result"]["unlinked"]
+        assert one["beside"]["ref"] == "acme/p:claim/curve#growth" and not one["beside"]["matches"]
+        assert [(other["ref"], other["matches"]) for other in one["also_beside"]] == [("acme/p:claim/curve#next", how == "matches")]
 
 
 def test_a_citation_with_stars_is_the_number_before_them_and_one_that_cannot_be_read_is_none(project):
@@ -364,6 +387,7 @@ def test_in_json_each_number_has_its_place_and_the_citation_it_is_beside(project
             "ref": "acme/p:claim/curve#slope", "cited": "95.2 basis points", "file": str(project / "paper.tex"), "line": 6,
             "stored_value": 95.19, "stored_unit": "bps", "matches": True,
         },
+        "also_beside": [],
     }
     # The place is where the number starts on its line, in a manifest too
     in_manifest = next(one for one in result["unlinked"] if one["file"] == str(project / "chartbook.toml"))
@@ -410,3 +434,23 @@ def test_what_is_no_notebook_is_said(project, content):
     assert "Warning: work.ipynb cannot be read, so its numbers are not listed." in _run().output
     if content is not None:  # and the check fails it, as one that is cut short
         assert "work.ipynb" in (checked := CliRunner().invoke(main, ["run", "--check"])).output and "no whole notebook" in checked.output, checked.output
+
+
+def test_the_citations_a_number_may_sit_beside_are_found_by_value():
+    """As holding it to each of them finds them, which took half a minute in a project of 800 claims."""
+    from pathlib import Path
+
+    written = [f"{sign}{size * near:.{places}f}{unit}" for sign in ("", "-") for size in (0, 1, 9.5, 95) for near in (0.94, 1, 1.05)
+               for places in (1, 2) for unit in ("", "%", " bps")]
+    pool = [
+        unlinked.Cited(Path("a.md"), 1, text, "r", stored * float(number.value), unit, query, number)
+        for text in written for number in [units.parse_prose_value(text)]
+        for stored, unit, query in ((1, number.unit and number.unit.canonical, None), (1 / 1.05, "bps", None), (7, None, {"scale": "100"}))
+    ]
+    near, pairs = unlinked._Near(pool), 0
+    for number in (one for text in written for one in unlinked.numbers_in(f"was {text} then")):
+        for in_table in (False, True):
+            beside = [at for at, cited in enumerate(pool) if unlinked._rank(number, in_table, cited)]
+            assert [at for at in near.to(number) if unlinked._rank(number, in_table, pool[at])] == beside, number
+            pairs += len(beside)
+    assert pairs > 500

@@ -69,6 +69,8 @@ def paper(tmp_path):
 def test_render_value():
     assert render_value(0.42) == "0.42" and render_value(1200) == "1200" and render_value(True) == "true"
     assert render_value("a_b & #1 50%") == r"a\_b \& \#1 50\%"
+    # The noise of binary arithmetic was printed in the paper; no real digit is dropped
+    assert render_value(3.104 * 100) == "310.4" and render_value(4.241302906876201) == "4.241302906876201" and render_value(-0.0) == "-0.0"
     assert render_value([1, 2]) is None and render_value(None) is None
 
 
@@ -269,3 +271,24 @@ def test_an_export_that_fails_leaves_none_of_the_folders_it_made(paper, tmp_path
     with pytest.raises(PermissionError):
         export_tex(paper, tmp_path / "there" / "new" / "newer" / "v.tex", relative_to=paper)
     assert list((tmp_path / "there").iterdir()) == []
+
+
+def test_an_export_that_has_the_noise_of_a_stored_number_is_not_old(tmp_path, monkeypatch):
+    """An export of ChartBook 0.8 has ``310.40000000000003``: the same value, and no reason to fail an audit."""
+    (tmp_path / "chartbook.toml").write_text(
+        '[project]\nid = "acme/p"\nname = "P"\ntex_files = ["paper.tex"]\n\n[claims.credit]\nname = "Credit"\nbody = "Spreads."\n\n'
+        '[claims.credit.data]\nhy = { value = 310.40000000000003, unit = "bps" }\n', encoding="utf-8",
+    )
+    (tmp_path / "paper.tex").write_text(
+        "\\documentclass{article}\n\\input{chartbook-values.tex}\n\\begin{document}\n\\cbval{claim/credit}{hy} bps\n\\end{document}\n", encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    made = CliRunner().invoke(main, ["export", "tex", "chartbook-values.tex"])
+    assert made.exit_code == 0, made.output
+    export = tmp_path / "chartbook-values.tex"
+    text = export.read_text(encoding="utf-8")
+    assert "{310.4}" in text
+    for written, code in (("{310.4}", 0), ("{310.40000000000003}", 0), ("{309.1}", 1)):
+        export.write_text(text.replace("{310.4}", written), encoding="utf-8")
+        result = CliRunner().invoke(main, ["audit"])
+        assert result.exit_code == code, result.output

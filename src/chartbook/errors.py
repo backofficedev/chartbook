@@ -680,6 +680,10 @@ class NoSinglePathError(ValueError):
         super().__init__(f"{ref!r} is {what} of {count} file{'s' if count != 1 else ''}, {where}. {how}")
 
 
+#: Where the Quickstart says how a folder that has scripts already gets its chartbook.toml
+OWN_FOLDER_URL = "https://backofficedev.github.io/chartbook/getting-started.html#own-folder"
+
+
 def no_manifest_said(directory) -> str:
     """Why a folder a command was pointed at holds no pipeline, and where one is, as far as can be told.
 
@@ -710,16 +714,32 @@ def no_manifest_said(directory) -> str:
             return f"{said} The folders in it that hold a pipeline: {shown}. Run the command in one of them."
     except OSError:
         pass
-    return f"{said} Go to your project's folder, or name it with --project-dir. To begin a project: `chartbook init`"
+    return (
+        f"{said} Go to your project's folder, or name it with --project-dir.\nTo begin with a folder that has your scripts "
+        f"already, write a chartbook.toml in it:\n  {OWN_FOLDER_URL}\nTo begin a new project from the template: `chartbook init`"
+    )
 
 
-#: For each kind of missing file, the manifest table and key that name it.
-_DECLARED = {
-    "dataframe": ("dataframes", "path"), "dataframe_docs": ("dataframes", "docs_path"),
-    "chart": ("charts", "path"), "chart_docs": ("charts", "docs_path"),
-    "notebook": ("notebooks", "path"), "note": ("notes", "path"),
-    "model": ("models", "path"), "model_metrics": ("models", "metrics_path"), "model_docs": ("models", "docs_path"),
-    "file": ("files", "path"), "file_docs": ("files", "docs_path"),
+
+
+#: For each kind of missing file (``MissingFile.file_type``) of an asset, the manifest table and key that name it.
+DECLARED_FILES = {
+    "dataframe": ("dataframes", "path"),
+    "dataframe_docs": ("dataframes", "docs_path"),
+    "chart": ("charts", "path"),
+    "chart_preview": ("charts", "preview_path"),
+    "chart_docs": ("charts", "docs_path"),
+    "table": ("tables", "path"),
+    "table_data": ("tables", "data_path"),
+    "table_preview": ("tables", "preview_path"),
+    "table_docs": ("tables", "docs_path"),
+    "notebook": ("notebooks", "path"),
+    "note": ("notes", "path"),
+    "model": ("models", "path"),
+    "model_metrics": ("models", "metrics_path"),
+    "model_docs": ("models", "docs_path"),
+    "file": ("files", "path"),
+    "file_docs": ("files", "docs_path"),
 }
 
 
@@ -727,8 +747,6 @@ def _where_declared(mf) -> str:
     """Where chartbook.toml names a missing file: ``charts.c1.docs_path``, ``project.readme``."""
     if mf.file_type in ("readme", "logo", "favicon"):
         return f"project.{mf.file_type}"
-    if mf.file_type not in _DECLARED:
-        return f"{mf.file_type}.{mf.item_id}"
-    table, key = _DECLARED[mf.file_type]
+    table, key = DECLARED_FILES[mf.file_type]
     item = mf.item_id if all(c.isalnum() or c in "_-" for c in str(mf.item_id)) else f'"{mf.item_id}"'
     return f"{table}.{item}.{key}"

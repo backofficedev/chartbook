@@ -56,7 +56,7 @@ class MkDocsWriter(SphinxWriter):
     ESCAPE_PIPES_IN_CODE = False
     #: The pages the writer renders besides the records': the catalog's own, and the chart listing.
     CATALOG_PAGES = (
-        "index.md", "cb/charts.md", "cb/dataframes.md", "cb/models.md", "cb/files.md", "cb/pipelines.md",
+        "index.md", "cb/charts.md", "cb/dataframes.md", "cb/tables.md", "cb/claims.md", "cb/models.md", "cb/files.md", "cb/pipelines.md",
         "cb/diagnostics.md", "cb/versions.md",
     )
 
@@ -153,6 +153,8 @@ class MkDocsWriter(SphinxWriter):
         if page_path == "index.md":
             return environment.get_template("index.md").render(
                 manifest={"project": {"name": catalog.get("name", "")}},
+                table_file_list=self._pages("Table"),
+                claim_file_list=self._pages("Claim"),
                 model_file_list=self._pages("Model"),
                 files_file_list=self._pages("File"),
                 readme_text="",
@@ -165,6 +167,10 @@ class MkDocsWriter(SphinxWriter):
                 dataframe_pages=self._pages("Dataframe", from_root=False),
                 stored_dataframes=self.from_the_store_assets(("dataframe",), page_path, exclude_indexed=True),
             )
+        if page_path == "cb/tables.md":
+            return environment.get_template("tables.md").render(table_pages=self._pages("Table", from_root=False))
+        if page_path == "cb/claims.md":
+            return environment.get_template("claims.md").render(claim_pages=self._pages("Claim", from_root=False))
         if page_path == "cb/models.md":
             return environment.get_template("models.md").render(model_pages=self._pages("Model", from_root=False))
         if page_path == "cb/files.md":
@@ -323,9 +329,8 @@ class MkDocsWriter(SphinxWriter):
             nav.append({"Charts": [{"All charts": "cb/charts.md"}, *titled(self._pages("Chart", plain=True))]})
             nav.append({"Dataframes": [{"All dataframes": "cb/dataframes.md"}, *titled(self._pages("Dataframe", plain=True))]})
             for heading, kind in (("Tables", "Table"), ("Claims", "Claim")):
-                pages = titled(self._pages(kind, plain=True))
-                if pages:
-                    nav.append({heading: pages})
+                if any(r["kind"] == kind for r in self.records.values()):
+                    nav.append({heading: [{f"All {heading.lower()}": f"cb/{heading.lower()}.md"}, *titled(self._pages(kind, plain=True))]})
             if any(r["kind"] == "Model" for r in self.records.values()):
                 nav.append({"Models": [{"All models": "cb/models.md"}, *titled(self._pages("Model", plain=True))]})
             if any(r["kind"] == "File" for r in self.records.values()):
@@ -392,45 +397,13 @@ def _plain_titles(entries):
 
 
 def _first_heading(path: Path) -> Optional[str]:
-    """A Markdown page's first heading of the first level, as its title; None if it has none.
+    """A Markdown page's first heading of the first level, as its title; None if it has none, or cannot be read."""
+    from chartbook.utils import first_heading
 
-    A line in front matter or in a fence of code is not one: ``# a comment`` in
-    a block of Python at the top of a page is not its title.
-    """
     try:
-        lines = path.read_text(encoding="utf-8", errors="replace").removeprefix("\ufeff").splitlines()
+        return first_heading(path.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return None
-    fence = ""
-    if lines and lines[0].strip() == "---":
-        closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() in ("---", "...")), None)
-        if closing is not None:
-            lines = lines[closing + 1:]
-    for number, line in enumerate(lines):
-        stripped = line.strip()
-        if fence:
-            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
-                fence = ""  # closed by a fence as long or longer
-            continue
-        if stripped.startswith(("```", "~~~")):
-            fence = stripped[:len(stripped) - len(stripped.lstrip(stripped[0]))]
-            continue
-        heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*\Z", line)
-        if heading and heading.group(1).strip():
-            # attr_list's braces (`# Intro {#intro .lead}`) are the heading's attributes, not its title
-            # attr_list's own pattern for a heading's attributes: any trailing {…} that does not begin with a space
-            title = re.sub(r"[ ]+\{\:?[ ]*[^\}\n ][^\n]*?[ ]*\}[ ]*$", "", heading.group(1).strip())
-            return title or heading.group(1).strip()
-        # A setext heading: a line of text with a line of = under it
-        # (one line of text that starts a paragraph: after a blank line or at the top, not indented as code, no other block)
-        following = lines[number + 1] if number + 1 < len(lines) else ""
-        starts_paragraph = number == 0 or not lines[number - 1].strip()
-        if (
-            stripped and starts_paragraph and re.match(r"^ {0,3}=+[ \t]*\Z", following)
-            and re.match(r"^ {0,3}\S", line) and not re.match(r"^ {0,3}([-*+>#]|\d+[.)])", line)
-        ):
-            return stripped
-    return None
 
 
 def _link_text(value: object) -> str:

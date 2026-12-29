@@ -76,30 +76,19 @@ from chartbook.identity import (
     in_another_case,
     match_pipeline_ref,
 )
-from chartbook.refs import DEFAULT_KIND, KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.refs import DEFAULT_KIND, KIND_TABLES, KINDS, PATH_EXAMPLES, AssetRef, parse_asset_ref
 from chartbook.utils import and_also, because
 
 MANIFEST_NAME = "chartbook.toml"
 
 #: The kinds of asset a manifest can declare, and so the kinds that resolve.
-RESOLVABLE_KINDS = ("dataframe", "chart", "table", "notebook", "note", "model", "file", "claim")
+RESOLVABLE_KINDS = KINDS
 
 #: The manifest tables those kinds are declared in. Each table is its own
 #: namespace: ``[dataframes.gdp]`` and ``[charts.gdp]`` are two assets,
 #: ``dataframe/gdp`` and ``chart/gdp``.
 ASSET_TABLES = tuple(KIND_TABLES[kind] for kind in RESOLVABLE_KINDS)
 
-#: An example ``path`` per table, used when telling someone what to add.
-_EXAMPLE_PATHS = {
-    "dataframes": "./_data/{name}.parquet",
-    "charts": "./_output/{name}.html",
-    "tables": "./_output/{name}.tex",
-    "notebooks": "./_output/{name}.ipynb",
-    "notes": "./docs_src/{name}.md",
-    "models": "./_models/{name}.joblib",
-    "files": "./_data/{name}/",
-    "claims": "./claims/data/{name}.toml",
-}
 
 
 class UnsupportedReferenceError(ValueError):
@@ -701,9 +690,14 @@ def declared_kinds(name: str, pipeline: Optional[str], project_dir: Union[str, P
 
     A dependency's are those its pins in ``chartbook.lock`` record of that
     name, else those its folder's ``chartbook.toml`` declares (a ``path``
-    dependency). Empty where nothing says.
+    dependency). For a pipeline that is no dependency: this one's own where
+    the name is its ID, or the end of it, and else those its newest snapshot
+    in your stores has. Empty where nothing says.
     """
-    manifest_dir = find_manifest_dir(project_dir)
+    try:
+        manifest_dir = find_manifest_dir(project_dir)
+    except ManifestNotFoundError:
+        return [] if pipeline is None else _kinds_in_newest(name, pipeline)
     if pipeline is None:
         try:
             # With what [project] includes declares
@@ -716,7 +710,12 @@ def declared_kinds(name: str, pipeline: Optional[str], project_dir: Union[str, P
     from chartbook.manifest import validate_dependencies
 
     dependencies = validate_dependencies(_read_raw_manifest(manifest_dir / MANIFEST_NAME).get("dependencies") or {}, manifest_dir)
-    dependency = locate_pipeline(pipeline, dependencies=dependencies)
+    try:
+        dependency = locate_pipeline(pipeline, dependencies=dependencies)
+    except PipelineNotFoundError:
+        if _names_this_pipeline(AssetRef(kind=DEFAULT_KIND, name=name).in_pipeline(pipeline), manifest_dir) is not None:
+            return declared_kinds(name, None, manifest_dir)
+        return _kinds_in_newest(name, pipeline)
     locked = _read_lock(manifest_dir)
     kinds: list[str] = []
     for record in (locked.assets_of(dependency.id) if locked else {}).values():
@@ -746,6 +745,14 @@ def declared_kinds(name: str, pipeline: Optional[str], project_dir: Union[str, P
     if not kinds and dependency.kind == "path" and dependency.path is not None:
         declared = declared_assets(dependency.path)
         kinds = [kind for kind in RESOLVABLE_KINDS if name in declared.get(KIND_TABLES[kind], [])]
+    return [kind for kind in RESOLVABLE_KINDS if kind in kinds]
+
+
+def _kinds_in_newest(name: str, pipeline: str) -> list[str]:
+    """The kinds a name has in the newest snapshot of a pipeline that your stores hold; empty where none has it."""
+    newest = _newest_snapshot_of(AssetRef(kind=DEFAULT_KIND, name=name).in_pipeline(pipeline))[2]
+    named = [record.get("ref") for record in (newest.assets if newest else {}).values()]
+    kinds = {ref.get("kind") for ref in named if isinstance(ref, dict) and ref.get("name") == name}
     return [kind for kind in RESOLVABLE_KINDS if kind in kinds]
 
 
@@ -2125,7 +2132,7 @@ def _resolve_local(asset: AssetRef, manifest_dir: Path) -> Location:
             manifest_path,
             declared,
             kind=asset.kind,
-            example_path=_EXAMPLE_PATHS[table].format(name=name),
+            example_path=PATH_EXAMPLES[table].format(name=name),
             elsewhere=_of_a_dependency(asset, manifest_dir),
         )
 
@@ -2160,7 +2167,7 @@ def _resolve_local(asset: AssetRef, manifest_dir: Path) -> Location:
         )
     declared_path = entry.get("path")
     if not isinstance(declared_path, str) or not declared_path.strip():
-        example = _EXAMPLE_PATHS[table].format(name=name)
+        example = PATH_EXAMPLES[table].format(name=name)
         raise ValueError(
             f"[{table}.{name}] in {manifest_path} has no 'path'. Add one, "
             f'e.g. path = "{example}".'
@@ -2734,6 +2741,24 @@ def _names_this_pipeline(asset: AssetRef, manifest_dir: Path) -> Optional[str]:
     if not own or (wanted != own and ("/" in wanted or own.rsplit("/", 1)[-1] != wanted)):
         return None
     return own
+
+
+def names_this_pipeline(asset: AssetRef, start_dir: Union[str, Path]) -> bool:
+    """Whether a reference's pipeline is the one the folder is in, and no dependency of it: its assets are read by their own names."""
+    from chartbook.manifest import validate_dependencies
+
+    try:
+        manifest_dir = find_manifest_dir(start_dir)
+    except ManifestNotFoundError:
+        return False
+    if asset.pipeline is None or _names_this_pipeline(asset, manifest_dir) is None:
+        return False
+    dependencies = validate_dependencies(_read_raw_manifest(manifest_dir / MANIFEST_NAME).get("dependencies") or {}, manifest_dir)
+    try:
+        locate_pipeline(asset.pipeline_id, dependencies=dependencies)
+    except PipelineNotFoundError:
+        return True
+    return False
 
 
 def _this_pipeline_error(asset: AssetRef, manifest_dir: Path, own: str, unknown=()) -> ValueError:

@@ -463,6 +463,12 @@ class TestStaleness:
         jsonschema.validate(record, schema)
         with pytest.warns(UserWarning, match=r"^chartbook.toml: \[models.m\] depends_on: out of date: version [0-9a-f]{12} was trained on inputs that have since moved .*rates:treasury was sha256:.*chartbook run. retrains it"):
             check.check_model_staleness(load_manifest(forecast), forecast)
+        # A build leaves a kept model that is there: "`chartbook run` retrains it" was untrue of it
+        kept = load_manifest(forecast)
+        kept["models"]["m"]["keep"] = True
+        with pytest.warns(UserWarning, match=r"It is kept \(`keep = true`\)\. To retrain it, delete its file and run `chartbook run --remake`; if that") as said:
+            check.check_model_staleness(kept, forecast)
+        assert not any("`chartbook run` retrains it" in str(one.message) for one in said)
         # Past versions say which data made them
         (version,) = models.versions_in(forecast, "m")
         assert version.trained_on == taken.assets["model/m"]["trained_on"]

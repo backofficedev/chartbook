@@ -1435,6 +1435,8 @@ def asset_spec_dict(
     for key, value in sorted(entry.items(), key=lambda kv: str(kv[0])):
         if not isinstance(key, str) or key.startswith("_") or key in _SPEC_EXCLUDED_KEYS or value is None:
             continue
+        if key == "name" and entry.get("_name_is_its_heading"):
+            continue  # said once, in the text: no entry of chartbook.toml has it
         if key == "tags" and isinstance(value, (list, tuple)):
             # In Title Case, as every version has hashed them: the capitals of a tag are no part of how
             # an asset is made, so a review of it holds when they change
@@ -1498,6 +1500,17 @@ def hash_asset_spec(
     checked link is no part of it (:func:`definition_reviewed`).
     """
     return _spec_hash(kind, entry, base_dir, body_text=body_text, docs_text=docs_text, inputs=inputs)
+
+
+def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[dict]:
+    """The definition of an asset as a review of it covers it (:func:`definition_reviewed`): what its ``spec_hash`` is of; None if unreadable."""
+    kind = str(kind).lower()
+    try:
+        if kind == "table" and table_is_structured(entry):
+            return definition_reviewed(table_definition_dict(entry, base_dir))
+        return definition_reviewed(asset_spec_dict(kind, entry, base_dir), claim=kind == "claim")
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def spec_hash_as_typed(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[str]:

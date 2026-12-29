@@ -57,9 +57,11 @@ If a data refresh changes the numbers, a review of them (`--scope value`) is out
 $ chartbook audit
 Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 tables, 54 \cbcheck citations)
   …
-  ! claim/forecast_band             numbers match; definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since
+  ! claim/forecast_band             numbers match; definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since: forecast was 4.25 pct and is 4.31 pct
   …
 ```
+
+The line names what was what. `chartbook review add` writes into the review what its reviewer had before them: each number of a claim or a table, a dataframe's rows and last date, or the definition. A site says the same words beside the review. Of a review with none of that, written by hand or before 0.9.0, a catalog looks for the reviewed version among the snapshots in the store, and elsewhere the line says only that the numbers changed.
 
 The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, a review of an asset that is not there (a typo, or one renamed since, here or in a dependency), or a finding of a policy. That is what CI needs, with no option.
 A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review ({doc}`../reference/claims-and-tables`).
@@ -74,7 +76,7 @@ Built backofficedev/us_rates_outlook.
 
 The run still exits 0: a run builds, and the audit judges. The counts are the audit's own, and `chartbook run --json` has them for each pipeline it built, as `reviews_out_of_date_count` and `review_rules_not_met_count`. A project that records no review and whose policy asks for none is told nothing, and so is one where every review holds. Where a review file cannot be read, after a merge left its marks in one say, the line names it: `The reviews could not be read: reviews/slope.toml: ...`.
 
-A review of a model's numbers is of its scores too. Score the model again and the review is out of date, though the model's file is the same, and the line says which score:
+A review of a claim, a table, a dataframe or a model is said to be of its numbers, and one of a chart, a note or a file, which has none of its own, of its file. A review of a model's numbers is of its scores too. Score the model again and the review is out of date, though the model's file is the same, and the line says which score:
 
 ```console
 $ chartbook audit model/forecaster
@@ -90,9 +92,11 @@ Audit of backofficedev/us_rates_outlook: OK (1 claim, 8 \cbcheck citations)
   ✓ claim/forecast_band   numbers match; definition reviewed by jeremy (approved)
 claim/forecast_band rests on:
   ├── backofficedev/us_treasury_curve:claim/curve_at_end at ea8fd73              ✓ definition reviewed by jeremy (approved)
-  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at ea8fd73   · not reviewed
-  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 39f205f       · not reviewed
+  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at ea8fd73   · not reviewed here
+  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 39f205f       · not reviewed here
 ```
+
+A dependency's asset is `not reviewed here` where this project has no review of it: its owner may have one, which counts where the policy adopts it ({doc}`../reference/configuration`).
 
 Below the lines the audit says what there is to do, each thing once, the most urgent first. Every value written in the paper, a note or a page that is not the stored one is in one list, by its file and line, with what to write. The line of a claim or table says how many are its own; the rest cite another pipeline's.
 
@@ -107,6 +111,8 @@ Audit of backofficedev/us_rates_outlook: FAILED (10 claims, 3 tables, 54 \cbchec
   ✗ notes/yield_outlook.md:8: [5.46 bps](cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse): Value mismatch: prose wrote '5.46 bps', expected 5.47 bps.
 ```
 
+Numbers that agree with the text may still be old. Move the pins with `chartbook lock inputs --update` and do not build, and the claims have the numbers of the data before. The audit fails then, marks each such claim and table `made before the pins moved`, and prints `chartbook run`, which makes them again. It knows this from your last build on this computer, so a fresh clone, or a CI job that does not build, cannot tell.
+
 After the wrong numbers come the reviews, where there are two kinds to tell apart: those that are out of date because what they reviewed changed, which someone has to look at again, and those that only have to be recorded again after an upgrade, with the lines that do it, one under the other, to paste ({doc}`../upgrading-to-0.9.0`). A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins, and not under each claim.
 
 With a policy, a claim or table that a rule finds wanting is marked `✗`, and the findings are listed last. A finding about another pipeline's asset ends with the line that reviews it here. Findings that the reviews listed above meet once they are recorded again are counted, with the rule once. `chartbook run --check` says the same in its own form, a line for each problem, and one line for a rule that fails several assets alike.
@@ -116,7 +122,7 @@ To see only how the reviews stand, of every asset the pipeline declares, charts 
 ```console
 $ chartbook review ls
 Reviews of backofficedev/us_rates_outlook: 18 assets, 1 with a review out of date, 8 not reviewed
-  ! claim/forecast_band             definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since
+  ! claim/forecast_band             definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since: forecast was 4.25 pct and is 4.31 pct
   · chart/rmse_by_horizon           not reviewed
   …
   ✓ claim/curve_slope               definition reviewed by jeremy (approved)
@@ -182,6 +188,8 @@ What a pipeline changed since its snapshot is not known here, nor what its paper
 
 That second part is as old as each pipeline's newest snapshot, and says which one. A project that has changed since and made no snapshot is known as it was. A paper is in no snapshot, so the citations in another pipeline's paper are listed only by `chartbook audit --impact` in that pipeline's own project. Where there is no catalog, or it cannot be read, the answer is of this project alone and its last line says so. A pipeline whose newest snapshot has no index that can be read is named as not looked at, with the store it is in. With `--json`, each asset of another pipeline has the `snapshot` it is known from.
 
+A repository renamed on GitHub gives its pipeline another ID. What still reads it by the old one is listed too, and a line says so.
+
 The project's own assets are named as the audit names them, by `KIND/NAME`; another pipeline's have its ID in front.
 
 The owner of an upstream need not be in its project, or have it on this computer. Outside any project, name the asset with its pipeline, and the catalog answers alone:
@@ -213,7 +221,25 @@ backofficedev/us_rates_outlook (this folder)
 No gaps.
 ```
 
-This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap. Lineage is of the whole pipeline; for what one claim or table rests on, type `chartbook audit claim/NAME`.
+This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.
+
+One pipeline may be read at two versions, once by you and once by a pipeline between, which was built earlier. Each number is still what its own pin says, so nothing fails, and lineage says it:
+
+```console
+$ chartbook lineage
+acme/outlook (this folder)
+├── acme/rates at e540755, made 2026-12-29 18:24 UTC
+└── acme/spreads at f85abba, made 2026-12-29 18:23 UTC
+    └── acme/rates at d750766, made 2026-12-29 18:23 UTC
+No gaps: 3 snapshots upstream.
+acme/rates is read at 2 versions: d750766 by acme/spreads, and e540755 by this pipeline. What uses both may rest on data that differ.
+acme/spreads first needs a new snapshot, built on e540755 or later. Then, here:
+  chartbook lock inputs --update acme/spreads
+```
+
+`chartbook audit` says the same where a claim or a table is made from both, and names it. Two versions with the same data are not mentioned.
+
+Lineage is of the whole pipeline; for what one claim or table rests on, type `chartbook audit claim/NAME`.
 
 `chartbook lineage` looks upstream only, at whole pipelines. What rests on an asset, downstream, is `chartbook audit --impact`, above.
 

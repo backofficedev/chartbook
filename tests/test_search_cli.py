@@ -349,7 +349,7 @@ def test_a_claim_is_found_by_the_words_of_its_body_and_by_its_keys_close_to_a_na
     written = {"kind": "dataframe", "id": "p:dataframe/premium", "name": "A dataset", "docs_text": "The spread between the 10-year yield and shorter ones."}
 
     def rank(record, typed):
-        return _rank(record, _query_of(typed), _fields_of(record))
+        return _rank(record, _query_of(typed), _fields_of(record, {}))
 
     assert rank(claim, "10-year zero-coupon yield") == RANKS["claim_says"] and rank(claim, "Ten_Year") == RANKS["claim_says"]
     for typed in ("10-year yield", "ten year", "ten-year", "ten-year yield", "two year curve"):

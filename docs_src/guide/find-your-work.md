@@ -2,7 +2,7 @@
 
 > "My charts live in scripts nobody can find. Six months later I don't know which file made Figure 3, or what the columns mean."
 
-When every script writes to ad-hoc folders, you lose track of which script produced which chart and what the columns mean. A single `chartbook.toml` manifest fixes that: it declares what each output is, where it lives, and what it came from; every project renders identically on the site; and `chartbook run` fails immediately if a declared output was not created.
+When every script writes to ad-hoc folders, you lose track of which script produced which chart and what the columns mean. A single `chartbook.toml` manifest fixes that: it declares what each output is, where it lives, and what it came from; every project renders identically on the site; and `chartbook run` fails if a declared output was not created, or is a dataframe that cannot be read.
 
 ## Declare what your pipeline makes
 
@@ -136,12 +136,13 @@ A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embed
 
 ## Search from the terminal
 
-Once a pipeline has a snapshot, `chartbook search` finds its assets from any folder, by name, by what a claim says, by the words of a write-up, or by the name of a column:
+Once a pipeline has a snapshot, `chartbook search` finds its assets from any folder, by name, by what a claim says, by the words of a write-up, by the name of a column, by its source, or by who maintains it:
 
 ```bash
 chartbook search term premium
 chartbook search "10-year yield"
 chartbook search SVENY10 --type dataframe
+chartbook search DGS10
 chartbook search curve --tag "Yield Curve"
 ```
 
@@ -149,7 +150,7 @@ Several words are one search, with quotes around them or without. The results co
 
 1. Names first: a name that says what you typed, then a name that has each of its words. An asset whose entry gives no `name` goes by its key, as a site shows it.
 2. Then claims. A claim's body is what it says, so `10-year yield` brings up the claim whose body states the 10-year yield, before any description or write-up that mentions it. A claim is also found by the keys of its values: `ten-year`, `ten year` and `ten_year` all find the claim with the key `ten_year`.
-3. Then tags, descriptions, IDs, a dataset's columns, and the words of write-ups, a pipeline's pages and notebooks. A dataset's ID is found written with its kind or without, `acme/rates:dataframe/yields` or `acme/rates:yields`.
+3. Then tags, descriptions, IDs, the columns of a dataset and the columns and rows of a table, an asset's `sources`, `providers` and the series code at the end of a `provider_links` address (`DGS10`), the maintainer and contributors, and the words of write-ups, a pipeline's pages and notebooks. A dataset's ID is found written with its kind or without, `acme/rates:dataframe/yields` or `acme/rates:yields`.
 
 Several words are found in any order, each where it starts a word: `yield` finds `yields`, and `ten` does not find `often`. The words `a`, `an`, `and`, `at`, `in`, `of`, `the` and `to` are not looked for, unless they are all you typed. A digit and its word are two things: `ten-year` does not find `10-year`. In the browser, the words of your search are marked in each result where they start a word.
 

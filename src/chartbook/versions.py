@@ -803,7 +803,9 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
                 rendered = render(taken, store, show_reviews=show_reviews and record.get("show_reviews") is not False)  # not built yet, or cleared since: build it now
             target = html_dir / site_path(record["id"], name)
             newest = entry is record["snapshots"][0]
-            stamp = _copied_stamp(rendered, taken, newest, catalog_pages)
+            # A commit names the last snapshot made of it: an earlier one of the same commit cannot be asked for by it
+            remade = any(e.get("commit") == taken.commit and e.get("made_at", "") > taken.made_at for e in record["snapshots"] if isinstance(e, dict))
+            stamp = _copied_stamp(rendered, taken, newest, catalog_pages, remade=remade)
             if stamp is not None and _read_stamp(target) == stamp:
                 # Copied by an earlier build of this tree, from the same site and led back the same way: kept
                 wanted.setdefault(folder, set()).add(name)
@@ -812,7 +814,7 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             shutil.rmtree(target, ignore_errors=True)
             not_copied = _copy_site(rendered, target)
             if not not_copied and rendered.built:
-                _lead_back(target, html_dir, record["id"], taken, newest=newest, react=react)
+                _lead_back(target, html_dir, record["id"], taken, newest=newest, react=react, remade=remade)
             if not not_copied and stamp is not None:
                 _write_stamp(target, stamp)
             if not_copied:
@@ -834,7 +836,7 @@ COPIED_STAMP = ".cb-copied"
 _STAMP_FORM = "chartbook/version-copy/v1"
 
 
-def _copied_stamp(rendered: Rendered, taken, newest: bool, catalog_pages: str) -> str | None:
+def _copied_stamp(rendered: Rendered, taken, newest: bool, catalog_pages: str, remade: bool = False) -> str | None:
     """What a version's folder in a catalog's site holds, said in one text: the site it was copied from, as built, and how it was led back.
 
     None when there is nothing built to name: such a folder is copied each time.
@@ -848,7 +850,7 @@ def _copied_stamp(rendered: Rendered, taken, newest: bool, catalog_pages: str) -
     # The kept site by a hash of where it is: the stamp is copied into the site, which names no path of this machine
     where = hashlib.sha256(str(rendered.folder).encode("utf-8")).hexdigest()[:16]
     return "\n".join((_STAMP_FORM, where, str(built), str(bool(rendered.built)),
-                      taken.pipeline, taken.commit, taken.made_at, "newest" if newest else "earlier", catalog_pages, ""))
+                      taken.pipeline, taken.commit, taken.made_at, "newest" if newest else "earlier, and remade" if remade else "earlier", catalog_pages, ""))
 
 
 def _read_stamp(target: Path) -> str | None:
@@ -900,7 +902,7 @@ def _copy_site(rendered: Rendered, target: Path) -> str:
 _LED_BACK = "cb-version-of-a-catalog"
 
 
-def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: bool, react: bool = False) -> None:
+def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: bool, react: bool = False, remade: bool = False) -> None:
     """Give every page of a version's site, as copied into a catalog's, a line at its top that leads back to the catalog.
 
     A version's site is the pipeline's own, with its own contents and
@@ -912,9 +914,13 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
     version's site is, and what the catalog shows, are the catalog's to
     say. A page that cannot be read or written is left as it is.
 
-    In a React catalog (*react*) every page leads to the pipeline's page,
-    ``index.html#/p/<pipeline>``: the catalog's pages are routes of its
-    shell, at no path a version's page has.
+    In a React catalog (*react*) the line leads to the pipeline's page,
+    ``index.html#/p/<pipeline>``, and the shell makes it lead to the page of
+    the asset that is open (``Shell.tsx``): its pages are routes, not files.
+    An earlier snapshot's line stays in view there however far the page is
+    scrolled: a link to one number (``?part=``) scrolls to it, and the number
+    was then read as the newest. *remade* says that a later snapshot was made
+    of the same commit: the page then does not say that the commit reads this one.
     """
     made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
     what = "the newest snapshot" if newest else "an earlier snapshot"
@@ -947,7 +953,7 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
         # In a React site the sidebar is fixed at the left from the top, over the line, from the width the
         # shell shows it at (Tailwind's lg, 1024px): the line starts to its right there
         beside = (
-            f"@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px}}}}" if react else ""
+            f"@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px{'' if newest else ';position:sticky;top:0;z-index:20'}}}}}" if react else ""
         )
         dark_css = (
             f":root[data-theme='dark'] .{_LED_BACK}{{background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important}}"
@@ -963,11 +969,12 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
             if react
             else ""
         )
+        earlier = "" if newest else f' data-earlier="{html.escape(taken.commit[:7])}"' + (' data-remade=""' if remade else "")
         line = (
-            f'{style_tag}<div class="{_LED_BACK}"{"" if newest else f" data-earlier={chr(34)}{html.escape(taken.commit[:7])}{chr(34)}"} style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
+            f'{style_tag}<div class="{_LED_BACK}"{earlier} style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
             f'background:#f4f6f8;color:#1a1d21;font:14px/1.4 system-ui,sans-serif;">'
             f"This is {what} of <code>{html.escape(pipeline_id)}</code>: commit <code>{html.escape(taken.commit[:7])}</code>, "
-            f'made {html.escape(made)}. <a href="{up}{same}" style="color:#1f4f8f;">Back to {where}</a>'
+            f'made {html.escape(made)}. <a href="{up}{same}" data-back="" style="color:#1f4f8f;">Back to {where}</a>'
             f"{'' if newest else ', which shows its newest snapshot'}{catalog_home}.</div>"
         )
         try:

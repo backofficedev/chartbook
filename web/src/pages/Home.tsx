@@ -75,7 +75,7 @@ export function PipelineGrid() {
           [count("Model"), "model"],
           [count("Notebook"), "notebook"],
           [count("Note"), "note"],
-          [count("File"), "file set"],
+          [a.reduce((n, r) => n + (r.kind === "File" ? (r.file_count ?? 1) : 0), 0), "file"],
         ].filter(([n]) => n) as [number, string][];
         return (
           <RecLink key={p.id} r={p} className="group block h-full min-w-0">

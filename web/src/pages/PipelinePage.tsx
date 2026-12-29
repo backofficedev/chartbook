@@ -167,7 +167,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         {(p.os_compatibility ?? []).map((o: string) => (
           <Tag key={o}>{o}</Tag>
         ))}
-        <StandingLine states={checked.map((r) => r.review?.state)} lead={(n) => (n === 1 ? "Its one claim or table:" : `Of its ${n} claims and tables:`)} to={toStanding} />
+        <StandingLine states={checked.map((r) => r.review?.state)} lead={(n) => (n === 1 ? "Its one claim or table is" : `Of its ${n} claims and tables:`)} to={toStanding} />
       </PageHeader>
 
       <Tabs
@@ -213,7 +213,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                             ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
                             : c.values && Object.keys(c.values).length
                               ? counted(Object.keys(c.values).length, "value")
-                              : "prose";
+                              : "words only";
                           return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
                         })}
                       </Card>
@@ -260,7 +260,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
           {tab.startsWith("page:") && <SitePage key={tab} p={p} page={tab.slice(5)} />}
           {tab === "snapshots" && (
             <>
-              <Snapshots snaps={p.snapshots} frames={byKind.get("Dataframe")} />
+              <Snapshots snaps={p.snapshots} of={p} />
               {gone.length > 0 && (
                 <section className="mt-10">
                   <SectionTitle>No longer made</SectionTitle>

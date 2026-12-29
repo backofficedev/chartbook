@@ -127,7 +127,7 @@ from chartbook.manifest import (
     resolve_project_type,
     with_normal_paths,
 )
-from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.refs import KIND_TABLES, KINDS, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
     COMPANIONS, OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, StoreUnreachableError, declared_name, default_store,
@@ -307,8 +307,9 @@ class Snapshot:
         built_with: A note of the conditions it was made under: whether the
             build ran in the same command (``run``), how its lineage was
             checked (``lineage``: ``pins`` or ``deep``), and the versions of
-            ChartBook and Python and the platform. It explains a
-            difference; no hash covers it.
+            ChartBook and Python and the platform; and, of one made with
+            ``--as-is`` where a snapshot would have been refused, why
+            (``let_through``). It explains a difference; no hash covers it.
         inputs: What the pipeline itself was pinned to when the snapshot
             was made: the dependencies of its own lockfile, each with its
             commit and its ``pinned_hash``. Empty if it has no lockfile.
@@ -373,6 +374,19 @@ class Snapshot:
     def built_by_run(self) -> bool:
         """Whether ChartBook ran the build in the command that made this."""
         return bool(self.built_with.get("run"))
+
+    @property
+    def let_through(self) -> list[str]:
+        """Why this snapshot would have been refused, had it not been made with ``--as-is``: a sentence or two, as the refusal had them.
+
+        Empty where nothing was let through, and for a snapshot made before
+        that was recorded, which says nothing. Whoever can write to the
+        store wrote them, so each is one line of text, cut short.
+        """
+        from chartbook.identity import plain_line
+
+        said = self.built_with.get("let_through") if isinstance(self.built_with, dict) else None
+        return [line for one in (said[:4] if isinstance(said, list) else []) if (line := plain_line(one, 600))]
 
     def asset_hashes(self) -> set[str]:
         """The content hash of every asset it holds: what a lockfile pinning it names."""
@@ -526,6 +540,8 @@ class SnapshotReport:
             newest one. Made on a side branch, or of an older commit, it
             is what whoever depends on this pipeline is given, so a new
             snapshot of these files was made, to be the newest again.
+            For a snapshot of new files: the newest until now, where this
+            one does not come after it (:func:`_newest_of_elsewhere`).
         newer_why: Why that alone was no reason to make a new one, as
             :func:`_newer_than` says it; empty where it was.
         repositories: For a snapshot that was made: every repository
@@ -3310,6 +3326,29 @@ def _pinnable(store: Store, group: list[Snapshot], now: Optional[datetime] = Non
     return keep
 
 
+def not_pushed(folder: Union[str, Path], commit: str) -> bool:
+    """Whether a commit is on no branch of a remote, as the last push or fetch left them; False where there is no remote, or git cannot tell."""
+    try:
+        if _git(folder, "for-each-ref", "--count=1", "--contains", commit, "refs/remotes").strip():
+            return False
+        return bool(_git(folder, "remote").strip())
+    except SnapshotError:
+        return False
+
+
+def push_words(folder: Union[str, Path]) -> list:
+    """What follows ``git push`` for the branch checked out: nothing where it has a place to go, and where to for a branch never pushed, which git refuses without."""
+    try:
+        branch = _git(folder, "symbolic-ref", "--short", "HEAD").strip()
+        if _git(folder, "for-each-ref", "--format=%(upstream)", f"refs/heads/{branch}").strip():
+            return []
+        remotes = _git(folder, "remote").split()
+    except SnapshotError:  # on no branch: git says what there is to do
+        return []
+    to = "origin" if "origin" in remotes else remotes[0] if len(remotes) == 1 else None
+    return ["-u", to, branch] if to else []
+
+
 def _made_at(taken: Snapshot) -> datetime:
     return datetime.fromisoformat(taken.made_at.rstrip("Z")).replace(tzinfo=timezone.utc)
 
@@ -3937,7 +3976,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None,
 
     directory = Path(directory)
     store = store if store is not None else default_store()
-    checked = verify(directory, store)
+    checked = verify(directory, store, after_a_merge=False)  # what is only said of a merge is no gap
     locked = read_lock(directory / LOCK_FILE)
     gaps, said, stood_in = [], set(), {}
     if displays is not None:
@@ -4145,12 +4184,15 @@ def require_committed(
                 f"from there git does not tell which files have changes. Rename the folder on disk to git's spelling "
                 f"(on Windows and macOS by way of another name), and snapshot again."
             )
-        # A folder git ignores has nothing uncommitted to show, and its commit holds none of its code
-        raise SnapshotError(
-            f"{pipeline} cannot have a snapshot: its chartbook.toml is not committed, so commit {code.commit[:7]} holds "
-            f"none of its code. Where git ignores the pipeline's folder (`git check-ignore -v chartbook.toml` says by "
-            f"which line), take it out of .gitignore; then commit the folder, and snapshot again."
-        )
+        # A folder git ignores has nothing uncommitted to show, and its commit holds none of its code. A new
+        # chartbook.toml that git does not ignore is listed below with whatever else is not committed
+        listed = ignored_by_git(Path(directory) / "chartbook.toml") is False and uncommitted(directory, ignoring)
+        if not listed:
+            raise SnapshotError(
+                f"{pipeline} cannot have a snapshot: its chartbook.toml is not committed, so commit {code.commit[:7]} holds "
+                f"none of its code. Where git ignores the pipeline's folder (`git check-ignore -v chartbook.toml` says by "
+                f"which line), take it out of .gitignore; then commit the folder, and snapshot again."
+            )
     changes = uncommitted(directory, ignoring)
     if changes:
         rewritten = _results_the_build_wrote(directory, code, changes)
@@ -4409,17 +4451,28 @@ def _tags_at(directory: Path, commit: str) -> list:
     return sorted(_tag_names(listed.split()))
 
 
-def _built_with(run: bool, lineage: str = "pins") -> dict:
+def let_through_said(why: object) -> str:
+    """The one line that every page and command says of a snapshot that was let through (:attr:`Snapshot.let_through`); empty for any other."""
+    from chartbook.identity import plain_line
+
+    lines = [line for one in (why if isinstance(why, list) else []) if (line := plain_line(one, 600))]
+    return f"taken with --as-is: {' '.join(lines)}" if lines else ""
+
+
+def _built_with(run: bool, lineage: str = "pins", let_through: tuple = ()) -> dict:
     """The conditions a snapshot is being made under, as far as they are recorded.
 
     ``lineage`` says how its lineage was checked: ``pins`` (its own pins
     account for every dependency, which every snapshot now needs) or
     ``deep`` (every snapshot upstream was walked and checked too).
+    ``let_through`` is there only where a snapshot would have been refused
+    and ``--as-is`` was typed: why it would have been.
     """
     from chartbook import __version__
 
     return {
         "run": run,
+        **({"let_through": list(let_through)} if let_through else {}),
         "lineage": lineage,
         "chartbook": __version__,
         "python": platform.python_version(),
@@ -4777,6 +4830,7 @@ def make(
     store_names: Optional[list[str]] = None,
     ask: bool = True,
     complete: bool = False,
+    let_through: tuple = (),
 ) -> SnapshotReport:
     """Make a snapshot of a pipeline: what it has built, at the commit it is on.
 
@@ -4800,6 +4854,8 @@ def make(
     :param project_dir: The pipeline's folder.
     :param store: The store; this user's by default.
     :param made_at: The time to record, for a test; now by default.
+    :param let_through: Why this snapshot would have been refused, where its owner takes the folder as it is
+        (``--as-is``; :func:`chartbook.built.let_through`): its record says so.
     :param built_by_run: Whether the build was run by the command that is
         making this snapshot (``chartbook run --snapshot``).
     :param ignoring: File names that may be uncommitted; see
@@ -4895,7 +4951,7 @@ def make(
         _warn_if_derived_id_changed(directory, pipeline, code, stores)
         report = _make_in(
             directory, pipeline, code, targets[0], made_at, built_by_run, deep, stood_in, also=tuple(targets[1:]), complete=complete,
-            unchanged=unchanged,
+            unchanged=unchanged, let_through=let_through,
         )
         if len(targets) > 1:
             from chartbook.transfer import NotWholeThere, copy_snapshot
@@ -4925,7 +4981,7 @@ def make(
     store = store if store is not None else default_store()
     stood_in = _check_lineage(directory, pipeline, store, deep, displays := [])
     _warn_if_derived_id_changed(directory, pipeline, code, store)
-    report = _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged)
+    report = _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged, let_through=let_through)
     report.without_displays = displays
     return report
 
@@ -5089,7 +5145,7 @@ def _refuse_untrusted_queries(directory: Path, pipeline: str, raw: dict) -> None
 
 def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at: Optional[str],
              built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, also: tuple = (),
-             complete: bool = False, unchanged: Callable[[], None] = lambda: None) -> SnapshotReport:
+             complete: bool = False, unchanged: Callable[[], None] = lambda: None, let_through: tuple = ()) -> SnapshotReport:
     """Write the snapshot to one store, its lineage already checked (:func:`_check_lineage`); *also* are the other stores it is then sent to."""
     raw, _ = read_merged_manifest(directory)
     check_within(directory, pipeline)
@@ -5114,7 +5170,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
         try:
             report = _make(
                 directory, pipeline, code, raw, store, pending, made_at, built_by_run, deep, stood_in, staging=Path(staging), also=also,
-                complete=complete, unchanged=unchanged,
+                complete=complete, unchanged=unchanged, let_through=let_through,
             )
             report.stores = [str(store)]
             report.new_store = new_store
@@ -5281,9 +5337,14 @@ def _complete_and_reads_right(taken: Snapshot, store: Store) -> bool:
         return False
 
 
+def _said_built(snapshot: Snapshot) -> Snapshot:
+    """The same snapshot, said to hold what a run built, so with nothing let through: an earlier one of the same bytes, commit and pins says it."""
+    return dataclasses.replace(snapshot, built_with={**{key: said for key, said in snapshot.built_with.items() if key != "let_through"}, "run": True})
+
+
 def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store, pending, made_at: str,
           built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, staging: Optional[Path] = None,
-          also: tuple = (), complete: bool = False, unchanged: Callable[[], None] = lambda: None) -> SnapshotReport:
+          also: tuple = (), complete: bool = False, unchanged: Callable[[], None] = lambda: None, let_through: tuple = ()) -> SnapshotReport:
     """The rest of :func:`make`, once the snapshot is begun: what is put in it, and whether it is written.
 
     :param staging: A folder for what is staged for the snapshot, which the
@@ -5460,7 +5521,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         code.subdirectory,
         made_at,
         assets,
-        built_with=_built_with(built_by_run, "deep" if deep else "pins"),
+        built_with=_built_with(built_by_run, "deep" if deep else "pins", let_through),
         inputs=_inputs(directory, stood_in),
         labels=labels_of(raw),
         tags=_tags_at(directory, code.commit),
@@ -5514,7 +5575,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             not_whole = not_whole or holed
     if not_whole is not None and not_whole[0].built_by_run:
         # The bytes are still the ones a run built, from these same pins: the whole one says so too
-        snapshot = dataclasses.replace(snapshot, built_with=dict(snapshot.built_with, run=True))
+        snapshot = _said_built(snapshot)
     if same is not None:
         # The same bytes; made again only to say more than the one before:
         # its documents, that a run built them, or the commit's tags, since
@@ -5589,7 +5650,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         if same.built_by_run:
             # Made again for what the one before lacks: the bytes are still
             # the ones a run built, from these same pins
-            snapshot = dataclasses.replace(snapshot, built_with=dict(snapshot.built_with, run=True))
+            snapshot = _said_built(snapshot)
         # The dataframes whose rows this one records and that one said nothing of. A table whose rows
         # are not hashed is not of them: of it the command says why, and no rebuild meets a pin of it
         rows_first_count = sum(
@@ -5621,8 +5682,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         said = str(error).strip()
         index, index_skipped = None, said.splitlines()[0].rstrip(".") if said else type(error).__name__
         stored.pop("index", None)
-    if same is None and (theirs := _newest_not_here(code, snapshot, store)) is not None:
-        newer, newer_why = theirs, "unknown"  # this one takes the place of a colleague's, whose commit is not pulled here
+    if same is None:
+        newer, newer_why = _newest_of_elsewhere(code, snapshot, store)  # this one takes its place
     kept_documents, stored["documents"] = _put_documents(directory, documents, pending, staging)
     snapshot = dataclasses.replace(snapshot, index=index, documents=kept_documents, stored={k: v for k, v in stored.items() if v})
     # Complete, or an increment: decided now that every file of it is listed, from the hashes and sizes
@@ -5677,15 +5738,23 @@ def _is_before(top: Path, commit: str, other: str) -> bool:
     return True
 
 
-def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional[Snapshot]:
-    """The pipeline's newest snapshot as one is made, where it is of a commit this clone does not have: a colleague's, not pulled here. None where it is not, or cannot be told.
+def _newest_of_elsewhere(code: "Code", snapshot: Snapshot, store: Store) -> tuple[Optional[Snapshot], str]:
+    """The pipeline's newest snapshot as another is made, where that one does not come after it; and why, in the words of :func:`_newer_than`.
+
+    A snapshot of an old commit, built again for somebody's pin, or the
+    first one of a feature branch, is the newest as it is made, and
+    everybody who depends on the pipeline is given it by their next
+    update. ``unknown``: this clone does not have its commit, a
+    colleague's that is not pulled here. ``follows``: a later commit than
+    this one. ``main``: of the main branch, and this one is of another.
+    None where this one comes after it, or that cannot be told.
 
     Its record is the one read, of all there are: a store may be a synced folder.
     """
     from chartbook.store import INCREMENTS_DIR, OWN_DIR, PIPELINES_DIR, RECORD_FILE, SNAPSHOTS_DIR, FolderStore, _any_length, is_snapshot_folder, read_kept_record
 
     if not isinstance(store, FolderStore):
-        return None
+        return None, ""
     folders = []
     for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
         place = Path(store.root) / top / pipeline_folder(snapshot.pipeline)
@@ -5700,12 +5769,18 @@ def _newest_not_here(code: "Code", snapshot: Snapshot, store: Store) -> Optional
                 continue
             if identity_keys(taken) and identity_keys(snapshot) and not identity_keys(taken) & identity_keys(snapshot):
                 continue
+            if taken.commit == code.commit:
+                return None, ""
             try:
                 _git(code.top, "cat-file", "-e", taken.commit + "^{commit}")
             except SnapshotError:
-                return taken
-            return None
-    return None
+                return taken, "unknown"
+            if _is_before(code.top, code.commit, taken.commit):
+                return taken, "follows"
+            tips = _main_branch(code.top)
+            on_main = [any(_is_before(code.top, commit, tip) for tip in tips) for commit in (code.commit, taken.commit)]
+            return (taken, "main") if on_main == [False, True] else (None, "")
+    return None, ""
 
 
 def _newer_than(code: "Code", same: Snapshot, store: Store, now: str) -> tuple[Optional[Snapshot], str]:
@@ -6881,7 +6956,7 @@ def _put_documents(
             return None, None
         for file in staged.rglob("*"):
             if file.is_symlink():  # never written above; checked all the same
-                raise SnapshotError(f"A link appeared among the documents being stored: {file.relative_to(staged)}")
+                raise SnapshotError(f"A link appeared among the documents being stored: {file.relative_to(staged).as_posix()}")
         stored = pending.put(staged, place="", links=LINKS)
     return {"content_hash": stored.content_hash, "size_bytes": stored.size_bytes, "files": list(stored.files)}, stored.stored
 
@@ -8177,6 +8252,25 @@ def put_back_said(otherwise: list, directory: Union[str, Path]) -> tuple:
     return f"To have the {which} back, {how.format(listed)}, then:", f"chartbook restore{in_its_folder(directory)}"
 
 
+def _kept_otherwise_if_known(directory: Union[str, Path], store: Optional[Store]) -> list:
+    """:func:`kept_otherwise`; nothing where it cannot be told, which the snapshot itself, made next, says: a store that is away, a lockfile that cannot be read."""
+    from chartbook.lock import LockError
+
+    try:
+        return kept_otherwise(directory, store)
+    except (SnapshotError, LockError, StoreError, OSError, ValueError):  # a store that is away stops the snapshot itself, made next, in its own words
+        return []
+
+
+def _another_branchs_said(one) -> str:
+    return f"{one.name} is kept, and what is on disk is {one.said}"
+
+
+def another_branchs(directory: Union[str, Path], store: Optional[Store]) -> list[str]:
+    """What :func:`refuse_another_branchs` would refuse, a sentence each: what ``--as-is`` lets through."""
+    return [f"{_another_branchs_said(one)}." for one in _kept_otherwise_if_known(directory, store) if one.stops]
+
+
 def refuse_another_branchs(directory: Union[str, Path], store: Optional[Store], as_is: str = "chartbook snapshot --as-is") -> list:
     """Refuse a snapshot that would say this commit made a kept output that another branch's commit made (:func:`kept_otherwise`).
 
@@ -8187,16 +8281,11 @@ def refuse_another_branchs(directory: Union[str, Path], store: Optional[Store], 
     :param as_is: The command that takes what is on disk as it is.
     :returns: The models that are right and have the scores of another version beside them, to be said: they stop nothing.
     """
-    from chartbook.lock import LockError
-
-    try:
-        otherwise = kept_otherwise(directory, store)
-    except (SnapshotError, LockError, StoreError, OSError, ValueError):
-        return []  # the snapshot itself, made next, says what is wrong: a store that is away, a lockfile that cannot be read
+    otherwise = _kept_otherwise_if_known(directory, store)
     found = [one for one in otherwise if one.stops]
     if found:
         first, restore_ = put_back_said(found, directory)
-        said = "; ".join(f"{one.name} is kept, and what is on disk is {one.said}" for one in found)
+        said = "; ".join(_another_branchs_said(one) for one in found)
         raise SnapshotError(
             f"{said}, so no snapshot was made.\n" + _say.then(first, restore_, restore_.replace("chartbook restore", "chartbook run", 1))
             + "\n" + _say.then("If it is meant to be this branch's:", as_is)
@@ -8793,7 +8882,7 @@ def _refuse_a_pointer(files: Iterable[Path], directory: Path) -> None:
     """
     pointer = hashing.lfs_pointer(files)
     if pointer is not None:
-        shown = pointer.relative_to(directory) if pointer.is_relative_to(directory) else pointer
+        shown = pointer.relative_to(directory).as_posix() if pointer.is_relative_to(directory) else pointer
         raise SnapshotError(f"{shown} is a Git LFS pointer, and not the file itself: `git lfs pull` fetches it. No snapshot was made.")
 
 
@@ -9179,6 +9268,38 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
     return _with_tags_as_written(records, generator.get("version") if isinstance(generator, dict) else None, taken, store), ""
 
 
+def units_changed(before: Snapshot, after: Snapshot, store: Store) -> dict:
+    """The columns whose declared unit is another in a later snapshot, in a few words, by the dataframe's ID in its pipeline: ``the unit of 'hy' was pct and is bps``.
+
+    The rows do not say it: the same numbers under another unit are the
+    same file. Of a column both snapshots have, and declare; nothing
+    where either's index cannot be read.
+    """
+    from chartbook.identity import plain_line
+
+    if isinstance(before.index, dict) and isinstance(after.index, dict) and before.index.get("content_hash") == after.index.get("content_hash"):
+        return {}
+    units = []
+    for taken in (before, after):
+        found = {}
+        for record in stored_index(taken, store)[0]:
+            if isinstance(record, dict) and record.get("kind") == "Series" and all(isinstance(record.get(key), str) for key in ("dataframe", "column")):
+                found[record["dataframe"], record["column"]] = record.get("unit") if isinstance(record.get("unit"), str) else None
+        units.append(found)
+    was, now = units
+    changed: dict = {}
+    for (dataframe, column), unit in sorted(now.items()):
+        old = was.get((dataframe, column), unit)
+        if old != unit:
+            is_now = f"is {plain_line(unit, 40)}" if unit else "is not given"
+            changed.setdefault(dataframe, []).append(f"{plain_line(column, 60)!r} {'was ' + plain_line(old, 40) if old else 'had none'} and {is_now}")
+    return {
+        dataframe: f"the unit of {columns[0]}" if len(columns) == 1
+        else f"units changed: {'; '.join(columns[:5])}" + (f"; and {len(columns) - 5} more" if len(columns) > 5 else "")
+        for dataframe, columns in changed.items()
+    }
+
+
 #: The tags each manifest file of a snapshot gives its assets, and the files it includes, by the file's hash: the same
 #: file is in snapshot after snapshot, and a store may be a synced folder, where each file read is slow
 _MANIFEST_TAGS: dict[str, tuple] = {}
@@ -9417,9 +9538,7 @@ def stored_asset_text(taken: Snapshot, store: Store, content_hash: object, limit
 STORED_ASSETS_SHOWN = 100
 
 #: The records of an index that are a pipeline's assets, each with the kind its ID names
-_ASSET_KINDS = {
-    "Dataframe": "dataframe", "Chart": "chart", "Table": "table", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"
-}
+RECORD_KINDS = {kind.capitalize(): kind for kind in KINDS}
 
 
 def stored_assets(
@@ -9446,7 +9565,7 @@ def stored_assets(
     if not records and why:
         records = list(taken.assets.values())
     for record in records:
-        if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:
+        if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in RECORD_KINDS:
             continue  # a kind that is no text is no kind: one that cannot be looked up is not looked up
         if published_only and record.get("publish") is False:
             continue
@@ -9457,7 +9576,7 @@ def stored_assets(
             ref = parse_asset_ref(text)
         except ValueError:
             continue
-        if ref.pipeline_id != taken.pipeline or ref.registry or ref.kind != _ASSET_KINDS[record["kind"]] or ref.part or ref.rev:
+        if ref.pipeline_id != taken.pipeline or ref.registry or ref.kind != RECORD_KINDS[record["kind"]] or ref.part or ref.rev:
             continue
         listed.setdefault(str(ref), {
             "kind": record["kind"], "id": str(ref), "name": plain_line(record.get("name"), 200),

@@ -27,7 +27,7 @@ Without uv: `pipx install chartbook-cli`, or `pip install chartbook-cli` in the 
 
 Later, `uv tool upgrade chartbook-cli` brings a newer one. `chartbook` tells you when there is one, at most once a day, with the line that upgrades yours ({ref}`how it knows, and how to turn it off <update-notice>`).
 
-Then make a folder with its own environment:
+Then make a folder with its own environment. (To use a folder of your own instead, go to {ref}`own-folder`.)
 
 ::::{tab-set}
 :sync-group: shell
@@ -141,8 +141,8 @@ chartbook snapshot
 Snapshot made: my_pipeline at b99c7e7
   2 assets; 6 files, 110.5 KB
 There was no store at ~/.chartbook/store, so a new one was made there.
-In a pipeline that depends on it, move to it with:
-  chartbook lock inputs --update
+To see it in your catalog:
+  chartbook catalog open
 No catalog yet, to show it in.
 Create one over your store at ~/.chartbook/store? [Y/n]:
 ```
@@ -227,6 +227,52 @@ Seven commands handle almost everything you do day to day:
 :::{tip} Want a full project template?
 If you want a ready-made project with `uv`, `uv run doit`, example notebooks, and pre-wired data sources, run `chartbook init`.
 :::
+
+(own-folder)=
+## A folder you have already
+
+You need no template and no new layout. For a folder with two scripts, a parquet file, a chart and a notebook, activate the environment that the scripts run in, and write this `chartbook.toml` beside them:
+
+```toml
+[project]
+name = "Oil Prices"
+
+[scripts]
+build = "python clean.py && python plot.py"
+
+[dataframes.prices]
+path = "prices.parquet"
+date_col = "Date"
+
+[charts.oil]
+name = "Oil Prices"
+path = "oil chart.png"
+depends_on = ["dataframe/prices"]
+
+[notebooks.explore]
+path = "explore.ipynb"
+```
+
+- `build` is what you type today to make everything, on one line. The scripts stay as they are.
+- `path` is where each file is now, from this folder. A name with a space is fine.
+- `depends_on` says which data the chart is drawn from. The catalog shows it on both pages.
+- A notebook is shown as you saved it. The build does not run it.
+
+Add a `README.md` if there is none, and a `.gitignore` with `.venv/`, `docs/` and whatever the build makes that you do not keep in git. Then go on with step 4 above. Leave out what you do not want to show yet: one dataframe or one chart is enough to begin with.
+
+(on-github)=
+## When you put it on GitHub
+
+A pipeline's ID is the name that `data.load()` and the catalog know it by. Here it is `my_pipeline`, after the folder. Once git has an `origin` remote it is `you/my_pipeline`, after the repository, and your stores then hold two pipelines, one under each name.
+
+So add the remote before your first snapshot. Or, to keep the name it has, write it down in `chartbook.toml`:
+
+```toml
+[project]
+id = "my_pipeline"
+```
+
+`chartbook run` and `chartbook snapshot` say so when the ID has changed.
 
 ## Pick your use case
 

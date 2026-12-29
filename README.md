@@ -100,7 +100,7 @@ fig.savefig("_output/random_walks.png", dpi=150)
 plt.close(fig)
 ```
 
-Add a `README.md`, and a `.gitignore` that lists `_data/` and `_output/`. If the folder is not in git yet, type `git init` first. Then run it, commit, snapshot, and browse:
+Add a `README.md`, and a `.gitignore` that lists `.venv/`, `docs/`, `_data/` and `_output/`. If the folder is not in git yet, type `git init` first. Then run it, commit, snapshot, and browse:
 
 ```bash
 chartbook run
@@ -115,7 +115,7 @@ Any other pipeline—or any coding agent—can now load that dataset by name, pi
 ```python
 from chartbook import data
 
-walks = data.load("my_pipeline:walks")
+walks = data.load("my_pipeline:walks").collect()  # a polars DataFrame; add .to_pandas() for pandas
 ```
 
 ## One catalog for your team and your agents

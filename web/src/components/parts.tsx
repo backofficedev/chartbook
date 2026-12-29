@@ -4,11 +4,11 @@ import { yearTicks } from "../coverage";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ago, byId, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
+import { ago, byId, changedIn, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
 import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, lineageColumns } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
 import { advancedSearch } from "../search";
-import { changeWordsGrown, grownWords } from "../snapshotWords";
+import { assetChangeWords, changeWordsGrown, grownWords, notNamed } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
 
@@ -51,23 +51,22 @@ export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: b
 
 // ---- snapshots ------------------------------------------------------------------
 
-/** How many dataframes that grew are named under a pipeline's snapshot, before how many more did */
-const GREW = 4;
+/** How many of what a pipeline's snapshot changed are named under it, before the rest are folded; one alone is not folded */
+const NAMED = 4;
 
-/** Of a pipeline's dataframes, those that grew in each of its snapshots, by the snapshot's name. */
-function grewIn(frames: Rec[]): Map<string, { r: Rec; grown: string }[]> {
-  const found = new Map<string, { r: Rec; grown: string }[]>();
-  for (const r of frames)
-    (r.snapshots ?? []).forEach((s: Snapshot, i: number, all: Snapshot[]) => {
-      const grown = grownWords(s, all[i + 1], fmtDataDate);
-      if (grown) found.set(s.name, [...(found.get(s.name) ?? []), { r, grown }]);
-    });
-  return found;
+/** One asset that a pipeline's snapshot changed, to its page, and what of it changed. */
+function ChangedAsset({ x }: { x: { r: Rec; now: Snapshot; before?: Snapshot } }) {
+  return (
+    <li>
+      <RecLink r={x.r} className="text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink" />
+      <span className="tnum">: {assetChangeWords(x.now, x.before, fmtDataDate)}</span>
+    </li>
+  );
 }
 
-/** A pipeline's or an asset's snapshots, newest first. Under a pipeline's, *frames* are its dataframes: those that grew are named. */
-export function Snapshots({ snaps, frames }: { snaps?: Snapshot[]; frames?: Rec[] }) {
-  const grew = useMemo(() => grewIn(frames ?? []), [frames]);
+/** A pipeline's or an asset's snapshots, newest first. Under each of a pipeline's (*of*), what it changed is named. */
+export function Snapshots({ snaps, of }: { snaps?: Snapshot[]; of?: Rec }) {
+  const changed = useMemo(() => (of ? changedIn(of) : undefined), [of]);
   if (!snaps?.length)
     return (
       <p className="text-[13.5px] text-ink-3">
@@ -78,7 +77,9 @@ export function Snapshots({ snaps, frames }: { snaps?: Snapshot[]; frames?: Rec[
     <ol className="relative">
       {snaps.map((s, i) => {
         const grown = grownWords(s, snaps[i + 1], fmtDataDate);
-        const inIt = grew.get(s.name) ?? [];
+        const inIt = changed?.get(s.name) ?? [];
+        const more = notNamed(s, inIt.length);
+        const open = inIt.length > NAMED + 1 ? NAMED : inIt.length;
         return (
         <li key={s.name} className="relative flex gap-4 pb-5 last:pb-0">
           {i < snaps.length - 1 && <span className="absolute bottom-0 left-[9px] top-6 w-px bg-line" />}
@@ -100,14 +101,25 @@ export function Snapshots({ snaps, frames }: { snaps?: Snapshot[]; frames?: Rec[
               )}
             </div>
             <div className="mt-0.5 text-[13px] text-ink-2">{changeWordsGrown(s, i === snaps.length - 1, grown)}</div>
+            {s.let_through && <div className="mt-0.5 text-[13px] text-ink-2">{s.let_through}</div>}
             {inIt.length > 0 && (
               <ul className="mt-1 space-y-0.5 text-[13px] text-ink-3">
-                {inIt.slice(0, GREW).map(({ r, grown }) => (
-                  <li key={r.id}>
-                    <RecLink r={r} className="text-ink-2 hover:text-ink hover:underline" />: <span className="tnum">{grown}</span>
-                  </li>
+                {inIt.slice(0, open).map((x) => (
+                  <ChangedAsset key={x.r.id} x={x} />
                 ))}
-                {inIt.length > GREW && <li>and {counted(inIt.length - GREW, "more dataframe")}</li>}
+                {inIt.length > open && (
+                  <li>
+                    <details>
+                      <summary className="cursor-pointer hover:text-ink">and {inIt.length - open} more</summary>
+                      <ul className="mt-0.5 space-y-0.5">
+                        {inIt.slice(open).map((x) => (
+                          <ChangedAsset key={x.r.id} x={x} />
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                )}
+                {more && <li>{more}</li>}
               </ul>
             )}
             {(s.row_count != null || s.last) && (
@@ -480,7 +492,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   // a box has room for a name of two lines: cut after one, two boxes read "End-of-sample c…" alike
   const NODE_H = 62;
   const ROW_GAP = 14;
-  const PAD_X = 24;
+  // room for the "+12→" button at an outer box's side, which stands half outside it: it was cut in two
+  const PAD_X = 36;
   const numLayers = Math.max(1, layers.length);
   const { box: NODE_W, gap: COL_GAP } = lineageColumns(w, numLayers, PAD_X);
   const STEP = NODE_H + ROW_GAP;
@@ -827,7 +840,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 {n.hiddenUpIds.length > 0 && (
                   <button
                     type="button"
-                    title={`Show ${n.hiddenUpIds.length} more upstream assets feeding ${n.label}`}
+                    title={`Show ${counted(n.hiddenUpIds.length, "more asset")} that ${n.label} is made from`}
                     onClick={(e) => {
                       e.stopPropagation();
                       expand(n.hiddenUpIds);
@@ -930,7 +943,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 {n.hiddenDownIds.length > 0 && (
                   <button
                     type="button"
-                    title={`Show ${n.hiddenDownIds.length} more downstream assets derived from ${n.label}`}
+                    title={`Show ${counted(n.hiddenDownIds.length, "more asset")} made from ${n.label}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       expand(n.hiddenDownIds);

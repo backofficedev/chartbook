@@ -520,7 +520,7 @@ class TestWhatARunSays:
         check = Some(kind="dataframe", name="returns", status="MISMATCH", detail="the rows differ", drift_source=None)
         verified = Some(ok=False, require_outputs=False, checks=[check], orphans=[], unlocked=[], optional_unlocked=[], date_col_drift=[], skipped_sources=[])
         said = _answers.Answer()
-        said.ran(Some(script="build", ran=[step], to_snapshot=[step], skipped=[], output_locks=[], output_verify=[(step, verified)], snapshots=[]), [])
+        said.ran(Some(script="build", ran=[step], to_snapshot=[step], skipped=[], output_locks=[], output_verify=[(step, verified)], older={}, snapshots=[]), [])
         printed = "acme/x: build\nWarning: 1 output(s) differ from chartbook.lock.\n  What to do.\nacme/x: warning: could not lock outputs: no\n"
         document = _answers.document("run", result=said.result, ok=True, warnings=said.warnings(printed))
         assert wrong_with(document) == []
@@ -536,7 +536,7 @@ class TestWhatARunSays:
         entry = {"id": "rates", "via": "store", "location": {"kind": "store", "commit": "c" * 40}, "snapshot": "2026-01-02T12:00:00Z", "pinned_from": "acme/rates"}
         lock.write_lock(lock.Lock("acme/x", [entry]), tmp_path / "chartbook.lock")
         report = Some(
-            lockfile=tmp_path / "chartbook.lock", written=False, linked=(), snapshots={},
+            lockfile=tmp_path / "chartbook.lock", written=False, linked=(), snapshots={}, rows_said={}, files_said={},
             events=[Some(dependency="rates", asset="rates:returns", status="kept", old="sha256:1", new="sha256:1", detail="")],
         )
         (found,) = _answer_results.pins(report, None)["dependencies"]

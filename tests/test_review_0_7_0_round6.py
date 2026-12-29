@@ -312,9 +312,9 @@ def test_c11_the_write_hint_keeps_project_dir(work, store, monkeypatch):
     monkeypatch.chdir(work)
     result = _cli("path", "fitc", "--project-dir", "paper")
     assert result.exit_code == 1
-    assert "Write: chartbook path claim/fitc --project-dir paper" in result.output
+    assert "\n  chartbook path claim/fitc --project-dir paper" in result.output
     result = _cli("restore", "fitc", "--project-dir", "paper")
-    assert "Write: chartbook restore claim/fitc --project-dir paper" in result.output
+    assert "\n  chartbook restore claim/fitc --project-dir paper" in result.output
 
 
 def test_c13_files_written_are_named_from_here_and_quoted(work, store, monkeypatch):
@@ -458,7 +458,7 @@ def test_f1_a_commit_with_keys_from_before_070_is_snapshotted_without_its_index(
     assert len(lines) == len(set(lines)), result.output
 
 
-@pytest.mark.skipif(__import__("os").name == "nt", reason="the scripts here are POSIX shell")
+@pytest.mark.posix
 def test_f1_run_upstream_over_an_unmigrated_upstream_warns_and_goes_on(work, store):
     from chartbook import run, snapshot
     from chartbook.store import default_store
@@ -466,13 +466,13 @@ def test_f1_run_upstream_over_an_unmigrated_upstream_warns_and_goes_on(work, sto
 
     up = _pipeline(
         work / "up", {"build": LOG},
-        dataframes={"x": {"path": "./x.parquet", "docs": "d"}},
+        dataframes={"x": {"path": "./x.csv", "docs": "d"}},
         charts={"c": {"path": "./c.html", "docs": "c", "dataframe": "x"}},
     )
-    (up / "x.parquet").write_bytes(b"up")
+    (up / "x.csv").write_bytes(b"up")
     (up / "c.html").write_text("<p>c</p>\n", encoding="utf-8", newline="\n")
-    down = _pipeline(work / "down", {"build": LOG}, {"up": {"path": "../up"}}, dataframes={"x": {"path": "./x.parquet", "docs": "d"}})
-    (down / "x.parquet").write_bytes(b"down")
+    down = _pipeline(work / "down", {"build": LOG}, {"up": {"path": "../up"}}, dataframes={"x": {"path": "./x.csv", "docs": "d"}})
+    (down / "x.csv").write_bytes(b"down")
     _commit_all(work)
     said: list = []
     report = run.run(down, upstream=True, echo=said.append)
@@ -574,22 +574,22 @@ def test_f5_in_a_build_identical_bytes_are_written_again(work, store, monkeypatc
     target = folder / "claims" / "fitc.toml"
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
     # Outside a build: left as it is
-    assert built.building_now(target) is False
+    assert built.to_be_written(target) is False
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is False
     # While `chartbook run` runs a script
     monkeypatch.setenv(RUN_DIR_ENV_VAR, str(folder))
-    assert built.building_now(target) is True
+    assert built.to_be_written(target) is True
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
     monkeypatch.delenv(RUN_DIR_ENV_VAR)
     # While the note says a build began (a build tool run under it), and not once it has finished
     building = built.began(folder, "acme/paper")
     assert building is not None
-    assert built.building_now(target) is True
+    assert built.to_be_written(target) is True
     before = target.stat()
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
     assert (target.stat().st_ino, target.stat().st_mtime_ns) != (before.st_ino, before.st_mtime_ns)
     built.finished(building)
-    assert built.building_now(target) is False
+    assert built.to_be_written(target) is False
     assert claims._atomic_write_text(target, "r2 = 0.31\n") is False
 
 

@@ -12,6 +12,7 @@ installed (GitHub's Ubuntu runners have it), or with ``playwright install chromi
 
 import json
 import re
+import shutil
 import subprocess
 from urllib.parse import quote
 
@@ -959,6 +960,26 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         page.locator("main header [data-standing=out_of_date]").click()
         page.wait_for_function(in_view, arg=page.locator("main [data-kind-list] [data-review=out_of_date]").element_handle(), timeout=5_000)
         assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_a_number_of_a_pipeline_the_site_does_not_show_is_counted(desk, browser, tmp_path):
+    """On a paper's own site, a note that cites two numbers, one of them its dependency's, read "The one number it cites": the
+    other, whose reviews the site does not have, was not said to be left out."""
+    site = tmp_path / "site"
+    shutil.copytree(desk["outlook"], site)
+    text = (site / "site.js").read_text(encoding="utf-8")
+    # As the writer lists a link to a claim and to a dataset of a dependency, which this site has no record of
+    changed = text.replace('"links_out":["acme/outlook:claim/band#high"', '"links_out":["acme/rates:claim/level#ten_year","acme/rates:yields","acme/outlook:claim/band#high"', 1)
+    assert changed != text
+    (site / "site.js").write_text(changed, encoding="utf-8")
+    reader = _Reader(browser, 1280, "light")
+    try:
+        reader.open(site, "/p/acme--outlook/note/outlook")
+        said = reader.page.locator("main header [data-standing-line]").inner_text()
+        assert "Of the 8 numbers it cites from claims and tables:" in said and said.endswith("1 of a pipeline that records no reviews")
+        assert _standing_line(reader.page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
     finally:
         reader.context.close()
 

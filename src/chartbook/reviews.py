@@ -31,7 +31,7 @@ from typing import Any, Callable, Collection, Iterable, Mapping, Optional, Seque
 
 import tomlkit
 
-from chartbook import jsonfile, tomlfile
+from chartbook import jsonfile, reviewed, tomlfile
 from chartbook.hashing import escapes
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.replacing import rewrite_when_let
@@ -47,7 +47,7 @@ REVIEW_SCOPES = ("value", "definition")
 PIPELINE_SCOPE = "pipeline"
 
 #: Fields validated by ChartBook Core (cannot be overridden via ``--set`` in ``review add``).
-RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "spec_hash", "definition_hash", "scores_hash"})
+RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "spec_hash", "definition_hash", "scores_hash", *reviewed.KEPT_KEYS})
 
 #: The most scores a review of a model lists, and the longest list of them: of more it keeps the hash alone
 MOST_SCORES, LONGEST_SCORES = 50, 2000
@@ -80,7 +80,9 @@ class ReviewEntry:
     #: A model's scores when it was reviewed: their hash (:func:`scores_hash`), and the scores where they are few
     scores_hash: Optional[str] = None
     scores: Optional[dict] = None
-    #: Why a review that is not current is not, where that is worth saying (a whole dependency's, a model's scores)
+    #: What it was given for, as its file keeps it (:mod:`chartbook.reviewed`): the numbers, the rows, or the definition
+    kept: dict[str, dict] = field(default_factory=dict)
+    #: Why a review that is not current is not: what was what when it was given, where that is known
     why: Optional[str] = None
     #: The version (:data:`BEFORE_0_9`) before which it was recorded, where it is out of date only for how that
     #: version hashed what it reviewed, and nothing it reviewed has changed: *why* then says what to type
@@ -111,6 +113,7 @@ class ReviewEntry:
             record["scores_hash"] = self.scores_hash
         if self.scores is not None:
             record["scores"] = dict(self.scores)
+        record.update(self.kept)
         if self.why:
             record["why"] = self.why
         if self.hashed_before:
@@ -147,10 +150,13 @@ _OBJECTS = (
 )
 
 
-#: What a verdict may say with a ``no`` and still approve: that it asks for nothing. Read before the two below
+#: What a verdict may say with a ``no`` or an ``error`` and still approve: that it asks for nothing and found nothing,
+#: and the errors that are no mistakes (``within rounding error``, ``standard errors``). Read before the two below
 _ASKS_NOTHING = (
     r"(^| )(with no|without|no)( any| further| more| other)?"
-    r" (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?)(?= |$)"
+    r" (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?"
+    r"|discrepanc(y|ies)|differences?|mismatch(es)?|bugs?)(?= |$)"
+    r"|(^| )(within (the |a )?(rounding|margin of)|standard) errors?(?= |$)"
 )
 #: After a word of approval, a word that negates it, wherever it stands: in the verdict or in a comment behind a
 #: colon, a dash or a comma, or in brackets. A site reads a verdict by the same (web/src/snapshotWords.ts), and
@@ -605,7 +611,7 @@ def _scores_to_keep(metrics: Mapping[str, Any]) -> Optional[dict]:
 def _inline(scores: Mapping[str, Any]):
     table = tomlkit.inline_table()
     for name, value in scores.items():
-        table.append(name, value)
+        table.append(name, _inline(value) if isinstance(value, Mapping) else value)
     return table
 
 
@@ -618,18 +624,7 @@ def _scores_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str
         # A catalog has a whole number past what a page's reader holds as text
         return _score_said(a) == _score_said(b) or (str(a) == str(b) and not isinstance(a, bool) and not isinstance(b, bool))
 
-    def shown(value: Any) -> str:
-        return plain_line(cell_text(jsonfile.in_words(value)), 40)
-
-    def moved(name: str) -> str:
-        was, now_is = shown(then[name]), shown(now[name])
-        # Two long texts may differ past where they are cut, and "1" and 1 look alike
-        return f"{plain_line(name, 60)} was {was} and is {now_is}" if was != now_is else f"{plain_line(name, 60)} is another"
-
-    said = [
-        moved(name) if name in now else f"{plain_line(name, 60)} is gone" for name in then if name not in now or not same(then[name], now[name])
-    ]
-    return said + [f"{plain_line(name, 60)} is new ({shown(now[name])})" for name in now if name not in then]
+    return reviewed.changes(then, now, same, lambda value: plain_line(cell_text(jsonfile.in_words(value)), 40))
 
 
 def evaluate_review_freshness(
@@ -676,8 +671,12 @@ NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a mode
 HASHED_OTHERWISE = "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
 
 
-def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]]) -> dict[str, Any]:
+def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], definition: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
     """Whether *review*, a record of one, still holds for *target*, the record of what it is of: ``current``, ``status``, ``why`` and ``hashed_before``.
+
+    Of one that is out of date, ``why`` says what changed since, by
+    :func:`chartbook.reviewed.what_changed`, and ``named`` whether it names
+    what was what, or only that something is another.
 
     It holds as :func:`evaluate_review_freshness` says, and a value review
     of a model, besides, while the model's scores are the ones it was given
@@ -688,12 +687,18 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]]) -> di
     ``hashed_before`` says so (:data:`BEFORE_0_9`), as of a definition
     hashed before 0.9.0. Who reads a review file gives that one the line
     that records it again (:func:`scores_not_recorded`).
+
+    :param definition: The definition there is now, as a review of one
+        covers it, where who asks has it.
     """
-    scope, reviewed = review.get("scope") or "value", review.get("target_hash")
-    current, status = evaluate_review_freshness(scope, reviewed, target, review.get("spec_hash") or review.get("definition_hash"))
+    scope, of_hash = review.get("scope") or "value", review.get("target_hash")
+    current, status = evaluate_review_freshness(scope, of_hash, target, review.get("spec_hash") or review.get("definition_hash"))
 
     def says(status: str, why: Optional[str] = None, before: Optional[str] = None) -> dict[str, Any]:
-        return {"current": status == "fresh", "status": status, "why": why, "hashed_before": before}
+        named = why is not None
+        if why is None and status == "stale" and target is not None:
+            why, named = reviewed.what_changed(review, target, definition)
+        return {"current": status == "fresh", "status": status, "why": why, "hashed_before": before, "named": named}
 
     if scope != "value" or status not in ("fresh", "stale") or target is None or target.get("kind") != "Model":
         return says(status)
@@ -709,7 +714,7 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]]) -> di
     if not now:
         why = "its scores are not there now"
     else:
-        why = ("its scores changed since" if target.get("content_hash") == reviewed else "the model changed since, and its scores") + (f": {few}" if few else "")
+        why = ("its scores changed since" if target.get("content_hash") == of_hash else "the model changed since, and its scores") + (f": {few}" if few else "")
     return says("stale", why)
 
 
@@ -796,10 +801,24 @@ def why_out_of_date(
         return now["why"], None
     if now["hashed_before"]:
         return scores_not_recorded(raw_asset, owner, adopted, fields), now["hashed_before"]
-    if now["why"]:
-        return now["why"], None  # a model's scores changed: more than how it was hashed
+    if now["named"]:
+        return now["why"], None  # a number of it changed, or a score: more than how it was hashed
     why = hashed_before_0_9(scope, target_hash, seen, record, raw_asset, owner, adopted, typed, fields)
-    return why, BEFORE_0_9 if why else None
+    return why or now["why"], BEFORE_0_9 if why else None
+
+
+def judged_again(review: Mapping[str, Any], target: Mapping[str, Any]) -> dict[str, Any]:
+    """:func:`judged`, for the record of a review in an index: with the ``why`` and ``hashed_before`` it is to have now.
+
+    Who read the review's file may have said more than its record alone
+    can: which words of a definition changed, or what to type. That is
+    kept, unless what is read here names what changed.
+    """
+    now = judged(review, target)
+    said = review.get("why")
+    if now["status"] == "stale" and isinstance(said, str) and said and review.get("status") == "stale" and (review.get("hashed_before") or not now["named"]):
+        now = {**now, "why": said, "hashed_before": review.get("hashed_before")}
+    return now
 
 
 def _record_again(scope: str, raw_asset: str, owner: str, adopted: bool, fields: Optional[Mapping[str, Any]]) -> str:
@@ -1062,12 +1081,15 @@ class _ReviewReader:
         commits_from: Optional[Path] = None,
         adopted: bool = False,
         as_typed: Optional[Callable[[str], Optional[str]]] = None,
+        definition_of: Optional[Callable[[str], Optional[dict]]] = None,
     ) -> None:
         self.pipeline_id = pipeline_id
         self.dependencies = dependencies
         self.records_by_id = records_by_id
         #: The hash ChartBook before 0.9.0 gave an asset's definition, where its record does not hold it
         self._as_typed = as_typed
+        #: The definition an asset of this pipeline has now, as a review of one covers it
+        self._definition_of = definition_of
         self._commits = commits
         self._commits_from = commits_from
         self._snapshots: Optional[Mapping[str, str]] = None
@@ -1133,6 +1155,7 @@ class _ReviewReader:
             # Beside its hash, `scores` are the ones reviewed; with none, it is a field of the reviewer's own
             scores = item.get("scores") if scored and isinstance(item.get("scores"), Mapping) else None
             fields = normalize_review_fields({k: v for k, v in item.items() if k != "scores" or not scored}, where=where)
+            kept = {key: normalize_review_value(table, where=f"{where}.{key}") for key, table in reviewed.read(item).items()}
 
             # Duplicate-within-file disambiguation (seq = 0, 1, ...) so identical entries never collide
             fp_key = json.dumps(
@@ -1159,7 +1182,8 @@ class _ReviewReader:
             else:
                 target_record = self.records_by_id.get(asset_id) if self.records_by_id is not None else None
                 found_now = judged(
-                    {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores}, target_record,
+                    {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept}, target_record,
+                    self._definition_of(asset_id) if self._definition_of is not None and reviewed.DEFINITION in kept else None,
                 )
                 current, status = found_now["current"], found_now["status"]
                 if not current and status != "unbuilt" and "definition_hash" in item and "spec_hash" not in item:
@@ -1192,6 +1216,7 @@ class _ReviewReader:
                     spec_hash=definition_hash,
                     scores_hash=scored,
                     scores=None if scores is None else dict(scores),
+                    kept=kept,
                     why=why,
                     hashed_before=before,
                 )
@@ -1339,13 +1364,13 @@ def load_reviews(
     def as_typed(asset_id: str) -> Optional[str]:
         from chartbook import hashing
 
-        owner, _, local = asset_id.rpartition(":")
-        kind, _, name = local.partition("/")
-        section = manifest.get(KIND_TABLES.get(kind, ""))
-        entry = section.get(name) if owner == pipeline_id and isinstance(section, Mapping) else None
-        return hashing.spec_hash_as_typed(kind, dict(entry), base) if isinstance(entry, Mapping) else None
+        declared = _declared(manifest, pipeline_id, asset_id)
+        return hashing.spec_hash_as_typed(declared[0], declared[1], base) if declared is not None else None
 
-    reader = _ReviewReader(pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base, as_typed=as_typed)
+    reader = _ReviewReader(
+        pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base, as_typed=as_typed,
+        definition_of=lambda asset_id: _definition_now(manifest, pipeline_id, asset_id, base),
+    )
 
     entries: list[ReviewEntry] = []
     for review_file in discover_review_files(manifest, base, source=str(base / "chartbook.toml")):
@@ -1360,6 +1385,23 @@ def load_reviews(
                 for said in misspelled(item):
                     warnings.warn(f"{rel_posix}: review[{idx}]: {said}", UserWarning, stacklevel=2)
     return entries
+
+
+def _declared(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str) -> Optional[tuple[str, dict]]:
+    """The kind and the ``chartbook.toml`` entry of an asset this pipeline declares; None of any other."""
+    owner, _, local = asset_id.rpartition(":")
+    kind, _, name = local.partition("/")
+    section = manifest.get(KIND_TABLES.get(kind, ""))
+    entry = section.get(name) if owner == pipeline_id and isinstance(section, Mapping) else None
+    return (kind, dict(entry)) if isinstance(entry, Mapping) else None
+
+
+def _definition_now(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str, base: Path) -> Optional[dict]:
+    """The definition of an asset this pipeline declares, as a review of one covers it; None where it cannot be read."""
+    from chartbook import hashing
+
+    declared = _declared(manifest, pipeline_id, asset_id)
+    return hashing.definition_now(declared[0], declared[1], base) if declared is not None else None
 
 
 def adopted_reviews(
@@ -1447,8 +1489,8 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                     if review.asset.startswith(f"{own_id}:"):
                         asset = dep_id + review.asset[len(own_id):]
                         now = judged(review.to_record(), records_by_id.get(asset))
-                        why, before = review.why, None
-                        if now["status"] == "stale" and why is None:
+                        why, before = now["why"], None
+                        if now["status"] == "stale":
                             why, before = why_out_of_date(
                                 now, review.scope, review.target_hash, review.spec_hash, records_by_id.get(asset), review.raw_asset, dep_id, True,
                                 fields=review.fields,
@@ -1500,20 +1542,31 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
     # The snapshot names its assets by its own pipeline ID; here they go by the dependency's name
     upstream = taken.pipeline or dep_id
     found: list[ReviewEntry] = []
-    for record in snapshot.stored_index(taken, store)[0]:
+    recorded = snapshot.stored_index(taken, store)[0]
+    defined = {one.get("id"): one.get("spec_hash") or one.get("definition_hash") for one in recorded if isinstance(one, Mapping)}
+    for record in recorded:
         if not isinstance(record, Mapping) or record.get("kind") != "Review" or record.get("scope") not in REVIEW_SCOPES:
             continue
         asset, target_hash, scope = record.get("asset"), record.get("target_hash"), record.get("scope")
         if not (isinstance(asset, str) and isinstance(target_hash, str) and isinstance(record.get("id"), str)):
             continue
+        definition = defined.get(asset)
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
+        target = records_by_id.get(asset)
+        if target is not None and scope == "definition" and isinstance(definition, str) and not (target.get("spec_hash") or target.get("definition_hash")):
+            target = {**target, "spec_hash": definition}  # chartbook.lock has the definition's hash of claims and tables alone
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
         scored = record.get("scores_hash") if scope == "value" and isinstance(record.get("scores_hash"), str) else None
         scores = record.get("scores") if scored and isinstance(record.get("scores"), Mapping) else None
-        now = judged({"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores}, records_by_id.get(asset))
+        kept = reviewed.read(record)
+        now = judged(
+            {"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores, **kept}, target,
+        )
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
-        why, before = why_out_of_date(now, scope, target_hash, seen, records_by_id.get(asset), asset.rpartition(":")[2], dep_id, True, fields=fields)
+        # What the owner's own build said of it: hashed as before 0.9.0, of the words that are there
+        typed = target_hash if scope == "definition" and record.get("hashed_before") == BEFORE_0_9 else None
+        why, before = why_out_of_date(now, scope, target_hash, seen, target, asset.rpartition(":")[2], dep_id, True, typed, fields)
         found.append(
             ReviewEntry(
                 id=record["id"],
@@ -1530,6 +1583,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
                 spec_hash=seen if scope == "value" else None,
                 scores_hash=scored,
                 scores=None if scores is None else dict(scores),
+                kept=kept,
                 why=why,
                 hashed_before=before,
             )
@@ -1540,8 +1594,8 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
 def _resolve_target_hashes(
     project_dir: Path,
     asset_ref: str,
-) -> tuple[str, str, Optional[str], Optional[str], Mapping]:
-    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, content_hash, record)``."""
+) -> tuple[str, str, Optional[str], Optional[str], Mapping, Optional[dict]]:
+    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, content_hash, record, definition)``."""
     from chartbook import index, lock
     from chartbook.manifest import load_manifest
 
@@ -1557,7 +1611,7 @@ def _resolve_target_hashes(
     if rec is not None:
         spec_h = rec.get("spec_hash") or rec.get("definition_hash")
         content_h = rec.get("content_hash")
-        return pipeline_id, canon_id, spec_h, content_h, rec
+        return pipeline_id, canon_id, spec_h, content_h, rec, _definition_now(manifest, pipeline_id, canon_id, project_dir)
 
     # Cross-pipeline asset: inspect chartbook.lock
     locked = lock.read_lock(project_dir)
@@ -1565,7 +1619,7 @@ def _resolve_target_hashes(
         lrec = locked.assets[canon_id]
         spec_h = lrec.get("spec_hash") or lrec.get("definition_hash")
         content_h = lrec.get("content_hash")
-        return pipeline_id, canon_id, spec_h, content_h, lrec
+        return pipeline_id, canon_id, spec_h, content_h, lrec, None
 
     from chartbook.run import in_its_folder
 
@@ -1602,7 +1656,7 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_g
 
         with declared_in(base):  # a name with no kind is said with the kinds it is declared as
             parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
-        pipeline_id, canon_id, spec_h, content_h, record = _resolve_target_hashes(base, parsed_input.explicit_str())
+        pipeline_id, canon_id, spec_h, content_h, record, definition = _resolve_target_hashes(base, parsed_input.explicit_str())
         if scope == "definition":
             if not spec_h:
                 raise ValueError(f"Asset {canon_id!r} has no spec_hash available to pin a definition review.")
@@ -1631,6 +1685,8 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_g
                 head.append(("scores", scores))
             if scores_given:
                 raise ValueError("Reserved review key scores cannot be passed in extra fields; a review of a model records its scores there.")
+        # What the reviewer had before them, so that a later reader is told what is another, and not only that something is
+        head += reviewed.to_keep(record, scope, definition)
         default_name = parsed_input.name
     return head, default_name
 
@@ -1730,7 +1786,7 @@ def add_review(
 
         tbl = tomlkit.table()
         for k, v in [*head, *normalized_fields.items()]:
-            tbl.add(k, _inline(v) if k == "scores" and (k, v) in head else v)
+            tbl.add(k, _inline(v) if (k, v) in head and isinstance(v, Mapping) else v)
         if "review" in doc:
             aot = doc["review"]
             if not isinstance(aot, tomlkit.items.AoT):

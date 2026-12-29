@@ -18,7 +18,7 @@ from chartbook.run import RunError
 from chartbook.store import default_store
 from tests.test_run import LOG, _commit, _order, _pipeline, _with_data, work  # noqa: F401
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the scripts here are POSIX shell")
+posix = pytest.mark.posix
 
 
 def _snapshots_of(pipeline: str) -> list:
@@ -117,7 +117,7 @@ class TestUpstream:
         assert _order(work) == [] and _snapshots_of("up") == []
 
     def test_an_upstream_build_that_changes_committed_files_is_not_snapshotted(self, work):
-        up = _with_data(work / "up", {"build": "echo changed > x.parquet"})
+        up = _with_data(work / "up", {"build": "echo changed > x.csv"})
         down = _with_data(work / "down", {"build": LOG}, {"up": {"path": "../up"}})
         _commit(work)
         report = run.run(down, upstream=True, echo=lambda line: None)
@@ -212,8 +212,8 @@ class TestWhatTheReviewFound:
 
         x = _with_data(work / "x", {"build": LOG})
         repository = tmp_path / "g"
-        _pipeline(repository, None, {"x": {"path": str(x)}}, dataframes={"y": {"path": "./y.parquet", "docs": "d"}})
-        (repository / "y.parquet").write_bytes(b"y")
+        _pipeline(repository, None, {"x": {"path": str(x)}}, dataframes={"y": {"path": "./y.csv", "docs": "d"}})
+        (repository / "y.csv").write_bytes(b"y\n")
         for command in (["init", "--quiet", "-b", "main"], ["add", "-A"], ["commit", "--quiet", "-m", "g"]):
             subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.org", *command], cwd=repository, check=True)
         down = _with_data(work / "down", {"build": LOG}, {"g": {"git": str(repository)}})
@@ -241,8 +241,8 @@ class TestWhatTheReviewFound:
         from types import SimpleNamespace
 
         up, down = pair
-        taken = SimpleNamespace(assets={}, commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
-        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None, nowhere=None, in_part=None: [("x", "./x.parquet", taken)] if folder == up else [])
+        taken = SimpleNamespace(assets={"x": {"location": {"path": "./x.csv"}}}, commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
+        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None, nowhere=None, in_part=None: [("x", "./x.csv", taken)] if folder == up else [])
         with pytest.raises(RunError) as raised:
             run.run(down, upstream=True, echo=lambda line: None)
         assert f"chartbook restore --project-dir {up}" in str(raised.value)
@@ -255,8 +255,8 @@ class TestWhatTheReviewFound:
         up = _with_data(work / "my work" / "up", {"build": LOG})
         down = _with_data(work / "my work" / "down", {"build": LOG}, {"up": {"path": "../up"}})
         _commit(work)
-        taken = SimpleNamespace(assets={}, commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
-        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None, nowhere=None, in_part=None: [("x", "./x.parquet", taken)] if folder == up else [])
+        taken = SimpleNamespace(assets={"x": {"location": {"path": "./x.csv"}}}, commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
+        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None, nowhere=None, in_part=None: [("x", "./x.csv", taken)] if folder == up else [])
         with pytest.raises(RunError) as raised:
             run.run(down, upstream=True, echo=lambda line: None)
         assert f"chartbook restore --project-dir {shlex.quote(str(up))}" in str(raised.value) and shlex.quote(str(up)) != str(up)

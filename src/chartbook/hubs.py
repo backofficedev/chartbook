@@ -21,10 +21,10 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-from chartbook import snapshot
+from chartbook import reviewed, snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
-from chartbook.reviews import PIPELINE_SCOPE
+from chartbook.reviews import PIPELINE_SCOPE, why_in_short
 
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
@@ -105,18 +105,6 @@ def _facts(record: dict) -> dict:
     return facts
 
 
-_HUB_KINDS = {
-    "Dataframe": "dataframe",
-    "Chart": "chart",
-    "Table": "table",
-    "Model": "model",
-    "File": "file",
-    "Claim": "claim",
-    "Note": "note",
-    "Notebook": "notebook",
-}
-
-
 #: What a link to a value of a claim or table reads of its record (:func:`chartbook.writers.values.part_title`), and an embed draws
 _PINNED_FIELDS = ("values", "table", "body", "content_hash")
 
@@ -174,7 +162,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
         from chartbook import indexdiff
         for taken, listed in indexes:
             for record in listed:
-                if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record.get("kind") not in _HUB_KINDS:
+                if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record.get("kind") not in snapshot.RECORD_KINDS:
                     continue
                 try:
                     ref = parse_asset_ref(record.get("id", ""))
@@ -182,7 +170,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     continue
                 if ref.pipeline_id != pipeline["id"] or ref.rev or ref.part or ref.registry:
                     continue
-                expected = _HUB_KINDS[record["kind"]]
+                expected = snapshot.RECORD_KINDS[record["kind"]]
                 if ref.kind != expected:
                     continue
                 assets.setdefault(record["id"], []).append((taken, record, listed))
@@ -198,10 +186,13 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if listing is None or not _records_of(listed) or not _records_of(indexes[i + 1][1]):
                 continue  # an index that is not there, or cannot be read, is not one that changed nothing
             try:
-                found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)}, snapshots=True)
+                found_diff = indexdiff.diff(
+                    {"records": _with_training(indexes[i + 1][0], _records_of(indexes[i + 1][1]))}, {"records": _with_training(taken, _records_of(listed))},
+                    snapshots=True,
+                )
                 # Its assets, as they are listed: not the pipeline's own record, nor one of a dataframe's columns
                 kinds = [r["kind"] for r in (*found_diff.added, *found_diff.removed)] + [c.kind for c in found_diff.changed]
-                listing["changes"] = sum(kind in _HUB_KINDS for kind in kinds)
+                listing["changes"] = sum(kind in snapshot.RECORD_KINDS for kind in kinds)
                 listing["details"] = "Pipeline" in kinds
             except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                 pass  # not said: a record that cannot be compared is not called unchanged
@@ -211,7 +202,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             # In the newest snapshot by that snapshot's own record, which it has with or without an index
             current = asset_id in newest_records or asset_id in held[0]
             latest = newest_records.get(asset_id) or history[0][1]
-            if not isinstance(latest.get("kind"), str) or latest.get("kind") not in _HUB_KINDS:
+            if not isinstance(latest.get("kind"), str) or latest.get("kind") not in snapshot.RECORD_KINDS:
                 continue
             if latest.get("publish") is False:
                 unpublished_here.add(asset_id)
@@ -230,6 +221,8 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 entry["store"] = stores.name_of(taken.path)
                 own = next(iter(by_id[i].get(asset_id, ())), None)
                 entry["present"] = own is not None or asset_id in held[i]
+                if entry["present"] and taken.let_through:
+                    entry["let_through"] = taken.let_through
                 if own is not None:
                     entry.update(_facts(own))
                 elif entry["present"]:
@@ -242,7 +235,9 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     # (An index before that is not there, or cannot be read, says nothing of whether this was added)
                     before = by_id[i + 1].get(asset_id, [])
                     try:
-                        diff = indexdiff.diff({"records": before}, {"records": [own]}, snapshots=True)
+                        diff = indexdiff.diff(
+                            {"records": _with_training(indexes[i + 1][0], before)}, {"records": _with_training(taken, [own])}, snapshots=True,
+                        )
                         entry["changes"] = indexdiff.format_diff(diff)
                         # Whether this snapshot's record of the asset differs from the one before, and how, in a
                         # reviewer's words: a history lists the changes, and counts the snapshots that made none
@@ -431,6 +426,12 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 review["scores_hash"] = raw_rec["scores_hash"]
                 if isinstance(raw_rec.get("scores"), dict):
                     review["scores"] = kept_for_a_page({"metrics": raw_rec["scores"]}, depth=-1)["metrics"]
+            review.update({key: kept_for_a_page({"values": table}, depth=-1)["values"] for key, table in reviewed.read(raw_rec).items()})
+            why = _why_out_of_date(raw_rec, [record for _, record, _ in assets.get(resolved_asset, ())])
+            if why:
+                review["why"] = plain_line(why, 600)
+                if isinstance(raw_rec.get("hashed_before"), str):
+                    review["hashed_before"] = plain_line(raw_rec["hashed_before"], 20)
             records.append(review)
     result = []
     for entry in stores.entries:
@@ -448,6 +449,29 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                        "reachable": entry.reachable, "pipelines": counts, "routing": list(entry.pipelines),
                        "newest": held[-1].made_at if held else None, "unreadable": len(unreadable)})
     return result
+
+
+def _why_out_of_date(review: dict, history: list) -> Optional[str]:
+    """Why a stored review of a pipeline's own asset is out of date, as a page says it; None where it holds, or nothing is said.
+
+    As the snapshot's own index says it, which read the review's file and
+    the definition. A review that keeps no numbers (there were too many, or
+    ChartBook before 0.9.0 recorded it) is told from the snapshot that has
+    the version it is of, where a store still has one.
+
+    :param history: The asset's records, the newest snapshot's first; empty for another pipeline's asset.
+    """
+    if not history or review.get("status") != "stale":
+        return None
+    said = why_in_short(review)
+    if (review.get("scope") or "value") == "value" and not reviewed.read(review) and history[0].get("kind") in ("Claim", "Table", "Dataframe"):
+        then = next((record for record in history if record.get("content_hash") == review.get("target_hash")), None)
+        if then is not None:
+            given_for = {reviewed.VALUES: reviewed.values_of(then), reviewed.TEXT: reviewed.text_of(then), reviewed.DATA: reviewed.data_of(then)}
+            change = reviewed.what_changed({**review, **{key: held for key, held in given_for.items() if held}}, history[0])
+            if change.named:
+                return change.why
+    return said
 
 
 def named_in_a_catalog(dependencies):
@@ -495,6 +519,18 @@ def _columns_of(listed) -> dict[str, list]:
         if isinstance(record, dict) and record.get("kind") == "Series" and isinstance(record.get("dataframe"), str):
             found.setdefault(record["dataframe"], []).append(record)
     return found
+
+
+def _with_training(taken, records: list) -> list:
+    """The records of a snapshot's index, each model with what its version was trained on, which the index of the first snapshot to hold it leaves to the snapshot's own record."""
+
+    def told(record: dict) -> dict:
+        if record.get("kind") != "Model" or record.get("trained_with"):
+            return record
+        then = (taken.assets.get(record["id"].rpartition(":")[2]) or {}).get("trained_on")
+        return {**record, "trained_with": then} if isinstance(then, dict) and then else record
+
+    return [told(record) for record in records]
 
 
 def _records_of(listed) -> list:

@@ -537,6 +537,7 @@ class RunReport:
         failed: The pipeline in which it failed, if it did.
         exit_code: 0, or the exit code of what failed.
         script_failed: Whether it was the script itself that failed.
+        not_as_it_says: What the check after the build found, each problem.
         reason: What went wrong, when it was not the script itself.
         snapshots: The snapshot made of each pipeline after its build, as
             :class:`chartbook.snapshot.SnapshotReport`.
@@ -561,6 +562,10 @@ class RunReport:
             such build made, with why a snapshot of it is refused
             (:func:`chartbook.built.linked`). ``chartbook run`` ends by
             saying so, and what to do.
+        older: By ID, the outputs of each that its build left as they were
+            though data they are made from changed
+            (:class:`chartbook.older.Older`). A snapshot is refused for
+            them, and ``chartbook run`` says which and what to do.
         not_in_store: Where the pipeline asked for could not be pinned for
             want of pipelines to build: what it reads that is not in the
             store, each after everything it reads
@@ -582,11 +587,14 @@ class RunReport:
     #: (:func:`chartbook.snapshot.kept_otherwise`)
     kept_otherwise: dict = field(default_factory=dict)
     linked: dict = field(default_factory=dict)
+    older: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
     failed: Optional[Step] = None
     exit_code: int = 0
     script_failed: bool = False
+    #: What the check after the build found, where that is what stopped the run (:class:`chartbook.check.Problem`)
+    not_as_it_says: list = field(default_factory=list)
     reason: str = ""
     output_locks: list = field(default_factory=list)
     output_verify: list = field(default_factory=list)
@@ -2226,11 +2234,7 @@ def run(
 
             former = _former_id(step.directory, step.id) if building and step.source == "asked" else None
             if former is not None:
-                echo(
-                    f"Note: this pipeline was {former} at its last build, and is {step.id} now, which is another one to a store and a "
-                    f"catalog. Its ID comes from git's `origin` address, or the folder's name. To keep the one it had, unless this is a "
-                    f"new project that began as a copy of {former}, write id = \"{former}\" under [project] in {MANIFEST_NAME}."
-                )
+                echo(f"Note: {built.id_changed_said(former, step.id)}")
 
             # Which of what it depends on its build reads by a link (chartbook.links.toml), asked once, as a
             # read asks it (chartbook.links.link_of). A line a read would be refused at, or a file that cannot
@@ -2488,6 +2492,11 @@ def run(
                 report.failed, report.exit_code = step, code
                 report.script_failed = True
                 report.reason = f"its {script!r} script exited with {code}"
+                make_one = (
+                    "To make one: `uv sync` in a uv project, else "
+                    + ("`python -m venv .venv`" if os.name == "nt" else "`python3 -m venv .venv`")
+                    + ", and install what the project needs in it"
+                )
                 if code == 141 and os.name != "nt":
                     # 128 + SIGPIPE: under pipefail, a command a later one cut short (`| head`, `grep -q`)
                     report.reason += (
@@ -2499,15 +2508,18 @@ def run(
                     own is not None or chosen is not None or _surroundings.is_apart(step.directory)
                 ):
                     report.reason += _surroundings.no_client_said(step.directory, os.environ)
+                    if report.reason.endswith(f"exited with {code}") and own is None and chosen is None and above is None and _surroundings.is_apart(step.directory):
+                        report.reason += (
+                            ". If it stopped at \"No module named\", it ran in this computer's own Python: the project has no .venv, "
+                            f"and no environment is active. {make_one}"
+                        )
                 if code in (127, 9009) and own is None and chosen is None and _surroundings.is_apart(step.directory):
                     # As bash and as cmd say it. ChartBook's own Python is none of the project's
                     report.reason += (
                         ": a command in it was not found. A script runs in the project's .venv, or in an environment that you "
                         "activated for it, and here there is neither" + (
                             f" that is trusted: see the note on {above}" if above is not None else
-                            ". To make one: `uv sync` in a uv project, else "
-                            + ("`python -m venv .venv`" if os.name == "nt" else "`python3 -m venv .venv`")
-                            + ", and install what the project needs in it"
+                            f". {make_one}"
                         )
                     )
                 report.undeclared = its_own
@@ -2515,6 +2527,7 @@ def run(
             if step.source == "git":
                 mark_built(step.directory)
             report.ran.append(step)
+            _step_manifest = None
 
             if building and step.source in ("asked", "upstream"):
                 # What chartbook.toml declares, the build is to write: one it did not is a build
@@ -2587,7 +2600,7 @@ def run(
                                 _check.warn_of_picture_files(_step_manifest, step.directory)
                                 _check.warn_of_chart_scripts(_step_manifest, step.directory)
                             _post_problems = [] if _step_manifest is None else _check.as_listed([
-                                *_check.check_csv_columns(_step_manifest, step.directory),
+                                *_check.check_tables_are_read(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
                                 *_check.check_claims(_step_manifest, step.directory, allow_untracked=True, built=True),
@@ -2605,6 +2618,7 @@ def run(
                 if _post_problems:
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
+                    report.not_as_it_says = list(_post_problems)
                     # One problem a line, each as `chartbook run --check` says it
                     shown = [p.format(step.directory).rstrip(".") for p in _post_problems[:5]]
                     report.reason = "post-build check failed:\n  " + ".\n  ".join(shown) + "."
@@ -2620,6 +2634,7 @@ def run(
 
             left = None
             not_kept = None
+            older: list = []
             if noted is not None:
                 # Built, and everything it declares is there: what it left, noted
                 try:
@@ -2687,6 +2702,7 @@ def run(
                 skip_auto_lock = snapshot or frozen or no_output_lock or step.source == "git" or is_linked_build or replaced
                 lock_command = f"chartbook lock outputs{in_its_folder(step.directory)}"
                 newly_locked: set[tuple[str, str]] = set()
+                unread: list[tuple[str, str]] = []
                 if is_linked_build and not no_output_lock and not frozen and not snapshot and step.source != "git":
                     echo(f"{step.id}: its outputs are not locked, since its build read a dependency's working files.")
                 elif replaced and not no_output_lock and not frozen and not snapshot and step.source != "git":
@@ -2701,6 +2717,7 @@ def run(
                         for ev in out_lock.events:
                             if ev.status == "skipped_lfs":
                                 echo(f"Warning: {step.id}: {ev.name}: {ev.detail}")
+                        unread += [(ev.name, ev.detail) for ev in out_lock.events if ev.status == "skipped_unreadable"]
                         newly_locked = {(e.kind, e.name) for e in locked_events}
                         if locked_events:
                             for line in lock.locked_said(locked_events, lock.LOCK_FILE):
@@ -2714,10 +2731,30 @@ def run(
                 try:
                     out_ver = lock.verify_outputs(step.directory)
                     report.output_verify.append((step, out_ver))
+                    takes_one = ((snapshot and step.source == "asked") or step.snapshot_first) and noted is not None
+                    of_unlocked = lock.rows_of_unlocked(step.directory, out_ver) if takes_one else []
+                    if left is not None and not replaced and _step_manifest is not None:
+                        # The rows of what was built are known now: which outputs were made with others
+                        older = built.made_with(noted, left, _step_manifest, [*out_ver.checks, *of_unlocked])
+                        if older:
+                            report.older[step.id] = older
                     shown_checks = [
                         c for c in out_ver.checks
                         if (c.kind, c.name) not in newly_locked and c.status != "UNBUILT"
                     ]
+                    unread += [(c.name, c.detail) for c in (*out_ver.checks, *of_unlocked) if c.unread]
+                    if unread:
+                        # Its columns can be read, and not its rows: as much no data as a file that is no table
+                        report.failed, report.exit_code = step, 1
+                        report.reason = "it left data that cannot be read:\n" + "\n".join(_say.first([f"  {name}: {why}" for name, why in unread]))
+                        if any("found more fields" in why for _, why in unread):
+                            report.reason += (
+                                "\nA line has more cells than the first one. Where the file begins with a title or a note, its entry in "
+                                "[dataframes] says how many lines to skip:\n  read_options = { skip_lines = 1 }"
+                            )
+                        if noted is not None:
+                            built.left_no_data(noted)
+                        break
                     req_unlocked = out_ver.unlocked if out_ver.require_outputs else []
                     beside = lock.outputs_said(out_ver, shown_checks, req_unlocked)
                     if beside:
@@ -2817,6 +2854,14 @@ def run(
                                     f"that makes only what is out of date (doit, make) leaves what is there as it "
                                     f"is, and makes again what is not"
                                 ) from None
+                            if refusal.why == "older":
+                                from chartbook import older as _older
+
+                                first, *rest = _older.said(refusal.older)
+                                raise snapshots.SnapshotError("\n".join([
+                                    f"no snapshot was made: {first}", *rest,
+                                    *_older.to_do(refusal.older, f" --snapshot{in_its_folder(step.directory)}"),
+                                ])) from None
                             raise snapshots.SnapshotError(
                                 "; ".join(line.rstrip(".") for line in built.said_why(refusal, step.id))
                                 + ", so no snapshot was made"

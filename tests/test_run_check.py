@@ -217,7 +217,7 @@ class TestWhatItCounts:
         import pandas as pd
 
         (parquet,) = (project / "_data").rglob("dataframe_0.parquet")
-        pd.DataFrame({"a": [1, 2]}, index=[5, 7]).to_parquet(parquet)
+        pd.DataFrame({"a": [1, 2], "date": pd.to_datetime(["2026-01-01", "2026-01-02"])}, index=[5, 7]).to_parquet(parquet)
         result = _check("--policy", policy)
         assert result.exit_code == 0, result.output
         assert "__index_level_0__" in result.output

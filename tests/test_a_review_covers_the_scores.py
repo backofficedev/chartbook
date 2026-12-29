@@ -223,8 +223,8 @@ def test_a_review_with_no_record_of_the_scores_of_another_file_is_out_of_date_as
     _without_the_record(model)
     (model / "net.bin").write_bytes(b"other weights")
     (review,) = _reviews(model)
-    assert not review["current"] and "why" not in review and "hashed_before" not in review
-    assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ! model/net   checks pass; the review of its numbers is out of date: they changed since"]
+    assert not review["current"] and review["why"] == "its file changed since" and "hashed_before" not in review
+    assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ! model/net   checks pass; the review of its numbers is out of date: its file changed since"]
 
 
 def test_the_last_review_says_why_where_an_older_one_has_no_record_of_the_scores(model):
@@ -350,7 +350,7 @@ def test_the_pages_say_why(model):
     index = build_index(load_manifest(model))
     record = next(r for r in index["records"] if r["kind"] == "Model")
     section = SphinxWriter(index, theme="pipeline").reviews_section(record)
-    assert "stale" in section and "its scores changed since" in section and "5121" in section
+    assert "out of date (its scores changed since" in section and "5121" in section
 
 
 # --- The mark on a line, and a name beside a rejection -----------------------------

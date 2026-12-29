@@ -52,10 +52,10 @@ def test_chartbook_path_of_a_bare_name_gives_the_line_to_write(tmp_path):
     result = CliRunner().invoke(main, ["path", "yields", "--project-dir", str(folder)])
     assert result.exit_code == 1
     assert "must include an explicit asset kind" in result.output
-    assert "Write: chartbook path dataframe/yields" in result.output
+    assert "\n  chartbook path dataframe/yields" in result.output
     # A chart is named as a chart, and --files is kept in the line
     chart = CliRunner().invoke(main, ["path", "curve", "--files", "--project-dir", str(folder)])
-    assert "Write: chartbook path chart/curve --files" in chart.output
+    assert "\n  chartbook path chart/curve --files" in chart.output
     # The named form, and --kind, work
     named = CliRunner().invoke(main, ["path", "dataframe/yields", "--project-dir", str(folder)])
     assert named.exit_code == 0 and named.output.strip().endswith("yields.parquet")
@@ -67,7 +67,7 @@ def test_chartbook_restore_of_a_bare_name_is_refused_as_path_refuses_it(tmp_path
     folder = _pipeline(tmp_path / "rates", dataframes={"yields": {"path": "./_data/yields.parquet", "docs": "d"}})
     result = CliRunner().invoke(main, ["restore", "yields", "--project-dir", str(folder)])
     assert result.exit_code == 1
-    assert "Write: chartbook restore dataframe/yields" in result.output
+    assert "\n  chartbook restore dataframe/yields" in result.output
 
 
 # 3. An \input of a file not made yet is a note, an \input outside the project too -------------
@@ -156,7 +156,7 @@ def test_audit_check_fails_on_an_upstream_asset_that_does_not_exist(isolated_env
     assert said.startswith("rates:dataframe/nope (in the depends_on of acme/report:claim/cited): rates declares no dataframe 'nope'")
     shown = audit.format_audit_report(found)
     assert "✗ rates:dataframe/nope" in shown and "✓ rates:dataframe/nope" not in shown
-    assert "1 asset upstream is not reviewed either: rates:claim/peak" in shown  # found, and unreviewed: no error
+    assert "1 asset upstream is not reviewed here either: rates:claim/peak" in shown  # found, and unreviewed: no error
 
 
 def test_a_path_dependency_is_reviewed_by_its_id(isolated_env):

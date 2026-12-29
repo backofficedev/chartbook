@@ -119,6 +119,8 @@ class Change:
                 said.append(f"{noun} definition changed")
             if self.kind == "Table" and content_changed and not values_changed and not spec_changed:
                 said.append("rendered differently")  # a display-only table: its file is a rendering
+            elif self.kind == "Claim" and content_changed and not values_changed and not spec_changed and "body" in self.fields:
+                said.append("numbers in its text changed")  # one it cites from another claim, or its own typed with another rounding
             elif values_changed or (content_changed and not spec_changed):
                 said.append(f"{noun} values changed")
             if "body" in self.fields and _words_changed(*self.fields["body"]):
@@ -135,8 +137,10 @@ class Change:
                 pass  # a model's new bytes are its new version, which is said below
             elif self.earlier_version:
                 said.append("an earlier version again")
+            elif self.kind == "Note":
+                said += [] if "docs" in self.fields else ["write-up changed"]  # a note is its text, which is said below
             else:
-                said.append("rendered differently" if self.kind in RENDERED_KINDS else "data changed")
+                said.append("rendered differently" if self.kind in RENDERED_KINDS else "files changed" if self.kind == "File" else "data changed")
         if "dependencies" in self.fields:
             before, after = self.fields["dependencies"]
             pins = lambda entries: {str(e.get("id")): e.get("pinned_hash") for e in _items(entries) if isinstance(e, dict)}
@@ -312,6 +316,22 @@ def _of_two_snapshots(before: dict, after: dict) -> tuple[dict, dict, bool]:
     )
 
 
+def _as_far_as_both_say(before: dict, after: dict) -> tuple[dict, dict]:
+    """A model's record twice, with what it was trained on only where both say it, and none stale where one does not say.
+
+    The build that makes a version has no snapshot of it to read yet, so its
+    index does not say what the version was trained on, and the next one does,
+    of the same bytes and the same data. Compared as they are, a snapshot
+    that changed nothing read as "up to date again; trained on other data".
+    """
+    kept = ({**before, "stale_inputs": before.get("stale_inputs") or []}, {**after, "stale_inputs": after.get("stale_inputs") or []})
+    for name in ("trained_with", "inputs_now"):
+        if not (before.get(name) and after.get(name)):
+            for record in kept:
+                record.pop(name, None)
+    return kept
+
+
 def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
     """Compare two indexes, as published, record by record.
 
@@ -335,8 +355,10 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
     for key in sorted(set(first) & set(second)):
         a, b = first[key], second[key]
         back = False
-        if snapshots and key[0] == "Model":
-            a, b, back = _of_two_snapshots(a, b)
+        if key[0] == "Model":
+            a, b = _as_far_as_both_say(a, b)
+            if snapshots:
+                a, b, back = _of_two_snapshots(a, b)
         if key[0] in VALUED_KINDS and isinstance(a.get("content_hash"), str) and a.get("content_hash") == b.get("content_hash"):
             # Its files are the same, and its definition as it is written is one of them: a spec_hash that differs
             # is worked out otherwise by the ChartBook that made the later one (0.9.0 leaves the checked numbers

@@ -58,7 +58,7 @@ def _manifest(directory: Path, table: dict) -> Path:
 
 def _write(directory: Path, name: str, content: bytes) -> Path:
     (directory / "_data").mkdir(exist_ok=True)
-    file = directory / "_data" / f"{name}.parquet"
+    file = directory / "_data" / f"{name}.csv"
     file.write_bytes(content)
     return file
 
@@ -66,11 +66,11 @@ def _write(directory: Path, name: str, content: bytes) -> Path:
 COSTLY = {
     "project": {"id": "acme/docs"},
     "dataframes": {
-        "embeddings": {"path": "./_data/embeddings.parquet", "docs": "d", "keep": True},
-        "summary": {"path": "./_data/summary.parquet", "docs": "d"},
+        "embeddings": {"path": "./_data/embeddings.csv", "docs": "d", "keep": True},
+        "summary": {"path": "./_data/summary.csv", "docs": "d"},
     },
     # A build that writes what it declares, as a run requires of one (and says so in build.log)
-    "scripts": {"build": "echo built >> build.log && echo made >> _data/embeddings.parquet && echo made >> _data/summary.parquet"},
+    "scripts": {"build": "echo built >> build.log && echo made >> _data/embeddings.csv && echo made >> _data/summary.csv"},
 }
 
 
@@ -137,7 +137,7 @@ class TestWhatItIsMadeFromMoved:
 class TestTheMark:
     @pytest.mark.parametrize("value, word", [("yes", "a string"), (False, "a boolean"), (1, "an integer")])
     def test_a_value_that_is_not_true_is_refused(self, work, value, word):
-        table = {**COSTLY, "dataframes": {"embeddings": {"path": "./_data/e.parquet", "docs": "d", "keep": value}}}
+        table = {**COSTLY, "dataframes": {"embeddings": {"path": "./_data/e.csv", "docs": "d", "keep": value}}}
         directory = _manifest(work / "p", table)
         with pytest.raises(ValueError, match=re.escape(
             f"[dataframes.embeddings]: keep = {value!r} is {word}, and keep is true, or left out. "
@@ -161,7 +161,7 @@ class TestTheMark:
         assert snapshot.read(taken.path).assets["embeddings"]["keep"] is True  # and the written record validates
 
     def test_an_asset_declared_and_not_built_keeps_the_mark(self, costly):
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         taken = snapshot.make(costly).snapshot
         assert taken.assets["embeddings"]["keep"] is True and "content_hash" not in taken.assets["embeddings"]
 
@@ -227,7 +227,7 @@ class TestWhatTheStoreKeeps:
 
     def test_taking_the_mark_out_releases_the_old_versions(self, versions, costly, work, tmp_path):
         first, second, third, fourth = versions
-        without = {**COSTLY, "dataframes": {**COSTLY["dataframes"], "embeddings": {"path": "./_data/embeddings.parquet", "docs": "d"}}}
+        without = {**COSTLY, "dataframes": {**COSTLY["dataframes"], "embeddings": {"path": "./_data/embeddings.csv", "docs": "d"}}}
         _manifest(costly, without)
         _commit(work)
         fifth = snapshot.make(costly).snapshot
@@ -252,12 +252,12 @@ class TestWhatTheStoreKeeps:
 class TestRestore:
     def test_a_kept_asset_that_is_missing_comes_back(self, costly):
         taken = snapshot.make(costly).snapshot
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         report = snapshot.restore(costly)
-        assert report.put_back == [("embeddings", "./_data/embeddings.parquet", taken, 5)]
+        assert report.put_back == [("embeddings", "./_data/embeddings.csv", taken, 5)]
         assert report.left == []
-        assert (costly / "_data" / "embeddings.parquet").read_bytes() == b"emb-1"
-        assert (costly / "_data" / "summary.parquet").read_bytes() == b"sum-1"
+        assert (costly / "_data" / "embeddings.csv").read_bytes() == b"emb-1"
+        assert (costly / "_data" / "summary.csv").read_bytes() == b"sum-1"
 
     @pytest.mark.parametrize("leads_to", ["elsewhere", ".git/hooks"])
     def test_nothing_goes_through_a_link_out_of_a_folder_that_nobody_trusted(self, costly, tmp_path, monkeypatch, leads_to):
@@ -284,26 +284,26 @@ class TestRestore:
         snapshot.make(costly, made_at=OLDER)
         _write(costly, "embeddings", b"emb-2")
         newer = snapshot.make(costly).snapshot
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         report = snapshot.restore(costly)
         assert [(name, taken) for name, _, taken, _ in report.put_back] == [("embeddings", newer)]
-        assert (costly / "_data" / "embeddings.parquet").read_bytes() == b"emb-2"
+        assert (costly / "_data" / "embeddings.csv").read_bytes() == b"emb-2"
 
     def test_nothing_on_disk_is_written_over(self, costly):
         snapshot.make(costly)
-        (costly / "_data" / "embeddings.parquet").write_bytes(b"mine")
+        (costly / "_data" / "embeddings.csv").write_bytes(b"mine")
         assert snapshot.restore(costly) == snapshot.Restored()  # a kept asset that is there needs nothing
         report = snapshot.restore(costly, ["embeddings"])
-        assert report.left == [("embeddings", "on disk at ./_data/embeddings.parquet; nothing is written over")]
-        assert (costly / "_data" / "embeddings.parquet").read_bytes() == b"mine"
+        assert report.left == [("embeddings", "on disk at ./_data/embeddings.csv; nothing is written over")]
+        assert (costly / "_data" / "embeddings.csv").read_bytes() == b"mine"
 
     def test_a_named_asset_need_not_be_marked(self, costly):
         snapshot.make(costly)
-        (costly / "_data" / "summary.parquet").unlink()
+        (costly / "_data" / "summary.csv").unlink()
         assert snapshot.restore(costly) == snapshot.Restored()  # not marked: not asked for
         report = snapshot.restore(costly, ["summary"])
         assert [name for name, *_ in report.put_back] == ["summary"]
-        assert (costly / "_data" / "summary.parquet").read_bytes() == b"sum-1"
+        assert (costly / "_data" / "summary.csv").read_bytes() == b"sum-1"
 
     def test_a_directory_asset(self, costly, work):
         table = {**COSTLY, "models": {"m": {"path": "./_models/m", "docs": "d", "keep": True}}}
@@ -339,16 +339,16 @@ class TestRestore:
         _commit(work, "summary again")
         newer = snapshot.make(costly, complete=True).snapshot
         assert newer.assets["embeddings"]["content_hash"] == older.assets["embeddings"]["content_hash"]
-        self._damage(newer, "embeddings.parquet", b"emb-X")
-        (costly / "_data" / "embeddings.parquet").unlink()
+        self._damage(newer, "embeddings.csv", b"emb-X")
+        (costly / "_data" / "embeddings.csv").unlink()
         report = snapshot.restore(costly)
         assert [(name, taken) for name, _, taken, _ in report.put_back] == [("embeddings", older)]
-        assert (costly / "_data" / "embeddings.parquet").read_bytes() == b"emb-1"
+        assert (costly / "_data" / "embeddings.csv").read_bytes() == b"emb-1"
 
     def test_a_damaged_only_copy_is_said_and_nothing_is_written(self, costly, work):
         taken = snapshot.make(costly).snapshot
-        damaged = self._damage(taken, "embeddings.parquet", b"emb-X")
-        (costly / "_data" / "embeddings.parquet").unlink()
+        damaged = self._damage(taken, "embeddings.csv", b"emb-X")
+        (costly / "_data" / "embeddings.csv").unlink()
         report = snapshot.restore(costly)
         assert report.put_back == []
         assert report.left == [(
@@ -356,8 +356,8 @@ class TestRestore:
             f"its copy in the store is not what its record says ({damaged}); `chartbook store verify` names every "
             f"file of the store that is not what its record says",
         )]
-        assert not (costly / "_data" / "embeddings.parquet").exists()
-        assert [path.name for path in (costly / "_data").iterdir()] == ["summary.parquet"]
+        assert not (costly / "_data" / "embeddings.csv").exists()
+        assert [path.name for path in (costly / "_data").iterdir()] == ["summary.csv"]
 
     def test_a_damaged_file_found_once_is_not_read_again(self, costly, work, monkeypatch):
         """Increments can point at one file of a complete snapshot: found damaged once, it is not read again for each."""
@@ -365,8 +365,8 @@ class TestRestore:
         from chartbook.store import default_store
 
         taken = snapshot.make(costly).snapshot
-        self._damage(taken, "embeddings.parquet", b"emb-X")
-        (costly / "_data" / "embeddings.parquet").unlink()
+        self._damage(taken, "embeddings.csv", b"emb-X")
+        (costly / "_data" / "embeddings.csv").unlink()
         reads = []
         real = hashing.hash_file
         monkeypatch.setattr(hashing, "hash_file", lambda path, *a, **k: reads.append(str(path)) or real(path, *a, **k))
@@ -382,15 +382,15 @@ class TestRestore:
         _write(costly, "embeddings", b"emb-2")
         _commit(work, "embeddings again")
         newer = snapshot.make(costly, complete=True).snapshot
-        self._damage(newer, "embeddings.parquet", b"emb-X")
-        (costly / "_data" / "embeddings.parquet").unlink()
+        self._damage(newer, "embeddings.csv", b"emb-X")
+        (costly / "_data" / "embeddings.csv").unlink()
         report = snapshot.restore(costly, ["embeddings"])
         assert report.put_back == [] and report.left[0][1].startswith("its copy in the store is not what its record says")
-        assert not (costly / "_data" / "embeddings.parquet").exists()
+        assert not (costly / "_data" / "embeddings.csv").exists()
 
     def test_what_cannot_be_put_back_is_said(self, costly, work):
         Path(os.environ["CHARTBOOK_STORE"]).mkdir(parents=True, exist_ok=True)  # a new store: its folder is there, and nothing in it
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         assert snapshot.restore(costly).left == [("embeddings", "no snapshot of this pipeline holds it")]
         snapshot.make(costly)  # declared and not built: still no snapshot holds it
         assert snapshot.restore(costly).left == [("embeddings", "no snapshot of this pipeline holds it")]
@@ -424,16 +424,16 @@ class TestRestore:
         result = CliRunner().invoke(main, ["restore"])
         assert result.exit_code == 0, result.output
         assert result.output == "Nothing to restore: nothing marked `keep = true` is missing.\n"
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         result = CliRunner().invoke(main, ["restore"])
         assert result.exit_code == 0, result.output
         assert result.output == (
-            f"Put back embeddings: ./_data/embeddings.parquet, 5 bytes, from the snapshot of {taken.commit[:7]} "
+            f"Put back embeddings: ./_data/embeddings.csv, 5 bytes, from the snapshot of {taken.commit[:7]} "
             f"made {taken.made_at[:10]} {taken.made_at[11:16]} UTC\n"
         )
         result = CliRunner().invoke(main, ["restore", "dataframe/summary", "chart/none"])
         assert result.exit_code == 1
-        assert "summary was not put back: on disk at ./_data/summary.parquet; nothing is written over" in result.output
+        assert "summary was not put back: on disk at ./_data/summary.csv; nothing is written over" in result.output
         assert "chart/none was not put back: not declared with a path in chartbook.toml" in result.output
 
 
@@ -443,13 +443,13 @@ class TestTheStopBeforeABuild:
 
     def test_run_stops_when_a_kept_asset_is_missing_and_the_store_has_it(self, costly, monkeypatch):
         taken = snapshot.make(costly).snapshot
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         monkeypatch.chdir(costly)  # typed in the pipeline's folder: from another, each command names it (audit 24)
         with pytest.raises(RunError) as error:
             self._run(costly)
         said = str(error.value)
         assert said.startswith(
-            f"acme/docs: embeddings is kept, and is not on disk (./_data/embeddings.parquet). The store has its version "
+            f"acme/docs: embeddings is kept, and is not on disk (./_data/embeddings.csv). The store has its version "
             f"from {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC.\n"
         )
         assert "To put it back:\n  chartbook restore\n" in said
@@ -459,27 +459,27 @@ class TestTheStopBeforeABuild:
 
     def test_remake_runs_the_build(self, costly):
         snapshot.make(costly)
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         report = self._run(costly, remake=True)
         assert report.failed is None and (costly / "build.log").read_text(encoding="utf-8").split() == ["built"]
 
     def test_a_first_build_is_not_stopped(self, costly):
         """No version in the store: there is nothing to put back, and the asset has to be made."""
         Path(os.environ["CHARTBOOK_STORE"]).mkdir(parents=True, exist_ok=True)  # a new store: its folder is there, and nothing in it
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         assert self._run(costly).failed is None
         assert (costly / "build.log").exists()
 
     def test_a_kept_asset_on_disk_and_a_cheap_one_missing_stop_nothing(self, costly):
         snapshot.make(costly)
         assert self._run(costly).failed is None
-        (costly / "_data" / "summary.parquet").unlink()
+        (costly / "_data" / "summary.csv").unlink()
         assert self._run(costly).failed is None
 
 
     def test_the_commands_say_it(self, costly, monkeypatch):
         snapshot.make(costly)
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["run"])
         assert result.exit_code == 1
@@ -498,7 +498,7 @@ class TestTheStopBeforeABuild:
         """`chartbook run --snapshot` stopped for a kept asset named `chartbook run --remake`, which builds
         and makes no snapshot: the line it gives is the command typed, with --remake."""
         snapshot.make(costly)
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["run", "--snapshot", "--complete"])
         assert result.exit_code == 1
@@ -512,10 +512,10 @@ class TestTheStopBeforeABuild:
         store has: what comes first is said, and the commands it names do what it says."""
         monkeypatch.chdir(costly)
         assert CliRunner().invoke(main, ["run", "--snapshot"]).exit_code == 0
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         result = CliRunner().invoke(main, ["snapshot", "--no-gc-reminder"])
         assert result.exit_code == 1
-        assert "these differ from what its build left: _data/embeddings.parquet (gone)" in result.output
+        assert "these are not as its build left them: _data/embeddings.csv (gone)" in result.output
         assert (
             "  Kept, and not on disk: embeddings. `chartbook run` stops for it before the build: first "
             "`chartbook restore`, which puts it back from the store, or `chartbook run --remake`, which makes it again."
@@ -537,21 +537,21 @@ class TestTheStopBeforeABuild:
     def test_a_refusal_with_nothing_kept_missing_says_nothing_of_restore(self, costly, monkeypatch):
         monkeypatch.chdir(costly)
         assert CliRunner().invoke(main, ["run", "--snapshot"]).exit_code == 0
-        (costly / "_data" / "summary.parquet").unlink()
+        (costly / "_data" / "summary.csv").unlink()
         result = CliRunner().invoke(main, ["snapshot", "--no-gc-reminder"])
-        assert result.exit_code == 1 and "summary.parquet (gone)" in result.output
+        assert result.exit_code == 1 and "summary.csv (gone)" in result.output
         assert "restore" not in result.output
 
     def test_kept_missing_alone(self, costly):
         assert run.kept_missing(costly) == []
         taken = snapshot.make(costly).snapshot
-        (costly / "_data" / "embeddings.parquet").unlink()
-        assert run.kept_missing(costly) == [("embeddings", "./_data/embeddings.parquet", taken)]
+        (costly / "_data" / "embeddings.csv").unlink()
+        assert run.kept_missing(costly) == [("embeddings", "./_data/embeddings.csv", taken)]
 
 
 class TestCheck:
     def test_check_says_restore_for_a_kept_asset_that_is_missing(self, costly):
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         (problem,) = check_paths(load_manifest(costly), costly)
         assert (problem.table, problem.field) == ("dataframes.embeddings", "path")
         assert problem.message.startswith("file not found: ")
@@ -560,7 +560,7 @@ class TestCheck:
 
     def test_the_command_lists_it_with_the_way_back_and_fails_nothing(self, costly, monkeypatch):
         """Found by review: the suffix was tested of a problem the command can no longer give."""
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["run", "--check"])
         assert result.exit_code == 0, result.output
@@ -568,7 +568,7 @@ class TestCheck:
         assert line.endswith("; it is marked keep = true, and `chartbook restore` puts it back where the store has a version of it")
 
     def test_a_cheap_asset_gets_no_such_hint(self, costly):
-        (costly / "_data" / "summary.parquet").unlink()
+        (costly / "_data" / "summary.csv").unlink()
         (problem,) = check_paths(load_manifest(costly), costly)
         assert "restore" not in problem.message
 
@@ -612,7 +612,7 @@ class TestAfterReview:
         _write(costly, "embeddings", b"emb-2")
         newer = snapshot.make(costly).snapshot
         default_store().delete(newer.assets["embeddings"]["content_hash"])
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         report = snapshot.restore(costly)
         assert report.put_back == []
         assert report.left == [("embeddings", f"the newest snapshot holding it, at {newer.commit[:7]}, names bytes the store does not have")]
@@ -641,12 +641,12 @@ class TestAfterReview:
 
     def test_a_file_follows_its_new_name(self, costly, work):
         snapshot.make(costly)
-        renamed = {**COSTLY, "dataframes": {**COSTLY["dataframes"], "embeddings": {"path": "./_data/vectors.parquet", "docs": "d", "keep": True}}}
+        renamed = {**COSTLY, "dataframes": {**COSTLY["dataframes"], "embeddings": {"path": "./_data/vectors.csv", "docs": "d", "keep": True}}}
         _manifest(costly, renamed)
         _commit(work)
         report = snapshot.restore(costly)
-        assert [(name, path) for name, path, *_ in report.put_back] == [("embeddings", "./_data/vectors.parquet")]
-        assert (costly / "_data" / "vectors.parquet").read_bytes() == b"emb-1"
+        assert [(name, path) for name, path, *_ in report.put_back] == [("embeddings", "./_data/vectors.csv")]
+        assert (costly / "_data" / "vectors.csv").read_bytes() == b"emb-1"
 
     def test_a_record_that_names_no_hash_is_said_not_raised(self, costly):
         import json
@@ -657,7 +657,7 @@ class TestAfterReview:
             if record["id"] == "acme/docs:embeddings":
                 record["content_hash"] = "../../../etc/passwd"
         taken.path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         ((name, why),) = snapshot.restore(costly).left
         assert name == "embeddings" and why.startswith(f"the newest snapshot holding it, at {taken.commit[:7]}, names an object that is not one")
         with pytest.raises(snapshot.SnapshotError, match="names an object that is not one"):
@@ -671,7 +671,7 @@ class TestAfterReview:
         }
         _manifest(costly, table)
         _commit(work)
-        (costly / "_data" / "embeddings.parquet").unlink()  # kept, missing, never snapshotted: a first build
+        (costly / "_data" / "embeddings.csv").unlink()  # kept, missing, never snapshotted: a first build
         Path(os.environ["CHARTBOOK_STORE"]).mkdir(parents=True, exist_ok=True)  # a new store: its folder is there, and nothing in it
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["restore"])
@@ -684,7 +684,7 @@ class TestAfterReview:
 
     def test_build_with_remake_runs_the_build_script(self, costly, monkeypatch):
         snapshot.make(costly)
-        (costly / "_data" / "embeddings.parquet").unlink()
+        (costly / "_data" / "embeddings.csv").unlink()
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["run", "--remake"])
         assert "is kept, and is not on disk" not in result.output

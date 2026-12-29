@@ -444,12 +444,13 @@ class TestCheckSiblings:
         assert len(listed) == 1
 
     def test_check_warns_and_passes(self, pipeline_project, lenient_policy):
-        self._files(pipeline_project / "_data", *(f"transcripts_{year}.parquet" for year in range(2024, 2027)))
-        _edit_toml(pipeline_project, lambda c: c["dataframes"]["dataframe_0"].update(path="_data/transcripts_2026.parquet"))
+        self._files(pipeline_project / "_data", *(f"transcripts_{year}.csv" for year in range(2024, 2027)))
+        (pipeline_project / "_data" / "transcripts_2026.csv").write_text("date,a\n2026-01-31,1\n", encoding="utf-8", newline="\n")
+        _edit_toml(pipeline_project, lambda c: c["dataframes"]["dataframe_0"].update(path="_data/transcripts_2026.csv"))
         result = _invoke("--project-dir", pipeline_project, "--policy", lenient_policy)
         assert result.exit_code == 0, result.output
         assert (
-            "Warning: chartbook.toml: [dataframes.dataframe_0] path: _data/transcripts_2026.parquet may be one file of a set"
+            "Warning: chartbook.toml: [dataframes.dataframe_0] path: _data/transcripts_2026.csv may be one file of a set"
         ) in result.stderr
 
 

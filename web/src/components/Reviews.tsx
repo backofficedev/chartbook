@@ -1,9 +1,9 @@
 import { own } from "../own";
 import { dotted } from "../text";
-import { byId, fmtDate, fmtDateTime, shortHash, site, type Rec, type ReviewRecord } from "../data";
+import { byId, fmtDate, fmtDateTime, site, type Rec, type ReviewRecord } from "../data";
 import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
-import { latestVerdict, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
+import { latestVerdict, numbersOrFile, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
 import { counted } from "../text";
 import { Badge, Card, RecLink, SectionTitle, type Tone } from "./ui";
 
@@ -61,7 +61,7 @@ const STANDING_ICON: Record<string, ReactNode> = {
 export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boolean; toReviews?: () => void }) {
   const s = reviewWords(r.review);
   if (!s || !r.review || (s.state === "none" && !REVIEWED_KINDS.has(r.kind))) return null;
-  const title = reviewTitle(r.review, site.mode === "catalog" || Boolean(r.from_store));
+  const title = reviewTitle(r.review, site.mode === "catalog" || Boolean(r.from_store), r.kind);
   const badge = (
     <Badge tone={s.tone} icon={own(STANDING_ICON, s.state)}>
       {s.words}
@@ -92,7 +92,7 @@ export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boole
  * reviews stand: their pipelines record no review, or the site shows none.
  *
  * @param states One for each thing counted: its `review.state`, or undefined where its record has no `review`.
- * @param lead What is counted, before the counts: written by the number that have a state.
+ * @param lead What is counted, before the counts: written by how many there are, those with no state among them.
  */
 export function StandingLine({ states, lead, to }: { states: (string | undefined)[]; lead: (counted: number) => string; to: (state: string) => void }) {
   const counts = standingCounts(states);
@@ -100,16 +100,16 @@ export function StandingLine({ states, lead, to }: { states: (string | undefined
   const unsaid = states.filter((s) => s === undefined).length;
   return (
     <p data-standing-line="" className="basis-full text-[13px] leading-relaxed text-ink-3">
-      {lead(states.length - unsaid)}{" "}
+      {lead(states.length)}{" "}
       {counts.map((c, i) => (
         <span key={c.state}>
           {i > 0 && <span aria-hidden>{" · "}</span>}
           <button type="button" data-print="" data-standing={c.state} onClick={() => to(c.state)} className="rounded-sm text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
-            {c.count} {c.said}
+            {states.length > 1 && `${c.count} `}{c.said}
           </button>
         </span>
       ))}
-      {unsaid > 0 && <span>{" · "}{unsaid} of a pipeline whose reviews are not here</span>}
+      {unsaid > 0 && <span>{" · "}{unsaid} of a pipeline that records no reviews</span>}
     </p>
   );
 }
@@ -133,9 +133,10 @@ function sentence(said = ""): string {
 /** The fields a review's line says in its own words; any other is listed under them by its name. */
 const SAID = new Set(["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes", "comment"]);
 
-/** What a review is of: a value, a definition, or a whole other pipeline at one commit. */
+/** What a review is of: the numbers (of what has none, the file), the definition, or a whole other pipeline at one commit. */
 function Of({ rev }: { rev: ReviewRecord }) {
-  if (rev.scope !== "pipeline") return <span className="text-ink-3"> · {rev.scope}</span>;
+  if (rev.scope === "definition") return <span className="text-ink-3"> · of its definition</span>;
+  if (rev.scope !== "pipeline") return <span className="text-ink-3"> · of its {numbersOrFile(byId.get(rev.asset)?.kind)}</span>;
   const whole = byId.get(rev.asset);
   const commit = reviewedCommit(rev.target_hash);
   return (
@@ -186,11 +187,6 @@ function ReviewRow({ rev }: { rev: ReviewRecord }) {
         {reviewedAt && (
           <div className="tnum text-ink-2 max-sm:text-[12.5px]" title={isDate ? fmtDateTime(reviewedAt) : reviewedAt}>
             {isDate ? fmtDate(reviewedAt) : reviewedAt}
-          </div>
-        )}
-        {rev.target_hash && rev.scope !== "pipeline" && (
-          <div className="font-mono text-[11.5px] text-ink-3 sm:mt-0.5" title={rev.target_hash}>
-            {shortHash(rev.target_hash)}
           </div>
         )}
       </td>

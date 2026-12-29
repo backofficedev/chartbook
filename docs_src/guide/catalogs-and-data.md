@@ -136,7 +136,7 @@ It looks at every store in your catalog, and changes only the ones you own. It a
 - **How it knows what is in use.** When you run a project that reads a snapshot, the store keeps a note: your git email, the project, and the day. A project that has not been run since you moved to 0.8.0 has no such note yet, so run it once before the first gc.
 - **Whose store it is.** A store belongs to whoever made it, which for a shared folder is whoever first runs `chartbook snapshot` into it. A store made before 0.8.0 has no owner: `chartbook store own NAME` makes it yours (`chartbook store info` lists the names). That is a label, not a lock, and it does not change who can open the store. `chartbook store move PIPELINE --to NAME` takes snapshots only out of a store that is yours or has no owner; with `--keep` it copies them, whoever owns it. When it takes snapshots out, it names the other people's projects that read them, with `--dry-run` too: they need the new store in their catalog.
 - **Someone has moved on.** `chartbook store forget sam@example.edu` takes their notes out of your stores. The next gc can then move what only they used.
-- **A store you may only read.** ChartBook cannot leave a note there, and `chartbook run` says so in one line. Ask the owner to keep the snapshots you use.
+- **A store you may only read.** ChartBook cannot leave a note there, so its owner cannot see what you use, and `chartbook store gc` there could clear a snapshot you are pinned to. `chartbook run` says so once for each snapshot, with its name and commit. Ask the owner to keep those.
 
 ## 5. When a store is away
 

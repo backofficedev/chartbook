@@ -1180,7 +1180,7 @@ def _doit_lines(output):
     return sorted(line.split()[-1] for line in output.splitlines() if line.startswith((".  ", "-- ")))
 
 
-@pytest.mark.skipif(os.name == "nt", reason="the build script is run by a POSIX shell")
+@pytest.mark.posix
 class TestARenderedProjectBuilds:
     """A project made today builds with the ChartBook of today."""
 

@@ -28,7 +28,7 @@ from chartbook.manifest import catalog_member_dirs
 from chartbook.run import RunError
 from tests.fixtures import create_catalog_project, create_pipeline_project
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the scripts here are POSIX shell")
+posix = pytest.mark.posix
 
 #: Appends the pipeline's folder name to one shared file, so a test sees what ran
 LOG = 'echo "$(basename "$PWD")" >> ../order.log'
@@ -516,7 +516,7 @@ class TestTheCommand:
         result = _trust("--list")
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        assert lines[0] == "Trusted, each with the folders inside it:"
+        assert lines[0] == "Trusted, each with the folders inside it and its git worktrees:"
         assert lines[1].split()[:3] == [pipeline_project.name, "render", "test_pipeline"]
         assert lines[2] == "Trusted repositories, every clone of each:"
         assert lines[3].split()[:2] == ["https://github.com/acme/rates", "run"]

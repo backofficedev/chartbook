@@ -65,6 +65,8 @@ every pipeline under it, and `chartbook trust ~` would trust them all; the comma
 folder has no `chartbook.toml`. A repository's trust covers any folder whose `origin` remote names it
 (`chartbook.identity.repository_key`), wherever it is cloned.
 
+A git worktree of a trusted folder is trusted too: see "Git worktrees" below.
+
 One command records trust without being asked to. A project `chartbook init` makes is recorded
 at `run` as it is made: you made it. It says so in one line.
 
@@ -116,6 +118,39 @@ folder's `origin` remote, which you set when you cloned; a folder you did not cl
 archive unpacked with its `.git/` inside) may name any repository in its `.git/config`, so trust a
 repository only for clones you made, and trust such a folder by its path.
 
+## Git worktrees
+
+*Decided 2026-12-29 by the maintainer.* Agents that work side by side each have a git worktree of
+one project, and each stopped at `chartbook trust`. The code is that of a repository the person
+trusts, on their own disk, so a worktree of a trusted folder is trusted with it.
+
+- **What it gives.** The same level and the same reach. An entry for `~/repo/pipelines/a` gives
+  `pipelines/a` of each worktree of `~/repo`, and nothing beside it. An entry for a folder that
+  holds `~/repo` gives every worktree of `~/repo`, wherever it is.
+- **What it does not.** Trust of a worktree is of that folder: the main folder and the other
+  worktrees get nothing from it. A clone, a submodule, a copy of a worktree's folder and a worktree
+  of a bare repository, or of one whose `.git` folder is somewhere else, get nothing, since
+  no trusted folder holds the repository. Trust those by themselves.
+- **Two files have to agree.** A worktree has a file `.git` that names
+  `<main>/.git/worktrees/<name>`. Whoever made the folder wrote that file, so it is only a claim. It
+  counts when `<main>/.git/worktrees/<name>/gitdir`, which is in the trusted folder, names this
+  folder's own `.git` file at the place where the folder is. git writes it when a worktree is
+  made, moved with `git worktree move`, or repaired. After a plain `mv` the two do not agree until
+  `git worktree repair`.
+- **In this order.** The `.git` file is read as text. Only if the record covers the folder it names
+  is anything there opened, and that is the one file `gitdir`. No git is run, and no configuration
+  read. A path that goes through a link inside the trusted folder is judged by where it leads, as
+  every trusted path is.
+- **What it asks of the person** is what trust of a folder already does: `git checkout` there puts any branch in
+  a trusted folder, and `git worktree add` puts it in another one. A branch of a stranger's that is
+  checked out in a worktree is run as it would be in the main folder.
+- **What is said.** `chartbook trust` and `chartbook trust --list` name the worktrees that follow a
+  folder. `chartbook trust --forget` names those that lose it, and those that keep trust by an entry
+  of their own. Typed in a worktree that has no entry, it says which folder's entry the trust is from.
+
+Nothing about worktrees is written in the record: which there are is read each time. A worktree
+that is removed leaves nothing trusted, and taking trust from the main folder takes it from all.
+
 ## Where the gate is
 
 - `chartbook.config`: `trust_of(folder)` gives `"run"`, `"render"` or None, from the record, `CI`,
@@ -151,7 +186,7 @@ ChartBook has not run the code in this folder before:
   ~/GitRepositories/rates  (acme/rates, github.com/acme/rates)
 Its build command runs on this machine:
     doit
-  y  it's mine: trust this folder and the folders inside it, and don't ask again
+  y  it's mine: trust this folder, the folders inside it and its git worktrees, and don't ask again
   r  render its site only, without running its code
   n  stop
 Trust this folder? [y/r/N]:
@@ -168,7 +203,7 @@ Trust this folder? [y/r/N]:
 - **The answers.** `y` records the folder at `run`, as `chartbook trust` there would; one level, so
   a person need not learn two. Because a yes then lets a later `chartbook build` run without asking,
   a question asked while only rendering shows the build command too, and says the trust covers the
-  folders inside. `r` renders without running the build command: a folder not trusted at all as a
+  folders inside and the git worktrees. `r` renders without running the build command: a folder not trusted at all as a
   build of files from a store, one trusted to render as before. It is offered where there is a site
   to render (not by `run`), and is called "render its site only", not "safe mode": notebooks and pages
   still render, and what is held back is code, queries and outside files. Enter, `n`, end of input and

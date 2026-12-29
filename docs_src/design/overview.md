@@ -1255,7 +1255,9 @@ variables wait** until a real pipeline needs them.
    names the snapshot of `fed_yield_curve` it read.
 8. **`built_with`: a note of the conditions.** The ChartBook, Python and platform versions.
    It explains a difference between two snapshots. No hash covers it, and it does not make
-   a build repeatable.
+   a build repeatable. *Since 2026-12-29* `built_with.let_through` is there where `--as-is`
+   took what `chartbook snapshot` would have refused: the refusal's own words, a list of
+   sentences. A record without the key says nothing.
 9. **Nothing of a pipeline's `.env`, or of the environment, is recorded.** It holds secrets,
    and a store is something to share. A setting that changes results belongs in a committed
    file, where the commit covers it.

@@ -102,3 +102,51 @@ def test_one_that_did_change_is_still_out_of_date(down):
     assert _run(down, "lock", "inputs", "--update").exit_code == 0
     said = _run(down, "audit").output
     assert "acme/up:claim/peak   the review of its numbers is out of date: they changed since" in said, said
+
+
+#: `chartbook.lock` pins a model by its file's hash, and has no hash of its definition, as of a dataframe
+MODEL = """
+[models.trend]
+name = "Trend"
+path = "./trend.json"
+docs = "A straight line."
+"""
+
+
+@pytest.fixture(params=["{}", '{ path = "../up" }'], ids=["by its ID", "by a path"])
+def adopting(tmp_path, monkeypatch, request) -> Path:
+    """A project that adopts the reviews of what it reads, where the owner reviewed how a model is defined."""
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    up = _project(tmp_path / "up", UP + MODEL)
+    (up / "trend.json").write_text('{"slope": 1}\n', encoding="utf-8", newline="\n")
+    added = _run(up, "review", "add", "model/trend", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=Bea")
+    assert added.exit_code == 0, added.output
+    _commit(up)
+    assert _run(up, "snapshot", "--as-is").exit_code == 0
+    adopts = '\n[policy.dependencies]\nreviews = "adopt"\n'
+    folder = _project(tmp_path / "down", DOWN.replace("{}", request.param).replace("claim/peak", "model/trend") + adopts)
+    assert _run(folder, "lock", "inputs").exit_code == 0
+    return folder
+
+
+def test_a_pinned_asset_is_not_said_to_be_unpinned(adopting):
+    """Its owner's review of its definition is there to read, and the snapshot that is pinned says whether it holds."""
+    for typed in (["audit"], ["audit", "claim/spread"]):
+        said = " ".join(_run(adopting, *typed).output.split())
+        assert "built or pinned" not in said and "out of date" not in said, said
+    if "path" not in (adopting / "chartbook.toml").read_text(encoding="utf-8"):
+        assert "definition reviewed by Bea (approved)" in said, said
+
+
+def test_a_definition_that_changed_upstream_is_out_of_date_here_as_there(adopting):
+    up = adopting.parent / "up"
+    text = (up / "chartbook.toml").read_text(encoding="utf-8").replace("A straight line.", "A curve.")
+    (up / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+    _commit(up)
+    assert _run(up, "snapshot", "--as-is").exit_code == 0
+    assert "model/trend   the review of its definition is out of date: it changed since" in _run(up, "audit").output
+    assert _run(adopting, "lock", "inputs", "--update").exit_code == 0
+    said = _run(adopting, "audit").output
+    assert "built or pinned" not in said, said
+    if "path" not in (adopting / "chartbook.toml").read_text(encoding="utf-8"):
+        assert "acme/up:model/trend   the review of its definition is out of date: it changed since" in said, said

@@ -41,6 +41,7 @@ from urllib.parse import quote, unquote
 
 from chartbook import jsonfile
 from chartbook.models import scores_said
+from chartbook.snapshot import let_through_said
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
@@ -62,6 +63,9 @@ MAX_FILES_LISTED = 50
 PREVIEW_ROWS, PREVIEW_COLUMNS = 12, 14
 #: How many columns the coverage chart and the column sparklines show.
 COVERAGE_COLUMNS, SPARK_COLUMNS = 60, 40
+#: The most values of a dataframe that is held whole to describe it; and the most bytes of its file, where a text or a list in
+#: it may be of any length
+SMALL_FRAME, SMALL_FILE = 2_000_000, 2 << 20
 #: How much of a notebook's markdown the site's search reads.
 SEARCH_TEXT_CHARS = 20_000
 #: Where the files a write-up links to are copied, under the site's root, by pipeline.
@@ -459,7 +463,9 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
 
     The file is never held whole: a small file can hold very many rows, and
     one of 18 MB took 1.6 GB to describe. Each question is asked of the
-    file by itself, and reads the columns it is about.
+    file by itself, and reads the columns it is about. One that is known to
+    be small is read once, and each question is asked of what was read: with
+    a read for each, a site of 120 dataframes took twice as long to build.
     """
     import polars as pl
 
@@ -468,11 +474,14 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     table = pl.scan_parquet(path, glob=False, hive_partitioning=False)
     schema = table.collect_schema()
     names = schema.names()
+    engine = "streaming"
+    if _is_small(path, table, schema):
+        table, engine = table.collect().lazy(), "in-memory"  # the other takes longer to start than to answer
     dated = bool(date_col) and date_col in names
     columns = names[:PREVIEW_COLUMNS]
     if dated and date_col not in columns:
         columns = [date_col, *columns[:-1]]  # rows with no date beside them say little
-    newest = _newest_rows(table.select([_this_column(c) for c in columns]), date_col if dated else None)
+    newest = _newest_rows(table.select([_this_column(c) for c in columns]), date_col if dated else None, engine)
     out: dict = {
         "preview": {
             "columns": [{"name": c, "dtype": _short_dtype(schema[c])} for c in columns],
@@ -489,7 +498,7 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     for column in covered:
         present = _this_column(column).is_not_null()
         asked += [present.sum(), dates.filter(present).min(), dates.filter(present).max()]
-    said = table.select([ask.alias(str(place)) for place, ask in enumerate(asked)]).collect(engine="streaming").row(0)
+    said = table.select([ask.alias(str(place)) for place, ask in enumerate(asked)]).collect(engine=engine).row(0)
     rows, first, last = said[:3]
     if first is None:
         return out  # a date column with no date in it
@@ -510,14 +519,14 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     sparks = {}
     drawn = [c for c in names[:SPARK_COLUMNS] if c != date_col and schema[c].is_numeric()]
     with_date = table.filter(dates.is_not_null())  # a row with no date has no place on the line
-    counted = with_date.select(dates.n_unique().alias("dates"), pl.len().alias("rows")).collect(engine="streaming").row(0) if drawn else (0, 0)
+    counted = with_date.select(dates.n_unique().alias("dates"), pl.len().alias("rows")).collect(engine=engine).row(0) if drawn else (0, 0)
     if counted[0] < counted[1]:
         # Several rows a date (firms, towns): a line through every nth row would jump from one to another, so each date's mean
         means = [_this_column(name).cast(pl.Float64).fill_nan(None).mean() for name in drawn]
-        with_date = with_date.group_by(_this_column(date_col)).agg(means).collect(engine="streaming").lazy()
+        with_date = with_date.group_by(_this_column(date_col)).agg(means).collect(engine=engine).lazy()
     for column in drawn:
         line = with_date.filter(_this_column(column).is_not_null()).select(_this_column(date_col), _this_column(column).cast(pl.Float64))
-        values = line.sort(_this_column(date_col), maintain_order=True).collect(engine="streaming").to_series(1).alias("values")
+        values = line.sort(_this_column(date_col), maintain_order=True).collect(engine=engine).to_series(1).alias("values")
         if len(values) < 4:
             continue
         values = [v for v in values.gather_every(max(1, len(values) // 48)).to_list() if v is not None and math.isfinite(v)]
@@ -529,7 +538,15 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
     return out
 
 
-def _newest_rows(table, date_col: Optional[str]):
+def _is_small(path: Path, table, schema) -> bool:
+    """Whether all of a dataframe can be held: by its count of rows, which its file says, and by its file's size where not every value is of a size that its type fixes."""
+    import polars as pl
+
+    fixed = all(kind.is_numeric() or kind.is_temporal() or kind == pl.Boolean for kind in schema.dtypes())
+    return (fixed or path.stat().st_size <= SMALL_FILE) and len(schema) * table.select(pl.len()).collect().item() <= SMALL_FRAME
+
+
+def _newest_rows(table, date_col: Optional[str], engine: str):
     """The last :data:`PREVIEW_ROWS` rows by date, oldest first; those with no date come before all, and rows of one date stay in the file's order."""
     from chartbook.formats import _this_column
 
@@ -537,10 +554,10 @@ def _newest_rows(table, date_col: Optional[str]):
         return table.tail(PREVIEW_ROWS).collect()
     dates = _this_column(date_col)
     # The date the rows begin at is asked first, of that column alone, so that only rows from it on are sorted
-    latest = table.select(_this_column(date_col)).filter(dates.is_not_null()).top_k(PREVIEW_ROWS, by=dates).collect(engine="streaming").to_series(0)
+    latest = table.select(_this_column(date_col)).filter(dates.is_not_null()).top_k(PREVIEW_ROWS, by=dates).collect(engine=engine).to_series(0)
     if len(latest) < PREVIEW_ROWS or latest.dtype.is_nested():  # a list or a struct has an order, and no `>=`
-        return table.sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
-    return table.filter(dates >= latest.alias("dates").min()).sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine="streaming")
+        return table.sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine=engine)
+    return table.filter(dates >= latest.alias("dates").min()).sort(_this_column(date_col), maintain_order=True).tail(PREVIEW_ROWS).collect(engine=engine)
 
 
 # --- notebooks ---------------------------------------------------------------------
@@ -1135,6 +1152,8 @@ def _typed(view: dict) -> dict:
             shown.update({k: entry[k] for k in ("changed", "rendered", "present", "site", "details") if isinstance(entry.get(k), bool)})
             if _is_text(entry.get("changes")) or _count(entry.get("changes")):
                 shown["changes"] = entry["changes"]
+            if let_through := let_through_said(entry.get("let_through")):
+                shown["let_through"] = let_through[0].upper() + let_through[1:]  # the one line that every site says of it
             kept.append(shown)
         view["snapshots"] = kept
     if "dependencies" in view:
@@ -1321,6 +1340,9 @@ class ReactWriter(SphinxWriter):
         if view.get("kind") == "Chart":
             # The series it names: a catalog's own record of it counts documented columns, which a chart has none of
             view["series"] = (stored or record).get("series") or []
+            from chartbook.provenance import drawn_from
+
+            view["drawn_from"] = drawn_from(record, self.records)
         location = record.get("location") or {}
         view["location"] = {
             k: location[k]
@@ -1807,14 +1829,10 @@ class ReactWriter(SphinxWriter):
     @staticmethod
     def _site_notebook_files(site_folder: Path) -> list:
         """The notebooks kept in a site folder, by path there: what its ``index_toc.md`` may list."""
-        from chartbook.sitefiles import _a_site_page
+        from chartbook.sitefiles import site_pages
 
         try:
-            return sorted(
-                path.relative_to(site_folder).as_posix()
-                for path in site_folder.rglob("*.ipynb")
-                if _a_site_page(path.relative_to(site_folder)) and ".ipynb_checkpoints" not in path.parts
-            )
+            return [page for page in site_pages(site_folder, notebooks=True) if page.endswith(".ipynb")]
         except OSError:
             return []
 

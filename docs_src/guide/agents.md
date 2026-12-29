@@ -68,6 +68,16 @@ Every command answers in JSON with `--json`, in one form: {doc}`../reference/jso
 
 The agent then writes `data.load("us_treasury_curve:fed_yield_curve")` in Python—never hardcoding `_data/fed_yield_curve.parquet` or `../us-treasury-curve/`.
 
+## Several agents at once
+
+Give each agent a git worktree of the project. Each has its own files, and all of them read the same store:
+
+```bash
+git worktree add ../my-project-agent1 -b agent1
+```
+
+If you trust the project's folder, its worktrees are trusted too, so an agent there runs `chartbook run` without a question. A clone is not: trust it by itself ({ref}`more <trust>`).
+
 ## Agents build; people snapshot
 
 Coding agents can run `chartbook add`, `chartbook run`, `chartbook run --check`, `chartbook ls`, and `chartbook get-docs`. **`chartbook snapshot` is yours to run or to ask for**, after you have read the git diff and the change to `chartbook.lock`: other people may read what it puts in the store.

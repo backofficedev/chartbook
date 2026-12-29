@@ -279,11 +279,11 @@ Every kind of asset, `[dataframes]`, `[charts]`, `[tables]`, `[notebooks]`, `[no
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | left out (a notebook's is its first heading) | Display title |
+| `name` | string | left out (a note's or a notebook's is its first `# Heading`) | Display title |
 | `description` | string | left out | One line |
 | `tags` | list of strings | `[]` | For filtering and grouping. Kept as you write them, and capitals count: `GDP` and `Gdp` are two tags |
 | `docs_path` or `docs` | string | left out | The write-up on the asset's page: a Markdown file, or the text itself, not both. Not taken by notebooks and notes |
-| `depends_on` | list of references | `[]` | What the asset was made from. Each reference names its kind: `"dataframe/yields"`, `"chart/curve"`, `"claim/peak_10y"`, or `"acme/rates:dataframe/yields"` for an asset of a pipeline in {ref}`[dependencies] <dependencies>`. Whole assets only, no `#part`; a local name must be declared, and a cycle is an error |
+| `depends_on` | list of references | `[]` | What the asset was made from. Where a build changes the rows of a dataframe named here and does not write the asset again, `chartbook run` says so, and no snapshot is made of it ({ref}`more <older-than-its-data>`). Each reference names its kind: `"dataframe/yields"`, `"chart/curve"`, `"claim/peak_10y"`, or `"acme/rates:dataframe/yields"` for an asset of a pipeline in {ref}`[dependencies] <dependencies>`. Whole assets only, no `#part`; a local name must be declared, and a cycle is an error |
 | `verified_by` | list of tables | `[]` | Tests that back the asset: `{ tool = "pytest", target = "…" }`, `{ tool = "command", run = "…" }`, `{ tool = "lean", file = "…", theorem = "…" }` ({doc}`claims-and-tables`) |
 | `publish` | `true` or `false` | `true` | `false` leaves the asset out of `chartbook publish` and of a catalog's site. It is still snapshotted, so your own pipelines can read it, and it is on the pipeline's own site. A published page that draws it with `![...](cb:...)` fails `chartbook run --check` |
 | `keep` | `true` | left out | Keep every version in the store ({doc}`../guide/keeping-costly-outputs`) |
@@ -451,7 +451,7 @@ An Excel (`.xlsx`), Stata (`.dta`) or pickle file is not one of these formats. H
 
 `keep = true` marks a dataframe that cost something to make, the output of a paid API run over a corpus, say: every version of it is kept in the store, `chartbook restore` puts it back on disk (the newest version that passes `chartbook.lock`, else the newest), and a build that would make it again stops first ({doc}`../guide/keeping-costly-outputs`). It is the one value the key takes.
 
-`date_col` must be the column's name exactly as it is in the data, capitals included. The build warns when the data has no such column. A column of text is read as dates for the page's date range where the year comes first (`2020-01-31`), or comes last in four digits and the column shows which number is the month (`01/31/2020`). Otherwise no range is shown, nor for a number such as `20200131`. Store dates as dates where you can.
+`date_col` must be the column's name exactly as it is in the data, capitals included. The build warns when the data has no such column, and `chartbook run --check` fails. A column of text is read as dates for the page's date range where the year comes first (`2020-01-31`), or comes last in four digits and the column shows which number is the month (`01/31/2020`). Otherwise no range is shown, nor for a number such as `20200131`. Store dates as dates where you can.
 
 (sources)=
 ## `[sources]` — Where Data Lives Besides a File
@@ -573,7 +573,7 @@ tags = ["Rates"]
 | `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes |
 | `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |
 
-A claim's data files must be tracked by git (`--allow-untracked` lets you draft). Keyed CSVs belong in `[tables.<name>]` ({ref}`config-tables`), not `[claims.*]`. Legacy keys `values` (now `data`) and `provenance_path` (now `depends_on`) are refused.
+A claim has no `path`: `chartbook run --check` fails for one that names a `.toml`, `.md` or `.csv` file. A claim's data files must be tracked by git (`--allow-untracked` lets you draft). Keyed CSVs belong in `[tables.<name>]` ({ref}`config-tables`), not `[claims.*]`. Legacy keys `values` (now `data`) and `provenance_path` (now `depends_on`) are refused.
 
 **Values in TOML** can be plain scalars (`n_obs = 14200`), tables with units/statistics (`{ value = -0.0034, unit = "decimal", se = 0.0014, p_value = 0.016, n = 348 }`), vectors (`{ values = [0.0, -0.12], unit = "pct" }`), or grouped tables (`[ols] beta = ...`). Address entries with `#alpha/se`, `#irf/1`, or `#ols/beta`.
 
@@ -646,7 +646,7 @@ publish = false
 path = "./docs_src/methodology.md"
 ```
 
-`path` is required: the Markdown file or the notebook (`.ipynb`) the note's page is made from. A note without one does not load, and the error says what to write. `keep = true` keeps every version of it in the store, as for a dataframe.
+`path` is required: the Markdown file or the notebook (`.ipynb`) the note's page is made from. A note without one does not load, and the error says what to write. `name` is the page's first `# Heading`; set it to override. `keep = true` keeps every version of it in the store, as for a dataframe.
 
 **Several notes as one.** Notes and notebooks with the same `collection` are one collection on the React site, with a table of contents and links to the previous and the next:
 
@@ -810,7 +810,7 @@ Each version keeps, from the snapshot that made it: the commit (which code), wha
 
 A label that breaks a rule is refused by `chartbook run --check` and `chartbook docs build`; `chartbook snapshot` refuses the pipeline until it is put right, and `chartbook path` and `models.path()` refuse to read it by that name, so that a read and a snapshot agree (a name that reads as the start of a hash, as `beef` does, is read as one). `chartbook run --check` warns about a label whose version is not on this machine. It may still be right: the version may be in the store of the machine that made it.
 
-**Out of date.** A snapshot records what each model was trained on, input by input, as the hash of each at the time. When a model file's bytes are a version and an input has since moved (a local dataframe rebuilt, another pipeline's pinned elsewhere by `chartbook lock inputs --update`), the model's page says so and lists the inputs, `index.json` has them under `stale_inputs`, and `chartbook run --check` warns. `chartbook run` retrains it, and the next snapshot makes the new bytes a version that is up to date.
+**Out of date.** A snapshot records what each model was trained on, input by input, as the hash of each at the time. When a model file's bytes are a version and an input has since moved (a local dataframe rebuilt, another pipeline's pinned elsewhere by `chartbook lock inputs --update`), the model's page says so and lists the inputs, `index.json` has them under `stale_inputs`, and `chartbook run --check` warns. `chartbook run` retrains it (one with `keep = true` once its file is deleted, with `--remake`), and the next snapshot makes the new bytes a version that is up to date. In a React catalog, the model is compared with the newest snapshot of each input too, so its page says "Out of date" as soon as another pipeline has new data, though this one has not moved its pin. A model whose training data was never recorded has no badge.
 
 **A version of another pipeline's model.** `forecasting:rate_forecaster@champion` is the version that label named when you pinned `forecasting`: `chartbook lock inputs` reads the labels from the snapshot it pins (a snapshot records the labels its manifest had), and writes each as its own record in `chartbook.lock`, `forecasting:model/rate_forecaster@champion`, with the version's hash. So a build that serves the champion is repeatable until `chartbook lock inputs --update` moves the label with the owner's manifest. `forecasting:rate_forecaster@7f3a9c2e41b0` is that version: the one a label of your lockfile pins, if one does, else found among the pipeline's snapshots in the store. A label the owner gave after you pinned is not in your lockfile, and the error says so: `chartbook lock inputs --update` pins it. Nothing of the other pipeline's folder is read.
 
@@ -1115,9 +1115,12 @@ If `chartbook store gc --undo` says that a pipeline lacks files, they were moved
 
 `git` dependencies are cloned into `~/.chartbook/git/` (override with `CHARTBOOK_GIT_CACHE` or `[git] path = "..."`). You can delete the cache safely; the next `chartbook lock inputs` or `lock inputs --update` re-fetches as needed. What ChartBook works out about files and records is in `~/.chartbook/cache/`, moved by `CHARTBOOK_CACHE` or `[cache] path`, and can be deleted too.
 
+(trust)=
 ### Trust: `~/.chartbook/trust.toml`
 
 A pipeline's build script runs only after you trust its folder (`chartbook trust` or confirming the first-run prompt; see {design}`trust`). Under `CI`, the working repository is trusted (`CI` set to `0`, `false`, `no`, `off` or nothing is not CI); `CHARTBOOK_TRUST=all` trusts every folder (for isolated containers). Stored-snapshot builds always run untrusted (`CHARTBOOK_UNTRUSTED_SOURCE=1`).
+
+Trust of a folder covers the folders inside it, and the same folders in each git worktree of its repository, at the same level. So an agent that works in a worktree of a project you trust builds there without asking. The repository in the folder you trusted has to list the worktree as its own (`git worktree list` shows them); a clone, a submodule and a copy of a worktree's folder are not covered. Trust of a worktree is of that worktree alone. `chartbook trust --list` names the worktrees that are trusted with a folder, and `chartbook trust --forget` in the folder takes it from them too.
 
 Until you trust it, a folder is shown and not run: `chartbook docs build` makes its site with no query of a database, and reads and writes nothing through a link that leads out of the folder. If a declared file is such a link, the build stops and names it. In a folder you trust, a link to a larger disk is followed.
 

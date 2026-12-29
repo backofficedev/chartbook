@@ -763,9 +763,10 @@ class TestNotBuiltYet:
 
     def test_in_a_version_from_the_store_it_gives_no_advice(self, unbuilt, monkeypatch):
         """A version's site is built from the store: it is as it was made, and `chartbook run` builds nothing of it."""
-        from chartbook.config import UNTRUSTED_ENV_VAR
+        from chartbook.config import STORED_VERSION_ENV_VAR, UNTRUSTED_ENV_VAR
 
         monkeypatch.setenv(UNTRUSTED_ENV_VAR, "1")
+        monkeypatch.setenv(STORED_VERSION_ENV_VAR, "1")
         output_dir = unbuilt / "docs"
         generate_docs(output_dir=output_dir, project_dir=unbuilt)
         notebook = (output_dir / "cb" / "notebooks" / "test_pipeline" / "walkthrough.html").read_text(encoding="utf-8")
@@ -776,6 +777,23 @@ class TestNotBuiltYet:
         for page in (notebook, chart, dataframe):
             assert "Not built in this version" in page
             assert "chartbook build" not in page
+
+    def test_in_a_folder_not_trusted_yet_it_says_the_same(self, unbuilt, monkeypatch, capsys):
+        """As each clone is at first. It was taken for a version laid out from the store, which nothing builds: "not built in this version"."""
+        from chartbook.config import UNTRUSTED_ENV_VAR
+
+        said = []
+        for output_dir, untrusted in ((unbuilt / "own", False), (unbuilt / "not-trusted", True)):
+            if untrusted:
+                monkeypatch.setenv(UNTRUSTED_ENV_VAR, "1")
+            generate_docs(output_dir=output_dir, project_dir=unbuilt)
+            chart = (output_dir / "_static" / "test_pipeline" / "chart_0_0.html").read_text(encoding="utf-8")
+            notebook = (output_dir / "cb" / "notebooks" / "test_pipeline" / "walkthrough.html").read_text(encoding="utf-8")
+            with pytest.raises(SystemExit):
+                generate_docs(output_dir=unbuilt / "strict", project_dir=unbuilt, strict=True)
+            said.append((capsys.readouterr().err, chart, "Not built yet" in notebook))
+        assert said[0] == said[1]
+        assert "chartbook run" in said[1][0] and "chartbook run" in said[1][1] and said[1][2]
 
     def test_with_no_build_script_it_says_to_build_it(self, unbuilt, capsys):
         import tomli
@@ -1140,3 +1158,23 @@ class TestASitePageNotListed:
         assert result.exit_code == 0, result.output
         assert "toctree" not in result.output, result.output
         assert (project / "docs" / "unlisted.html").is_file()
+
+
+def test_every_missing_file_is_named_by_the_line_that_declares_it(tmp_path):
+    """A table's file and write-up, and any preview, were named `table.t` and `table_docs.t`, which no chartbook.toml has."""
+    from chartbook.conf_validation import validate_source_files
+    from chartbook.errors import DECLARED_FILES, _where_declared
+    from chartbook.manifest import load_manifest
+
+    entries: dict = {}
+    for table, field in DECLARED_FILES.values():
+        suffix = {"path": {"notebooks": ".ipynb", "notes": ".md", "charts": ".html", "tables": ".tex"}.get(table, ".csv"), "docs_path": ".md",
+                  "metrics_path": ".json", "data_path": ".csv", "preview_path": ".png"}[field]
+        entries.setdefault(table, {})[field] = f"gone/{table}{suffix}"
+    toml = '[project]\nid = "a/p"\nname = "P"\nreadme = "gone/README.md"\n'
+    for table, fields in entries.items():
+        toml += f"[{table}.one]\n" + "".join(f'{field} = "{path}"\n' for field, path in fields.items())
+        toml += 'key_col = "k"\n' if table == "tables" else ""
+    (tmp_path / "chartbook.toml").write_text(toml, encoding="utf-8", newline="\n")
+    said = [_where_declared(missing) for missing in validate_source_files(load_manifest(tmp_path), tmp_path)]
+    assert sorted(said) == sorted(["project.readme", *(f"{table}.one.{field}" for table, field in DECLARED_FILES.values())])

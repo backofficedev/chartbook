@@ -212,7 +212,13 @@ checks that are made already.
 - The handlers in `_PASS_OVER_A_STORE` (`tests/test_source_rules.py`) pass over a store that is away and do not say why. Each
   needs a look: say why, or raise.
 - A test that runs commands in a random order against a store, and compares it with a simple model of what it should hold.
-- Names and texts chosen to break a page (`<`, `|`, `$`, `[[`), through every writer.
+- Two commands that answer one question, asked together. Numbers and reviews have such a test; versions, dates and "what
+  changed" have none, and most errors of this kind were found by a person who read two screens.
+- What a command that writes says it did, held to what it did: "locked 3", "2 snapshots moved". Nothing compares them.
+- A test that says `"some words" not in said` passes for ever once the words are changed. Some 50 lines quote words that nothing
+  says today; most are old mistakes that must not come back, and no rule tells them from the others.
+- An HTML output of a notebook that links a number to a claim is not read by `chartbook run --check`.
+- A number linked in the title of a page leads astray in the list of pages of a Sphinx site.
 
 ## Smaller things, noted so they are not lost
 

@@ -123,7 +123,7 @@ class TestWhatDiffers:
         result = _snapshot()
         assert result.exit_code == 1 and _snapshots(store) == []
         assert result.output.splitlines() == [
-            "Error: acme/demo: these differ from what its build left: out.csv.",
+            "Error: acme/demo: these are not as its build left them: out.csv.",
             *AGAIN,
         ]
 
@@ -135,7 +135,7 @@ class TestWhatDiffers:
         _committed(demo)
         assert _snapshot().output.splitlines() == [
             "Error: acme/demo: these differ from what it was built from: load.py (new).",
-            "And these differ from what its build left: out.csv.",
+            "And these are not as its build left them: out.csv.",
             *AGAIN,
         ]
 
@@ -156,7 +156,7 @@ class TestWhatDiffers:
         _committed(directory)
         assert _snapshot().output.splitlines()[:2] == [
             "Error: acme/demo: these differ from what it was built from: chartbook.toml, new.py (new), old.py (gone).",
-            "And these differ from what its build left: three.csv (new), two.csv (gone).",
+            "And these are not as its build left them: three.csv (new), two.csv (gone).",
         ]
 
     def test_more_than_ten_are_ten_and_how_many_more(self, demo, store):
@@ -225,7 +225,7 @@ class TestWhatDiffers:
         assert _run().exit_code == 0 and "hash" not in _note(ignored)["outputs"]["out.csv"]
         old = os.stat(ignored / "out.csv")
         os.utime(ignored / "out.csv", ns=(old.st_atime_ns, old.st_mtime_ns + 90 * 10**9))
-        assert "these differ from what its build left: out.csv." in _snapshot().output
+        assert "these are not as its build left them: out.csv." in _snapshot().output
 
     def test_a_tracked_file_rewritten_in_the_same_second_at_the_same_size_is_refused(self, work, store, monkeypatch):
         """The note stores the hash, and a rewrite in that second keeps the size and the time."""
@@ -243,7 +243,7 @@ class TestWhatDiffers:
         after = os.stat(directory / "out.csv")
         assert (after.st_size, after.st_mtime_ns) == (before.st_size, before.st_mtime_ns)
         _committed(directory)
-        assert "these differ from what its build left: out.csv." in _snapshot().output
+        assert "these are not as its build left them: out.csv." in _snapshot().output
 
     def test_a_time_is_held_in_whole_seconds(self, demo, store):
         assert _run().exit_code == 0
@@ -657,7 +657,7 @@ class TestTheNotesThemselves:
         monkeypatch.setattr(built, "finished", and_then_a_file_changes)
         result = _run("--snapshot", "--no-gc-reminder")
         assert result.exit_code == 1 and _snapshots(store) == []
-        assert "these differ from what its build left: out.csv, so no snapshot was made" in result.output
+        assert "these are not as its build left them: out.csv, so no snapshot was made" in result.output
 
     def test_the_same_folder_by_another_name_has_the_same_note(self, demo, store, work):
         other = work / "DEMO"

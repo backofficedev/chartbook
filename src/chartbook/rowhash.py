@@ -217,12 +217,22 @@ class NotHashed(Exception):
     """
 
 
+#: What is said of rows whose bytes a library could not take: they are not what they should be
+_NOT_HASHED = "its rows could not be hashed"
+
+
 class NotRead(NotHashed):
     """Raised when a table's rows have no hash because its files could not be read as a table at all.
 
     What reads this says nothing more: a dataframe that is not a table is
     said to be one where it is read (:mod:`chartbook.formats`).
     """
+
+
+def not_read(fields: dict) -> Optional[str]:
+    """Why a dataframe's rows could not be read through, where what a record says of them (:func:`fields_of`) tells of damage past the columns: a page cut short, a line with a cell too many. None for rows that are hashed, and for a table of a kind that has no hash."""
+    why = fields.get("not_hashed")
+    return why if isinstance(why, str) and ("could not be read" in why or why.startswith(_NOT_HASHED)) else None
 
 
 def need_to_hash(why: str = "") -> None:
@@ -1167,7 +1177,10 @@ def _refusal_said(error: BaseException) -> str:
 def _first_line(error: BaseException) -> str:
     """What an error says, in one line, with no folder of this machine in it: a record of it is read on others."""
     said = str(error).strip()
-    said = said.splitlines()[0][:400] if said else type(error).__name__
+    said = said.splitlines()[0] if said else type(error).__name__
+    if len(said) > 400:
+        # At the end of a sentence, where there is one: cut in the middle of `format = "csv"`, it read as a line to type
+        said = said[: said.rfind(". ", 0, 400) + 1] or said[:397] + "..."
     return re.sub(r"(?:[A-Za-z]:)?[\\/](?:[^\s'\"\\/:]+[\\/])+", "", said)
 
 
@@ -2346,7 +2359,7 @@ def fields_of(
             # A library's word for bytes that are not what they should be: the same at every try
             result = {
                 **({"date_col": dated} if dated else {}),
-                "not_hashed": f"its rows could not be hashed ({type(error).__name__}: {_first_line(error)})",
+                "not_hashed": f"{_NOT_HASHED} ({type(error).__name__}: {_first_line(error)})",
             }
         else:
             # A full disk, a folder that cannot be written, a file that could not be read just
@@ -2357,7 +2370,7 @@ def fields_of(
     except BaseException as error:  # noqa: BLE001 - whatever else, a panic of polars among them: the same at every try, so it is the table's
         result = {
             **({"date_col": dated} if dated else {}),
-            "not_hashed": f"its rows could not be hashed ({type(error).__name__}: {_first_line(error)})",
+            "not_hashed": f"{_NOT_HASHED} ({type(error).__name__}: {_first_line(error)})",
         }
     if verify is not None:
         verify()
@@ -2387,6 +2400,9 @@ class Compared:
         no_date: How many of the table's rows have no date, where the
             record has no such rows: rows the pin did not have, counted
             apart from *outside*, since no date says where they fall.
+        hashed: The hash of the table's own rows in each period of the
+            record, where they were hashed: it tells two tables apart that
+            both differ from the record (:mod:`chartbook.older`).
     """
 
     differ: list
@@ -2396,6 +2412,7 @@ class Compared:
     index_column: bool = False
     undated: bool = False
     no_date: int = 0
+    hashed: dict = field(default_factory=dict)
 
     @property
     def same(self) -> bool:
@@ -2789,9 +2806,10 @@ def _hash_in(
         whole, total = _whole(table, scratch, MOST_BYTES)
         if whole is None:
             raise _too_many("its rows")
-        same = set(rows) == {ALL} and hash_frame(whole) == rows[ALL]
+        hashed = {ALL: hash_frame(whole)}
+        same = set(rows) == {ALL} and hashed == rows
         # Never the same for want of a period to differ in: a record of no rows says nothing of a table
-        return Compared([] if same else (sorted(rows) or [ALL]), 0, 0, total, index_column, undated=False)
+        return Compared([] if same else (sorted(rows) or [ALL]), 0, 0, total, index_column, undated=False, hashed=hashed)
     fine = isinstance(schema[date_col], pl.Datetime) and schema[date_col].time_unit == "ns"
     firsts = np.array([_bound(first, fine, first=True) for _, first, _ in periods], dtype="int64")
     lasts = np.array([_bound(last, fine) for _, _, last in periods], dtype="int64")
@@ -2833,15 +2851,16 @@ def _hash_in(
         number = min(too_many)
         raise _too_many("its rows with no date" if number == -1 else f"its rows of {periods[number][0].replace('/', ' to ')}")
     differ = []
-    for number, (key, _, _) in enumerate(periods):
-        if key in known:
-            continue
-        if number not in pieces or hash_frame(pieces.read([number]), date_col) != rows[key]:
-            differ.append(key)
+    hashed = {}
+    asked = [(number, key) for number, (key, _, _) in enumerate(periods) if key not in known]
     if NO_DATE in rows and NO_DATE not in known:
-        if -1 not in pieces or hash_frame(pieces.read([-1]), date_col) != rows[NO_DATE]:
-            differ.append(NO_DATE)
-    return Compared(differ, outside, newer, total, index_column, no_date=no_date)
+        asked.append((-1, NO_DATE))
+    for number, key in asked:
+        if number in pieces:
+            hashed[key] = hash_frame(pieces.read([number]), date_col)
+        if hashed.get(key) != rows[key]:
+            differ.append(key)
+    return Compared(differ, outside, newer, total, index_column, no_date=no_date, hashed=hashed)
 
 
 def _too_many(which: str) -> NotHashed:

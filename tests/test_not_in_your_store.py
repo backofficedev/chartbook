@@ -35,6 +35,8 @@ from tests.test_lock_by_kind import _git
 
 #: The list's last line: the other way on
 SHARED = "If a store that you share has {}, point CHARTBOOK_STORE there, or wait for its sync."
+#: Below the commands that fetch a commit: `git checkout` of one that nobody pushed ended in git's own words, with nothing to do
+NOT_PUSHED = "     If git lacks the commit after a fetch, ask whoever made it to push it or to share the store."
 ONE = ["Build it first, one command at a time:", ""]
 SEVERAL = ["Build them in this order, one command at a time:", ""]
 NO_ORDER = "Error: acme/report: these pipelines depend on each other, so there is no order to build in."
@@ -220,7 +222,7 @@ def _follow(work: Path, result, monkeypatch, start: Path = None):
     said = _said(result)
     # The one way there is without the list, and then a store that somebody shares: neither is a step of it
     said = said[:next((i for i, line in enumerate(said) if line.startswith(("Or let ChartBook ", "If a store that you share "))), len(said))]
-    commands = [line.strip() for line in said if line.startswith("     ") and not line.startswith(("     What ", "     It could not "))]
+    commands = [line.strip() for line in said if line.startswith("     ") and not line.startswith(("     What ", "     It could not ", NOT_PUSHED))]
     assert commands and commands[-1].startswith("chartbook run --project-dir ")
     # One command to a line, and none that enters a folder: what cmd.exe and PowerShell take as a POSIX shell does
     assert not any("&&" in command or ";" in command or command.startswith("cd ") for command in commands), commands
@@ -1020,11 +1022,12 @@ class TestACloneOnThisMachine:
         _git(mid, "gc", "--quiet", "--prune=now")
         mine()
         said = _said(_run(work, monkeypatch, "run"))
-        assert said[3:8] == [
+        assert said[3:9] == [
             f"1. acme/mid at {commit[:7]}    {_up('mid')} (a clone of https://example.org/acme/mid)",
-            f"     git -C {_q(work / 'mid')} fetch",
+            f"     git -C {_q(work / 'mid')} fetch origin {commit}",
             f"     git -C {_q(work / 'mid')} checkout {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(work / 'mid')}",
+            NOT_PUSHED,
             f"     What it reads in turn is not known: its clone, {work / 'mid'}, does not have the commit {commit[:7]}; "
             f"if it is not at the top of its repository, give its folder there to `--project-dir`. Its own `chartbook run` says.",
         ]
@@ -1046,10 +1049,11 @@ class TestACloneOnThisMachine:
         _git(top, "gc", "--quiet", "--prune=now")
         mine()
         said = _said(_run(work, monkeypatch, "run"))
-        assert said[4:8] == [
-            f"     git -C {_q(top)} fetch",
+        assert said[4:9] == [
+            f"     git -C {_q(top)} fetch origin {commit}",
             f"     git -C {_q(top)} checkout {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(top / 'pipelines' / 'mid')}",
+            NOT_PUSHED,
             f"     What it reads in turn is not known: its clone, {top}, does not have the commit {commit[:7]}; "
             "its folder is where the clone has it now. Its own `chartbook run` says.",
         ]
@@ -1082,7 +1086,7 @@ class TestACloneOnThisMachine:
         mine()
         said = _said(_run(work, monkeypatch, "run"))
         assert said[4:7] == [
-            f"     git -C {_q(mid)} fetch --unshallow",
+            f"     git -C {_q(mid)} fetch --unshallow origin {commit}",
             f"     git -C {_q(mid)} checkout {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(mid)}",
         ]
@@ -1384,11 +1388,12 @@ class TestInThePipelinesOwnRepository:
         monkeypatch.chdir(report)
         result = CliRunner().invoke(main, ["run"])
         tree = work / f"my-report-at-{commit[:12]}"
-        assert _said(result)[3:8] == [
+        assert _said(result)[3:9] == [
             f"1. acme/rates at {commit[:7]}    . (a clone of https://example.org/acme/rates)",
-            f"     git -C {_q(report)} fetch",
+            f"     git -C {_q(report)} fetch origin {commit}",
             f"     git -C {_q(report)} worktree add {_q(tree)} {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(tree)}",
+            NOT_PUSHED,
             f"     What it reads in turn is not known: its clone, {report}, does not have the commit {commit[:7]}; "
             f"if it is not at the top of its repository, give its folder there to `--project-dir`. Its own `chartbook run` says.",
         ]
@@ -1933,9 +1938,10 @@ class TestEachKindOfLine:
             lacks=True, shallow=True,
         )
         assert self._commands(work, line) == [
-            f"     git -C {_q(work / 'mid')} fetch --unshallow",
+            f"     git -C {_q(work / 'mid')} fetch --unshallow origin {self.COMMIT}",
             f"     git -C {_q(work / 'mid')} checkout {self.COMMIT[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(work / 'mid' / 'pipelines' / 'mid')}",
+            NOT_PUSHED,
         ]
 
     def test_a_repository_to_clone_that_was_never_pinned_is_built_in_its_folder_there(self, work):

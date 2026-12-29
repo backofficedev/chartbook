@@ -87,7 +87,7 @@ def test_a_trash_that_is_a_file_is_said_and_nothing_is_removed(rates, store):
 
 def test_restore_of_lost_bytes_exits_1_without_names(costly, monkeypatch):  # noqa: F811
     taken = snapshot.make(costly).snapshot
-    (costly / "_data" / "embeddings.parquet").unlink()
+    (costly / "_data" / "embeddings.csv").unlink()
     store = default_store()
     for content_hash in taken.hashes():
         for found in store.files(content_hash).files:
@@ -97,12 +97,12 @@ def test_restore_of_lost_bytes_exits_1_without_names(costly, monkeypatch):  # no
     result = CliRunner().invoke(main, ["restore"])
     assert result.exit_code == 1, result.output
     assert "embeddings" in result.output
-    assert not (costly / "_data" / "embeddings.parquet").exists()
+    assert not (costly / "_data" / "embeddings.csv").exists()
 
 
 def test_restore_before_any_snapshot_still_exits_0(costly, monkeypatch):  # noqa: F811
     Path(os.environ["CHARTBOOK_STORE"]).mkdir(parents=True, exist_ok=True)  # a new store: its folder is there, and nothing in it
-    (costly / "_data" / "embeddings.parquet").unlink()
+    (costly / "_data" / "embeddings.csv").unlink()
     monkeypatch.chdir(costly)
     result = CliRunner().invoke(main, ["restore"])
     assert result.exit_code == 0, result.output

@@ -1,11 +1,12 @@
 import { own } from "../own";
 import { isGone } from "../gone";
 import { firstRows } from "../glimpse";
+import { heldToPins, movedInputs, trainedWith, trainingWords } from "../training";
 import { counted, dotted, kindsWords, paramText, publicationOf, shortDtype, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, FileText, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
+import { ago, assetsOf, byId, earlierCommit, earlierRemade, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, readEarlier, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
@@ -13,7 +14,7 @@ import { RowsTable } from "../components/RowsTable";
 import { Upstream } from "../components/Upstream";
 import { Words } from "../components/Words";
 import { fmtScore, keyColumns, shortNumber, shownColumns, valueRows } from "../claimValues";
-import { decodeReferences } from "../search";
+import { codeOf, decodeReferences } from "../search";
 import { hasSourceTab, titleOf, withheldWords } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
@@ -137,20 +138,24 @@ export function Freshness({ r }: { r: Rec }) {
   );
 }
 
-function Fingerprint({ r }: { r: Rec }) {
+/** Where an asset is kept: its file, its size and its checksum. */
+function KeptAs({ r }: { r: Rec }) {
   return (
     <KV
       rows={[
-        ["Kind of location", r.location?.kind],
+        // a file in a folder or in the store has its path under it: only a query or a warehouse table is another kind of thing
+        ["Kept as", ["query", "table"].includes(r.location?.kind ?? "") ? r.location?.kind : undefined],
         ["File", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
         // a table's is of its file and definition together, which the file named here is not
         ["Size", r.kind === "Table" ? undefined : fmtBytes(r.size_bytes)],
-        ["Spec hash", r.spec_hash && <span className="font-mono text-[12.5px]" title={r.spec_hash}>{shortHash(r.spec_hash)}</span>],
-        ["Content hash", r.content_hash && <span className="font-mono text-[12.5px]" title={r.content_hash}>{shortHash(r.content_hash)}</span>],
+        ["Checksum", r.content_hash && <Checksum of={r.content_hash} />],
       ]}
     />
   );
 }
+
+/** The first letters of an asset's content hash: two copies with the same ones are the same. Its whole is the title. */
+const Checksum = ({ of }: { of: string }) => <span className="font-mono text-[12.5px]" title={`Changes whenever the content does: ${of}`}>{shortHash(of)}</span>;
 
 /** A side column's section of facts, with its heading only where it has any. */
 function Details({ title, rows = [], children }: { title: string; rows?: [string, ReactNode][]; children?: ReactNode }) {
@@ -199,7 +204,8 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
   const named = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
   const inputs = named.flatMap((i) => (i.rec ? [i.rec] : []));
   const siblings = assetsOf(pipelineOf(r)!).filter((x) => x.kind === "Chart" && x.id !== r.id).slice(0, 3);
-  const sources = [...new Set(inputs.flatMap((d) => d.sources ?? []))];
+  const from = r.drawn_from ?? { sources: [], pipelines: [] };
+  const sources = [...from.sources, ...from.pipelines.map((p) => `data of ${p}`)];
   return (
     <>
       <AssetCrumbs r={r} />
@@ -223,7 +229,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       </Card>
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
         {r.withheld && r.preview_file && <>{withheldWords(r)} </>}
-        {sources.length > 0 && <>Source: {sources.join(", ")}. </>}
+        {sources.length > 0 && <>{sources.length === 1 ? "Source" : "Sources"}: {sources.join("; ")}. </>}
         {r.units && <>Units: {r.units}. </>}
         {(!r.file || useNativePlot(r)) && r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
         {r.file && !r.from_store && (
@@ -264,7 +270,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
               ["Release timing", r.release_timing],
               // as its entry names them, else as the figure does
               ["Series", (Array.isArray(r.series) && r.series.length ? r.series : (r.traces ?? [])).join(", ")],
-              ["Mnemonic", r.mnemonic],
+              ["Series code", r.mnemonic],
               ["Excel file", r.excel_path && <FilePath path={r.excel_path} />],
             ]}
           />
@@ -291,7 +297,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           <Details
             title="Clearance"
             rows={[
-              ["Cleared by IV&V", r.date_cleared_by_iv_and_v],
+              ["Independent check (IV&V)", r.date_cleared_by_iv_and_v],
               ["Cleared by legal", r.last_legal_clearance_date],
               ["Last cleared by", r.last_cleared_by],
             ]}
@@ -315,10 +321,11 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
-                      <span className="tnum block truncate text-[12px] text-ink-3">
-                        {rowsRead(r, d) ?? d.location?.kind}
+                      <span className="tnum block text-[12px] text-ink-3">
+                        {rowsRead(r, d) ?? (d.location?.kind === "query" ? "query" : d.kind === "Dataframe" ? "Data" : d.kind)}
                         {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
                       </span>
+                      {!readEarlier(r, d) && <DoubtOf r={d} />}
                     </span>
                     <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
                   </RecLink>
@@ -329,7 +336,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           <UsedBy r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
-            <Fingerprint r={r} />
+            <KeptAs r={r} />
           </div>
           <CitedBy r={r} />
           <div>
@@ -370,6 +377,41 @@ function cell(v: unknown, dtype: string) {
 function DtypeBadge({ t }: { t: string }) {
   const tone = t.startsWith("f") || t.startsWith("i") || t.startsWith("u") ? "text-[var(--s1)]" : t.startsWith("date") ? "text-[var(--s7)]" : "text-ink-2";
   return <span className={cx("rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]", tone)}>{t}</span>;
+}
+
+/** On a page of an earlier snapshot: what to write in a project so that the code below reads this one, and not the newest. */
+function ReadEarlier({ r }: { r: Rec }) {
+  if (!earlierCommit) return null;
+  if (earlierRemade)
+    return (
+      <p data-read-earlier="remade" className="text-[14.5px] leading-relaxed text-ink-2">
+        This page is of an earlier snapshot, and the code below reads a later one. A later snapshot was made at the same commit, {earlierCommit}, so only
+        a project whose chartbook.lock already pins this one reads it.
+      </p>
+    );
+  return (
+    <div data-read-earlier="" className="space-y-3">
+      <p className="text-[14.5px] leading-relaxed text-ink-2">
+        This page is of an earlier snapshot, and the code below reads the newest unless your project pins another. To read this one, put its commit in
+        your project's chartbook.toml, then run <code>chartbook lock inputs --update</code>.
+      </p>
+      <CodeBlock title="chartbook.toml" code={`[dependencies]\n"${r.id.split(":")[0]}" = { commit = "${earlierCommit}" }`} />
+    </div>
+  );
+}
+
+/** How a script in another pipeline reads this: one line, and on an earlier snapshot's page what makes it read that one. */
+function UseInPython({ r, code }: { r: Rec; code: string }) {
+  if (isGone(r)) return null; // the newest snapshot does not have it, so the line would fail
+  return (
+    <section data-use-in-python="">
+      <SectionTitle>Use in Python</SectionTitle>
+      <div className="space-y-3">
+        <ReadEarlier r={r} />
+        <CodeBlock lang="python" code={code} />
+      </div>
+    </section>
+  );
 }
 
 /** Rows of a dataset as a table: each column's name and type, and its values. */
@@ -621,7 +663,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                     <span className="flex flex-col gap-1">
                       {r.provider_links.map((l: string) => (
                         <a key={l} href={l} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 truncate text-accent-ink hover:underline">
-                          {new URL(l).hostname} <ExternalLink className="size-3" />
+                          {new URL(l).hostname}{codeOf(l) && codeOf(l).length < 30 && <span className="truncate text-ink-3"> {codeOf(l)}</span>} <ExternalLink className="size-3" />
                         </a>
                       ))}
                     </span>
@@ -645,7 +687,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                 </a>
               )}
               {loc.kind === "query" && loc.sql && <CodeBlock code={loc.sql.replace(/ (from|order by|where|group by) /gi, "\n$1 ").replace(/, /g, ",\n       ")} lang="sql" className="mb-3" />}
-              <Fingerprint r={r} />
+              <KeptAs r={r} />
             </div>
             <CitedBy r={r} />
           </aside>
@@ -720,15 +762,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           <p className="text-[14.5px] leading-relaxed text-ink-2">
             Read it from another pipeline. ChartBook pins the snapshot you read, so your results stay the same until you choose to update.
           </p>
-          {earlierCommit && (
-            <>
-              <p className="text-[14.5px] leading-relaxed text-ink-2">
-                This page is of an earlier snapshot, and the code below reads the newest unless your project pins another. To read this one, put its
-                commit in your project's chartbook.toml, then run <code>chartbook lock inputs --update</code>.
-              </p>
-              <CodeBlock title="chartbook.toml" code={`[dependencies]\n"${r.id.split(":")[0]}" = { commit = "${earlierCommit}" }`} />
-            </>
-          )}
+          <ReadEarlier r={r} />
           <CodeBlock
             title="Python"
             code={`from chartbook import data\n\n# a polars LazyFrame, as pinned in your chartbook.lock\nframe = data.load("${r.id}")\n\n# or as pandas\ndf = data.load("${r.id}", format="pandas")`}
@@ -808,19 +842,17 @@ function ModelVersions({ versions = [] }: { versions?: ModelVersion[] }) {
 export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Model");
   if (!r) return <Empty>No model is called “{name}”.</Empty>;
-  const stale: string[] = r.stale_inputs ?? [];
+  const get = (id: string) => byId.get(id);
+  const moved = movedInputs(r, get);
+  const trained = trainedWith(r, get);
   const metrics = Object.entries(r.metrics ?? {}) as [string, unknown][];
   return (
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
-        {stale.length ? (
-          <Badge tone="warn" icon={<AlertTriangle className="size-3" />}>
-            Out of date: {stale.length} input moved
-          </Badge>
-        ) : (
-          <Badge tone="good" icon={<CheckCircle2 className="size-3" />}>
-            Up to date with its data
+        {moved && (
+          <Badge tone={moved.length ? "warn" : "good"} icon={moved.length ? <AlertTriangle className="size-3" /> : <CheckCircle2 className="size-3" />}>
+            {trainingWords(moved, heldToPins(r, get))}
           </Badge>
         )}
         <HeadTags r={r} />
@@ -853,6 +885,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
             </section>
           )}
           <ReviewTimeline reviews={r.reviews} />
+          <UseInPython r={r} code={`from chartbook import models\n\npath = models.path("${r.id}")`} />
         </div>
         <aside className={SIDE}>
           <PipelineSide r={r} />
@@ -862,12 +895,14 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
               {(r.inputs ?? []).map((i) => {
                 const d = byId.get(i);
                 const from = r.trained_from?.[i];
+                const then = trained.get(i)?.[1];
                 return (
                   <div key={i} className="rounded-xl border border-line bg-surface p-4 shadow-card">
                     {d ? <RecLink r={d} className="text-[14px] font-medium text-ink hover:underline" /> : <Upstream id={i} />}
                     {d && <div className="mt-0.5 text-[12px] text-ink-3">{pipelineOf(d)?.name}</div>}
+                    {moved?.includes(i) && <div className="mt-1.5 text-[12px] text-warn">Changed since the model was trained</div>}
+                    {d && !moved?.includes(i) && <DoubtOf r={d} />}
                     <div className="mt-3 space-y-1 font-mono text-[11.5px] text-ink-3 empty:hidden">
-                      {r.trained_with?.[i] && <div title={r.trained_with[i]}>hash {shortHash(r.trained_with[i])}</div>}
                       {from && (
                         <div>
                           snapshot {from.commit.slice(0, 7)} · {fmtDate(from.made_at)}
@@ -882,7 +917,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           <UsedBy r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
-            <Fingerprint r={r} />
+            <KeptAs r={r} />
           </div>
           <CitedBy r={r} />
           <div>
@@ -941,7 +976,7 @@ function DocumentOffer({ r }: { r: Rec }) {
 
 export function FilePage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "File");
-  if (!r) return <Empty>No file set is called “{name}”.</Empty>;
+  if (!r) return <Empty>No files are called “{name}”.</Empty>;
   const files: { path: string; size_bytes?: number; row_count?: number; partitions?: Record<string, string> }[] = r.files ?? [];
   // the keys of its key=value folders
   const keys = [...new Set(files.flatMap((f) => Object.keys(f.partitions ?? {})))];
@@ -1008,6 +1043,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
             </section>
           )}
           <ReviewTimeline reviews={r.reviews} />
+          <UseInPython r={r} code={`from chartbook import assets\n\npaths = assets.files("${r.id}")`} />
         </div>
         <aside className={SIDE}>
           <PipelineSide r={r} />
@@ -1022,7 +1058,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           <Terms r={r} />
           <div>
             <SectionTitle>Where</SectionTitle>
-            <Fingerprint r={r} />
+            <KeptAs r={r} />
           </div>
           <CitedBy r={r} />
           <div>
@@ -1182,17 +1218,21 @@ export function NoteCollectionSide({ r }: { r: Rec }) {
 /**
  * The claims and tables a text cites a number of, with how many numbers of each: its links with a part
  * (`claim/band#low`, `table/errors#12/rmse`), as the writer lists them in `links_out`, each number once.
+ * And how many are of claims and tables that this site does not show: a dependency's, on a pipeline's own site.
  */
-function numbersCited(r: Rec): { rec: Rec; numbers: number }[] {
+function numbersCited(r: Rec): { cited: { rec: Rec; numbers: number }[]; elsewhere: number } {
   const of = new Map<string, number>();
   for (const link of r.links_out ?? []) {
     const at = link.indexOf("#");
     if (at > 0 && at < link.length - 1) of.set(link.slice(0, at), (of.get(link.slice(0, at)) ?? 0) + 1);
   }
-  return [...of].flatMap(([id, numbers]) => {
+  let elsewhere = 0;
+  const cited = [...of].flatMap(([id, numbers]) => {
     const rec = byId.get(id);
+    if (!rec && /:(claim|table)\//.test(id)) elsewhere += numbers;
     return rec && (rec.kind === "Claim" || rec.kind === "Table") ? [{ rec, numbers }] : [];
   });
+  return { cited, elsewhere };
 }
 
 /** Under a note's text: each claim and table it cites a number of, with how its reviews stand. Where the line under the title leads. */
@@ -1236,7 +1276,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
           .replace(/<code>([^<\n]+)<\/code>/g, "`$1`")
       : r.docs_text
     : "";
-  const cited = numbersCited(r);
+  const { cited, elsewhere } = numbersCited(r);
   const toCited = (state: string) =>
     (document.querySelector(`#numbers-cited [data-review="${state}"]`) ?? document.getElementById("numbers-cited"))?.scrollIntoView({ block: "center" });
   return (
@@ -1245,8 +1285,8 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
         <HeadTags r={r} />
         <StandingLine
-          states={cited.flatMap((c) => Array<string | undefined>(c.numbers).fill(c.rec.review?.state))}
-          lead={(n) => (n === 1 ? "The one number it cites from a claim or table:" : `Of the ${n} numbers it cites from claims and tables:`)}
+          states={[...cited.flatMap((c) => Array<string | undefined>(c.numbers).fill(c.rec.review?.state)), ...Array<undefined>(elsewhere).fill(undefined)]}
+          lead={(n) => (n === 1 ? "The one number it cites from a claim or table is" : `Of the ${n} numbers it cites from claims and tables:`)}
           to={toCited}
         />
       </PageHeader>
@@ -1281,7 +1321,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
           <CitedBy r={r} />
           <div>
             <SectionTitle>Where</SectionTitle>
-            <Fingerprint r={r} />
+            <KeptAs r={r} />
           </div>
         </aside>
       </div>
@@ -1289,8 +1329,18 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
   );
 }
 
+/**
+ * On a row of what a page's asset is made from: that a reviewer did not approve it, or that its review is out of date.
+ * The page's own badge says how the page's asset was reviewed, and `chartbook audit` lists these below it. Not said of
+ * an input read from an earlier snapshot: its record here is of the newest.
+ */
+function DoubtOf({ r }: { r: Rec }) {
+  const words = r.review?.state === "out_of_date" ? "Its review is out of date" : r.review?.state === "not_approved" ? "A reviewer did not approve it" : undefined;
+  return words ? <span data-doubt="" className="block text-[12px] text-warn">{words}</span> : null;
+}
+
 /** A list of assets as cards, under a heading that counts them: what a record is derived from, or what is derived from it. */
-function Related({ title, hint, inputs }: { title: string; hint: string; inputs: { id: string; rec?: Rec }[] }) {
+function Related({ title, hint, inputs, of }: { title: string; hint: string; inputs: { id: string; rec?: Rec }[]; of?: Rec }) {
   if (!inputs.length) return null;
   return (
     <section data-related={title}>
@@ -1306,6 +1356,8 @@ function Related({ title, hint, inputs }: { title: string; hint: string; inputs:
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-medium text-ink">{rec.name}</span>
                 <span className="block truncate font-mono text-[11.5px] text-ink-3">{rec.kind} · {id}</span>
+                {of && readEarlier(of, rec) && <span className="block text-[12px] text-ink-3">Read from an earlier snapshot: it has changed since</span>}
+                {of && !readEarlier(of, rec) && <DoubtOf r={rec} />}
               </span>
               <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
             </RecLink>
@@ -1321,7 +1373,7 @@ function Related({ title, hint, inputs }: { title: string; hint: string; inputs:
 }
 
 /** What a record names in `depends_on`: the edges that lead to it in the lineage. */
-const DerivedFrom = ({ inputs }: { inputs: { id: string; rec?: Rec }[] }) => <Related title="Derived from" hint="What this is made from: the assets it names in depends_on" inputs={inputs} />;
+const DerivedFrom = ({ of, inputs }: { of: Rec; inputs: { id: string; rec?: Rec }[] }) => <Related of={of} title="Derived from" hint="What this is made from: the assets it names in depends_on" inputs={inputs} />;
 
 /**
  * What rests on a record: the claims, tables, charts and models, of this pipeline or another, that name it in
@@ -1421,16 +1473,18 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
   if (!r) return <Empty>No claim is called “{name}”.</Empty>;
   const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
   const fmt = r.location?.data_format ?? (r.table ? "csv" : r.values ? "toml" : "prose");
-  const formatLabel = fmt === "csv" ? "Keyed CSV table" : fmt === "toml" ? "TOML values" : fmt === "inline" ? "Inline values" : "Prose claim";
+  const wordsOnly = fmt === "prose";
   const verifiers = r.verified_by ?? [];
   const hasValues = r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;
   return (
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description && <Words text={r.description} />} aside={<Freshness r={r} />}>
-        <Badge tone="accent" icon={<Quote className="size-3" />}>
-          {formatLabel}
-        </Badge>
+        {wordsOnly && (
+          <Badge tone="accent" icon={<Quote className="size-3" />} title="This claim stores no values, so nothing checks a number written in it">
+            Words only
+          </Badge>
+        )}
         <HeadTags r={r} />
       </PageHeader>
 
@@ -1467,18 +1521,12 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
             </section>
           )}
 
-          <DerivedFrom inputs={inputs} />
+          <DerivedFrom of={r} inputs={inputs} />
           <UsedBy r={r} />
 
           <ReviewTimeline reviews={r.reviews} />
 
-          <section>
-            <SectionTitle>Use in Python</SectionTitle>
-            <CodeBlock
-              lang="python"
-              code={`from chartbook import claims\n\nc = claims.load("${r.id}")`}
-            />
-          </section>
+          <UseInPython r={r} code={`from chartbook import claims\n\nc = claims.load("${r.id}")`} />
         </div>
 
         <aside className={SIDE}>
@@ -1486,7 +1534,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
 
           {verifiers.length > 0 && (
             <div>
-              <SectionTitle>Verifiers</SectionTitle>
+              <SectionTitle title="What checks this claim besides its reviewers: a test, a proof or a command">Tested by</SectionTitle>
               <div className="space-y-2">
                 {verifiers.map((v, i) => {
                   const targetLabel =
@@ -1511,14 +1559,12 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
           )}
 
           <div>
-            <SectionTitle>Fingerprint</SectionTitle>
+            <SectionTitle>File</SectionTitle>
             <KV
               rows={[
-                ["Format", formatLabel],
                 ["File", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
                 ["Body file", r.location?.body_path && <span className="font-mono text-[12.5px]">{r.location.body_path.replace(/^\.\//, "")}</span>],
-                ["Spec hash", r.spec_hash && <span className="font-mono text-[12.5px]" title={r.spec_hash}>{shortHash(r.spec_hash)}</span>],
-                ["Content hash", r.content_hash && <span className="font-mono text-[12.5px]" title={r.content_hash}>{shortHash(r.content_hash)}</span>],
+                ["Checksum", r.content_hash && <Checksum of={r.content_hash} />],
               ]}
             />
           </div>
@@ -1536,8 +1582,6 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
 }
 
 // ---- table -----------------------------------------------------------------------
-
-const TIER_LABEL: Record<number, string> = { 1: "Display file", 2: "Data", 3: "Display file and data" };
 
 type TableTab = "table" | "data" | "source";
 
@@ -1577,7 +1621,6 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description} aside={<Freshness r={r} />}>
-        {typeof r.tier === "number" && TIER_LABEL[r.tier] && <Badge tone="accent">{TIER_LABEL[r.tier]}</Badge>}
         <HeadTags r={r} />
       </PageHeader>
 
@@ -1596,7 +1639,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
           <div className="space-y-6">
             <KV
               rows={[
-                ["Display file", r.location?.path ? <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span> : undefined],
+                ["File", r.location?.path ? <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span> : undefined],
                 ["Data file", typeof r.data_path === "string" ? <span className="font-mono text-[12.5px]">{r.data_path.replace(/^\.\//, "")}</span> : undefined],
                 ["Preview", typeof r.preview_path === "string" ? <span className="font-mono text-[12.5px]">{r.preview_path.replace(/^\.\//, "")}</span> : undefined],
                 ["Format", r.location?.data_format],
@@ -1608,7 +1651,6 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
                 The table as made
               </a>
             )}
-            {hasData && <CodeBlock lang="python" code={`from chartbook import tables\n\nt = tables.load("${r.id}")`} />}
           </div>
         )}
       </div>
@@ -1623,16 +1665,17 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
           ) : inputs.length === 0 && !usedBy.has(r.id) ? (
             <Empty>No write-up for this table yet.</Empty>
           ) : null}
-          <DerivedFrom inputs={inputs} />
+          <DerivedFrom of={r} inputs={inputs} />
           <UsedBy r={r} />
           <ReviewTimeline reviews={r.reviews} />
+          {hasData && <UseInPython r={r} code={`from chartbook import tables\n\nt = tables.load("${r.id}")`} />}
         </div>
         <aside className={SIDE}>
           <PipelineSide r={r} />
           <NoteCollectionSide r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
-            <Fingerprint r={r} />
+            <KeptAs r={r} />
           </div>
           <CitedBy r={r} />
           <div>

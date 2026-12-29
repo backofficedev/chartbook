@@ -24,6 +24,8 @@ chartbook
 ../apidocs/chartbook/chartbook.crosslinks
 ../apidocs/chartbook/chartbook.unlinked
 ../apidocs/chartbook/chartbook.reviews
+../apidocs/chartbook/chartbook.reviewed
+../apidocs/chartbook/chartbook.older
 ../apidocs/chartbook/chartbook.audit
 ../apidocs/chartbook/chartbook.env
 ../apidocs/chartbook/chartbook.cli
@@ -62,6 +64,7 @@ chartbook
 ../apidocs/chartbook/chartbook.tomlfile
 ../apidocs/chartbook/chartbook.run
 ../apidocs/chartbook/chartbook.built
+../apidocs/chartbook/chartbook.older
 ../apidocs/chartbook/chartbook.build_docs
 ../apidocs/chartbook/chartbook.check
 ../apidocs/chartbook/chartbook.diagnostics

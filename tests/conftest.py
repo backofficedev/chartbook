@@ -4,6 +4,7 @@ Shared pytest fixtures for integration testing.
 
 import json
 import os
+import re
 from datetime import date
 from pathlib import Path
 
@@ -49,6 +50,11 @@ def pytest_collection_modifyitems(config, items):
     collects the same tests. Unset, every test runs.
     """
     import zlib
+
+    if os.name == "nt":
+        for item in items:
+            if item.get_closest_marker("posix"):
+                item.add_marker(pytest.mark.skip(reason="its build line is read by a POSIX shell alone"))
 
     said = os.environ.get("CHARTBOOK_TEST_SHARD", "").strip()
     if not said:
@@ -146,8 +152,75 @@ def _a_page_names_only_files_its_site_has():
 _dead_on_purpose: list = []
 
 
+#: Whether this run is CI's, read before a test sets the variable otherwise
+_IN_CI = os.environ.get("CI", "").strip().lower() in ("1", "true")
+
+
+def skipped_for_what_ci_should_have(reason: str) -> bool:
+    """Whether a test was skipped because a library or a program is missing that uv.lock or a runner brings.
+
+    A dependency that is dropped, or renamed, skips its tests on every
+    computer from then on, and the run stays green. LaTeX is on no runner,
+    and Playwright on one job's, which stops without it (``tests/browsing.py``).
+    """
+    return bool(re.search(r"could not import|\bnot installed", reason)) and not re.search(r"playwright|latex", reason, re.IGNORECASE)
+
+
+def _not_skipped_unseen(report):
+    if _IN_CI and report.skipped and isinstance(report.longrepr, tuple) and skipped_for_what_ci_should_have(report.longrepr[2]):
+        report.outcome = "failed"
+        report.longrepr = f"{report.longrepr[2]}\nCI has to have it: a test skipped there looks at nothing, on every change from now on."
+    return report
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector):
+    return _not_skipped_unseen((yield))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    return _not_skipped_unseen((yield))
+
+
+#: Whether the running test says that its build line is for a POSIX shell alone (``@pytest.mark.posix``)
+_for_posix: list = []
+
+
 def pytest_runtest_setup(item):
     _dead_on_purpose[:] = [text for mark in item.iter_markers("a_dead_link") for text in mark.args]
+    _for_posix[:] = [True] if item.get_closest_marker("posix") else []
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _a_build_line_is_one_that_windows_reads_too():
+    """A build line that cmd.exe reads another way, in a test with no ``@pytest.mark.posix``, fails it on every system.
+
+    It passed here and failed on Windows alone, half an hour into CI: a
+    line with ``$(basename "$PWD")`` in it, of another test's, which had
+    the mark.
+    """
+    from chartbook import run
+
+    ran = run._to_its_end
+
+    def looked_at(command, **how):
+        if isinstance(command, list) and "-c" in command and not _for_posix:
+            why = _read_by_sh_alone(command[-1])
+            if why:
+                pytest.fail(f"cmd.exe reads {why} of the build line {command[-1]!r} another way: write one that both read, or mark the test @pytest.mark.posix")
+        return ran(command, **how)
+
+    run._to_its_end = looked_at
+    yield
+    run._to_its_end = ran
+
+
+def _read_by_sh_alone(line: str) -> str:
+    """What of a build line cmd.exe reads another way; "" where nothing is."""
+    bare = re.sub(r'"[^"]*"', '""', line)  # what is in double quotes is one word to both, but for a $
+    found = re.search(r"\$[\w({?]|`", line) or re.search(r"'|;|\\$|\{\w*,|/dev/null|\bmkdir -p\b|^\s*(?:export|set -\w)\b", bare, re.M)
+    return repr(found.group(0)) if found else ""
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -243,13 +316,16 @@ def _a_shell_that_stands_in(tmp_path_factory):
     return folder
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(autouse=True, scope="module")
 def _no_test_depends_on_a_built_shell(request, _a_shell_that_stands_in):
     """Every test builds React sites with a stand-in for the shell, whether or not this checkout has built the real one.
 
     Git ignores the built shell, and the jobs of CI that run the tests build none: a test that needed it passed where it
     was written and failed in CI, again and again. A module that opens its sites in a browser says
     ``USES_THE_BUILT_SHELL = True``.
+
+    For a module, and not for each test: a fixture that a whole module shares is made before the first test's own are,
+    and one that built a catalog passed here and failed in CI on 2026-12-29.
     """
     from chartbook.writers import react
 
@@ -262,10 +338,22 @@ def _no_test_depends_on_a_built_shell(request, _a_shell_that_stands_in):
 @pytest.fixture
 def shell_in_other_processes(tmp_path_factory, monkeypatch, _a_shell_that_stands_in):
     """The stand-in for the programs a test starts too: a catalog builds the site of each snapshot in a process of its own."""
+    _stand_in_elsewhere(tmp_path_factory, monkeypatch, _a_shell_that_stands_in)
+
+
+@pytest.fixture(scope="module")
+def shell_in_a_modules_processes(tmp_path_factory, _a_shell_that_stands_in):
+    """The same, for a fixture that a whole module shares."""
+    with pytest.MonkeyPatch.context() as here:
+        _stand_in_elsewhere(tmp_path_factory, here, _a_shell_that_stands_in)
+        yield
+
+
+def _stand_in_elsewhere(tmp_path_factory, monkeypatch, shell) -> None:
     from tests.test_every_command_is_fast import STAND_IN
 
     folder = tmp_path_factory.mktemp("stand-in")
-    (folder / "sitecustomize.py").write_text(STAND_IN.format(shell=str(_a_shell_that_stands_in.parent)), encoding="utf-8", newline="\n")
+    (folder / "sitecustomize.py").write_text(STAND_IN.format(shell=str(shell.parent)), encoding="utf-8", newline="\n")
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(folder), os.environ.get("PYTHONPATH")])))
 
 

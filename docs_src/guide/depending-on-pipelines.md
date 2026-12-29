@@ -75,7 +75,7 @@ backofficedev/us_treasury_curve: 6 moved
 Wrote chartbook.lock.
 ```
 
-A snapshot that somebody makes on another branch of `us_treasury_curve` is the newest until the next one. To make `main`'s files the newest again, type `chartbook snapshot` in its folder on `main`.
+A snapshot that somebody makes on another branch of `us_treasury_curve`, or of an old commit, is the newest until the next one, and `chartbook snapshot` says so as it makes it. To make `main`'s files the newest again, type `chartbook snapshot` in its folder on `main`.
 
 Your own results were built on the old data, so build again and commit:
 
@@ -133,6 +133,8 @@ If a store that you share has it, wait for its sync, or add that store:
      chartbook store add NAME FOLDER
 ```
 
+The lines also bring a commit that is on no branch any more, as after a squash merge or a rebase: they fetch it by its hash. Where nobody pushed the commit, the list says to ask whoever made the snapshot. They were told as they made it: in a store that other people use, `chartbook snapshot` says when its commit is not pushed yet.
+
 For a dependency that names its folder (`path = "../us-treasury-curve"`) and is not in `chartbook.lock` yet, `chartbook run --upstream` does these steps for you.
 
 (lock-your-own-data)=
@@ -182,6 +184,40 @@ What to do then:
 
 Only dataframes are locked. A chart or a model often comes out as different bytes from the same data. To lock one that does not, or a plain file, write `lock_output = true` in its entry.
 
+(older-than-its-data)=
+## When a build leaves an output behind
+
+A build tool leaves alone what it finds up to date. When it is wrong, because a script was renamed or a file is missing from its list, the data is new and the chart is of the old data. Where the chart names its data in `depends_on`, `chartbook run` says so:
+
+```console
+$ chartbook run
+Built acme/prices.
+Warning: chart/prices is older than its data: dataframe/prices changed, and ./_output/prices.html was not written again.
+If the build writes this file, delete it, so that it does so again. If not, add it to the build, or make it again by hand.
+If it is right as it is, say so in chartbook.toml: take data that it does not use out of `depends_on`, or mark it `keep = true`, to be left while the data changes. Then:
+  chartbook run
+```
+
+`chartbook run` still finishes. `chartbook run --check` and `chartbook audit` fail and `chartbook snapshot` makes no snapshot until the output is written again. A second run, a commit or `chartbook lock outputs --update` does not change that.
+
+`chartbook snapshot --as-is` takes the files all the same, as it does after a build that failed, or files built another way. The snapshot then keeps the reason it would have been refused, for whoever reads it later. `chartbook ls versions`, `chartbook lineage` and the catalog show it under that snapshot:
+
+```console
+$ chartbook ls versions
+acme/prices   53b1a54   2026-12-29 17:48 UTC
+    Taken with --as-is: chart/prices is older than its data: dataframe/prices changed, and ./_output/prices.html was not written again.
+acme/prices   9c3105e   2026-12-28 09:15 UTC
+```
+
+A snapshot made before 0.9.0 did not record this, so nothing is said of it.
+
+- **What counts as a change** is a dataframe with other rows, or a pin that moved. The same rows written again are no change. A chart of `dataframe/clean` is held against `clean`, and not against the raw data below it.
+- **What counts as written** is the file written again, with other bytes or the same. To open it, or to sync it, does not count. A script that writes its chart only where it differs leaves it older each time the data changes: have it always write. If you looked and the chart is right this once, `touch` it and type `chartbook run`.
+- **What a chart does not use** does not belong in its `depends_on`. A chart of monthly data that names the daily data too is older after each day.
+- **What ChartBook cannot know, it does not say:** the first build in a clone, data that git or `chartbook restore` put there, a build that reads a linked folder, or a plain `chartbook run` where `chartbook.lock` locks no outputs (`chartbook run --snapshot` does say it there).
+- **An output with `keep = true`** is left on purpose, and is not named ({doc}`keeping-costly-outputs`). So mark a chart that you draw by hand once a month, or a model that you train once a week, of data that is pulled each day.
+- **The source of a paper** (`.tex`, `.qmd`, `.md` and the like, under `[files]` and in git) is prose, as a note is, and is not named. The PDF made from it is.
+
 ## When a project needs a later ChartBook
 
 If a coworker's ChartBook is later than yours, a project or its `chartbook.lock` may need that one. Your command then stops, and its last line is the one to type, such as `Upgrade: uv tool upgrade chartbook-cli`. The `chartbook` in each project stays as it is pinned there ({ref}`more <update-notice>`).
@@ -198,9 +234,23 @@ chartbook lock outputs --update
 git add chartbook.lock
 ```
 
-Resolve any conflicts in your code first, since `chartbook run` builds from it. What the other side had updated is dropped: `chartbook lock inputs --update` takes it again.
+Resolve any conflicts in your code first, since `chartbook run` builds from it.
 
-git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type `chartbook run` and `chartbook lock outputs` all the same.
+The side you take is a whole file. `chartbook lock inputs` adds what only the other side had moved, and says so:
+
+```console
+$ chartbook lock inputs
+backofficedev/us_macro_indicators: 5 already pinned
+  From the other side of the merge, which alone changed it: now at 83f3a52.
+backofficedev/us_treasury_curve: 6 already pinned
+Wrote chartbook.lock.
+```
+
+A dependency that you both moved to different snapshots stays as the side you took has it. The answer names the commit of the other side, and the two lines that take that one.
+
+Until you type `chartbook lock inputs`, `chartbook lock --check` and `chartbook run --check` fail, and name each dependency that only the other side had moved. Once the lockfile is added to git, the older pin may be the one you want, so they go on to say it and no longer fail.
+
+git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type `chartbook run` and `chartbook lock outputs --update` all the same.
 
 ## When the build changes `uv.lock`
 

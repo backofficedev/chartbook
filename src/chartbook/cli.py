@@ -585,12 +585,6 @@ def _site_options(command):
         click.argument("output_dir", type=_Path(), default="./docs", required=False),
         click.option("--project-dir", type=_Path(), help="Path to project directory"),
         click.option(
-            "--publish-dir",
-            type=_Path(),
-            default="./_output/to_be_published/",
-            help="Directory where files will be published",
-        ),
-        click.option(
             "--docs-build-dir",
             type=_Path(),
             default="./_docs",
@@ -765,7 +759,6 @@ def _refuse_to_watch_in_json(watch) -> None:
 def _render_site(
     output_dir,
     project_dir,
-    publish_dir,
     docs_build_dir,
     temp_docs_src_dir,
     keep_build_dirs,
@@ -783,7 +776,6 @@ def _render_site(
 
     :param output_dir: Directory where output will be generated.
     :param project_dir: Root directory of the project.
-    :param publish_dir: Directory where files will be published.
     :param docs_build_dir: Directory where documentation will be built.
     :param temp_docs_src_dir: Temporary directory for documentation source files.
     :param keep_build_dirs: If True, keeps temporary build directory after generation.
@@ -813,7 +805,7 @@ def _render_site(
     from chartbook.path_validation import detect_shell_environment, validate_cli_paths
 
     shell_env = detect_shell_environment()
-    path_args = [p for p in [output_dir, project_dir, publish_dir, docs_build_dir, temp_docs_src_dir] if p is not None]
+    path_args = [p for p in [output_dir, project_dir, docs_build_dir, temp_docs_src_dir] if p is not None]
     if path_args:
         validate_cli_paths(path_args, shell_env, auto_confirm=True)
 
@@ -838,8 +830,6 @@ def _render_site(
     output_dir = _from_here(output_dir, "output_dir", project_given, project_dir)
     docs_build_dir = _from_here(docs_build_dir, "docs_build_dir", project_given, project_dir)
     temp_docs_src_dir = _from_here(temp_docs_src_dir, "temp_docs_src_dir", project_given, project_dir)
-    if publish_dir is not None:
-        publish_dir = _from_here(publish_dir, "publish_dir", project_given, project_dir)
 
     if untrusted:
         for given in (output_dir, docs_build_dir, temp_docs_src_dir):
@@ -848,8 +838,6 @@ def _render_site(
     output_dir = (project_dir / Path(output_dir)).resolve()
     docs_build_dir = (project_dir / Path(docs_build_dir)).resolve()
     temp_docs_src_dir = (project_dir / Path(temp_docs_src_dir)).resolve()
-    if publish_dir is not None:
-        publish_dir = (project_dir / Path(publish_dir)).resolve()
 
     # Prevent deleting the current working directory or project directory
     resolved_project = project_dir.resolve()
@@ -922,7 +910,6 @@ def _render_site(
             watch_interval=watch_interval,
             output_dir=output_dir,
             project_dir=project_dir,
-            publish_dir=publish_dir,
             _docs_dir=docs_build_dir,
             temp_docs_src_dir=temp_docs_src_dir,
             keep_build_dirs=keep_build_dirs,
@@ -935,6 +922,11 @@ def _render_site(
         )
     if not watch:
         click.echo(f"{_say.good('Built')} the site: {_near(output_dir / 'index.html')}")
+        from chartbook import built
+
+        of_its_data = built.not_to_be_shown_as_built(project_dir)
+        if of_its_data:
+            _say.warning(of_its_data)  # the site shows what is on disk, and would say nothing of it
         if _answer:
             _answer.give(site=output_dir, url=(output_dir / "index.html").as_uri())
 
@@ -1193,7 +1185,7 @@ def _ask_to_trust_a_folder(folder, command=None, may_render=True, script="build"
         if later:
             lines.append("Trusting it also lets `chartbook run` run its build command, without asking:")
             lines += [f"    {line}" for line in _shown_command(later)]
-    lines.append("  y  it's mine: trust this folder and the folders inside it, and don't ask again")
+    lines.append("  y  it's mine: trust this folder, the folders inside it and its git worktrees, and don't ask again")
     if may_render:
         lines.append(
             "  r  render its site only, without running its code" if command
@@ -1238,7 +1230,7 @@ def _ask_to_trust_folders(folders: list, running: bool, script: str = "build") -
         "Rendering them as your own runs their manifests' SQL queries and reads the files they name, wherever they "
         "are; trusting them also lets `chartbook run` run their build commands, without asking."
     )
-    lines += ["  y  they're mine: trust them and the folders inside them, and don't ask again", "  n  stop"]
+    lines += ["  y  they're mine: trust them, the folders inside them and their git worktrees, and don't ask again", "  n  stop"]
     click.echo("\n".join(lines), err=True)
     if _ask("Trust them?", "yn") != "y":
         return False
@@ -1779,7 +1771,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, UnreadInputs, as_read, display_path, not_built_hint, nothing_is_built, run_checks, shown_file
+    from chartbook.check import Recommended, UnreadInputs, as_read, not_built_hint, nothing_is_built, run_checks, shown_file
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1874,7 +1866,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         else "1 output is not built yet" if len(not_built) == 1
         else f"{len(not_built)} outputs are not built yet"
     )
-    shown = display_path(manifest_path, relative_to=Path.cwd())
+    shown = shown_file(manifest_path, relative_to=Path.cwd())
     from chartbook.run import lfs_pointers
 
     try:
@@ -1883,6 +1875,11 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         away = []  # said by the checks
     for name, path in away:
         _say.warning(f"{shown}: {name}: {_near(path)} is a Git LFS pointer, and not the file itself. `git lfs pull` fetches it.")
+    from chartbook import built
+
+    failed = built.did_not_end(project_dir)
+    if failed:
+        _say.warning(f"{failed} What is checked is what it left.")
     if not problems:
         # What it has, each kind by its name, and none that it has none of
         pipelines = [get_pipeline_manifest(manifest, pid) for pid in _working_pipeline_ids(manifest)]
@@ -1999,18 +1996,20 @@ def _kindless_ref_said(text, start_dir, command):
     # This pipeline's own name, or a dependency's (up:chart_0_0): as its manifest, its pins or its snapshot declare it
     pipeline_text = text.split("#", 1)[0].split("@", 1)[0].rsplit(":", 1)[0] if ":" in text.split("#", 1)[0] else None
     allowed = ("claim", "table") if bare.part else tuple(KIND_TABLES)
-    try:
-        from chartbook.resolve import declared_kinds
-
-        kinds = [kind for kind in declared_kinds(bare.name, pipeline_text, start_dir) if kind in allowed]
-    except Exception:  # noqa: BLE001 - nothing to read there: the kinds are listed
-        kinds = []
     from dataclasses import replace
 
+    try:
+        from chartbook.resolve import declared_kinds, names_this_pipeline
+
+        kinds = [kind for kind in declared_kinds(bare.name, pipeline_text, start_dir) if kind in allowed]
+        if kinds and pipeline_text and names_this_pipeline(bare, start_dir):
+            bare = replace(bare, scope=None, pipeline=None, registry=None)  # its own assets are read by their own names
+    except Exception:  # noqa: BLE001 - nothing to read there: the kinds are listed
+        kinds = []
     said = f"Reference {text!r} must include an explicit asset kind."
     if not kinds and bare.part:
         lines = [command(replace(bare, kind=kind).explicit_str()) for kind in allowed]
-        return f"{said} A #part names a value, which a claim or a table holds; write one of: " + "; ".join(lines)
+        return f"{said}\nA #part names a value, which a claim or a table holds. One of these:\n" + "\n".join(f"  {line}" for line in lines)
     if not kinds:
         prefix = f"{pipeline_text}:" if pipeline_text else ""
         return (
@@ -2019,8 +2018,8 @@ def _kindless_ref_said(text, start_dir, command):
         )
     lines = [command(replace(bare, kind=kind).explicit_str()) for kind in kinds]
     if len(lines) == 1:
-        return f"{said} Write: {lines[0]}"
-    return f"{said} {bare.name!r} is declared as {len(lines)} kinds; write one of: " + "; ".join(lines)
+        return f"{said} Type:\n  {lines[0]}"
+    return f"{said}\n{bare.name!r} is declared as {len(lines)} kinds. One of these:\n" + "\n".join(f"  {line}" for line in lines)
 
 
 @main.command("path", short_help="Print the path of an asset's file")
@@ -2834,22 +2833,37 @@ def _write_up_in(folder, named: str) -> str:
     return ""
 
 
+def _table_in(folder, entry: dict) -> "dict | None":
+    """A table's columns and rows, by its entry in a project's folder, where its data is a CSV with a key; else None."""
+    from chartbook import hashing
+    from chartbook.claims import parse_csv_payload
+
+    keys = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
+    named = hashing.table_data_file(entry)
+    text = _write_up_in(folder, named) if keys and named and named.lower().endswith(".csv") else ""
+    if text:
+        with contextlib.suppress(ValueError):
+            return parse_csv_payload(text.encode("utf-8"), keys, where=named, warn_size=False).to_index_dict()
+    return None
+
+
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
-    """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table. None where that file is not there or cannot be read."""
+    """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table, the links of its sources (a series code is in one). None where that file is not there or cannot be read."""
 
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
     with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
         site = jsonfile.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
-        words = ("docs_text", "body", "search_text", "pages")
+        words = ("docs_text", "body", "search_text", "pages", "table", "values", "sources", "providers", "provider_links", "maintainer", "contributors")
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
     return None
 
 
 def _of_plain_types(record: dict) -> dict:
     """A stored record without the fields ``search`` reads that are not of the type an index has: others can write to a store."""
-    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list, "values": dict}
+    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list, "values": dict,
+             "table": dict, "maintainer": str, "contributors": list, "sources": list, "providers": list, "provider_links": list}
     kept = {k: v for k, v in record.items() if k not in types or isinstance(v, types[k])}
     if "columns" in kept:
         kept["columns"] = [column for column in kept["columns"] if isinstance(column, dict)]
@@ -2869,6 +2883,9 @@ def _search_records_from_manifest(manifest, base_dir=None):
     by_id = {r["id"]: r for r in records}
 
     def _enrich_declared(pipeline_id, pipeline_manifest, folder=None):
+        whole = by_id.get(pipeline_id)
+        if whole is not None:
+            whole.update({k: v for k in ("maintainer", "contributors") if (v := (pipeline_manifest.get("project") or {}).get(k))})
         for kind, table in KIND_TABLES.items():
             for name, entry in (pipeline_manifest.get(table) or {}).items():
                 if not isinstance(entry, dict):
@@ -2881,8 +2898,11 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec[field] = entry[key]
                     if folder is not None and not rec.get("docs_text") and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                         rec["docs_text"] = _write_up_in(folder, entry["docs_path"])
-                    if kind == "claim":
-                        # The keys of its values, which a claim is found by: written in the manifest, or in its file of values
+                    rec.update({k: entry[k] for k in ("sources", "providers", "provider_links") if entry.get(k)})
+                    if kind == "table" and folder is not None and (rows := _table_in(folder, entry)):
+                        rec["table"] = rows
+                    if kind in ("claim", "table"):
+                        # The keys of its values, which it is found by: written in the manifest, or in its file of values
                         values = entry.get("data") if isinstance(entry.get("data"), dict) else entry.get("values")
                         if not isinstance(values, dict) and folder is not None and isinstance(entry.get("data_path"), str) and entry["data_path"].lower().endswith(".toml"):
                             with contextlib.suppress(ValueError):
@@ -2935,7 +2955,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec = None
                     if rec is None:
                         continue
-                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values"):
+                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values", "table", "maintainer", "contributors", "sources", "providers", "provider_links"):
                         if entry.get(field) and not rec.get(field):
                             rec[field] = entry[field]
                     docs_obj = entry.get("docs")
@@ -2991,8 +3011,9 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir)
 
     Finds what the site's search finds, in its order: names first, then what
     a claim says (its body, and the keys of its values), then tags,
-    descriptions, IDs, a dataset's columns and the words of write-ups, with
-    filters by asset type, pipeline and tag. Several words are found in any
+    descriptions, IDs, a dataset's columns, a table's rows and columns, the
+    sources (`H.15`, or a series code such as `DGS10`), the maintainer and
+    the words of write-ups, with filters by asset type, pipeline and tag. Several words are found in any
     order, with quotes around them or without, each where it starts a word,
     and a word typed with a hyphen is
     found written with an underscore or a space: `ten-year` finds the key
@@ -3273,17 +3294,19 @@ def _say_another_repository_claims(report) -> None:
     )
 
 
-def _say_where_a_snapshot_shows():
+def _say_where_a_snapshot_shows(how_was_said=False):
     """After a snapshot, make the catalog that shows it if there is none yet (asking at a terminal), and say how to see it.
 
     The snapshot is made: nothing here fails the command. A catalog that
     cannot be read (an old one, wanting `catalog migrate`) is said, as a
     note.
+
+    :param how_was_said: Whether the lines of the snapshot named the command that opens the catalog.
     """
     try:
         if _default_catalog_path() is not None:
             return
-        if _catalog_or_make_one(required=False, to_show_a_snapshot=True) is not None:
+        if _catalog_or_make_one(required=False, to_show_a_snapshot=True) is not None and not how_was_said:
             click.echo("`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.", err=True)
     except click.ClickException as error:
         _say.note(f"no catalog to show it in: {error.format_message()}")
@@ -4062,12 +4085,12 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
 
 
 def _assets_called(name, catalog) -> list:
-    """The IDs of a catalog's assets that have this very name; none where the catalog cannot be read."""
+    """The IDs of a catalog's assets that have this very name, or this kind and name (``claim/now``); none where the catalog cannot be read."""
     from chartbook.store import StoreError
 
     with contextlib.suppress(StoreError, OSError, ValueError, KeyError, SystemExit, click.ClickException):
         manifest, _ = _load_catalog_for_cli(catalog)
-        return [r["id"] for r in _ls_records(manifest) if r["kind"] != "pipeline" and r["id"].rsplit("/", 1)[-1] == name]
+        return [r["id"] for r in _ls_records(manifest) if r["kind"] != "pipeline" and name in (r["id"].rpartition(":")[2], r["id"].rsplit("/", 1)[-1])]
     return []
 
 
@@ -4209,6 +4232,13 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
             if event.status == "renamed":
                 click.echo(f"  It was {event.detail} in {report.lockfile.name}: the pins are the ones it had.")
+            if event.status == "other_side":
+                click.echo(f"  From the other side of the merge, which alone changed it: now at {_short_hash(event.detail)}.")
+            if event.status == "both_sides":
+                kept, flag, other = event.detail.removeprefix("kept at ").replace("; ", " ").replace(" has ", " ").split(" ")
+                click.echo(f"  Both sides of the merge changed it: kept at {_short_hash(kept)}, and the other side has {_short_hash(other)}. To take that one:")
+                for line in lock.other_side_lines(report.lockfile.parent, flag):
+                    click.echo(f"    {line}")
             if event.status == "relocated":
                 click.echo(f"  [dependencies] now says {event.detail}, and it stays pinned where it was. To follow it:")
                 click.echo(f"    chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}")
@@ -4218,10 +4248,13 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         news, wrong = [], []  # a line or two for each asset there is more to say of; what is wrong with one is said before what is new
         for event in assets:
             name = _in_its_pipeline(event.asset)
-            if event.status == "moved":
+            units_said = getattr(report, "units_said", {}).get(event.asset)
+            if event.status == "kept" and units_said:
+                news.append(f"  {name}: {units_said}")  # the same file, whose numbers now mean something else
+            elif event.status == "moved":
                 rows_said = getattr(report, "rows_said", {}).get(event.asset)
                 files_said = getattr(report, "files_said", {}).get(event.asset)
-                told = [one for one in (rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
+                told = [one for one in (units_said, rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
                 news.append(f"  {name}: " + "\n    ".join(told))
             elif event.status == "redrawn":
                 news.append(f"  {name}: {event.detail}")
@@ -4393,18 +4426,18 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     listed = listing.keys if listing is not None else set()
     # Always: its closing lines say what was written, the manifest's requires_chartbook among it
     _echo_pin_report(report, listed=listed, only=only)
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)
+    _say_unrooted(report.unrooted)
     if no_order is not None:
         # Said, and nothing undone: the cycle may be one the entry just added has no part in
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
-    if listing is not None:
-        _say_not_in_store(missing.said(listing, again=again, done="pinned"))
+    build_first = missing.said(listing, again=again, done="pinned") if listing is not None else []
+    if build_first:
+        _say_not_in_store(build_first)
     # Before the answer: with --json that says which could not be, and an error said after it would take its place
     _say_not_pinned([event for event in report.problems if event.dependency not in listed], bool(listed))
     if _answer:
-        _answer.pinned(report, listing)
+        _answer.pinned(report, listing, build_first)
     if report.problems:
         if unpinned_refuses is not None and on_refused is not None and any(
             event.dependency == unpinned_refuses for event in report.problems
@@ -4428,6 +4461,15 @@ def _met_by_rows(stood) -> list:
     return lines
 
 
+def _say_unrooted(said) -> None:
+    """Why a store has no note that this project uses it, or that its owner has to be told: a line of its own, and that of a store one may only read once."""
+    from chartbook import lock
+
+    said = lock.not_told_yet(said)
+    if said:
+        _say.note(said)
+
+
 def _echo_frozen_report(step, report):
     """Print what `chartbook lock inputs --check` or `run --frozen` found: one line when all is well, else each problem."""
     from chartbook import lock
@@ -4435,11 +4477,9 @@ def _echo_frozen_report(step, report):
     who = f"{step.id}: " if step is not None else ""
     if not report.problems and not report.dependencies:
         click.echo(f"{who}no dependencies to check.")
-        if report.unrooted:
-            click.echo(report.unrooted, err=True)
+        _say_unrooted(report.unrooted)
         return
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)  # only the note for gc: the pins are as they were
+    _say_unrooted(report.unrooted)  # only the note for gc: the pins are as they were
     if report.earlier:
         # Checked as this version would have written it; `chartbook lock inputs --check` writes nothing
         gone = lock.left_out_said(report.left_out)
@@ -4469,9 +4509,11 @@ def _echo_frozen_report(step, report):
             click.echo(f"  {line}")
     # A pinned table's display file that the store cannot give: a build says it and goes on, and a check
     # fails for one that a command would give (lock.FrozenReport.stops)
-    warned = report.warnings if step is None else report.without_displays
+    warned = [one for one in report.warnings if one.kind == "display"] if step is None else report.without_displays
     for line in lock.displays_said(((one.asset or one.dependency, one.message) for one in warned), step.id if step is not None else ""):
         click.echo(line, err=True)
+    for one in report.of_a_merge:
+        _say.warning(f"{who}{one.dependency}: {one.message}.")
     problems = report.problems if step is None else report.stops
     if not problems:
         by_build = getattr(report, "by_your_build", 0)
@@ -4773,22 +4815,21 @@ def lock_inputs(names, project_dir, moving, check_only):
     ]
     if not report.events and not report.written and not report.problems and not moved and not report.earlier and report.floor is None:
         click.echo("No dependencies to pin.")
-        if report.unrooted:
-            click.echo(report.unrooted, err=True)
+        _say_unrooted(report.unrooted)
         if _answer:
             _answer.pinned(report, None)
         return
     _echo_pin_report(report, listed=listed, asked_next=bool(moved) and not report.problems and _can_ask())
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)
+    _say_unrooted(report.unrooted)
     if no_order is not None:
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
-    if listing is not None:
-        _say_not_in_store(missing.said(listing, again="chartbook lock inputs", done="pinned"))
+    build_first = missing.said(listing, again="chartbook lock inputs", done="pinned") if listing is not None else []
+    if build_first:
+        _say_not_in_store(build_first)
     _say_not_pinned([p for p in report.problems if p.dependency not in listed], bool(listed))
     if _answer:
-        _answer.pinned(report, listing)
+        _answer.pinned(report, listing, build_first)
     if report.problems:
         raise SystemExit(1)
     if moved:
@@ -4951,7 +4992,7 @@ def _explain_os_error(error, snapshot: bool = False):
         `run --frozen`, which builds and writes nothing, is no way on, and is not named.
     """
     from chartbook import lock
-    from chartbook.store import ReadOnlyStoreError, default_store
+    from chartbook.store import ReadOnlyStoreError, StoreError, default_store
 
     way_on = (
         "A snapshot is made only in a store that can be written." if snapshot else
@@ -4963,22 +5004,30 @@ def _explain_os_error(error, snapshot: bool = False):
             f"{str(error).rstrip('.')}. This had to write it: a git dependency's first pin and a "
             f"snapshot both put files into the store. {way_on}"
         )
-    if isinstance(error, OSError) and lock.is_read_only(error):
+    refused = error.__cause__ if isinstance(error, StoreError) else error  # a file that could not be put in the store has why
+    if isinstance(refused, OSError) and lock.is_read_only(refused):
         try:
             the_store = default_store()
             root = str(getattr(the_store, "root", ""))
         except Exception:  # noqa: BLE001 - the store path is unreadable
             the_store, root = None, ""
-        place = str(getattr(error, "filename", "") or "")
+        place = str(getattr(refused, "filename", "") or "")
         if root and place.startswith(root):
             import os
 
             try:
                 os.listdir(place)
             except PermissionError:  # it was not to be written: it may not be read
-                return _said(f"The folder {place}, in your store, cannot be listed: its permissions keep you out ({error.strerror})")
+                return _said(f"The folder {place}, in your store, cannot be listed: its permissions keep you out ({refused.strerror})")
             except OSError:
                 pass
+            if snapshot:
+                # A colleague who may read the team's store and not write to it: whom to ask, and the way on without them
+                mine = (
+                    "or set CHARTBOOK_STORE to the folder of a store of yours." if os.environ.get("CHARTBOOK_STORE", "").strip()  # no other is seen
+                    else "or make the snapshot in a store of yours:\n  chartbook store add NAME FOLDER\n  chartbook snapshot --store NAME"
+                )
+                return _said(f"The store at {root} is read-only for you. No snapshot was made. Ask its owner to let you write to it, {mine}")
             return _said(
                 f"The store at {the_store} is read-only for you, and this had to write "
                 f"it: a git dependency's first pin and a snapshot "
@@ -5417,7 +5466,7 @@ def _beside(project_dir, pipeline: str) -> bool:
     "--as-is",
     "as_is",
     is_flag=True,
-    help="Take what is on disk as it is, without holding it against the last build `chartbook run` made here",
+    help="Take what is on disk as it is, without holding it against the last build `chartbook run` made here. Where that would have refused it, the snapshot says why",
 )
 @click.option("--no-gc-reminder", is_flag=True, help="Do not say what `chartbook store gc` would clear")
 def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
@@ -5482,7 +5531,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         # A store that takes no snapshot (one ChartBook 0.5 laid out, one that may only be read) says so first, as
         # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
         stores = _stores_take_a_snapshot(project_dir, store_names)
-        ran_by_chartbook = False if as_is else _held_against_its_build(project_dir, here, deep, store_names, complete)
+        ran_by_chartbook, let_through = _held_against_its_build(project_dir, here, deep, store_names, complete, as_is)
         if not as_is:
             from chartbook import built
 
@@ -5492,10 +5541,12 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
                 _say.warning(f"{one.name} is kept, and what is on disk is {one.said}.")
             if mixed:
                 _say.to_type(*snapshots.put_back_said(mixed, project_dir), "chartbook snapshot" + with_options)
+        else:
+            let_through += snapshots.another_branchs(project_dir, stores)
         # The stores the check asked, so that what it asked of each is not asked again
         report = snapshots.make(
             project_dir, store=stores, deep=deep, store_names=list(store_names) or None, complete=complete,
-            built_by_run=ran_by_chartbook,
+            built_by_run=ran_by_chartbook, let_through=tuple(let_through),
         )
     except (snapshots.SnapshotError, StoreError, ValueError, OSError) as e:
         said = _explain_os_error(e, snapshot=True)
@@ -5522,7 +5573,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
                 _say.to_type("Or, for this one snapshot:", f"chartbook snapshot --store {other}{here}", err=True)
         marks = _a_merge_left_marks(project_dir)
         if marks is not None:
-            click.echo(f"  {marks}", err=True)
+            click.echo(marks, err=True)
         elif _only_the_lockfile_is_uncommitted(project_dir, e):
             # A run wrote it. Its owner commits it. At a commit somebody else pinned, a commit would be one
             # nobody else has, and a snapshot of that meets no pin: there the run that passes over the lockfile
@@ -5537,7 +5588,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
         click.echo(line, err=True)
     _say_another_repository_claims(report)
-    _say_where_a_snapshot_shows()
+    _say_where_a_snapshot_shows(_is_a_first(report))
     try:
         from chartbook.snapshot import pipeline_in
 
@@ -5639,32 +5690,35 @@ def _options_typed(deep: bool, store_names, complete: bool) -> str:
     ])
 
 
-def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool) -> bool:
-    """Hold a pipeline's folder against what the last `chartbook run` built here, before a snapshot of it is made; whether ChartBook ran the build.
+def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool, as_is: bool) -> "tuple[bool, list[str]]":
+    """Hold a pipeline's folder against what the last `chartbook run` built here, before a snapshot of it is made; whether ChartBook ran the build, and what is let through.
 
     Stops the command where the files are not the build's
     (:mod:`chartbook.built`), with what differs and the two ways on. Not
     where something is uncommitted, or the folder cannot be read: the
-    snapshot itself says that, in its own words.
+    snapshot itself says that, in its own words. With ``--as-is`` nothing
+    stops, and the snapshot records why it would have been refused.
     """
     from chartbook import built
     from chartbook import snapshot as snapshots
 
     try:
         if snapshots.uncommitted(project_dir):
-            return False
+            return False, []
         if not built.built_files(project_dir):
             from chartbook import hashing
             from chartbook.resolve import declared_files
 
             if not any((found := hashing.find_files(abs_path)) and found.files for _, _, abs_path in declared_files(project_dir)):
-                return False  # not committed, or nothing built at all: the snapshot names each thing
+                return False, []  # not committed, or nothing built at all: the snapshot names each thing
         pipeline = snapshots.pipeline_in(project_dir)
     except (snapshots.SnapshotError, OSError, ValueError):
-        return False  # no pipeline there, no repository, a manifest that is no TOML: the snapshot says so
+        return False, []  # no pipeline there, no repository, a manifest that is no TOML: the snapshot says so
     try:
-        return built.check(project_dir, pipeline)
+        return built.check(project_dir, pipeline), []
     except built.NotHeld as refusal:
+        if as_is:
+            return False, built.let_through(refusal, pipeline)
         first, *rest = built.said(refusal, pipeline, here, _options_typed(deep, store_names, complete))
         _say.error(first)
         for line in rest:
@@ -5724,13 +5778,8 @@ def _a_merge_left_marks(project_dir) -> "str | None":
     """What to do about a lockfile that holds a git merge's conflict marks; None where it holds none."""
     from chartbook import lock
 
-    path = Path(project_dir or ".") / lock.LOCK_FILE
-    try:
-        if not any(line.startswith("<<<<<<< ") for line in path.read_text(encoding="utf-8", errors="replace").splitlines()):
-            return None
-    except OSError:
-        return None
-    return f"{lock.LOCK_FILE}: {lock._not_json_remedy(path)}."
+    marks = lock.merge_marks_said(Path(project_dir or ".") / lock.LOCK_FILE)
+    return f"{lock.LOCK_FILE}: {marks}" if marks else None
 
 
 def _only_the_lockfile_is_uncommitted(project_dir, error) -> bool:
@@ -5787,6 +5836,8 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     """A lineage as a tree, each gap under the pipeline it is at."""
     lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node)]
     inner = prefix + ("" if top else ("    " if last else "│   "))
+    if node.taken is not None and not node.seen:
+        lines += _let_through_lines(node.taken, f"{inner}{'│ ' if node.children else '  '} ")
     for gap in node.gaps:
         beside, wide = f"{inner}{'│ ' if node.children else '  '} ", _say.columns()
         why, *below = _say.short_hashes(gap).split("\n")  # below it, as the message has it: a command to copy is on its own line
@@ -5795,6 +5846,13 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     for number, child in enumerate(node.children):
         lines += _lineage_lines(child, inner, number == len(node.children) - 1, top=False)
     return lines
+
+
+def _to_move_forward(keys, project_dir) -> str:
+    """The line that moves these dependencies' pins."""
+    from chartbook.missing import _quoted
+
+    return f"chartbook lock inputs --update {' '.join(_quoted(key) for key in keys)}{_in_its_folder(project_dir)}"
 
 
 # What follows the options is kept, so that `chartbook lineage claim/peak` is answered with the line that draws one asset's chain
@@ -5845,7 +5903,7 @@ def lineage_command(ctx, project_dir, check, rehash):
         raise SystemExit(2)
     gaps = found.gaps()
     if _answer:
-        _answer.lineage(found, rehash)
+        _answer.lineage(found, rehash, lambda keys: _to_move_forward(keys, project_dir))
     else:
         for line in _lineage_lines(found.root):
             click.echo(line)
@@ -5858,6 +5916,10 @@ def lineage_command(ctx, project_dir, check, rehash):
             click.echo(f"{_say.good('No gaps')}{f': {walked}' if walked else ''}{rehashed}.")
         else:
             click.echo("It reads from no other pipeline.")
+        for one in found.apart():
+            first, keys = one.way()
+            _say.line(one.said())
+            _say.to_type(first, *([_to_move_forward(keys, project_dir)] if keys else []))
         if found.root.gaps:
             _say.to_type("To see what to do about this pipeline's own pins:", f"chartbook lock inputs --check{_in_its_folder(project_dir)}")
     if check and gaps:
@@ -6111,6 +6173,34 @@ _LEFT_THE_NEWEST = {
 }
 
 
+def _others_wait_for_its_commit(report, folder) -> bool:
+    """Whether a snapshot went to a store that other people use, by the notes in it, from a commit that is on no remote: git is asked first, and a store only then."""
+    from chartbook import snapshot as snapshots
+    from chartbook.config import get_person, same_person
+    from chartbook.store import StoreError, default_store
+
+    if not snapshots.not_pushed(folder, report.snapshot.commit):
+        return False
+    with contextlib.suppress(StoreError, OSError, ValueError):  # it is a remark: a store that cannot say who uses it has said so to the snapshot
+        person, stores = get_person(), default_store()
+        written = [one.store for one in getattr(stores, "entries", ()) if one.name in report.stores] or [stores]
+        return any(root.person and not same_person(root.person, person) for one in written for root in one.roots())
+    return False
+
+
+def _let_through_lines(taken, indent: str = "") -> list:
+    """What a snapshot made with --as-is was let past, as a line under it says it, folded to the terminal; none for any other."""
+    from chartbook.snapshot import let_through_said
+
+    said, wide = let_through_said(taken.let_through), _say.columns()
+    return [f"{indent}{line}" for line in _say.folded(said[0].upper() + said[1:], None if wide is None else max(wide - len(indent), 30)).split("\n")] if said else []
+
+
+def _is_a_first(report) -> bool:
+    """Whether a snapshot was made with none of its pipeline before it in the store, by what the making of it found there."""
+    return bool(report.made) and sum(one["count"] for one in getattr(report, "repositories", None) or ()) == 1
+
+
 def _echo_snapshot(report, upstream=False, folder=None):
     """Print what making a snapshot did: that one was made, of what, and how the pipelines that depend on this one get it.
 
@@ -6128,6 +6218,8 @@ def _echo_snapshot(report, upstream=False, folder=None):
         how, sizes, rest = _kept_said(kept)
         click.echo(f"{_say.good('Snapshot made')}: {taken.pipeline} at {_short_hash(taken.commit)}{where}")
         click.echo(f"  {_counted(built, 'asset')}{'; ' + sizes if sizes else ''}{rest}")
+        for line in _let_through_lines(taken, "  "):
+            click.echo(line)
     else:
         click.echo(
             f"No new snapshot: nothing has changed since the one made {_when(taken.made_at)}, of {_short_hash(taken.commit)}{where}."
@@ -6215,6 +6307,15 @@ def _echo_snapshot(report, upstream=False, folder=None):
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
         click.echo(f"  {_printable(kept.folder)}")
+    if report.made and folder is not None and _others_wait_for_its_commit(report, folder):
+        there = _in_its_folder(folder)
+        from chartbook.missing import _quoted
+        from chartbook.snapshot import push_words
+
+        _say.to_type(
+            "Others use this store, and the commit is not pushed: they can read this snapshot, and not check out the code that made it. To push it:",
+            " ".join([f"git{f' -C {_quoted(folder)}' if there else ''} push", *map(_quoted, push_words(folder))]),
+        )
     if getattr(report, "new_store", ""):
         # A CHARTBOOK_STORE with a slip in it, or a shared folder that is not there, was made without a word
         click.echo(f"There was no store at {_near(report.new_store)}, so a new one was made there.")
@@ -6223,7 +6324,11 @@ def _echo_snapshot(report, upstream=False, folder=None):
         how, sizes, rest = _kept_said(other)
         click.echo(f"  Store {_printable(name)} keeps it {how}: {sizes}{rest}")
     if report.made and not upstream and not getattr(report, "asked_complete", False):
-        _say.to_type("In a pipeline that depends on it, move to it with:", "chartbook lock inputs --update")
+        if _is_a_first(report):
+            # The first of its pipeline: nothing depends on it yet, and whoever made it wants to see it
+            _say.to_type("To see it in your catalog:", "chartbook catalog open")
+        else:
+            _say.to_type("In a pipeline that depends on it, move to it with:", "chartbook lock inputs --update")
 
 
 def _kept_said(kept) -> tuple:
@@ -6360,8 +6465,8 @@ def _run_script(
             # Nothing of the pins to say, and a manifest that admits a ChartBook which cannot read the
             # lockfile: a run writes no manifest, and says each time which command does
             click.echo(f"{step.id}: {lock.floor_said(pins.floor, _near(pins.floor.manifest), pins.lockfile.name, lock.where_to_pin(pins.floor))}")
-        if pins.unrooted and step.source != "git":
-            click.echo(pins.unrooted, err=True)
+        if step.source != "git":
+            _say_unrooted(pins.unrooted)
 
     try:
         report = runner.run(
@@ -6412,9 +6517,11 @@ def _run_script(
             said = missing.said(report.not_in_store, again=again)
             _say_not_in_store(said, report.reason == runner.NOT_IN_STORE)
             if _answer:
-                _answer.fail(*said)
+                _answer.not_in_store(said, report.not_in_store)
             if report.reason == runner.NOT_IN_STORE:
                 raise SystemExit(report.exit_code or 1)  # the list has said it
+        if _answer and report.not_as_it_says:
+            _answer.check_failed(report, f"chartbook run --check{_in_its_folder(report.failed.directory)}")
         from chartbook.utils import and_also
 
         _say.error(
@@ -6442,7 +6549,7 @@ def _run_script(
             _say.to_type(f"{step.id}: {said}" if len(to_see) > 1 else said, f"chartbook audit{_in_its_folder(step.directory)}")
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
-        _say_where_a_snapshot_shows()
+        _say_where_a_snapshot_shows(bool(snapshot) and _is_a_first(report.snapshots[-1]))  # of an upstream's, no line named it
     # A run makes no snapshot of what it was asked to build, in whatever state the folder is: said
     # last, where it is seen, with no look at the store. To commit comes first, unless git says that
     # there is nothing to. Not under --frozen, which is for CI and for a store one may only read: a
@@ -6467,6 +6574,13 @@ def _run_script(
             _say.line(f"It {what}, and is not a build to snapshot." if refusal.why == "links" else f"Not a build to snapshot: {what}.")
             _say.to_type(f"For other pipelines to read it: {to_do[0].lower()}{to_do[1:]} Then commit, then:", f"chartbook snapshot{there}")
             continue
+        if step.id in report.older:
+            from chartbook import older
+
+            first, *rest = older.said(report.older[step.id])
+            _say.warning(first)
+            for line in (*rest, *older.to_do(report.older[step.id], there)):
+                click.echo(line, err=True)  # beside the warning they are of, wherever that goes
         if step.id in report.not_as_locked:
             # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
             _say.to_type("If the data was meant to change:", f"chartbook lock outputs --update{there}")
@@ -6480,6 +6594,8 @@ def _run_script(
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
         if step.id in report.not_in_git:
             _say.to_type("For other pipelines to read it, put this folder in git, commit, then:", f"chartbook run{there}", f"chartbook snapshot{there}")
+        elif step.id in report.older:
+            pass  # a snapshot of it would be refused, as was just said
         elif step.id not in report.not_as_locked and _all_committed(step.directory):
             _say.to_type("For other pipelines to read it:", f"chartbook snapshot{there}")
         else:
@@ -9369,7 +9485,9 @@ def trust(path, render_only, repository, list_, forget):
 
     With no PATH, this folder. A folder's trust covers the folders inside
     it, so `chartbook trust ~/GitRepositories/ftsfr` trusts every pipeline
-    under it. --repository trusts the folder's origin repository instead:
+    under it. It covers the same folders in every git worktree of its
+    repository too, so agents that each work in a worktree do not stop
+    here; trust of a worktree covers that worktree alone. --repository trusts the folder's origin repository instead:
     every clone of it, wherever it is. A catalog's folder is trusted the
     same way (its logo, favicon and pages go into its site); the snapshots it
     renders need none, and are rendered as files from a store.
@@ -9428,9 +9546,11 @@ def trust(path, render_only, repository, list_, forget):
             _say.to_type("To trust one, in the pipeline's folder:", "chartbook trust")
             return
         if pipelines:
-            click.echo("Trusted, each with the folders inside it:")
-            for line in _table([(_near(one["path"]), one["level"], one["id"] or one["repository"] or "", (one["since"] or "")[:10]) for one in pipelines]):
+            click.echo("Trusted, each with the folders inside it and its git worktrees:")
+            lines = _table([(_near(one["path"]), one["level"], one["id"] or one["repository"] or "", (one["since"] or "")[:10]) for one in pipelines])
+            for one, line in zip(pipelines, lines):
                 click.echo(line)
+                _say_worktrees("trusted with it", config.worktrees_trusted_with(one["path"]))
         if repositories:
             click.echo("Trusted repositories, every clone of each:")
             for line in _table([(_printable(one["url"]), one["level"], (one["since"] or "")[:10]) for one in repositories]):
@@ -9444,6 +9564,8 @@ def trust(path, render_only, repository, list_, forget):
     manifest_path = folder / "chartbook.toml"
 
     if forget:
+        # Trusted only as worktrees of this folder until now
+        followed = _worktrees_trusted_with(folder) if not repository else []
         try:
             if repository:
                 remote = repository_key(get_git_remote_url(folder))
@@ -9462,10 +9584,14 @@ def trust(path, render_only, repository, list_, forget):
             fail(error)
         if removed:
             click.echo(f"No longer trusted: {named if repository else _near(named)}")
+            still = [one for one in followed if _trusted_to(one) is not None]
+            followed = [one for one in followed if one not in still]
+            _say_worktrees("nor", followed)
+            _say_worktrees("trusted still, by an entry of its own or of a folder above", still)
         else:
             click.echo(f"{named if repository else _near(named)} has no entry of its own in {_near(config.get_trust_path())}: nothing to take out.")
         if _answer:
-            _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder))
+            _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder), worktrees=followed if removed else [])
         _say_what_still_trusts(folder, None)
         return
 
@@ -9482,7 +9608,7 @@ def trust(path, render_only, repository, list_, forget):
             fail(error)
         click.echo(f"{verb[level]}: {remote}, every clone of it")
         if _answer:
-            _answer.give(path=folder, id=None, repository=remote, level=level)
+            _answer.give(path=folder, id=None, repository=remote, level=level, worktrees=[])
         return
 
 
@@ -9499,11 +9625,29 @@ def trust(path, render_only, repository, list_, forget):
     except (ValueError, OSError) as error:
         fail(error)
     click.echo(f"{verb[level]}: {_near(folder)}" + (f" ({pipeline_id})" if pipeline_id else ""))
+    follow = _worktrees_trusted_with(folder)
+    _say_worktrees("and", follow)
     if _answer:
-        _answer.give(path=folder, id=pipeline_id, repository=remote, level=level)
+        _answer.give(path=folder, id=pipeline_id, repository=remote, level=level, worktrees=follow)
     _say_what_still_trusts(folder, level)
     if not manifest_path.is_file():
         click.echo("It has no chartbook.toml, so this trusts every pipeline in the folders inside it.")
+
+
+def _worktrees_trusted_with(folder: Path) -> list:
+    """The git worktrees that are trusted because *folder* is (:func:`chartbook.config.worktrees_trusted_with`); none where the record cannot be read, which its writer says."""
+    from chartbook import config
+
+    with contextlib.suppress(ValueError, OSError), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return config.worktrees_trusted_with(folder)
+    return []
+
+
+def _say_worktrees(how: str, worktrees: list) -> None:
+    """One line below a folder's, of its git worktrees."""
+    if worktrees:
+        click.echo(f"    {how}: {_counted(len(worktrees), 'git worktree')} ({_say.a_few(_near(one) for one in worktrees)})")
 
 
 def _trusted_to(folder: Path) -> "str | None":
@@ -9526,14 +9670,13 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
     import warnings as _warnings
 
     from chartbook import config
-    from chartbook.identity import get_git_remote_url, repository_key
 
     rank = {None: 0, "render": 1, "run": 2}
     try:
         with _warnings.catch_warnings():
             _warnings.simplefilter("ignore")
             now = config.trust_of(folder)
-            entries = config.read_trust()
+            entries = config.trusted_by(folder)
     except (ValueError, OSError):
         return
     if rank[now] <= rank[meant]:
@@ -9543,18 +9686,14 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
     elif config.in_ci() and config._covers(config._ci_checkout(), folder.resolve()):
         by = ["CI (the environment variable), which trusts the checkout"]
     else:
-        here = folder.resolve()
-        remote = None
         by = []
-        for entry in entries:
+        for entry, main in entries:
             if rank[entry["level"]] <= rank[meant]:
                 continue
-            if entry["kind"] == "pipeline" and config._covers(Path(entry["path"]), here):
-                by.append(f"the entry for {entry['path']}")
-            elif entry["kind"] == "repository":
-                remote = remote if remote is not None else (repository_key(get_git_remote_url(here)) or "")
-                if remote and entry["url"] == remote:
-                    by.append(f"the entry for the repository {entry['url']}")
+            if entry["kind"] == "repository":
+                by.append(f"the entry for the repository {entry['url']}")
+            else:
+                by.append(f"the entry for {entry['path']}" + (", of which it is a git worktree" if main is not None else ""))
     if not by:
         return
     click.echo(
@@ -9768,7 +9907,7 @@ def install_agents(ctx, force):
     import os
 
     from chartbook import agents, tomlfile
-    from chartbook.check import display_path
+    from chartbook.check import shown_file
 
     def stop(said: str) -> NoReturn:
         _say.error(said)
@@ -9825,9 +9964,9 @@ def install_agents(ctx, force):
     except tomlfile.NotUtf8Error as e:
         stop(f"{_said(e)} No AGENTS.md was written beside it.")
     except (OSError, ValueError) as e:
-        stop(f"{display_path(project / 'chartbook.toml', relative_to=Path.cwd())} cannot be read as a manifest ({_said(e)}), so no AGENTS.md was written beside it.")
+        stop(f"{shown_file(project / 'chartbook.toml', relative_to=Path.cwd())} cannot be read as a manifest ({_said(e)}), so no AGENTS.md was written beside it.")
     file = project / agents.FILE
-    shown = display_path(file, relative_to=Path.cwd())
+    shown = shown_file(file, relative_to=Path.cwd())
     # A link is written through only to a file of the project that is there: never to one outside it, or to nothing
     to = ""
     if file.is_symlink():
@@ -9838,7 +9977,7 @@ def install_agents(ctx, force):
             stop(f"{shown} is a link to {real}, which is not there. Nothing was written.")
         if project.resolve() not in real.parents:
             stop(f"{shown} is a link to {real}, outside this project. Nothing was written to it.")
-        to = f" (a link to {display_path(real, relative_to=project.resolve())})"
+        to = f" (a link to {shown_file(real, relative_to=project.resolve())})"
     try:
         existed = file.exists()
         was = file.read_bytes() if existed else None
@@ -9992,11 +10131,18 @@ def ls_versions(ctx):
             several = len(stores.entries) > 1  # else the store is the only one there is, and is not said on every line
             if not found:
                 click.echo("No snapshots in what could be read of your stores." if _not_all_read(stores, unreadable) else "No snapshots yet.")
-            for line in _table(
+            rows = _table(
                 [(_printable(t.pipeline), _short_hash(t.commit), _when(t.made_at), *([stores.name_of(t.path)] if several else [])) for t in reversed(found)],
                 indent=0,
-            ):
-                click.echo(line)
+            )
+            said = set()  # a project that doit builds has the same words at each of its snapshots, which made the list twice as long
+            for taken, line in zip(reversed(found), rows):
+                under = _let_through_lines(taken, "    ")
+                again = bool(under) and (taken.pipeline, *under) in said
+                click.echo(f"{line}  (--as-is, as above)" if again else line)
+                for one in () if again else under:
+                    click.echo(one)
+                said.add((taken.pipeline, *under))
     if len(unreadable) == 1:
         _say.warning(unreadable[0][1])
     elif unreadable:
@@ -10570,14 +10716,16 @@ def claims_unlinked(paths, every, project_dir):
         return
     for one in report.numbers:
         said = " ".join(one.typed.split())  # its unit may be on the next line
-        if one.beside is not None:
-            cited = one.beside
+        alike = [] if one.beside is None else [(one.beside, one.matches), *one.also]
+        for number, (cited, matches) in enumerate(alike[:3]):
             stored = f"{units.as_stored(cited.stored_value)} {cited.stored_unit or ''}".strip()
-            said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
+            said += f"{'; ' if number else ': '}{'matches' if matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
             if cited.line is not None:
                 linked = "" if cited.file == one.file else f" of {shown_file(cited.file, here)}"
                 scale = f" with ?scale={cited.query['scale']}" if cited.query and "scale" in cited.query else ""
                 said += f" (linked on line {cited.line}{linked}{scale})"
+        if alike[3:]:
+            said += f"; and {len(alike) - 3} more written the same"
         click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))
     beside = [one for one in report.numbers if one.beside is not None]
     read = f"({_counted(len(report.files), 'file')} read, {_counted(report.cited, 'cited number')})"
@@ -10631,15 +10779,19 @@ def _others_in_the_catalog() -> tuple:
         if manifest["project"]["type"] != "catalog":
             return None, f"{_near(path)} is no catalog", []
         store, newest = _newest_stored(manifest)
+        since: dict = {}
+        for taken in (manifest.get("_snapshots") or ([],))[0]:
+            since[taken.pipeline] = min(taken.made_at, since.get(taken.pipeline, taken.made_at))
         with store.reading() if store is not None else contextlib.nullcontext():
             for pipeline_id, taken in sorted(newest.items()):
                 if taken is None:
                     continue
                 records, why = _index_once(taken, store)
+                made_in = (taken.first_commit, taken.subdirectory) if taken.first_commit else ()
                 name = store.name_of(taken.path) if hasattr(store, "name_of") else None
                 if why == snapshot.INDEX_NOT_READ:
                     why += f" in store {name or _said(store)}"  # as `chartbook ls` says it: which store to look at
-                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, name, () if why else records, why or ""))
+                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, name, () if why else records, why or "", made_in, since.get(pipeline_id, "")))
     except (StoreError, ValueError, OSError) as error:
         return None, f"the catalog {_near(path)} cannot be read ({_said(error)})", []
     return path, "", found
@@ -10733,6 +10885,9 @@ def _audit_command_body(
             raise click.UsageError(
                 f"--auditor-opt {raw_opt!r} must be prefixed with AUDITOR.KEY=VALUE when multiple or zero --auditor flags are passed."
             )
+    not_run = [name for name in parsed_opts if name not in {*auditor_names, *config.configured_auditors()[0]}]
+    if not_run:
+        raise click.UsageError(f"--auditor-opt is for {not_run[0]!r}, an auditor that is not run. To run it: --auditor {not_run[0]}")
 
     try:
         manifest = load_manifest(base_dir=base)
@@ -10777,8 +10932,9 @@ def _audit_command_body(
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
+    report.versions_apart = audit_mod.versions_apart(report, base)
     if _answer:
-        _answer.audited(report.to_dict())
+        _answer.audited(report.to_dict(), lambda keys: _to_move_forward(keys, base))
     else:
         click.echo(audit_mod.format_audit_report(report, _in_its_folder(base), _say.columns()))
 
@@ -11059,7 +11215,10 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             f"Added a review of all of {entry.asset}, at commit {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
-        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else "numbers"
+        from chartbook.refs import parse_asset_ref
+        from chartbook.reviewed import numbers_or_file
+
+        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else numbers_or_file(parse_asset_ref(entry.asset).kind)
         click.echo(
             f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
         )

@@ -70,8 +70,8 @@ jobs:
     - name: Lint
       run: uv run ruff check --output-format github .
 
-    # Two kinds alone, which `[tool.ty.rules]` names: the rest of what it says found no bug here
-    - name: Names that may have no value when they are read
+    # The few kinds that `[tool.ty.rules]` names: the rest of what it says found no bug here
+    - name: Names that may have no value or are not there, and calls that no function takes
       run: uvx ty@1.5.0 check
 
     - name: The rules no linter has
@@ -355,4 +355,4 @@ jobs:
         CHARTBOOK_BROWSER_TESTS: required
       run: |
         npm run build --prefix web
-        uv run --with playwright==1.66.1 pytest tests/test_sites_in_a_browser.py tests/test_sphinx_and_mkdocs_in_a_browser.py
+        uv run --with playwright==1.66.1 pytest tests/test_sites_in_a_browser.py tests/test_what_a_reader_sees_in_a_browser.py tests/test_sphinx_and_mkdocs_in_a_browser.py

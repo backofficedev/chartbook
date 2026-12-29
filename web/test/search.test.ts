@@ -195,7 +195,7 @@ test("the site's search and `chartbook search` find the same, in one order, by o
     assert.deepEqual(found.map((r) => r.id), asked.found, `${asked.typed}: ${asked.why ?? ""}`);
     for (const [id, says] of Object.entries(asked.says ?? {})) {
       const r = found.find((one) => one.id === id)!;
-      const said = r._snippet ? { line: r._snippet.pieces.map((p) => p.text).join("") } : r._column ? { column: r._column.name } : r._key ? { value: r._key.name } : {};
+      const said = r._snippet ? { line: r._snippet.pieces.map((p) => p.text).join("") } : r._column ? { column: r._column.name } : r._key ? { value: r._key.name } : r._by ? { [r._by.what.toLowerCase()]: r._by.name } : {};
       assert.deepEqual(said, says, `${asked.typed}: ${id}`);
     }
     for (const [id, words] of Object.entries(asked.marked ?? {}))

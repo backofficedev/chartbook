@@ -41,7 +41,8 @@ from chartbook.identity import (
     split_rev,
     validate_pipeline_id,
 )
-from chartbook.utils import extract_notebook_title, is_glob_pattern
+from chartbook.refs import KIND_TABLES, KINDS, PATH_EXAMPLES
+from chartbook.utils import is_glob_pattern, name_of_page
 
 BASE_DIR = Path(".").resolve()
 OUTPUT_DIR = Path("./_output")
@@ -96,7 +97,7 @@ PROJECT_DEFAULTS = {
 SITE_KEYS = ("writer", "theme", "accent_color")
 
 #: Entity sections that mark a manifest as pipeline-shaped.
-ENTITY_SECTIONS = ("charts", "dataframes", "tables", "notebooks", "notes", "models", "files", "claims")
+ENTITY_SECTIONS = tuple(KIND_TABLES.values())
 
 #: v1 sections whose presence identifies an unmigrated manifest.
 V1_MARKER_SECTIONS = ("config", "site", "pipeline")
@@ -2364,19 +2365,7 @@ _LIST_EXAMPLES = {
     "depends_on": '["dataframe/treasury_rates", "chart/yield_curve"]',
 }
 
-#: Where an entry's ``path`` usually is, by table, for the same messages.
-_PATH_EXAMPLES = {
-    "dataframes": "./_data/{key}.parquet",
-    "charts": "./_output/{key}.html",
-    "tables": "./_output/{key}.tex",
-    "notebooks": "./_output/{key}.ipynb",
-    "notes": "./docs_src/{key}.md",
-    "models": "./_models/{key}.joblib",
-    "files": "./_data/{key}/",
-    "claims": "./claims/data/{key}.toml",
-}
-
-#: And where the other ``*_path`` fields point.
+#: Where the ``*_path`` fields other than ``path`` (:data:`chartbook.refs.PATH_EXAMPLES`) usually point.
 _OTHER_PATH_EXAMPLES = {
     "excel_path": "./_output/{key}.xlsx",
     "metrics_path": "./_output/{key}_metrics.json",
@@ -2581,7 +2570,7 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
             if table != "models":
                 for field, value in entry.items():
                     if field == "path":
-                        _require_string(value, where, field, _PATH_EXAMPLES[table].format(key=key))
+                        _require_string(value, where, field, PATH_EXAMPLES[table].format(name=key))
                     elif field == "docs_path":
                         _require_string(value, where, field, f"./docs_src/{table}/{key}.md")
                     elif field.endswith("_path"):
@@ -2931,10 +2920,7 @@ def _load_pipeline_manifest(raw_manifest):
             nb_rel = nb_manifest.get("path", "")
             nb_path = base_dir / nb_rel if isinstance(nb_rel, str) and nb_rel else None
             if nb_path is not None and nb_path.is_file():
-                try:
-                    title = extract_notebook_title(nb_path)
-                except (OSError, ValueError):
-                    title = None
+                title = name_of_page(nb_path, base_dir)
                 if title:
                     nb_manifest["name"] = title
         if "tags" in nb_manifest:
@@ -2952,13 +2938,13 @@ def _load_pipeline_manifest(raw_manifest):
             note_manifest = manifest["notes"][note_id]
             resolved = Path(base_dir) / note_manifest["path"]
             note_manifest["_resolved_path"] = resolved
-            if str(note_manifest.get("path", "")).lower().endswith(".ipynb") and "name" not in note_manifest and resolved.is_file():
-                try:
-                    title = extract_notebook_title(resolved)
-                except (OSError, ValueError):
-                    title = None
+            if "name" not in note_manifest and resolved.is_file():
+                # As a notebook's: the page calls itself so, and a list has no other word for it than its key
+                title = name_of_page(resolved, base_dir)
                 if title:
                     note_manifest["name"] = title
+                    if resolved.suffix.lower() != ".ipynb":
+                        note_manifest["_name_is_its_heading"] = True  # which is in its text, that a review is of
             if "tags" in note_manifest:
                 note_manifest["tags"] = tags_as_written(note_manifest["tags"])
 
@@ -3709,7 +3695,6 @@ def _check_depends_on_cycles(
     source_map: Optional[Mapping[tuple[str, str], Path]] = None,
 ) -> None:
     """Enforce that local ``depends_on`` edges across all 8 asset kinds form a strict DAG."""
-    from chartbook.refs import KIND_TABLES, KINDS
 
     graph: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for kind in KINDS:
@@ -3760,7 +3745,6 @@ def validate_depends_on(
     stored_version: bool = False,
 ) -> None:
     """Validate ``depends_on = [...]`` uniformly across all 8 asset kinds and enforce an 8-kind DAG."""
-    from chartbook.refs import KIND_TABLES, KINDS
     from chartbook.resolve import PipelineNotFoundError, locate_pipeline, parse_declared_ref
 
     base = Path(base_dir)
@@ -3837,7 +3821,6 @@ def validate_verified_by_all(
     source_map: Optional[Mapping[tuple[str, str], Path]] = None,
 ) -> None:
     """Validate optional ``verified_by`` tables uniformly across all 8 asset kinds."""
-    from chartbook.refs import KIND_TABLES
 
     base = Path(base_dir)
     default_source = base / "chartbook.toml"
@@ -4680,6 +4663,8 @@ def find_latest_source_modification(
 SOURCE_PATHS = ("src", "docs_src", "chartbook.toml")
 
 CODE_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+#: The same in UTC, as `chartbook publish` writes it in the chartbook.toml it stages. No other file has it in this form
+PUBLISHED_CODE_TIME = "%Y-%m-%d %H:%M:%S UTC"
 
 
 def _git(base_dir: Path, *args: str) -> Union[str, None]:
@@ -4700,6 +4685,16 @@ def _git(base_dir: Path, *args: str) -> Union[str, None]:
     except (OSError, subprocess.SubprocessError):
         return None
     return result.stdout if result.returncode == 0 else None
+
+
+def _published_code_time(base_dir: Path) -> Union[datetime, None]:
+    """When the code of a staged pipeline changed, as `chartbook publish` found it in the project's git; None for any other folder."""
+    try:
+        written = _read_manifest_file(base_dir).get("source_last_modified_date")
+        moment = datetime.strptime(written, PUBLISHED_CODE_TIME).replace(tzinfo=timezone.utc) if isinstance(written, str) else None
+        return datetime.fromtimestamp(moment.timestamp()) if moment else None  # noqa: DTZ006 - this machine's time, which is made UTC where it is shown
+    except (OSError, ValueError, OverflowError):
+        return None
 
 
 def find_latest_code_change(base_dir: Union[str, Path]) -> datetime:
@@ -4734,6 +4729,9 @@ def find_latest_code_change(base_dir: Union[str, Path]) -> datetime:
                 pass
         # A laid-out version has no git of its own: its files' times, not git's
         return find_latest_source_modification(base_dir)
+    published = _published_code_time(base_dir)
+    if published is not None:
+        return published
     uncommitted = _git(base_dir, "status", "--porcelain", "--", *SOURCE_PATHS)
     if uncommitted is not None and not uncommitted.strip():
         committed = _git(base_dir, "log", "-1", "--format=%ct", "--", *SOURCE_PATHS)

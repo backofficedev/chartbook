@@ -28,6 +28,7 @@ import polars as pl
 from chartbook import _say
 from chartbook.errors import ChartBookError
 from chartbook.provenance import panel, reverse
+from chartbook.snapshot import let_through_said
 from chartbook.utils import get_dataframe_glimpse
 from chartbook.writers import ASSISTANT_FILE
 
@@ -165,7 +166,7 @@ A version is made by a snapshot. Its name is the start of the model's content ha
 - `{{input}}`: trained with `{{staleness.trained_with[input][:19]}}…`, now `{{staleness.now[input][:19]}}…`
 {% endfor %}
 
-`chartbook run` retrains it.
+`chartbook run` retrains it. One with `keep = true` is left as it is: delete its file and run `chartbook run --remake`.
 {% endif %}
 
 {% if model_files %}
@@ -282,6 +283,13 @@ def _without_html(character: str) -> str:
     if any(c in form for c in "<>&\"'`"):
         return form.translate(_LOOK_ALIKES)
     return character
+
+
+def _let_through(entry: dict, option: str = "`--as-is`") -> str:
+    """What a page says of a snapshot that ``--as-is`` let through (:func:`chartbook.snapshot.let_through_said`), the option as code, whose dashes a page would join; empty for any other."""
+    said = let_through_said(entry.get("let_through"))
+    before, typed, why = said.partition("--as-is")
+    return f"{before}{option}{_as_text(why)}" if typed else ""
 
 
 def _as_text(value: object, as_written: bool = False) -> str:
@@ -632,6 +640,7 @@ class SphinxWriter:
         #: Every pipeline's ID, asked for with each link of a site
         self.pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         self._reversed = reverse(self.records)
+        self._changed: Optional[dict] = None  # what each snapshot changed, made once (_changed_in)
         if self.docs_src_dir is None:
             self.docs_src_dir = Path("_docs_src").resolve()
         for record in self.records.values():
@@ -1103,7 +1112,8 @@ class SphinxWriter:
             elif ":site/" in source_id:
                 pipe_part, _, page_rel = source_id.partition(":site/")
                 if self.theme == "pipeline" and pipe_part == record.get("pipeline"):
-                    rel = posixpath.relpath(page_rel, from_dir)
+                    # index_toc.md is a part of the front page, and no page of its own
+                    rel = posixpath.relpath("index.md" if page_rel.lower() == "index_toc.md" else page_rel, from_dir)
                     lines.append(f"- [{page_rel}]({rel})")
                 else:
                     lines.append(f"- `{source_id}`")
@@ -1122,32 +1132,37 @@ class SphinxWriter:
         ]
         if not matched:
             return ""
+        from chartbook.reviewed import numbers_or_file
         from chartbook.reviews import newest_first, why_in_short
 
         lines = ["", "## Reviews", ""]
         for rev in newest_first(matched):
-            scope = _as_text(rev.get("scope") or "value")
+            scope = rev.get("scope") or "value"
             status = rev.get("status") or ("fresh" if rev.get("current") else "stale")
-            # the words `chartbook audit` uses: a review of another hash is stale, one of an asset not here unmatched
-            badge = "current" if status == "fresh" else (status if status in ("unbuilt", "unmatched") else "stale")
+            # the words `chartbook audit` uses: a review of another hash is out of date
+            stands = {"fresh": "current", "unbuilt": "not built", "unmatched": "not in this pipeline"}.get(status, "out of date")
             thash = str(rev.get("target_hash") or "")
-            short_h = thash.split(":", 1)[1][:12] if ":" in thash else thash[:12]
             fields = rev.get("fields") if isinstance(rev.get("fields"), dict) else {}
-            summary_parts = []
-            for key in ("reviewer", "reviewer_type", "role", "verdict", "reviewed_at"):
-                if key in fields and fields[key] is not None:
-                    summary_parts.append(f"{key}: {_as_text(fields[key])}")
-            for key in sorted(fields):
-                if key in ("reviewer", "reviewer_type", "role", "verdict", "reviewed_at"):
-                    continue
-                val = fields[key]
-                if val is not None:
-                    summary_parts.append(f"{_as_text(key)}: {_as_text(val)}")
-            details = " · ".join(summary_parts) if summary_parts else "(no metadata)"
+            said = {key: _as_text(fields[key]) for key in sorted(fields) if fields[key] is not None}
+            verdict = said.pop("verdict", "") or "Reviewed"
+            if re.fullmatch("[a-z]+(_[a-z]+)+", str(fields.get("verdict") or "")):
+                verdict = str(fields["verdict"]).replace("_", " ")  # `changes_requested`; any other is as its reviewer wrote it
+            by = said.pop("reviewer", "") or "someone unnamed"
+            said.pop("reviewed_at", None)
+            given = _as_text(str(fields.get("reviewed_at") or "")[:10])  # its day
+            who = ", ".join(one for one in (said.pop("role", ""), said.pop("reviewer_type", "")) if one)
+            if scope == "pipeline":
+                of = f"of the whole pipeline at {_code(thash.partition(':')[2].partition('@')[0][:7])}"
+            elif scope == "definition":
+                of = "of its definition"
+            else:
+                of = f"of its {numbers_or_file(record.get('kind'))}"
             # Why it is out of date, as a model scored again, without the line that records it again
             about = None if rev.get("current") else why_in_short(rev)
-            said = f" ({_as_text(about)})" if about else ""
-            lines.append(f"- **[{scope} · {badge}]**{said} {_code(short_h)} — {details}")
+            line = f"- **{verdict[:1].upper()}{verdict[1:]}** by {by}{f' ({who})' if who else ''}{f' on {given}' if given else ''}, {of}: {stands}"
+            line += f" ({_as_text(about)})" if about else ""
+            notes = [f"{_as_text(key)}: {value}" if key not in ("notes", "comment") else value for key, value in said.items()]
+            lines.append(line + (f". {' · '.join(notes)}" if notes else ""))
         return "\n".join(lines) + "\n"
 
     def link_to_dataframe(self, record: dict, from_kind: str = "Dataframe") -> str:
@@ -1298,6 +1313,7 @@ class SphinxWriter:
         ]
         depends_on_inputs = self._chart_inputs(record, self.page_path(record))
         from chartbook.config import untrusted_source
+        from chartbook.provenance import drawn_from
         from chartbook.sitefiles import TABLE_FILES, not_built, not_built_text
 
         chart_ext = Path(location.get("path", "") or ".html").suffix.lower() or ".html"
@@ -1326,6 +1342,8 @@ class SphinxWriter:
             chart_ext=chart_ext,
             chart_kind=chart_kind,
             chart_said=chart_said,
+            chart_sources=drawn_from(record, self.records)["sources"],
+            sources_said=self._sources_said(record),
             dataframe_id=dataframe_id,
             dataframe_manifest=dataframe_manifest,
             depends_on_inputs=depends_on_inputs,
@@ -1574,14 +1592,11 @@ class SphinxWriter:
                 ("File", location.get("path")), ("Data", record.get("data_path")), ("Preview", record.get("preview_path")),
             ) if isinstance(value, str) and value
         ]
-        if source or record.get("spec_hash") or record.get("content_hash"):
+        if source or record.get("content_hash"):
             lines += ["## Source", "", "| Field | Value |", "|---|---|"]
             lines += [f"| {label} | {_code(value)} |" for label, value in source]
-            if record.get("tier"):
-                lines.append(f"| Tier | {_code(record['tier'])} |")
-            for label, key in (("Spec hash", "spec_hash"), ("Content hash", "content_hash")):
-                if record.get(key):
-                    lines.append(f"| {label} | {_code(record[key])} |")
+            if record.get("content_hash"):
+                lines.append(f"| Checksum | {_code(record['content_hash'])} |")
             lines += [""]
         inputs = record.get("inputs") or []
         if inputs:
@@ -1668,16 +1683,14 @@ class SphinxWriter:
             lines += [""]
 
         # Hashes & provenance
-        lines += ["## Fingerprint", "", "| Field | Value |", "|---|---|"]
+        lines += ["## File", "", "| Field | Value |", "|---|---|"]
         loc = record.get("location") or {}
         if loc.get("data_format"):
             lines.append(f"| Format | `{loc['data_format']}` |")
         if loc.get("path"):
             lines.append(f"| File | `{loc['path']}` |")
-        if record.get("spec_hash"):
-            lines.append(f"| Spec hash | `{record['spec_hash']}` |")
         if record.get("content_hash"):
-            lines.append(f"| Content hash | `{record['content_hash']}` |")
+            lines.append(f"| Checksum | `{record['content_hash']}` |")
         lines += [""]
 
         revs = self.reviews_section(record)
@@ -1920,8 +1933,11 @@ class SphinxWriter:
     #: folder. `charts.md` and `contributing.md` are static files of the
     #: theme that the build copies; they are not rendered.
     CATALOG_PAGES = (
-        "index.md", "cb/dataframes.md", "cb/models.md", "cb/files.md", "cb/pipelines.md", "cb/diagnostics.md", "cb/versions.md"
+        "index.md", "cb/dataframes.md", "cb/tables.md", "cb/claims.md", "cb/models.md", "cb/files.md", "cb/pipelines.md", "cb/diagnostics.md",
+        "cb/versions.md",
     )
+    #: Of those, the lists that a catalog has only where some pipeline has one of that kind, by the kind
+    LISTS_OF = {"cb/tables.md": "Table", "cb/claims.md": "Claim", "cb/models.md": "Model", "cb/files.md": "File"}
 
     def own_page_paths(self) -> list:
         """The site's own pages this writer renders besides the records': a catalog's pages; none for a pipeline site."""
@@ -1932,15 +1948,13 @@ class SphinxWriter:
         return self.catalog_page(page_path)
 
     def catalog_page_paths(self) -> list:
-        """The catalog pages this index has: `cb/models.md` only when some pipeline declares a model,
-        `cb/files.md` only when some pipeline declares files, `cb/versions.md` only when some pipeline
-        has a snapshot in the store."""
-        has_models = any(r["kind"] == "Model" for r in self.records.values())
-        has_files = any(r["kind"] == "File" for r in self.records.values())
+        """The catalog pages this index has: the lists of :attr:`LISTS_OF` only where some pipeline has
+        one of that kind, `cb/versions.md` only when some pipeline has a snapshot in the store."""
+        kinds = {r["kind"] for r in self.records.values()}
         has_versions = self._has_versions()
         return (["cb/stores.md"] if self.index.get("stores") is not None else []) + [
             p for p in self.CATALOG_PAGES
-            if (has_models or p != "cb/models.md") and (has_files or p != "cb/files.md")
+            if (p not in self.LISTS_OF or self.LISTS_OF[p] in kinds)
             and (has_versions or p != "cb/versions.md")
         ]
 
@@ -1990,7 +2004,7 @@ class SphinxWriter:
                     f"(`chartbook run --check` in its folder says what); one in a synced folder may not have arrived yet.",
                 ]
             assets = self.from_the_store_assets(
-                ("dataframe", "chart", "model", "file"), self.pipeline_page_path(pipeline), pipeline["id"]
+                ("dataframe", "chart", "table", "claim", "model", "file"), self.pipeline_page_path(pipeline), pipeline["id"]
             )
             if assets:
                 lines += ["", "What its newest snapshot holds:", ""]
@@ -2019,6 +2033,8 @@ class SphinxWriter:
             ]
             for group in self._version_groups(pipeline):
                 line = "- " + self._version_words(pipeline, group[0], "../../")
+                changed = self._changed_in(pipeline, group[-1], self.pipeline_page_path(pipeline))
+                line += f"<br>{changed}" if changed else ""
                 if len(group) > 1:
                     earlier = "; ".join(self._version_words(pipeline, entry, "../../") for entry in group[1:][:HISTORY_NAMED])
                     more = f"; and {len(group) - 1 - HISTORY_NAMED} more" if len(group) - 1 > HISTORY_NAMED else ""
@@ -2063,6 +2079,46 @@ class SphinxWriter:
                     pinned.setdefault((dependency.get("id"), commit, dependency["snapshot"]), []).append(record["id"])
         return pinned
 
+    def _changed_in(self, pipeline: dict, entry: dict, from_path: str) -> str:
+        """What a snapshot changed, by name, each linked to its page here with what of it changed: one line of HTML; empty where it changed nothing.
+
+        The first few are on the line and the rest folded. An asset that its
+        owner keeps out of the site is counted and not named.
+        """
+        if not isinstance(entry.get("changes"), int) or not entry["changes"]:
+            return ""
+        if self._changed is None:
+            self._changed = {}
+            for record in self.records.values():
+                if (record.get("location") or {}).get("kind") != "store" or record.get("kind") == "Pipeline":
+                    continue
+                listed = [one for one in record.get("snapshots") or [] if isinstance(one, dict)]
+                for now, before in zip(listed, [*listed[1:], {}]):
+                    gone = now.get("present") is False and before.get("present") is True
+                    if now.get("changed") or gone:
+                        words = "no longer made" if gone else _as_text(now.get("words")) or "changed"
+                        self._changed.setdefault((record.get("pipeline"), now.get("name")), []).append((record, words, gone))
+        named = []
+        for record, words, gone in self._changed.get((pipeline["id"], entry.get("name")), []):
+            page = self.page_path(record).removesuffix(".md").removesuffix(".ipynb") + ".html"
+            if self.has_page(record):
+                link = posixpath.relpath(page, posixpath.dirname(from_path) or ".")
+            elif gone:
+                link = ""  # the snapshot's own site has no page of it either
+            else:  # a note or a notebook: on the snapshot's own site, where it has one
+                up = "../" * from_path.count("/")
+                link = self._site_of(pipeline["id"], entry, up, page, _react_route(record))
+            name = _as_text(record.get("name")) or _as_text(_local_name(record))
+            named.append(f'<a href="{link}">{name}</a> ({words})' if link else f"{name} ({words})")
+        more = entry["changes"] - len(named)
+        shown, folded = named[:HISTORY_NAMED], named[HISTORY_NAMED:]
+        line = "Changed: " + ", ".join(shown) if shown else f"{entry['changes']} changed"
+        if folded:
+            line += f"<details><summary>and {len(folded)} more</summary>{', '.join(folded)}</details>"
+        if shown and more > 0:
+            line += f"{'' if folded else ', '}and {more} more that this site does not show"
+        return line
+
     def _version_words(self, pipeline: dict, entry: dict, prefix: str) -> str:
         """One snapshot as a list of versions says it: its commit and when it was made, linked to its site where it has one, then its store, tags and who pins it."""
         made = f"{entry['made_at'][:10]} {entry['made_at'][11:16]} UTC"
@@ -2077,6 +2133,8 @@ class SphinxWriter:
             said.append("pinned by " + ", ".join(_as_text(owner) for owner in pinned_by))
         if _as_text(entry.get("no_index")):
             said.append(f"its index {_as_text(entry.get('no_index'))}")
+        if let_through := _let_through(entry):
+            said.append(let_through)
         return " · ".join(said)
 
     def from_the_store_assets(
@@ -2099,7 +2157,7 @@ class SphinxWriter:
         are; then one entry with ``more``, how many are not, linked to the
         snapshot's site.
 
-        :param kinds: The kinds to list, as a reference names them: ``dataframe``, ``chart``, ``model``, ``file``.
+        :param kinds: The kinds to list, as a reference names them: ``dataframe``, ``chart``, ``table``, ``claim``, ``model``, ``file``.
         :param pipeline_id: Only this pipeline's; every one's by default.
         :returns: Each as ``{"kind", "id", "title", "pipeline", "link"}``, by pipeline, then kind, then name.
         """
@@ -2156,6 +2214,7 @@ class SphinxWriter:
                 "pinned_by": sorted(pinned.get((record["id"], entry["commit"], entry["made_at"]), [])),
                 # Why it has no index that can be read, where it has none: said on its line
                 "no_index": _as_text(entry.get("no_index")),
+                "let_through": _let_through(entry, "<code>--as-is</code>"),
             }
 
         pipelines = []
@@ -2168,7 +2227,10 @@ class SphinxWriter:
                     "readme": self.pipeline_page_path(record).removeprefix("cb/"),
                     "working": (record.get("location") or {}).get("kind") != "store",
                     "versions": [version for group in groups for version in group],
-                    "groups": [{"head": group[0], "same": group[1:]} for group in groups],
+                    "groups": [
+                        {"head": group[0], "same": group[1:], "changed": self._changed_in(record, run[-1], "cb/versions.md")}
+                        for group, run in zip(groups, self._version_groups(record))
+                    ],
                 }
             )
         return pipelines
@@ -2190,6 +2252,9 @@ class SphinxWriter:
         dataframes = sorted(self.dataframe_page_path(r) for r in self.records.values() if r["kind"] == "Dataframe" and r.get("current", True))
         models = sorted(self.model_page_path(r) for r in self.records.values() if r["kind"] == "Model" and r.get("current", True))
         files = sorted(self.files_page_path(r) for r in self.records.values() if r["kind"] == "File" and r.get("current", True))
+        tables, claims = (
+            sorted(self.page_path(r) for r in self.records.values() if r["kind"] == kind and r.get("current", True)) for kind in ("Table", "Claim")
+        )
         if page_path == "cb/stores.md":
             lines = ["# Stores", ""]
             for entry in self.index.get("stores", []):
@@ -2205,6 +2270,8 @@ class SphinxWriter:
             return environment.get_template("index.md").render(
                 manifest={"project": {"name": catalog.get("name", "")}},
                 dataframe_file_list=dataframes,
+                table_file_list=tables,
+                claim_file_list=claims,
                 model_file_list=models,
                 files_file_list=files,
                 readme_text="",
@@ -2219,6 +2286,10 @@ class SphinxWriter:
                 dataframe_file_list=[p.removeprefix("cb/") for p in dataframes],
                 stored_dataframes=self.from_the_store_assets(("dataframe",), page_path, exclude_indexed=True),
             )
+        if page_path == "cb/tables.md":
+            return environment.get_template("tables.md").render(table_file_list=[p.removeprefix("cb/") for p in tables])
+        if page_path == "cb/claims.md":
+            return environment.get_template("claims.md").render(claim_file_list=[p.removeprefix("cb/") for p in claims])
         if page_path == "cb/models.md":
             return environment.get_template("models.md").render(
                 model_file_list=[p.removeprefix("cb/") for p in models]
@@ -3144,6 +3215,8 @@ class SphinxWriter:
                 f"{last}: {self._snapshot_label(record, shown, prefix)}, made {made(shown)}."
             )
         groups = self._history_groups(record)
+        if let_through := _let_through(shown):
+            said += f" That snapshot was {let_through}"
         if shown is held and groups and groups[0]["present"] and groups[0]["entries"][-1] is not held:
             said += f" Unchanged since the snapshot made {groups[0]['entries'][-1]['made_at'][:10]}."
         return [said, ""]
@@ -3332,6 +3405,13 @@ class SphinxWriter:
             lines += ["", f"And {parts['more']:,} more."]
         return lines + [""]
 
+    def _sources_said(self, record: dict) -> list:
+        """The sources behind a chart, as the line under it names them; those of a pipeline this site has nothing of, by the pipeline."""
+        from chartbook.provenance import drawn_from
+
+        found = drawn_from(record, self.records)
+        return [*found["sources"], *(f"data of {pipeline}" for pipeline in found["pipelines"])]
+
     def _stored_chart_specs(self, record: dict, stored: dict, prefix: str) -> list:
         """The "Chart Specs" table of a chart shown from the store: the fields its record gives, and its file in the newest snapshot's site that has it."""
         rows = [("Chart Name", _as_text(record.get("name")) or _as_text(_local_name(record))), ("Chart ID", f"`{_local_name(record)}`")]
@@ -3343,6 +3423,7 @@ class SphinxWriter:
         ):
             rows.append((label, _as_text(stored.get(key))))
         rows.append(("Data Series", ", ".join(_texts(stored.get("series")))))
+        rows.append(("Sources", ", ".join(_as_text(one) for one in self._sources_said(record))))
         held = next((e for e in record.get("snapshots") or [] if isinstance(e, dict) and e.get("present")), None)
         ext = self._stored_chart_ext(record)
         site = self._site_of(record["pipeline"], held, prefix, f"_static/{_slug(record['pipeline'])}/{_local_name(record)}{ext}") if held and ext != ".svg" else ""
@@ -3356,20 +3437,19 @@ class SphinxWriter:
         """A model's scores, versions, what it was trained on and its files, from the record its snapshot holds."""
         lines: list = []
         metrics = stored.get("metrics") if isinstance(stored.get("metrics"), dict) else {}
-        # A number past what JSON or a browser holds comes as text (chartbook.models.scores_said)
-        scores = [
-            (name, value) for name, value in metrics.items()
-            if isinstance(value, (int, float)) and not isinstance(value, bool)
-            or isinstance(value, str) and re.fullmatch(r"NaN|-?Infinity|-?\d{1,40}", value)
-        ]
+        from chartbook.writers.react import _score
+
+        # A score may be a word (`best_split = "2019"`): what the React page shows is what this one does
+        scores = [(name, value) for name, value in metrics.items() if isinstance(name, str) and _score(value)]
         if scores:
             lines += ["## Scores", "", "| Metric | Value |", "|---|---|"]
             lines += [f"| {_as_text(name)} | {_format_metric(value)} |" for name, value in scores[:100]]
             lines += [""]
-        kept = [
-            v for v in (stored.get("versions") if isinstance(stored.get("versions"), list) else [])
-            if isinstance(v, dict) and _is_moment(v.get("made_at")) and _is_commit(v.get("commit"))
-        ]
+        from chartbook.writers.react import model_versions
+
+        # The snapshot's own index was made before the snapshot, so lacks the version it was the first to hold
+        snapshots = record.get("snapshots") if isinstance(record.get("snapshots"), list) else []
+        kept = model_versions(record, [entry for entry in snapshots if isinstance(entry, dict)])
         if kept:
             lines += [
                 "## Versions",
@@ -3379,10 +3459,11 @@ class SphinxWriter:
                 "| Version | Made | Commit | Labels |",
                 "|---|---|---|---|",
             ]
-            for version in list(reversed(kept))[:100]:
+            for version in kept[:100]:
                 made = f"{version['made_at'][:10]} {version['made_at'][11:16]} UTC"
                 labels = ", ".join(_texts(version.get("labels")))
-                lines.append(f"| {_code(version.get('version', ''))} | {made} | `{version['commit'][:7]}` | {labels} |")
+                this = " (this page)" if version["current"] else ""
+                lines.append(f"| {_code(version.get('version', ''))}{this} | {made} | `{version['commit'][:7]}` | {labels} |")
             lines += [""]
         lines += ["## Trained On", ""]
         trained = self._trained_on(record, from_path)

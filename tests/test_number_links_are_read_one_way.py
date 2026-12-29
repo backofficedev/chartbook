@@ -299,13 +299,14 @@ def test_reading_the_anchors_of_a_long_page_takes_time_in_proportion_to_it(text)
         page = "".join(text.format(number) for number in range(count))
         taken = []
         for _ in range(3):
-            began = time.perf_counter()
+            began = time.process_time()  # of this process alone, whatever else the computer does
             found = crosslinks.extract_links(page, owner_claim="c")
-            taken.append(time.perf_counter() - began)
+            taken.append(time.process_time() - began)
         assert len(found) >= count - 1
         return min(taken)
 
     small, large = seconds(500), seconds(4000)
+    small = max(small, 1 / 64)  # what the clock of a process counts in on Windows, which says 0 of anything shorter
     assert large < 8 * small * 3 + 0.2, (small, large)  # eight times the page
 
 

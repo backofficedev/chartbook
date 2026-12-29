@@ -710,13 +710,20 @@ of the machine that built it, as a model's versions are:
 - A **Pipeline** record's `snapshots`: every snapshot of it in the store, newest first, each with
   `commit`, `made_at`, `name` (the version's folder under `versions/`), `built_by_run`, and
   `rendered`, whether the catalog built that snapshot's site or shows the page that says why.
+- `let_through`, on an entry of a Pipeline record's `snapshots`, and on one of an asset's that holds
+  the asset: why the snapshot would have been refused, had it not been made with `--as-is` (a list
+  of sentences, from the snapshot's `built_with.let_through`). Optional: an entry without it says
+  nothing, as of every snapshot made before 0.9.0. The words are text that whoever can write to
+  the store wrote. *Added 2026-12-29.*
 - For a pipeline shown from the store alone (`location.kind: store`), its `assets` are those its
   newest snapshot's own index lists, and `asset_names` gives each one's name there as plain text.
   *Added 2026-10-17.*
 - A **Model** record's `trained_from`: for each input of another pipeline it was trained on, keyed
   as `inputs` is, the snapshot of that pipeline it was trained on: the one the model's pipeline
   was pinned to when the model's bytes were first snapshotted, else the newest holding the
-  trained bytes made no later than that.
+  trained bytes made no later than that. A model that its newest snapshot was the first to hold has no
+  `trained_with` in that snapshot's own index, which was made before it: a catalog takes it from the
+  snapshot's record, and leaves `stale_inputs` out. *(2026-12-29)*
 
 In any index: a **Pipeline** record's `from_snapshot` (`commit`, `made_at`) when its folder is a
 version laid out from the store; and on a pipeline's `dependencies` entry, `key`, the name the

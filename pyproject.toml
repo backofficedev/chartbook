@@ -288,8 +288,11 @@ select = [
 "tests/*" = ["F401", "F811", "F841", "B018", "B023", "BLE001", "DTZ"]
 
 # `uvx ty@1.5.0 check`: a name read where no line may have given it a value, which was an UnboundLocalError in the
-# place of the message meant for the person (4 bugs). Its other kinds are off: they say two thousand things of this
-# code, and none of those read was a bug. What ends the program is typed NoReturn, so that ty knows it
+# place of the message meant for the person (4 bugs); and what is only a traceback on the day its line runs: a name
+# imported from a module that has none of it, a call without an argument its function asks for, or with one too many.
+# Its other kinds are off: they say thousands of things of this code, and none of those read was a bug (22 are
+# `unknown-argument`, of stores that take more than their type says). What ends the program is typed NoReturn, so
+# that ty knows it
 [tool.ty.src]
 include = ["src/chartbook"]
 
@@ -297,6 +300,9 @@ include = ["src/chartbook"]
 all = "ignore"
 possibly-unresolved-reference = "error"
 unresolved-reference = "error"
+missing-module-member = "error"
+missing-argument = "error"
+too-many-positional-arguments = "error"
 
 [tool.pytest.ini_options]
 filterwarnings = ["ignore::Warning"]
@@ -305,8 +311,12 @@ filterwarnings = ["ignore::Warning"]
 tmp_path_retention_policy = "failed"
 markers = [
     "integration: needs tools that may not be installed (LaTeX); each such test skips itself when they are missing",
+    "posix: its build line is read by a POSIX shell alone, so it is skipped on Windows (tests/conftest.py)",
     "a_dead_link(*texts): the project of this test has a link that leads nowhere, on purpose (tests/conftest.py)",
 ]
-addopts = "--doctest-modules"
+# A mark that is misspelt, or a test given a list with nothing in it, looks at nothing and would pass
+addopts = "--doctest-modules --strict-markers"
+empty_parameter_set_mark = "fail_at_collect"
+xfail_strict = true
 pythonpath = ["."]
 testpaths = ["tests"]

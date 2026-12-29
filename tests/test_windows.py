@@ -234,7 +234,7 @@ class TestAScriptInAShare:
         monkeypatch.setattr(run, "_connected_drives", lambda: self.CONNECTED)
         assert run._as_cmd_takes_it("//localhost/c$/cbtest/report") == "Q:\\cbtest\\report"
 
-    @pytest.mark.skipif(os.name == "nt", reason="the scripts here are POSIX shell")
+    @pytest.mark.posix
     def test_a_run_asks_it_of_the_steps_it_planned_before_any_script(self, work, monkeypatch):
         from tests.test_run import LOG, _commit, _order, _with_data
 

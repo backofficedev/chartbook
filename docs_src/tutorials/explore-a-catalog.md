@@ -86,7 +86,7 @@ chartbook snapshot
 ```
 
 :::{note} Already using another build tool?
-If a pipeline is built directly with `uv run doit`, `make`, or another script instead of `chartbook run`, you can still snapshot what is on disk with `chartbook snapshot --as-is`.
+If a pipeline is built directly with `uv run doit`, `make`, or another script instead of `chartbook run`, you can still snapshot what is on disk with `chartbook snapshot --as-is`. The catalog then says of it that `chartbook run` did not build it there.
 :::
 
 ## 5. Build and audit `us-rates-outlook`

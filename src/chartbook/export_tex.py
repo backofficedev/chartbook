@@ -44,6 +44,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator, Optional, Union
 
+from chartbook import units
 from chartbook.replacing import replace_when_let
 
 #: The files LaTeX includes: ``\\input`` the first, ``\\includegraphics`` the rest
@@ -89,7 +90,8 @@ def _latex_text(text: str) -> str:
 
 
 def render_value(value: Any) -> Optional[str]:
-    """A stored value as ``\\cbval`` gives it: a number as Python writes it, a date in ISO, text escaped; None for a list or nothing."""
+    """A stored value as ``\\cbval`` gives it: a number as Python writes it, without the noise of binary arithmetic
+    (``310.4`` for a stored ``310.40000000000003``: a paper prints what stands here), a date in ISO, text escaped; None for a list or nothing."""
     if value is None or isinstance(value, (list, tuple, dict)):
         return None
     if isinstance(value, bool):
@@ -97,7 +99,7 @@ def render_value(value: Any) -> Optional[str]:
     if isinstance(value, (int, Decimal)):
         return str(value)
     if isinstance(value, float):
-        return repr(value)
+        return repr(units._without_noise(value))
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     return _latex_text(str(value))
@@ -494,7 +496,7 @@ def export_tex(
         if out.is_file() and out.read_bytes() == "".join(lines).encode("utf-8"):
             from chartbook import built
 
-            if not built.building_now(out):
+            if not built.to_be_written(out):
                 report.unchanged = True
                 return report
     except OSError:

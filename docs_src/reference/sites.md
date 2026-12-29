@@ -30,6 +30,9 @@ $ open docs/index.html                                  # 3. the site
    written beside the site. It is your own site, so it also has the assets marked `publish = false`;
    {doc}`../guide/catalogs-and-data` says how to make one without them.
 
+The site shows what is on disk. Where the last `chartbook run` failed or was stopped, or left an output
+older than its data ({ref}`more <older-than-its-data>`), or the pins moved and nothing was built since, a warning after `Built the site` says so.
+
 Before the three steps comes one question: whose folder this is. A folder you did not make is
 rendered as a version from a store is, no query run and no script run, until `chartbook trust` says
 it is yours. A project `chartbook init` made is trusted already.
@@ -75,13 +78,15 @@ is at `index.html#/p/{pipeline}/{kind}/{name}`, with the kind as a reference wri
 `dataframe`, `table`, `claim`, `model`, `note`, `notebook`, `file`); the site's own links say `data`
 for a dataframe. The page lists what the asset names in `depends_on`, what names it ("Used by"), and
 the notes, write-ups and tables whose text links to it or checks a number against it ("Cited by").
+The line under a chart names the `sources` of everything it is made from, through models and tables
+too, each once; on a pipeline's own site, data of another pipeline is named by that pipeline.
 Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
 `Reviewed`, `Review out of date`, `Not approved` or `Not reviewed`. The writer decides which, by the
 rule that marks a line of `chartbook audit` (`✓`, `!`, `!`, `·`), and writes it into the page's data
 as `review`; the shell only shows it. A review that a later one by the same reviewer replaced is
 listed under "Earlier" and is not counted. A note's page counts the numbers it cites by how the
 reviews of their claims and tables stand, in one line under its title that leads to the list of
-them, and a pipeline's page counts its claims and tables the same way. There is no badge where `show_reviews = false`, nor on
+them; a number of a pipeline that records no review is counted, and said as that. A pipeline's page counts its claims and tables the same way. There is no badge where `show_reviews = false`, nor on
 the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
 pipeline. For Sphinx and MkDocs there is one page per record:
 

@@ -60,24 +60,29 @@ class TestAPaperWhoseExportIsOld:
         _commit(folder)
         return folder
 
-    def test_the_check_of_the_paper_fails_and_the_projects_warns(self, work):
+    def test_each_check_of_the_paper_fails_and_a_build_that_left_it_warns(self, work):
         folder = self._paper(work)
         assert _chartbook(folder, "claims", "check-tex").exit_code == 0
         (folder / "c.toml").write_text("n = 4\n", encoding="utf-8")
         told = _chartbook(folder, "claims", "check-tex")
         assert told.exit_code == 1 and "values.tex gives 3, and it is 4 now" in told.output
+        for typed in (("run", "--check"), ("audit",)):  # a warning of the first, once: CI passed a paper that prints the old number
+            told = _chartbook(folder, *typed)
+            assert told.exit_code == 1 and told.output.count("values.tex gives 3, and it is 4 now") == 1, told.output
         with pytest.warns(UserWarning, match="values.tex gives 3, and it is 4 now"):
             from chartbook import check
             from chartbook.manifest import load_manifest
 
-            assert check.check_claims(load_manifest(folder), folder) == []
+            assert check.check_claims(load_manifest(folder), folder, built=True) == []
         assert _chartbook(folder, "export", "tex", str(folder / "values.tex")).exit_code == 0
         assert _chartbook(folder, "claims", "check-tex").exit_code == 0
 
     def test_a_paper_with_no_export_yet_is_not_old(self, work):
         folder = self._paper(work)
-        (folder / "values.tex").unlink()
-        assert _chartbook(folder, "claims", "check-tex").exit_code == 0
+        (folder / "values.tex").unlink()  # as in a fresh clone: git ignores it
+        for typed in (("claims", "check-tex"), ("run", "--check"), ("audit",)):
+            told = _chartbook(folder, *typed)
+            assert told.exit_code == 0, told.output
 
 
 class TestAKeptModelsScores:

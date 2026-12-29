@@ -7,8 +7,8 @@ not the same from one test to the next::
 
     Snapshot made: acme/rates at 4f2a91c
       2 assets; 5 files, 23.0 MB
-    In a pipeline that depends on it, move to it with:
-      chartbook lock inputs --update
+    To see it in your catalog:
+      chartbook catalog open
 
     Snapshot made: acme/rates at 4f2a91c
       2 assets; 2 of 5 files new, 409.6 KB (the rest is in the one made 2026-11-16 09:15 UTC)
@@ -30,6 +30,8 @@ from typing import Optional
 
 #: The line that follows, whichever way the snapshot is kept, before the command alone on its own
 PIN_UPDATE = "In a pipeline that depends on it, move to it with:"
+#: And the one that follows a pipeline's first, on which nothing depends yet
+SEE_IT = "To see it in your catalog:"
 
 #: How many files a snapshot's record lists: at least one, and "1 file" for one
 _FILES = r"(?P<files>1 file|(?:[2-9]|[1-9]\d+) files)"
@@ -67,12 +69,12 @@ def _made(lines: list, form: str) -> list:
 
 
 def made_at(lines: list, form: str) -> Optional[int]:
-    """Where a command's lines say that a snapshot was made and kept in *form* (:data:`COMPLETE` or :data:`INCREMENT`): the index of the first of the two that say so, which :data:`PIN_UPDATE` and its command follow; None if they do not say so."""
-    return next((number for number in _made(lines, form) if PIN_UPDATE in lines[number + 2:]), None)
+    """Where a command's lines say that a snapshot was made and kept in *form* (:data:`COMPLETE` or :data:`INCREMENT`): the index of the first of the two that say so, which :data:`PIN_UPDATE` or :data:`SEE_IT` and its command follow; None if they do not say so."""
+    return next((number for number in _made(lines, form) if PIN_UPDATE in lines[number + 2:] or SEE_IT in lines[number + 2:]), None)
 
 
 def said_made(output: str, form: str) -> bool:
-    """Whether a command's output says that a snapshot was made and kept in *form*, and how another pipeline moves to it."""
+    """Whether a command's output says that a snapshot was made and kept in *form*, and what to type next."""
     return made_at(output.splitlines(), form) is not None
 
 

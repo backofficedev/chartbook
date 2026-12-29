@@ -20,8 +20,10 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from chartbook.refs import KIND_TABLES
 from chartbook.writers import react
 from tests import sites
+from tests.every_command import commands
 from tests.test_cli_speed import _cli_env
 from tests.test_every_command_is_fast import STAND_IN, _write
 
@@ -31,30 +33,36 @@ MOST = 3.0
 #: Calls in the second step below which a count says nothing
 FEW = 300
 
+#: Types each command it is given, one after the other in one process, and writes what each called
 PROBE = """
-import cProfile, json, os, pstats, sys
+import cProfile, json, os, shlex, sys
 from chartbook.cli import main
-profile = cProfile.Profile()
-code = 0
-try:
-    profile.runcall(main.main, args=sys.argv[1:], prog_name="chartbook", standalone_mode=True)
-except SystemExit as stop:
-    code = stop.code or 0
 ours = os.sep + "chartbook" + os.sep
-def name(function):
-    file, line, called = function
-    return called.split(" at 0x")[0] if file == "~" else f"{file.rsplit(ours, 1)[-1] if ours in file else os.path.basename(file)}:{line}({called})"
-calls = {}
-for function, (_, count, _, _, callers) in pstats.Stats(profile).stats.items():
-    if function[0] == "<string>":
-        continue  # written by Python itself, as a dataclass has its __init__: all of them have one name, and one's count is given for another's
-    for caller, held in callers.items():
-        if caller[2] == "_in_base_36":
-            continue  # one step for each digit of this process's number, which the system hands out: 4 of them past 46,655, and 3 below
-        pair = f"{name(function)} from {name(caller)}"
-        calls[pair] = calls.get(pair, 0) + held[0]
+def name(code):
+    if isinstance(code, str):
+        return code.split(" at 0x")[0]  # a function of Python itself
+    file = code.co_filename
+    return f"{file.rsplit(ours, 1)[-1] if ours in file else os.path.basename(file)}:{code.co_firstlineno}({code.co_name})"
+def typed(line):
+    print("$ chartbook", line, flush=True)
+    profile = cProfile.Profile()
+    code = 0
+    try:
+        profile.runcall(main.main, args=shlex.split(line), prog_name="chartbook", standalone_mode=True)
+    except SystemExit as stop:
+        code = stop.code or 0
+    calls = {}
+    # Of the profiler itself, not of pstats: two functions of one line and one name (a generator in a generator, the __init__
+    # of each dataclass) are one there, with the count of whichever came last. Here they are added up
+    for caller in profile.getstats():
+        if isinstance(caller.code, str) or caller.code.co_name != "_in_base_36":  # one step for each digit of this process's number, which the system hands out
+            for held in caller.calls or ():
+                pair = f"{name(held.code)} from {name(caller.code)}"
+                calls[pair] = calls.get(pair, 0) + held.callcount
+    return {"line": line, "code": code, "calls": calls}
+costs = [typed(line) for line in sys.argv[1:]]
 with open(os.environ["PROBE_OUT"], "w", encoding="utf-8") as f:
-    json.dump({"code": code, "calls": calls}, f)
+    json.dump(costs, f)
 """
 
 BUILD = """
@@ -73,19 +81,44 @@ for i in range(few):
     Path(f"_output/file_{{i:03d}}.txt").write_text(f"{{i}}", encoding="utf-8")
 """
 
-#: In the order they are run: a project as it is made, built, and shown
+#: In the order they are run: a project as it is made, built, and shown. Those of one line are typed in one process, to save its start
 COMMANDS = [
-    "run", "run", "run --check", "lock --check", "lock outputs --update", "snapshot", "snapshot", "ls", "ls dataframes", "ls --json", "ls versions",
-    "search frame", "get-docs acme/grown:dataframe/frame_001", "lineage", "audit", "audit --impact dataframe/frame_001",
-    "docs build -f", "catalog build", "catalog build", "store verify", "store info", "store ls", "store gc --dry-run", "publish",
-    "create-data-glimpses", "export tex out.tex", "upgrade",
-    "upgrade --write",  # last, of a manifest written for ChartBook 0.6 (:func:`_as_written_before`)
+    ["run"], ["run"], ["run --check", "lock --check"], ["lock outputs --update"], ["snapshot"], ["snapshot"],
+    ["ls", "ls dataframes", "ls --json", "ls versions", "search frame", "get-docs acme/grown:dataframe/frame_001", "lineage"],
+    ["audit", "audit --impact dataframe/frame_001"], ["docs build -f"], ["catalog build"], ["catalog build"],
+    ["store verify", "store info", "store ls", "store gc --dry-run", "publish", "create-data-glimpses", "export tex out.tex"],
+    [
+        "claims unlinked --all", "claims audit", "claims check-tex paper.tex", "claims get claim/claim_001#v", "claims show claim/claim_001",
+        *(f"ls {kind}" for kind in KIND_TABLES.values()), "ls pipelines", "ls stores", "path dataframe/frame_001", "restore", "lock inputs",
+        "tables get table/table_001#a/value", "tables show table/table_001", "review ls", "index diff docs/index.json docs/index.json",
+        "claims write claim/claim_001 --set v=1.5", "review add claim/claim_002 --verdict approved", "store export acme/grown --latest --to sent",
+    ],
+    ["upgrade"], ["upgrade --write"],  # last, of a manifest written for ChartBook 0.6 (:func:`_as_written_before`)
 ]
+LINES = [line for typed in COMMANDS for line in typed]
+
+
+#: Commands that no line above types, and why: what they do does not grow with the assets of a project
+NOT_HERE = {
+    **dict.fromkeys(("add", "link", "trust", "config"), "of one dependency, one folder or one setting"),
+    **dict.fromkeys(("catalog disable", "catalog enable", "catalog init", "catalog migrate"), "of the catalog, which lists pipelines"),
+    **dict.fromkeys(("catalog open", "docs open"), "opens a page"),
+    "push": "is refused",
+    "tables write": "writes one table, as `claims write` does one claim",
+    **dict.fromkeys(("init", "install agents", "install claude-skill"), "writes files of ChartBook's own"),
+    **dict.fromkeys(("data get-path", "data get-docs", "data get-docs-path"), "of another project's one dataframe, as `get-docs` reads"),
+    **dict.fromkeys(("store add", "store forget", "store import", "store migrate", "store move", "store own", "store remove"), "of a whole store"),
+}
+
+
+def test_every_command_is_here():
+    typed = {max((one for one in commands() if f"{line} ".startswith(f"{one} ")), key=len) for line in LINES}
+    assert set(commands()) - typed == set(NOT_HERE), "give a new command a line in COMMANDS, or say in NOT_HERE why it needs none"
 
 
 def _project(folder: Path, n: int) -> None:
     few = n // 2
-    tables = ['[project]\nid = "acme/grown"\nname = "Grown"\n[scripts]\nbuild = "python build.py"\n']
+    tables = ['[project]\nid = "acme/grown"\nname = "Grown"\ntex_files = ["paper.tex"]\n[scripts]\nbuild = "python build.py"\n']
     tables.append('[dataframes.parts]\nname = "Parts"\npath = "_data/parts"\ndate_col = "date"\ndocs = "A folder of files."\n')
     for i in range(n):  # a dataframe and its chart side by side, as a person writes them, and not a kind at a time
         tables.append(
@@ -109,6 +142,11 @@ def _project(folder: Path, n: int) -> None:
         _write(folder / "tables" / f"table_{i:03d}.csv", f"key,value\na,{i}\n")
         _write(folder / "claims" / f"claim_{i:03d}.toml", f"v = {i}.5\n")
     _write(folder / "chartbook.toml", "\n".join(tables))
+    _write(folder / "paper.tex", "\n".join(f"\\cbcheck{{{i}.5}}{{claim/claim_{i:03d}#v}} and {i}.7." for i in range(few)))
+    _write(folder / "reviews/all.toml", "\n".join(
+        f'[[review]]\nasset = "claim/claim_{i:03d}"\nscope = "value"\ntarget_hash = "sha256:{"a" * 64}"\n'
+        f'reviewer = "Ann"\nverdict = "approved"\nreviewed_at = "2026-01-02T03:04:05Z"\n' for i in range(few)
+    ))
     _write(folder / "README.md", "# Grown\n\nMany assets.\n")
     _write(folder / ".gitignore", "_data/\n_output/\ndocs/\n_docs/\nout.tex\n")
     _write(folder / "build.py", BUILD.format(n=n, few=few))
@@ -136,21 +174,22 @@ def _costs(root: Path, n: int) -> list[dict]:
     for name in (*react.SHELL_FILES, "assets/app.js"):
         _write(root / "shell" / react.SHELL_DIR / name, f"/* {name} */\n")
 
-    def ran(*command: str) -> None:
+    def ran(*command: str) -> str:
         done = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
         assert done.returncode == 0, f"{command[-3:]}: {done.stdout[-2000:]}{done.stderr[-2000:]}"
+        return done.stdout + done.stderr
 
     chartbook = (sys.executable, "-c", PROBE)
     ran("git", "init", "-q", "-b", "main")
     ran(*chartbook, "trust")
     costs = []
-    for place, args in enumerate(COMMANDS):
-        if args == "upgrade --write":
+    for place, lines in enumerate(COMMANDS):
+        if lines == ["upgrade --write"]:
             _as_written_before(folder / "chartbook.toml")
-        ran(*chartbook, *args.split())
-        cost = json.loads((root / "probe.json").read_text(encoding="utf-8"))
-        assert cost["code"] == 0, args
-        costs.append(cost["calls"])
+        said = ran(*chartbook, *lines)
+        for cost in json.loads((root / "probe.json").read_text(encoding="utf-8")):
+            assert cost["code"] == 0, f"chartbook {cost['line']}: {said[-3000:]}"
+            costs.append(cost["calls"])
         if place == 0:
             ran("git", "add", "-A")
             ran("git", "commit", "-q", "-m", "Work")
@@ -161,7 +200,7 @@ def test_no_function_costs_four_times_as_much_in_a_project_twice_as_large(tmp_pa
     with ThreadPoolExecutor(len(SIZES)) as pool:
         small, middle, large = pool.map(lambda n: _costs(tmp_path.resolve() / str(n), n), SIZES)
     wrong = []
-    for args, here, there, last in zip(COMMANDS, small, middle, large):
+    for args, here, there, last in zip(LINES, small, middle, large):
         for pair, count in last.items():
             if "<frozen importlib." in pair:
                 continue  # whether a module was compiled already is a matter of which of the three came first

@@ -575,7 +575,7 @@ def test_write_note_cleans_stale_store_and_goes_on_past_one_it_cannot_write(tmp_
     s1.remove_root(lf, m)
     with patch.object(s1, "add_root", side_effect=ReadOnlyStoreError("Permission denied")):
         said = lock.write_note(lf, locked_both, stores)
-    assert said == f"The store at {s1} is read-only for you, so its owner cannot see that consumer uses it. Nothing to do."
+    assert said .startswith(f"The store at {s1} is read-only for you, so its owner cannot see that consumer uses it, ") and "Ask the owner to keep " in said
     assert s2.root_of(lf, m) is not None
 
 
