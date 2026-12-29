@@ -634,7 +634,7 @@ class TestProblemFormat:
 
     def test_relative_when_beneath_cwd(self, tmp_path):
         problem = Problem(tmp_path / "a" / "chartbook.toml", "project", "name", "bad")
-        assert problem.format(relative_to=tmp_path).startswith(os.path.join("a", "chartbook.toml") + ": ")
+        assert problem.format(relative_to=tmp_path).startswith("a/chartbook.toml: ")  # with that slash on every system, as where the line is known
 
     def test_absolute_when_outside(self, tmp_path):
         elsewhere = tmp_path / "elsewhere" / "chartbook.toml"
