@@ -161,13 +161,12 @@ class Problem:
         :param relative_to: If given, the file is shown relative to this
             directory when it lies beneath it (shorter CI logs).
         """
-        shown = display_path(self.file, relative_to)
+        shown = shown_file(self.file, relative_to)
         if self.line is not None:
             section = f"[{self.table}] {self.field}: " if self.file.suffix.lower() == ".toml" and self.field else ""
             if self.field.startswith("cell["):  # a notebook is read by its cells: nb.ipynb:57: cell[2]: ...
                 section = f"{self.field}: "
-            # Within the project with forward slashes on every system, as a paper's files always were: paper/main.tex:66
-            return f"{shown if shown.is_absolute() else shown.as_posix()}:{self.line}: {section}{self.message}"
+            return f"{shown}:{self.line}: {section}{self.message}"
         if not self.field:  # a fault of the whole table: no key to name
             return f"{shown}: [{self.table}] {self.read or self.told()}"
         return f"{shown}: [{self.table}] {self.field}: {self.read or self.told()}"
@@ -452,6 +451,18 @@ def display_path(path: Path, relative_to: Optional[Path] = None) -> Path:
         if relative.parts[:1] != ("..",):
             return relative
     return path
+
+
+def shown_file(path: Path, relative_to: Optional[Path] = None) -> str:
+    """The file that something is wrong in, as every command names it: with forward slashes on every system where it is within the project, ``paper/main.tex``.
+
+    A path that a person types is another matter, and is written as the
+    system quotes it. One answer named one file ``notes\\outlook.md`` on
+    Windows where the problem had no line, and ``notes/outlook.md`` where
+    it had one and in the line that counts them.
+    """
+    shown = display_path(path, relative_to)
+    return str(shown) if shown.is_absolute() else shown.as_posix()
 
 
 def _manifest_file(manifest: dict, pipeline_id: str, base_dir: Path) -> Path:
@@ -2965,9 +2976,9 @@ def broken_links(manifest: dict, base_dir: Path) -> list[str]:
         found = check_crosslinks(manifest, base_dir)
     places = []
     for problem in found:
-        shown = display_path(problem.file, base_dir)
+        shown = shown_file(problem.file, base_dir)
         if problem.line is not None:  # as each command names a place: README.md:3, chartbook.toml:6
-            places.append(f"{shown if shown.is_absolute() else shown.as_posix()}:{problem.line}")
+            places.append(f"{shown}:{problem.line}")
         elif problem.text_line is not None:
             # Text in the manifest whose line there is not found is by its table: the line is of that text. A notebook's, of its cell
             where = f"[{problem.table}] {problem.field}" if problem.file.suffix == ".toml" else f"{shown} {problem.field}"
@@ -3506,7 +3517,7 @@ def check_claims(
                 # A warning here, since `chartbook run` checks before the build that writes the file again;
                 # `claims check-tex` and `audit`, which are of the paper as it is, fail on it
                 if tex_warnings:
-                    warnings.warn(f"{display_path(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", UserWarning, stacklevel=2)
+                    warnings.warn(f"{shown_file(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", UserWarning, stacklevel=2)
                 else:
                     problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             tex_notes: list = []
@@ -3530,7 +3541,7 @@ def check_claims(
                 # One not checked for want of a pin: its dependency's warning says so once
                 for said in res.warnings if tex_warnings and not res.unchecked else ():
                     warnings.warn(
-                        f"{display_path(res.hit.file, base_dir)}: line {res.hit.line}: "
+                        f"{shown_file(res.hit.file, base_dir)}: line {res.hit.line}: "
                         f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {said}",
                         UserWarning,
                         stacklevel=2,

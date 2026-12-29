@@ -798,3 +798,14 @@ def test_a_test_expects_a_persons_path_as_the_computer_writes_it():
 def test_the_rule_for_a_persons_path_finds_a_wrong_one():
     assert _expects_a_slash_of_a_persons_folder(ast.parse('assert "Your store: ~/x" in result.output'))
     assert not _expects_a_slash_of_a_persons_folder(ast.parse("assert f\"Your store: {Path('~/x')}\" in result.output"))
+
+
+def test_the_file_of_a_problem_is_named_in_one_way():
+    """On Windows one answer said ``notes\\outlook.md: ...`` and then ``1 problem in notes/outlook.md`` (3 bugs): ``check.shown_file`` writes both."""
+    wrong = [
+        _at(path, node) for path, node in _calls()
+        if (node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")) == "display_path"
+        and node.args and isinstance(node.args[0], ast.Attribute) and node.args[0].attr == "file" and not _within(path, node, "shown_file")
+    ]
+    assert not wrong, "The file that something is wrong in is named by check.shown_file(file, folder):\n" + "\n".join(wrong)
+    assert "shown_file(self.file" in (ROOT / "src" / "chartbook" / "check.py").read_text(encoding="utf-8"), "the rule looks at a function that is used"

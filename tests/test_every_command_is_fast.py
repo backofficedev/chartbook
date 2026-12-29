@@ -81,7 +81,9 @@ def hook(event, args):
 def looked(ask):
     # No audit event tells of a stat, which is what a folder on a network or on Windows is slowest at
     def counted(path, *args, **kwargs):
-        if not isinstance(path, int) and place(path):
+        # Path.resolve() looked once more before Python 3.13, to see a link that leads to itself: Python's cost, not a command's
+        by = sys._getframe(1).f_back if sys.version_info < (3, 13) else None
+        if not isinstance(path, int) and place(path) and not (by and by.f_code.co_name == "resolve" and "pathlib" in by.f_code.co_filename):
             counts["stats"] += 1
         return ask(path, *args, **kwargs)
     return counted
