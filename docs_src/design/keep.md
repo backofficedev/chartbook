@@ -94,6 +94,17 @@ amended, has the commit of its snapshot no more: then the `chartbook.toml` at th
 snapshot's history does not have is read, and one that has the mark holds the versions (*2026-12-28; before, a rebase let
 them go as a deleted branch does, until the branch's next snapshot*).
 
+Nor does it release what a branch in its own history marks. An experiment that comes after `main` takes the mark out and
+makes the newest snapshot: `main` took nothing out, and its versions went. So the `chartbook.toml` at the end of every
+branch, here or on a remote, is read for an asset that a snapshot marked and that nothing above marks now, and a branch
+that has the mark holds the versions of the snapshots made at its own commits, while it is there (*2026-12-29*). Only
+those: what was built after the mark was taken out is no version that the branch paid for. This changes one case. A
+branch that was merged and left behind, with the mark at its end, used to hold nothing once `main` took the mark out;
+it now holds its own versions until it is deleted, as it did after a squash merge. `--verbose` names it. To let the
+versions go, take the mark out on each branch that has it, or delete the branch. On a machine with no clone of the
+repository this cannot be asked, and the newest snapshot alone speaks there, as above: a store's owner who has no clone
+lets `main`'s versions go once an experiment without the mark has the newest snapshot. *Open, for the maintainer.*
+
 `--aggressive` does not touch it. Aggressive means *names* keep nothing: tags, branches, labels. A
 keep mark is not a name; it is a cost. `--aggressive --keep-days 0` leaves pins, the newest of each
 pipeline, and every kept version.

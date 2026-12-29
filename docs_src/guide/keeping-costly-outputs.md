@@ -15,7 +15,7 @@ keep = true
 
 When `keep = true` is set:
 
-1. **Every version stays in your store** across snapshots, also after you rename the asset or take it out of `chartbook.toml`. To let old versions go, take `keep` out of the entry and make a snapshot; `chartbook store gc` then clears them. If you mark it on a branch only, its versions stay while that branch is there, also after it is rebased: merge the mark before you delete the branch.
+1. **Every version stays in your store** across snapshots, also after you rename the asset or take it out of `chartbook.toml`. To let old versions go, take `keep` out of the entry and make a snapshot; `chartbook store gc` then clears them. A branch that still has the mark in its `chartbook.toml` holds the versions that its own snapshots made, while that branch is there, in your clone or on a remote: `main`'s versions stay when an experiment that comes after it takes the mark out, and a branch's stay after it is rebased, and after it is merged. So merge the mark before you delete a branch that alone has it. To let versions go for good, take the mark out on each branch that has it, or delete the branch: `chartbook store gc --verbose` names the branch that holds a version. Branches are read in your clone. Someone who clears a shared store on a computer with no clone of your repository goes by the newest snapshot alone.
 2. **If the output is missing on disk** (for example, after someone cleaned `_data/` or cloned fresh) while a snapshot exists in the store, **`chartbook run` stops before running the build script** and prompts you to restore it instead of remaking it:
 
 ```console

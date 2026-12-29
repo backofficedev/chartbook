@@ -2989,6 +2989,32 @@ def _labels_in(store: Store, group: list[Snapshot], newest: Optional[Snapshot]) 
     return pointed
 
 
+class _Mark(str):
+    """The branch whose mark keeps an asset's versions; empty where the manifest in the folder says it, or the snapshot that speaks for the asset."""
+
+    #: The commits whose snapshots it keeps the versions of; None for every version there is
+    commits: Optional[frozenset] = None
+
+    @classmethod
+    def of(cls, branch: str, commits: Iterable[str]) -> "_Mark":
+        mark = cls(branch)
+        mark.commits = frozenset(commits)
+        return mark
+
+
+def _marks_joined(one: Mapping, other: Mapping) -> dict:
+    """Two tables of marks as one: a mark that keeps every version before one that keeps those of some commits, and two of those as one for the commits of both."""
+    joined = dict(one)
+    for name, mark in other.items():
+        held = joined.get(name)
+        if held is None:
+            joined[name] = mark
+        elif getattr(held, "commits", None) is not None:
+            theirs = getattr(mark, "commits", None)
+            joined[name] = mark if theirs is None else _Mark.of(held, held.commits | theirs)
+    return joined
+
+
 def _keeps_in(store: Store, group: list[Snapshot], newest: Optional[Snapshot]) -> dict[str, str]:
     """The assets of one pipeline marked ``keep = true``: in its manifest now, and as its newest snapshot recorded.
 
@@ -3008,9 +3034,16 @@ def _keeps_in(store: Store, group: list[Snapshot], newest: Optional[Snapshot]) -
     branch paid for went as soon as ``main`` had a newer snapshot
     (:func:`_marked_on_a_branch`).
 
-    :returns: The assets' references within the pipeline, each with the branch whose snapshot has the mark, where only that says it.
+    Nor for a branch that its own history has: an experiment that comes
+    after ``main`` takes the mark out and makes the newest snapshot, and
+    ``main`` still has the mark. The versions that such a branch's snapshots
+    made stay while the branch is there (:func:`_marked_at_an_end`).
+
+    :returns: The assets' references within the pipeline, each with the branch whose snapshot has the mark, where only that
+        says it (a :class:`_Mark` where it keeps the versions of some commits only).
     """
     marked: dict[str, str] = {}
+    ever: set = set()
     if newest is not None:
         last: dict[str, bool] = {}
         for taken in group:
@@ -3033,7 +3066,45 @@ def _keeps_in(store: Store, group: list[Snapshot], newest: Optional[Snapshot]) -
             except (OSError, ValueError):
                 continue
             marked.update((name, "") for name in keeps_of(raw))
+    if ever - set(marked):
+        marked.update(_marked_at_an_end(store, group, ever - set(marked)))
     return marked
+
+
+def _marked_at_an_end(store: Store, group: list[Snapshot], names: set[str]) -> dict[str, _Mark]:
+    """Of assets that a snapshot of a pipeline marked ``keep = true`` and that nothing else marks now, those that the ``chartbook.toml`` at the end of a branch marks, each with that branch and the commits it has.
+
+    A branch says what its versions cost in its own manifest, while it is
+    there: here or on a remote, merged into the newest snapshot's commit or
+    not. So a branch that comes after it, takes the mark out and makes the
+    newest snapshot lets go its own versions and not that branch's. Only the
+    versions of the snapshots made at that branch's commits stay: a branch
+    that was merged long ago and left behind does not keep what was built
+    since the mark was taken out. Asked of the repositories the snapshots
+    were made from, with three questions each however many branches there are.
+    """
+    found: dict[str, _Mark] = {}
+    for top in sorted({top for taken in group for top in origins(store, taken)}):
+        try:
+            refs = _git(top, "for-each-ref", "--format=%(objectname) %(refname:lstrip=2)", "refs/heads", "refs/remotes").splitlines()
+            tips = dict(reversed([one.split(" ", 1) for one in refs if not one.endswith("/HEAD")]))  # of two at one commit, the one that is here
+            marking = _marks_at_ends(top, group, tips)
+            ends = sorted({commit for name in names for commit, _ in marking.get(name, ())})
+            reached = [line.split() for line in _git(top, "rev-list", "--parents", *ends, "--").splitlines()] if ends else []
+        except SnapshotError:
+            continue
+        parents = {commit: before for commit, *before in reached}
+        for name in names:
+            has: set = set()
+            todo = [commit for commit, _ in marking.get(name, ())]
+            while todo:
+                commit = todo.pop()
+                if commit not in has:
+                    has.add(commit)
+                    todo += parents.get(commit, [])
+            if has:
+                found[name] = _Mark.of(marking[name][0][1], has | getattr(found.get(name), "commits", frozenset()))
+    return found
 
 
 def _marked_on_a_branch(store: Store, group: list[Snapshot], newest: Snapshot, names: set[str]) -> dict[str, str]:
@@ -3099,22 +3170,31 @@ def _marked_on_a_branch(store: Store, group: list[Snapshot], newest: Snapshot, n
 
 def _marked_at_a_tip(top: Path, group: list[Snapshot], tips: dict, unmerged: set, names: set[str]) -> dict[str, str]:
     """Of these assets, those that the ``chartbook.toml`` at the end of a branch marks ``keep = true``, each with that branch: of the branches that the newest snapshot's history does not have (*unmerged*, their commits)."""
+    try:
+        marking = _marks_at_ends(top, group, {commit: branch for commit, branch in tips.items() if commit in unmerged})
+    except SnapshotError:
+        return {}
+    return {name: ends[0][1] for name, ends in marking.items() if name in names}
+
+
+def _marks_at_ends(top: Path, group: list[Snapshot], tips: dict) -> dict[str, list]:
+    """The assets that the ``chartbook.toml`` at the end of a branch marks ``keep = true``, each with those ends, a commit and its branch: of *tips*, the branches by their last commit.
+
+    :raises SnapshotError: If git cannot say.
+    """
     from chartbook import tomlfile
 
     subdirectories = list(dict.fromkeys(taken.subdirectory for taken in reversed(group)))
-    asked = [(commit, branch, subdirectory) for commit, branch in tips.items() if commit in unmerged for subdirectory in subdirectories]
-    try:
-        texts = _git_objects(top, [f"{commit}:{f'{subdirectory}/' if subdirectory else ''}{MANIFEST_NAME}" for commit, _, subdirectory in asked])
-    except SnapshotError:
-        return {}
-    found: dict[str, str] = {}
-    for (_, branch, _), text in zip(asked, texts):
+    asked = [(commit, branch, subdirectory) for commit, branch in tips.items() for subdirectory in subdirectories]
+    texts = _git_objects(top, [f"{commit}:{f'{subdirectory}/' if subdirectory else ''}{MANIFEST_NAME}" for commit, _, subdirectory in asked]) if asked else []
+    found: dict[str, list] = {}
+    for (commit, branch, _), text in zip(asked, texts):
         try:
             raw = tomlfile.loads(text.decode("utf-8")) if text is not None else {}
         except (ValueError, UnicodeDecodeError):
             continue
-        for name in keeps_of(raw) & names if isinstance(raw, dict) else ():
-            found.setdefault(name, branch)
+        for name in keeps_of(raw) if isinstance(raw, dict) else ():
+            found.setdefault(name, []).append((commit, branch))
     return found
 
 
@@ -3380,7 +3460,7 @@ def plan_removals(
                     if newest is not None and group[-1].made_at <= newest.made_at:
                         continue  # a mark or a label taken out since is not one
                     # Added to those here, not in their place: the newer may be of a fork, which has none of them
-                    marks = {**_keeps_in(other, group, group[-1]), **marks}
+                    marks = _marks_joined(marks, _keeps_in(other, group, group[-1]))
                     for name, starts in ({} if aggressive else _labels_in(other, group, group[-1])).items():
                         labels.setdefault(name, set()).update(starts)
             of_whole.append([part, newest, labels, set() if aggressive else _pinnable(store, part, now), marks])
@@ -3388,7 +3468,7 @@ def plan_removals(
             for _, _, labels, _, marks in of_whole[:-1]:
                 for name, starts in labels.items():
                     of_whole[-1][2].setdefault(name, set()).update(starts)
-                of_whole[-1][4].update({**marks, **of_whole[-1][4]})
+                of_whole[-1][4] = _marks_joined(of_whole[-1][4], marks)
         planned.extend(of_whole)
     # A note that names no snapshots (from before notes recorded them) keeps,
     # of the snapshots holding each object it names, the newest: an object
@@ -3436,9 +3516,10 @@ def plan_removals(
         ordered = sorted(group, key=lambda t: (t.made_at, _count(t.path, t.made_at)))
         ahead = [t for t in ordered if made_in_the_future(t, now) and _ahead(t, now) <= KEEP_DAYS * 86400]
         for taken in ahead + [t for t in ordered if not made_in_the_future(t, now)]:
-            for name in marks:
+            for name, mark in marks.items():
                 content_hash = (taken.assets.get(name) or {}).get("content_hash")
-                if content_hash:
+                of_some = getattr(mark, "commits", None)  # a branch's mark alone: the versions its own snapshots made
+                if content_hash and (of_some is None or taken.commit in of_some):
                     holders[(name, content_hash)] = taken
         for (name, content_hash), taken in sorted(holders.items(), key=lambda item: (item[0][0], item[1].made_at, item[0][1])):
             why = f"it holds a version of {name}, which is kept (`keep = true` in its chartbook.toml)"

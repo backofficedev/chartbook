@@ -55,3 +55,66 @@ class TestARenamedOutputAfterASwitchOfBranches:
             assert told.exit_code == 0 and "what is on disk" not in told.output, told.output
         taken = snapshot.history(p, stores.default_store())[-1]
         assert taken.assets["model/big"]["metrics"]["words"] == "two"
+
+
+def _kept_for_the_mark(folder) -> dict:
+    """What ``store gc --aggressive --keep-days 0`` keeps for a mark: by the words of each model's version, why."""
+    plan = snapshot.plan_removals(stores.default_store(), set(), set(), keep_days=0, aggressive=True)
+    return {taken.assets["model/m"]["metrics"]["words"]: why for taken, why in plan.keep if "`keep = true`" in why}
+
+
+class TestGcAndTheMarkOfABranchThatIsThere:
+    """``main`` marks the model; ``side`` comes after it, takes the mark out and makes the newest snapshots."""
+
+    def _side(self, p) -> None:
+        _trained(p, "two")
+        _git(p, "checkout", "-qb", "side")
+        _manifest(p, keep=None)
+        _trained(p, "experiment")
+        _trained(p, "another")
+
+    def test_mains_versions_stay_and_the_reason_names_main(self, p):  # noqa: F811
+        self._side(p)
+        kept = _kept_for_the_mark(p)
+        assert set(kept) == {"one", "two"}, kept
+        assert all(why.endswith("on the branch main)") for why in kept.values()), kept
+
+    def test_the_versions_made_without_the_mark_are_not_kept_for_it(self, p):  # noqa: F811
+        """``side`` says that what it makes costs nothing: only ``main``'s snapshots made what ``main`` marks."""
+        self._side(p)
+        assert "experiment" not in _kept_for_the_mark(p)
+
+    def test_from_main_too(self, p):  # noqa: F811
+        """The folder is back on ``main``, whose manifest has the mark: every version stays, as the manifest in the folder says."""
+        self._side(p)
+        _git(p, "checkout", "-q", "main")
+        assert {"one", "two"} <= set(_kept_for_the_mark(p))
+
+    def test_they_go_once_main_has_no_mark_either(self, p):  # noqa: F811
+        self._side(p)
+        _git(p, "checkout", "-q", "main")
+        _git(p, "merge", "-q", "--ff-only", "side")
+        _git(p, "checkout", "-q", "side")
+        assert _kept_for_the_mark(p) == {}
+
+    def test_a_branch_left_behind_keeps_its_own_and_no_more(self, p):  # noqa: F811
+        """``main`` took the mark out and went on; ``old``, merged long ago, still has it."""
+        _git(p, "branch", "old")
+        _manifest(p, keep=None)
+        _trained(p, "two")
+        _trained(p, "three")
+        kept = _kept_for_the_mark(p)
+        assert set(kept) == {"one"} and kept["one"].endswith("on the branch old)"), kept
+        _git(p, "branch", "-D", "old")
+        assert _kept_for_the_mark(p) == {}
+
+    def test_the_command_says_so(self, p):  # noqa: F811
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        self._side(p)
+        told = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0", "--aggressive", "--verbose"])
+        assert told.exit_code == 0, told.output
+        assert "`keep = true` keeps 2 versions of acme/p:model/m" in told.output, told.output
+        assert told.output.count("on the branch main)") == 2, told.output
