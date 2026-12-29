@@ -301,6 +301,15 @@ class TestASnapshotOfACommitNobodyElseHas:
         _git(pushed, "push", "-q")
         assert "not pushed" not in self._made(pushed, monkeypatch)
 
+    def test_a_branch_never_pushed_is_told_where_to_go(self, pushed, monkeypatch):
+        """git refuses a plain ``git push`` of a new branch, which is what a worktree has."""
+        self._used_by("lee@example.invalid")
+        _git(pushed, "switch", "-q", "-c", "lee/shorter-sample")
+        _git(pushed, "commit", "-q", "--allow-empty", "-m", "On a branch")
+        assert "git push -u origin lee/shorter-sample" in self._made(pushed, monkeypatch)
+        _git(pushed, "push", "-q", "-u", "origin", "lee/shorter-sample")
+        assert "not pushed" not in self._made(pushed, monkeypatch)
+
     def test_is_no_matter_in_a_store_of_ones_own(self, pushed, monkeypatch):
         from chartbook.config import get_person
 

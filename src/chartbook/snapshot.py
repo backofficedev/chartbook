@@ -3336,6 +3336,19 @@ def not_pushed(folder: Union[str, Path], commit: str) -> bool:
         return False
 
 
+def push_words(folder: Union[str, Path]) -> list:
+    """What follows ``git push`` for the branch checked out: nothing where it has a place to go, and where to for a branch never pushed, which git refuses without."""
+    try:
+        branch = _git(folder, "symbolic-ref", "--short", "HEAD").strip()
+        if _git(folder, "for-each-ref", "--format=%(upstream)", f"refs/heads/{branch}").strip():
+            return []
+        remotes = _git(folder, "remote").split()
+    except SnapshotError:  # on no branch: git says what there is to do
+        return []
+    to = "origin" if "origin" in remotes else remotes[0] if len(remotes) == 1 else None
+    return ["-u", to, branch] if to else []
+
+
 def _made_at(taken: Snapshot) -> datetime:
     return datetime.fromisoformat(taken.made_at.rstrip("Z")).replace(tzinfo=timezone.utc)
 
