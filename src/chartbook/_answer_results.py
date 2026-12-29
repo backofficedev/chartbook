@@ -186,13 +186,16 @@ class Results:
 
     def unlinked(self, report) -> None:
         """``claims unlinked``: each number typed without a link, with the citation it sits beside."""
+        def beside(cited, matches) -> dict:
+            return {
+                "ref": cited.ref, "cited": cited.written, "file": Path(cited.file), "line": cited.line,
+                "stored_value": cited.stored_value, "stored_unit": cited.stored_unit, "matches": matches,
+            }
+
         self.give(
             unlinked=[{
                 "file": Path(one.file), "line": one.line, "position": one.position, "section": one.table, "typed": one.typed,
-                "beside": None if one.beside is None else {
-                    "ref": one.beside.ref, "cited": one.beside.written, "file": Path(one.beside.file), "line": one.beside.line,
-                    "stored_value": one.beside.stored_value, "stored_unit": one.beside.stored_unit, "matches": one.matches,
-                },
+                "beside": None if one.beside is None else beside(one.beside, one.matches), "also_beside": [beside(*other) for other in one.also],
             } for one in report.numbers],
             read_files=[Path(one) for one in report.files], cited_count=report.cited,
         )

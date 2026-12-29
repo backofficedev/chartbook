@@ -338,7 +338,7 @@ answer["result"]["path"]
 | trusted_folder | `path`, `level`, `id`?, `repository`?, `since`? |
 | trusted_repository | `repository`, `level`, `since`? |
 | unbuilt_asset | `id`, `declared_path` |
-| unlinked_number | `file`, `line`?, `position`?, `section`, `typed`, `beside`? {cited_beside} |
+| unlinked_number | `file`, `line`?, `position`?, `section`, `typed`, `beside`? {cited_beside}, `also_beside` [cited_beside] |
 | unmoved | `pipeline`, `path`? |
 | unread_record | `store`, `path`, `message` |
 | verdict_not_counted | `verdict`, `taken_back_by`, `review_count` |
@@ -378,6 +378,7 @@ answer["result"]["path"]
 | `auditor` | text | The name of an auditor of your own |
 | `auditors` | a list of objects | What the pipeline's own auditors found |
 | `before` | any JSON | The value in the first index |
+| `also_beside` | a list of objects | The citations of other values that are written as the number is: of which it is a copy cannot be told. One that the number differs from comes first, in `beside` |
 | `beside` | an object | The citation the number sits beside: one that writes the same number, or one whose unit it has and whose stored value it is within 5% of; null, with `--all`, for a number beside none |
 | `body` | text | What the claim says, as the manifest has it |
 | `bounds` | any JSON | The lowest and the highest that the value could be |

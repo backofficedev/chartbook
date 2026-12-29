@@ -158,6 +158,29 @@ def test_a_number_written_as_a_citation_is_beside_that_one_and_not_beside_a_near
     assert "Warning: 1 citation has no stored value, so no number is set beside it." in _run("notes/outlook.md").output
 
 
+def test_a_number_written_as_two_citations_names_both_and_first_the_one_it_differs_from(project):
+    """Growth of 2.1% and a forecast of 2.1%: after a refresh the title was set beside the forecast alone, which it still matched, or was nearer to."""
+    manifest = (project / "chartbook.toml").read_text(encoding="utf-8")
+    values = '{ value = 4.2631, unit = "pct" }\ngrowth = { value = -0.35, unit = "pct" }\nnext = { value = NEXT, unit = "pct" }'
+    paper = r"""\title{Growth of 2.1\%}
+Growth was \cbcheck{2.1\%}{claim/curve\#growth}, and by the forecast \cbcheck{2.1\%}{claim/curve\#next}.
+
+Then \cbcheck{2.1\%}{claim/curve\#growth} again.
+"""
+    (project / "paper.tex").write_text(paper, encoding="utf-8", newline="\n")
+    for forecast, how in (("2.14", "matches"), ("1.94", "differs from")):
+        text = manifest.replace('{ value = 4.2631, unit = "pct" }', values.replace("NEXT", forecast))
+        (project / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+        said = _run("paper.tex").output
+        assert (
+            f"paper.tex:1: 2.1\\%: differs from claim/curve#growth, now -0.35 pct (linked on line 2); {how} claim/curve#next, now {forecast} pct (linked on line 2)\n"
+        ) in said, said
+        assert "1 number typed without a link beside a cited value: 1 differs from it" in said
+        one, = json.loads(CliRunner().invoke(main, ["claims", "unlinked", "paper.tex", "--json"]).stdout)["result"]["unlinked"]
+        assert one["beside"]["ref"] == "acme/p:claim/curve#growth" and not one["beside"]["matches"]
+        assert [(other["ref"], other["matches"]) for other in one["also_beside"]] == [("acme/p:claim/curve#next", how == "matches")]
+
+
 def test_a_citation_with_stars_is_the_number_before_them_and_one_that_cannot_be_read_is_none(project):
     paper = r"\cbcheck{0.42***}{claim/curve\#r2} and \cbcheck{7.1 bps}{claim/gone\#x}." + "\n\nA fit of 0.42, or 7.1 bps.\n"
     (project / "paper.tex").write_text(paper, encoding="utf-8", newline="\n")
@@ -364,6 +387,7 @@ def test_in_json_each_number_has_its_place_and_the_citation_it_is_beside(project
             "ref": "acme/p:claim/curve#slope", "cited": "95.2 basis points", "file": str(project / "paper.tex"), "line": 6,
             "stored_value": 95.19, "stored_unit": "bps", "matches": True,
         },
+        "also_beside": [],
     }
     # The place is where the number starts on its line, in a manifest too
     in_manifest = next(one for one in result["unlinked"] if one["file"] == str(project / "chartbook.toml"))

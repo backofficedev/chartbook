@@ -10571,14 +10571,16 @@ def claims_unlinked(paths, every, project_dir):
         return
     for one in report.numbers:
         said = " ".join(one.typed.split())  # its unit may be on the next line
-        if one.beside is not None:
-            cited = one.beside
+        alike = [] if one.beside is None else [(one.beside, one.matches), *one.also]
+        for number, (cited, matches) in enumerate(alike[:3]):
             stored = f"{units.as_stored(cited.stored_value)} {cited.stored_unit or ''}".strip()
-            said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
+            said += f"{'; ' if number else ': '}{'matches' if matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
             if cited.line is not None:
                 linked = "" if cited.file == one.file else f" of {display_path(cited.file, here).as_posix()}"
                 scale = f" with ?scale={cited.query['scale']}" if cited.query and "scale" in cited.query else ""
                 said += f" (linked on line {cited.line}{linked}{scale})"
+        if alike[3:]:
+            said += f"; and {len(alike) - 3} more written the same"
         click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))
     beside = [one for one in report.numbers if one.beside is not None]
     read = f"({_counted(len(report.files), 'file')} read, {_counted(report.cited, 'cited number')})"
