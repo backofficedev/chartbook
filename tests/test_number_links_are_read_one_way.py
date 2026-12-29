@@ -118,6 +118,14 @@ def test_a_number_linked_to_a_whole_claim_fails_with_its_keys_and_the_link_to_wr
     assert (problem["line"], problem["fault"], problem["cited"], problem["ref"]) == (3, "link", link[1:link.index("]")], "ann/paper:claim/curve_slope"), problem
 
 
+@pytest.mark.parametrize("link", ["[4.26%](cb:claim/curve_slop)", "[4.26%](cb:ann/rates:claim/curve_slope)", '<a href="cb:claim/curve_slop">4.26%</a>'])
+def test_a_number_linked_to_a_claim_that_is_not_there_is_one_problem(project, link):
+    project(f"The yield was {link}.")
+    (problem,) = _problems("run", "--check")
+    assert "is not declared in" in problem["message"], problem
+    assert _run("audit").exit_code == 1
+
+
 def test_a_number_linked_to_its_own_whole_claim_fails_in_the_claim_s_text(project):
     project(body="The yield was [4.26%](cb:claim/curve_slope).")
     checked = _run("run", "--check")

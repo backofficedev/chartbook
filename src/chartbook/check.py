@@ -3011,6 +3011,7 @@ def check_claims(
     """
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
+    from chartbook.errors import AssetNotDeclaredError, AssetNotPinnedError
     from chartbook.refs import AssetRef
     from chartbook.identity import GitFileStatus
     from chartbook.resolve import ClaimLocation, resolve
@@ -3212,15 +3213,22 @@ def check_claims(
             return cdata
         return None
 
-    def _no_key_said(link, ref: AssetRef, qref: Optional[AssetRef], pipeline_dir: Path) -> str:
-        """What to say of a number linked to a whole claim (*qref*, where it is known), with no key: the claim's keys, and the link to write."""
+    def _no_key_said(link, ref: AssetRef, qref: AssetRef, pipeline_dir: Path) -> Optional[str]:
+        """What to say of a number linked to a whole claim (*qref*), with no key: the claim's keys, and the link to write.
+
+        None for a claim that is not there: the link is broken, and check_crosslinks says that.
+        """
         shown = crosslinks.text_of(link)
         keys: list[str] = []
         meant = None
         try:
-            data = _load_target_claim(qref.pipeline_id, qref.name, pipeline_dir, ref) if qref is not None and qref.pipeline_id else None
+            data = _load_target_claim(str(qref.pipeline_id), qref.name, pipeline_dir, ref)
             keys = [str(key) for key in data.keys()] if data is not None and data is not _DISPLAY_ONLY else []
-        except Exception:  # noqa: BLE001 - the keys are a help in the message; a claim that cannot be read is said where it is declared, or by its link
+        except AssetNotDeclaredError:
+            return None
+        except Exception as err:  # noqa: BLE001 - the keys are a help in the message; a claim that cannot be read is said where it is declared, or by its link
+            if isinstance(err, AssetNotPinnedError) and err.reason == "not_in_lockfile":
+                return None
             data = None
         for key in keys:
             try:  # the key whose value the number is, where one is: the link to write names it
@@ -3259,10 +3267,9 @@ def check_claims(
                 ):
                     # A number linked to a whole claim looks checked, and is held to nothing
                     whole, _ = crosslinks.qualify_ref(ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids)
-                    problems.append(
-                        _at(WrongNumber, source_file, table, field, link, f"{written}: {_no_key_said(link, ref, whole, pipeline_dir)}",
-                            ref=str(whole) if whole is not None else None, cited=link.label, fault="link")
-                    )
+                    said = _no_key_said(link, ref, whole, pipeline_dir) if whole is not None else None
+                    if said is not None:
+                        problems.append(_at(WrongNumber, source_file, table, field, link, f"{written}: {said}", ref=str(whole), cited=link.label, fault="link"))
                 if link.query:
                     given = ", ".join(f"?{key}" for key in link.query)
                     problems.append(
