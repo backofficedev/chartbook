@@ -738,6 +738,68 @@ def strip_mathjax2_from_notebook(notebook_path):
     return modified
 
 
+def first_heading(text: str) -> Optional[str]:
+    """The first heading of the first level in a text of Markdown, which is its title; None if it has none.
+
+    A line in front matter or in a fence of code is not one: ``# a comment`` in
+    a block of Python at the top of a page is not its title.
+    """
+    lines = text.removeprefix("\ufeff").splitlines()
+    fence = ""
+    if lines and lines[0].strip() == "---":
+        closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() in ("---", "...")), None)
+        if closing is not None:
+            lines = lines[closing + 1:]
+    for number, line in enumerate(lines):
+        stripped = line.strip()
+        if fence:
+            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
+                fence = ""  # closed by a fence as long or longer
+            continue
+        if stripped.startswith(("```", "~~~")):
+            fence = stripped[:len(stripped) - len(stripped.lstrip(stripped[0]))]
+            continue
+        heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*\Z", line)
+        if heading and heading.group(1).strip():
+            # attr_list's braces (`# Intro {#intro .lead}`) are the heading's attributes, not its title
+            # attr_list's own pattern for a heading's attributes: any trailing {…} that does not begin with a space
+            title = re.sub(r"[ ]+\{\:?[ ]*[^\}\n ][^\n]*?[ ]*\}[ ]*$", "", heading.group(1).strip())
+            return title or heading.group(1).strip()
+        # A setext heading: a line of text with a line of = under it
+        # (one line of text that starts a paragraph: after a blank line or at the top, not indented as code, no other block)
+        following = lines[number + 1] if number + 1 < len(lines) else ""
+        starts_paragraph = number == 0 or not lines[number - 1].strip()
+        if (
+            stripped and starts_paragraph and re.match(r"^ {0,3}=+[ \t]*\Z", following)
+            and re.match(r"^ {0,3}\S", line) and not re.match(r"^ {0,3}([-*+>#]|\d+[.)])", line)
+        ):
+            return stripped
+    return None
+
+
+def name_of_page(path, folder) -> Optional[str]:
+    """What a note or a notebook calls itself, where ``chartbook.toml`` gives it no ``name``: its first heading, as plain text; None where it has none, or cannot be read; and in a folder the user has not trusted, of a link that leads out of *folder*."""
+    from chartbook.config import untrusted_source
+    from chartbook.hashing import escapes
+
+    path = Path(path)
+    if untrusted_source() and escapes(path, Path(folder)) is not None:
+        return None
+    try:
+        if path.suffix.lower() == ".ipynb":
+            title = extract_notebook_title(path)
+        else:
+            title = first_heading(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return None
+    if not title:
+        return None
+    # A name is shown as text, where the marks of a link, of emphasis or of code would stand as they are written
+    plain = re.sub(r"!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])", r"\1", title)
+    plain = re.sub(r"(\*\*|__|(?<!\*)\*(?!\*)|`+)(?=\S)(.+?)(?<=\S)\1", r"\2", plain)
+    return plain.strip() or title
+
+
 def extract_notebook_title(notebook_path):
     """Extract the first level-1 markdown heading from a notebook.
 
@@ -763,8 +825,7 @@ def extract_notebook_title(notebook_path):
             continue
         source = cell.get("source", [])
         source = source if isinstance(source, str) else "".join(part for part in source if isinstance(part, str)) if isinstance(source, list) else ""
-        for line in source.split("\n"):
-            stripped = line.strip()
-            if stripped.startswith("# ") and not stripped.startswith("##"):
-                return stripped[2:].strip()
+        title = first_heading(source)
+        if title:
+            return title
     return None

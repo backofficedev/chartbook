@@ -279,7 +279,7 @@ Every kind of asset, `[dataframes]`, `[charts]`, `[tables]`, `[notebooks]`, `[no
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | left out (a notebook's is its first heading) | Display title |
+| `name` | string | left out (a note's or a notebook's is its first `# Heading`) | Display title |
 | `description` | string | left out | One line |
 | `tags` | list of strings | `[]` | For filtering and grouping. Kept as you write them, and capitals count: `GDP` and `Gdp` are two tags |
 | `docs_path` or `docs` | string | left out | The write-up on the asset's page: a Markdown file, or the text itself, not both. Not taken by notebooks and notes |
@@ -646,7 +646,7 @@ publish = false
 path = "./docs_src/methodology.md"
 ```
 
-`path` is required: the Markdown file or the notebook (`.ipynb`) the note's page is made from. A note without one does not load, and the error says what to write. `keep = true` keeps every version of it in the store, as for a dataframe.
+`path` is required: the Markdown file or the notebook (`.ipynb`) the note's page is made from. A note without one does not load, and the error says what to write. `name` is the page's first `# Heading`; set it to override. `keep = true` keeps every version of it in the store, as for a dataframe.
 
 **Several notes as one.** Notes and notebooks with the same `collection` are one collection on the React site, with a table of contents and links to the previous and the next:
 

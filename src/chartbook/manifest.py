@@ -41,7 +41,7 @@ from chartbook.identity import (
     split_rev,
     validate_pipeline_id,
 )
-from chartbook.utils import extract_notebook_title, is_glob_pattern
+from chartbook.utils import is_glob_pattern, name_of_page
 
 BASE_DIR = Path(".").resolve()
 OUTPUT_DIR = Path("./_output")
@@ -2931,10 +2931,7 @@ def _load_pipeline_manifest(raw_manifest):
             nb_rel = nb_manifest.get("path", "")
             nb_path = base_dir / nb_rel if isinstance(nb_rel, str) and nb_rel else None
             if nb_path is not None and nb_path.is_file():
-                try:
-                    title = extract_notebook_title(nb_path)
-                except (OSError, ValueError):
-                    title = None
+                title = name_of_page(nb_path, base_dir)
                 if title:
                     nb_manifest["name"] = title
         if "tags" in nb_manifest:
@@ -2952,13 +2949,13 @@ def _load_pipeline_manifest(raw_manifest):
             note_manifest = manifest["notes"][note_id]
             resolved = Path(base_dir) / note_manifest["path"]
             note_manifest["_resolved_path"] = resolved
-            if str(note_manifest.get("path", "")).lower().endswith(".ipynb") and "name" not in note_manifest and resolved.is_file():
-                try:
-                    title = extract_notebook_title(resolved)
-                except (OSError, ValueError):
-                    title = None
+            if "name" not in note_manifest and resolved.is_file():
+                # As a notebook's: the page calls itself so, and a list has no other word for it than its key
+                title = name_of_page(resolved, base_dir)
                 if title:
                     note_manifest["name"] = title
+                    if resolved.suffix.lower() != ".ipynb":
+                        note_manifest["_name_is_its_heading"] = True  # which is in its text, that a review is of
             if "tags" in note_manifest:
                 note_manifest["tags"] = tags_as_written(note_manifest["tags"])
 

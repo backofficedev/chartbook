@@ -698,6 +698,8 @@ path = "./docs_src/methodology.md"
 path = "./docs_src/data_quality_notes.md"
 ```
 
+A note is named by its first `# Heading`. Set `name` to override.
+
 Notes and notebooks with the same `collection = "Methods"` are read as one, with a table of contents: `lead = true` on the one that opens it, `order = 2` on the others.
 
 ### [notebooks] - Jupyter Notebooks

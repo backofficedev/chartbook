@@ -1435,6 +1435,8 @@ def asset_spec_dict(
     for key, value in sorted(entry.items(), key=lambda kv: str(kv[0])):
         if not isinstance(key, str) or key.startswith("_") or key in _SPEC_EXCLUDED_KEYS or value is None:
             continue
+        if key == "name" and entry.get("_name_is_its_heading"):
+            continue  # said once, in the text: no entry of chartbook.toml has it
         if key == "tags" and isinstance(value, (list, tuple)):
             # In Title Case, as every version has hashed them: the capitals of a tag are no part of how
             # an asset is made, so a review of it holds when they change
