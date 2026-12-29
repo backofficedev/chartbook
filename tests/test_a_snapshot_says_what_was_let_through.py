@@ -17,12 +17,13 @@ from chartbook.cli import main
 from chartbook.store import FolderStore
 from tests.sites import chartbook, commit, put
 
+# "x>" has no blank before the sign: cmd.exe writes it into the file
 MANIFEST = """\
 [project]
 id = "acme/rates"
 
 [scripts]
-build = "echo x > out.csv"
+build = "echo x> out.csv"
 
 [dataframes.rates]
 path = "./out.csv"
@@ -91,12 +92,12 @@ def test_one_after_a_build_that_failed_in_every_list(work):
 
 
 def test_one_with_an_output_older_than_its_data(work):
-    text = MANIFEST.replace("out.csv\"\n", "out.csv && echo c > c.html\"\n", 1) + '\n[charts.c]\npath = "./c.html"\ndepends_on = ["dataframe/rates"]\n'
+    text = MANIFEST.replace("out.csv\"\n", "out.csv && echo c> c.html\"\n", 1) + '\n[charts.c]\npath = "./c.html"\ndepends_on = ["dataframe/rates"]\n'
     put(work, "chartbook.toml", text)
     put(work, ".gitignore", "out.csv\nc.html\n")
     commit(work)
     _typed("run")
-    put(work, "chartbook.toml", text.replace("echo x >", "echo y >").replace(" && echo c > c.html", ""))
+    put(work, "chartbook.toml", text.replace("echo x>", "echo y>").replace(" && echo c> c.html", ""))
     _typed("run")
     _typed("lock", "outputs", "--update")
     commit(work)
