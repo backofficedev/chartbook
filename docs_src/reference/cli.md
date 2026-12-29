@@ -23,7 +23,7 @@ Each takes `--json`, for a script or an agent: {doc}`json`.
 | `chartbook add` | Declare a dependency on another pipeline by ID and pin its newest snapshot. |
 | `chartbook audit` | Trace what a claim, table, or asset rests on, check review policies, or see `--impact`. Exits 1 where it prints `FAILED`. |
 | `chartbook catalog` | Build, open, initialize, or manage the catalog over your stores. |
-| `chartbook claims` | Inspect, read, write, and check declared claims and `\cbcheck` citations in LaTeX. |
+| `chartbook claims` | Inspect, read, write, and check declared claims and `\cbcheck` citations in LaTeX. `claims unlinked` lists the numbers typed without a link beside a cited value. |
 | `chartbook config` | Show or set the default catalog path for data loading. |
 | `chartbook create-data-glimpses` | Generate summary glimpses for declared dataframes. |
 | `chartbook data` | Look up dataset paths or docs from the catalog. |

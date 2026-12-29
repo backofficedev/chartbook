@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as _listed
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -115,8 +116,8 @@ class Unlinked:
 class Report:
     """What :func:`find` found: each unlinked number in the order of the files, the files read, and how many citations they hold."""
 
-    numbers: list = field(default_factory=list)
-    files: list = field(default_factory=list)
+    numbers: list = _listed(default_factory=list)
+    files: list = _listed(default_factory=list)
     cited: int = 0
     #: The ID of the project, where it is one: its own claims are named without it
     own: str = ""

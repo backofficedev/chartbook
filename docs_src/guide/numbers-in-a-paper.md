@@ -101,9 +101,31 @@ A refresh of the data can move dozens of numbers at once. `chartbook run --check
 
 1. Put `expected` in place of `cited` at each `file`, `line` and `position`. On a line with several, start from the right.
 2. Read every sentence you changed. A slope that changed sign, or a forecast that no longer beats its benchmark, needs new words, and no check reads words.
-3. Run `chartbook run --check` again.
+3. Look for the copies you typed without a link, in a title or a caption, which no check reads: `chartbook claims unlinked`, below.
+4. Run `chartbook run --check` again.
 
 `expected` is null where no number would be right: a unit that cannot be converted, a key that is not there. `fault` says which, and the message says what to do. `chartbook claims check-tex --json` and `chartbook audit --json` give the same fields.
+
+(numbers-you-typed-without-a-link)=
+### Numbers you typed without a link
+
+A number is checked only where it is linked. Type it again without the link, in a section title or a caption, and the next refresh leaves it as it was while the linked one is corrected. `chartbook claims unlinked` lists such numbers in the claims' text, the notes and pages, and the paper of `tex_files`:
+
+```console
+$ chartbook claims unlinked
+chartbook.toml:13: [claims.curve_slope] body: 95.2 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 13)
+notes/outlook.md:47: 4.26%: matches claim/curve_slope#ten_year, now 4.2631 pct (linked on line 12)
+paper/main.tex:40: 95.2 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 46)
+paper/main.tex:63: 92 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 80)
+...
+
+11 numbers typed without a link beside a cited value: 4 differ from it (4 files read, 30 cited numbers).
+Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.
+```
+
+After a refresh, read the lines that say `differs from` first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is: only you can tell the two apart, so this is a report, it exits 0, and no other command repeats it.
+
+A number is listed when it is written as a citation in the same file is (anywhere in the paper, for LaTeX), or has the same unit and is within 5% of the stored value. Run it before you correct the linked numbers as well: a copy is then still written as its citation is, and is listed however far the value has moved. After the correction, a copy more than 5% away is only in `chartbook claims unlinked --all`, which lists every number typed with a unit or decimals and no link. Name files to read only those: `chartbook claims unlinked paper/main.tex`.
 
 `chartbook snapshot` looks too, and warns: a pipeline with no build script, or one built another way and snapshotted with `--as-is`, never passes `chartbook run`. Each way of writing a number, and what the check makes of it, is in {doc}`../reference/claims-and-tables`.
 

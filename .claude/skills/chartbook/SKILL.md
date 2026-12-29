@@ -57,7 +57,9 @@ chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken pa
 # each of result.problems with a `fault` has `file`, `line`, `position`, `cited` (the text as written) and `expected` (the stored value
 # written the same way: `61 bps`, `4.37\%`, `March 31, 2026`). Put `expected` for `cited` at each place (from the right on a line),
 # READ every sentence you changed (a slope that changed sign needs new words; ChartBook rewrites none), and run the check again.
-# `expected` is null where no number would be right: `fault` and the message say why
+# `expected` is null where no number would be right: `fault` and the message say why.
+# No check reads a number typed without a link (in a title, a caption): `chartbook claims unlinked`, before you correct the linked ones and again
+# after, lists those beside a cited value. One that `differs from` it is an old copy or another quantity: read its sentence, then correct and link it, or leave it
 # A number is checked only where its link names a value: `[4.26%](#key)` in a claim's own body, `[4.26%](cb:claim/NAME#KEY)` in a note or
 # notebook, `[4.26%](cb:PIPELINE:claim/NAME#KEY)` for a dependency's (in a claim's body too). A link that reads as one and is none fails,
 # with the form to write: `[9.9%](year_ago)` (no #), `[9.9%](claim/growth#latest)` (no cb:), `[8.8%](#latest)` in a note.
@@ -134,6 +136,8 @@ chartbook claims write <name> --set k=v      # Atomically write a claim's TOML d
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH). LaTeX source only: a Word file or
                                              # PDF is refused; a file with no \cbcheck answers "nothing was checked" (exit 1 when you named it,
                                              # 0 for tex_files); \cbchek and other near-miss macros fail
+chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
+                                             # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
 chartbook ls tables         # Every pipeline's tables; this project's own first (`no data`: a file to show, with no value to cite)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
