@@ -256,11 +256,11 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
                 kind = claims.not_latex_source(one)
                 if kind is not None:
                     raise ValueError(
-                        f"{check.display_path(one, Path.cwd())} is {kind}, and what is read is Markdown, notebooks and LaTeX source (.tex): "
+                        f"{check.shown_file(one, Path.cwd())} is {kind}, and what is read is Markdown, notebooks and LaTeX source (.tex): "
                         f"no number in it was looked at."
                     )
                 raise ValueError(
-                    f"{check.display_path(one, Path.cwd())} is no file whose numbers are checked: not a chartbook.toml, not a note or another page "
+                    f"{check.shown_file(one, Path.cwd())} is no file whose numbers are checked: not a chartbook.toml, not a note or another page "
                     f"that the project declares, and no LaTeX file. Declare it as a note, [notes.NAME] with its path, and its numbers are read."
                 )
         read_in: list = []
@@ -326,7 +326,11 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         if one.cited is not None and one.stored_value is None and one.fault in ("load", "key") and (not wanted or one.file.resolve() in wanted)
     ]
     report.no_value = len(without)
-    report.why_no_value = list(dict.fromkeys(
-        re.sub(r"^.*?cannot (?:load|resolve) '[^']*': ", "", one.message, flags=re.S).replace(f"{base_dir}{os.sep}", "") for one in without if one.fault == "load"
-    ))
+
+    def why(message: str) -> str:
+        message = re.sub(r"^.*?cannot (?:load|resolve) '[^']*': ", "", message, flags=re.S)
+        within = re.escape(f"{base_dir}{os.sep}") + r"([^:\n]*?\.\w+)"
+        return re.sub(within, lambda file: file[1].replace(os.sep, "/"), message)  # as check.shown_file names one
+
+    report.why_no_value = list(dict.fromkeys(why(one.message) for one in without if one.fault == "load"))
     return report

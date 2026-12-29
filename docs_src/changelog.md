@@ -218,6 +218,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- On Windows, the file that something is wrong in is named in one way, `notes/outlook.md`. The line of a problem whose line number is not known had `notes\outlook.md`, beside a last line with `notes/outlook.md`.
 - **A review of a dependency that nothing pins is not called out of date.** With no `chartbook.lock`, `chartbook audit` said of each review of a dependency's claim that its numbers `changed since`, though it had nothing to compare them with. It says that the review cannot be checked until the claim is built or pinned, and counts it as neither held nor out of date.
 - **A section listed in `tex_files` beside its paper is read as the paper reads it.** A paper that reads its sections in by a macro of its own (`\sect{results}`) needs each listed; one with `\input{tables/low}`, named from the paper's folder, failed on a file that is there.
 - **`--json` gives the place of a wrong number in an HTML link,** and in a text that `chartbook.toml` or a notebook writes with escapes: `position` was in the link's address where the address had the same digits, or was null.

@@ -1779,7 +1779,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, UnreadInputs, as_read, display_path, not_built_hint, nothing_is_built, run_checks
+    from chartbook.check import Recommended, UnreadInputs, as_read, display_path, not_built_hint, nothing_is_built, run_checks, shown_file
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1909,10 +1909,9 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     _echo_recommended(recommended)
     if problems:
         files = len({p.file for p in problems})
-        # The one file as its lines above name it: within the project with forward slashes on every system
-        only = display_path(problems[0].file, relative_to=Path.cwd())
+        only = shown_file(problems[0].file, relative_to=Path.cwd())  # as its lines above name it
         click.echo(
-            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {(only if only.is_absolute() else only.as_posix()) if files == 1 else _counted(files, 'file')}."
+            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {only if files == 1 else _counted(files, 'file')}."
             + (f" {outputs}, which is no problem." if outputs else ""),
             err=True,
         )
@@ -5556,7 +5555,7 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
     another way (--as-is), or of one whose text changed after its build:
     the catalog would show the number, and nobody would have been told.
     """
-    from chartbook.check import display_path, wrong_numbers
+    from chartbook.check import shown_file, wrong_numbers
     from chartbook.manifest import load_manifest
 
     unlisted: list = []
@@ -5570,14 +5569,14 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
     said = []
     one = len(wrong) == 1
     if wrong:
-        pages = list(dict.fromkeys(str(display_path(problem.file, folder)) for problem in wrong))
+        pages = list(dict.fromkeys(shown_file(problem.file, folder) for problem in wrong))
         said.append(
             f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if one else 'are'} not the stored "
             f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written."
         )
     if unlisted:
         # A paper that git tracks and tex_files does not reach: its numbers look checked, and are not
-        papers = list(dict.fromkeys(display_path(problem.file, folder).as_posix() for problem in unlisted))
+        papers = list(dict.fromkeys(shown_file(problem.file, folder) for problem in unlisted))
         said.append(
             f"Citations in {_say.a_few(papers)} are not checked, since {'it is' if len(papers) == 1 else 'they are'} "
             f"not in tex_files, and the snapshot has their numbers as written."
@@ -10386,7 +10385,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     The names that \\cbval, \\cbtable and \\cbchart use are checked too.
     """
     from chartbook import claims as claims_mod
-    from chartbook.check import display_path, tex_problem
+    from chartbook.check import shown_file, tex_problem
     from chartbook.manifest import load_manifest
 
     base = _project_named(project_dir)
@@ -10474,7 +10473,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     nothing = None
     refused = False
     if not results and not macro_problems:
-        names = ", ".join(display_path(one, Path.cwd()).as_posix() for one in tex_files)
+        names = ", ".join(shown_file(one, Path.cwd()) for one in tex_files)
         holds = "holds" if len(tex_files) == 1 else "hold"
         if macros_seen:
             others = "its 1 other macro was" if len(macros_seen) == 1 else f"its {len(macros_seen)} other macros were"
@@ -10547,7 +10546,7 @@ def claims_unlinked(paths, every, project_dir):
     and is within 5% of its value. It is a report, and fails nothing.
     """
     from chartbook import units, unlinked
-    from chartbook.check import Problem, display_path
+    from chartbook.check import Problem, shown_file
     from chartbook.manifest import load_manifest
 
     base = _enclosing_project(project_dir)
@@ -10557,7 +10556,7 @@ def claims_unlinked(paths, every, project_dir):
         raise click.ClickException(_said(error)) from None
     here = Path.cwd()
     for one in report.unread:
-        _say.warning(f"{display_path(one, here).as_posix()} cannot be read, so its numbers are not listed.")
+        _say.warning(f"{shown_file(one, here)} cannot be read, so its numbers are not listed.")
     if report.no_value:
         from chartbook.run import in_its_folder
 
@@ -10576,7 +10575,7 @@ def claims_unlinked(paths, every, project_dir):
             stored = f"{units.as_stored(cited.stored_value)} {cited.stored_unit or ''}".strip()
             said += f": {'matches' if one.matches else 'differs from'} {cited.ref.removeprefix(report.own + ':')}, now {stored}"
             if cited.line is not None:
-                linked = "" if cited.file == one.file else f" of {display_path(cited.file, here).as_posix()}"
+                linked = "" if cited.file == one.file else f" of {shown_file(cited.file, here)}"
                 scale = f" with ?scale={cited.query['scale']}" if cited.query and "scale" in cited.query else ""
                 said += f" (linked on line {cited.line}{linked}{scale})"
         click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))
