@@ -75,8 +75,13 @@ is at `index.html#/p/{pipeline}/{kind}/{name}`, with the kind as a reference wri
 `dataframe`, `table`, `claim`, `model`, `note`, `notebook`, `file`); the site's own links say `data`
 for a dataframe. The page lists what the asset names in `depends_on`, what names it ("Used by"), and
 the notes, write-ups and tables whose text links to it or checks a number against it ("Cited by").
-Under the title of a claim, table, model, chart or dataframe a badge says whether it was reviewed,
-unless `show_reviews = false`. For Sphinx and MkDocs there is one page per record:
+Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
+`Reviewed`, `Review out of date`, `Not approved` or `Not reviewed`. The writer decides which, by the
+rule that marks a line of `chartbook audit` (`✓`, `!`, `!`, `·`), and writes it into the page's data
+as `review`; the shell only shows it. A review that a later one by the same reviewer replaced is
+listed under "Earlier" and is not counted. There is no badge where `show_reviews = false`, nor on
+the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
+pipeline. For Sphinx and MkDocs there is one page per record:
 
 | Record | Page |
 |---|---|

@@ -2473,9 +2473,68 @@ def _chain_said(c, root: str) -> list[str]:
     return [f"{_here(c.claim_id, root)} rests on:", *(f"  {name.ljust(widest)}   {said}" for name, said in rows)]
 
 
+#: How an asset's reviews stand (:func:`standing`), each with the mark an audit's line starts with
+STANDINGS = {"reviewed": "✓", "out_of_date": "!", "not_approved": "!", "none": "·"}
+
+
+def standing(of) -> str:
+    """How an asset's reviews stand, in one word of :data:`STANDINGS`. The one rule: an audit's marks and a site's badges both say this.
+
+    ``not_approved`` where a current reviewer's last word is no approval,
+    ``out_of_date`` where a review of its numbers or of its definition is
+    out of date with none current in its place, ``reviewed`` where neither
+    is so and a review is current, ``none`` where there is none to count.
+    """
+    if _not_approved(of):
+        return "not_approved"
+    if _lapsed(of):
+        return "out_of_date"
+    return "reviewed" if of.current_value or of.current_definition else "none"
+
+
 def _mark_of(of) -> str:
     """The mark of how an asset's reviews stand: they hold, one does not or is no approval, or there is none."""
-    return "!" if _lapsed(of) or _not_approved(of) else "✓" if of.current_value or of.current_definition else "·"
+    return STANDINGS[standing(of)]
+
+
+def in_force(revs: Sequence[Mapping[str, Any]]) -> list:
+    """Those of *revs* that are in force: a reviewer has one review of each scope of an asset, and a later one takes the place of the earlier.
+
+    As the audit names a reviewer once (:func:`_by_reviewer`): of the
+    reviews that are current, a reviewer's latest; and of those that are
+    not, the latest of a reviewer who has none current of that scope. The
+    rest are earlier reviews, which nothing counts.
+    """
+    groups: dict[tuple, list] = {}
+    for r in revs:
+        groups.setdefault((r.get("asset"), r.get("scope", "value")), []).append(r)
+    kept = []
+    for group in groups.values():
+        current = _by_reviewer([r for r in group if r.get("current")])
+        named = {_reviewer_of(r) for r in current}
+        kept += current + _by_reviewer([r for r in group if not r.get("current") and _reviewer_of(r) not in named])
+    return kept
+
+
+def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """What a site's page of *record* says of its own reviews *revs*, and a list's row of it: how they stand.
+
+    ``state`` is :func:`standing`, ``value`` and ``definition`` are
+    :func:`review_state` of each, ``in_force`` how many reviews are in
+    force (:func:`in_force`) and ``current`` how many of those are current.
+    A review of a whole dependency is on the page of the pipeline that
+    recorded it, and is not among an asset's own.
+    """
+    asset_id = str(record.get("id") or "")
+    of = _summarize_reviews(asset_id, record, {asset_id: [r for r in revs if r.get("scope") != reviews_mod.PIPELINE_SCOPE]})
+    held = in_force(revs)
+    return {
+        "state": standing(of),
+        "value": review_state(of, "value"),
+        "definition": review_state(of, "definition"),
+        "in_force": len(held),
+        "current": sum(1 for r in held if r.get("current")),
+    }
 
 
 def _of_one_audited(c, root: str = "") -> list[str]:

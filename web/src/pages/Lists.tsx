@@ -1,8 +1,8 @@
 import { fmtScore } from "../claimValues";
-import { counted } from "../text";
+import { counted, dotted } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
 import { useMemo } from "react";
-import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, records, reviewsShown, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
+import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, hasPolicy, pipelineOf, pipelines, records, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
 import { Chip, Filters, FromPipeline, inView, SortHead, useListView } from "../components/listing";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
@@ -454,14 +454,14 @@ function DiagnosticLine({ row }: { row: DiagnosticRow }) {
       {row.missing.length ? (
         <span className="flex flex-wrap gap-1.5 md:max-w-[55%] md:justify-end">
           {row.missing.map((m) => (
-            <span key={m} className="rounded-md bg-warn-soft px-1.5 py-0.5 font-mono text-[11.5px] text-warn [overflow-wrap:anywhere]">
+            <span key={m} className={cx("rounded-md px-1.5 py-0.5 font-mono text-[11.5px] [overflow-wrap:anywhere]", hasPolicy ? "bg-warn-soft text-warn" : "bg-surface-2 text-ink-2")}>
               {m}
             </span>
           ))}
         </span>
       ) : (
         <span className="inline-flex items-center gap-1.5 text-[12.5px] text-good">
-          <CheckCircle2 className="size-3.5" /> Complete
+          <CheckCircle2 className="size-3.5" /> {hasPolicy ? "Meets the policy" : "Nothing to add"}
         </span>
       )}
     </li>
@@ -471,26 +471,29 @@ function DiagnosticLine({ row }: { row: DiagnosticRow }) {
 const REVIEWED: Record<string, string> = { Claim: "Claims", Table: "Tables", Model: "Models" };
 
 /**
- * Which claims, tables and models were reviewed as the catalog shows them: a count of each kind, and those that
- * have no review or only one of an earlier version. Nothing where the catalog shows no reviews, and a pipeline that
- * shows none is not counted: the catalog does not know of its reviews.
+ * Which claims, tables and models are reviewed as the catalog shows them: a count of each kind, and those that are
+ * not, each with how its reviews stand, in the writer's word (a record's `review`, the rule `chartbook audit` marks
+ * by). Nothing where the catalog shows no reviews. A pipeline that shows none, or that records no review of
+ * anything, is not counted and is said under the list: the catalog does not know of the first's reviews, and the
+ * second never set out to be reviewed.
  */
 function ReviewsOfTheCatalog() {
-  const { counts, without } = reviewCoverage(records.filter(reviewsShown), Object.keys(REVIEWED));
+  const { counts, without } = reviewCoverage(records, Object.keys(REVIEWED));
   const { shown, pager } = usePaged(without, 25);
   if (site.reviews_shown === false || !counts.some((c) => c.total)) return null;
   const leftOut = pipelines.filter((p) => p.show_reviews === false).length;
+  const recordNone = pipelines.filter((p) => p.show_reviews !== false && p.records_reviews === false);
   return (
     <section className="mt-12" data-reviews-of-the-catalog="">
       <SectionTitle>Reviews</SectionTitle>
       <p className="mb-4 max-w-3xl text-[13.5px] text-ink-2">
-        How many claims, tables and models have a review of the version shown here, as each pipeline's snapshot records it. Listed are those with no review, or with one of an earlier version only.
+        How many claims, tables and models are reviewed as they are shown here: by reviews that are of this version and approve, as <code className="font-mono text-[12.5px]">chartbook audit</code> marks them in each pipeline's snapshot. Listed are the others, each with how its reviews stand.
       </p>
       <Card className="mb-4 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
         {counts
           .filter((c) => c.total)
           .map((c) => (
-            <Stat key={c.kind} label={`${own(REVIEWED, c.kind)} with a current review`} value={`${c.current} of ${c.total}`} />
+            <Stat key={c.kind} label={`${own(REVIEWED, c.kind)} reviewed`} value={`${c.reviewed} of ${c.total}`} />
           ))}
       </Card>
       {without.length ? (
@@ -518,11 +521,16 @@ function ReviewsOfTheCatalog() {
           {pager}
         </>
       ) : (
-        <Empty>Every claim, table and model has a current review.</Empty>
+        <Empty>Every claim, table and model counted here is reviewed.</Empty>
       )}
-      {leftOut > 0 && (
-        <p className="mt-3 text-[12.5px] text-ink-3">
-          Not counted: {counted(leftOut, "pipeline")} whose reviews this catalog does not show.
+      {(leftOut > 0 || recordNone.length > 0) && (
+        <p className="mt-3 text-[12.5px] text-ink-3" data-reviews-not-counted="">
+          Not counted:{" "}
+          {dotted([
+            recordNone.length > 0 && `${recordNone.map((p) => p.name).join(", ")}, which ${recordNone.length === 1 ? "records" : "record"} no review of anything`,
+            leftOut > 0 && `${counted(leftOut, "pipeline")} whose reviews this catalog does not show`,
+          ])}
+          .
         </p>
       )}
     </section>
@@ -537,8 +545,10 @@ export function DiagnosticsPage() {
   if (!d) return <Empty>Diagnostics are made for a catalog: this site is a pipeline's.</Empty>;
   const rows = d.rows;
   const complete = rows.filter((r) => !r.missing.length).length;
-  // With no policy in catalog.toml nothing is required, and these are the fields ChartBook suggests
-  const policy = Object.values(site.catalog?.policy?.required ?? {}).some((fields) => Array.isArray(fields) && fields.length > 0);
+  // With no policy in catalog.toml nothing is required, and these are the fields ChartBook suggests: a pipeline
+  // that leaves one out fails nothing, and no word or colour here says that it does
+  const policy = hasPolicy;
+  const lacking = policy ? "Missing a required field" : "Could say more";
   const shown = all ? rows : rows.filter((r) => r.missing.length);
   const byPipeline = new Map<string, DiagnosticRow[]>();
   for (const row of shown) byPipeline.set(row.pipeline, [...(byPipeline.get(row.pipeline) ?? []), row]);
@@ -553,13 +563,17 @@ export function DiagnosticsPage() {
         }
       />
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
-        <Stat label="Complete" value={`${complete} of ${rows.length}`} sub={rows.length ? `${Math.round((100 * complete) / rows.length)}%` : undefined} />
-        <Stat label="Missing a field" value={rows.length - complete} />
+        {policy ? (
+          <Stat label="Meet the policy" value={`${complete} of ${rows.length}`} sub={rows.length ? `${Math.round((100 * complete) / rows.length)}%` : undefined} />
+        ) : (
+          <Stat label="Pipelines and assets" value={rows.length} sub="nothing is required of them" />
+        )}
+        <Stat label={lacking} value={rows.length - complete} sub={policy ? undefined : "optional fields they leave out"} />
         <Stat label="Pipelines" value={new Set(rows.map((r) => r.pipeline)).size} />
       </Card>
       <div className="mb-5 flex flex-wrap gap-2">
         <Chip on={!all} onClick={() => change({ show: undefined })}>
-          Missing a field
+          {lacking}
         </Chip>
         <Chip on={all} onClick={() => change({ show: "all" })}>
           Everything

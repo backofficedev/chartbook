@@ -1923,6 +1923,11 @@ class ReactWriter(SphinxWriter):
         series = {}
         series_meta = {}
         reviews_by_asset: dict[str, list[dict]] = {}
+        # The same reviews as the index has them, which the one rule of how reviews stand reads (chartbook.audit)
+        reviews_as_recorded: dict[str, list[dict]] = {}
+        # The pipelines with a review of anything: one that records none says nothing of reviews on its pages
+        reviewing: set = set()
+        from chartbook import audit
         from chartbook.hubs import kept_for_a_page
         from chartbook.reviews import PIPELINE_SCOPE, newest_first
 
@@ -1941,6 +1946,8 @@ class ReactWriter(SphinxWriter):
                 # A review of a whole dependency is on the page of the pipeline that recorded it: whether it is
                 # current is a question of what that pipeline pins
                 shown_on = r.get("pipeline") if r.get("scope") == PIPELINE_SCOPE else r["asset"]
+                reviewing.update(one for one in (r.get("pipeline"), r["asset"].rpartition(":")[0]) if one)
+                reviews_as_recorded.setdefault(shown_on, []).append(r)
                 reviews_by_asset.setdefault(shown_on, []).append(
                     {
                         "id": str(r.get("id") or "")[:200],
@@ -1967,8 +1974,16 @@ class ReactWriter(SphinxWriter):
             if kind not in ("Pipeline", "Dataframe", "Chart", "Table", "Model", "Notebook", "Note", "File", "Claim"):
                 continue
             view = self._view(record)
-            if record["id"] in reviews_by_asset:
-                view["reviews"] = reviews_by_asset[record["id"]]
+            recorded = reviews_as_recorded.get(record["id"], [])
+            if recorded:
+                held = {id(review) for review in audit.in_force(recorded)}
+                # A reviewer's later review of the same thing takes the place of the earlier: the page lists those after
+                view["reviews"] = [{**shown, "in_force": id(review) in held} for shown, review in zip(reviews_by_asset[record["id"]], recorded)]
+            if kind != "Pipeline" and record.get("pipeline") in reviewing:
+                # How its reviews stand, as `chartbook audit` marks it: the badge beside its title and on a list's row
+                view["review"] = audit.reviews_on_a_page(record, recorded)
+            if kind == "Pipeline":
+                view["records_reviews"] = record["id"] in reviewing
             if kind == "Pipeline" and record["id"] in reviews_hidden:
                 # Its assets have no reviews here, which is not to say that they have none
                 view["show_reviews"] = False
