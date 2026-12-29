@@ -399,6 +399,15 @@ def test_a_review_recorded_before_0_9_is_out_of_date_and_says_what_to_type(tmp_p
     # a line to type for the review of its numbers, and one for the review of its definition
     typed = sorted(set(re.findall(r"record it again, `chartbook (review add [^`]+)`", report)))
     assert len(typed) == 2 and sum("--scope definition" in words for words in typed) == 1
+    # each with the verdict the review gave, as `chartbook review add` asks for it
+    assert all(" --verdict approved " in words and "verdict=" not in words for words in typed)
+    # `chartbook review ls` says the same lines, and each review says in a field why it is out of date
+    listed = CliRunner().invoke(main, ["review", "ls", "--project-dir", str(paper)], catch_exceptions=False).output
+    assert sorted(set(re.findall(r"record it again, `chartbook (review add [^`]+)`", listed))) == typed
+    answer = json.loads(CliRunner().invoke(main, ["audit", "--json", "--project-dir", str(paper)]).stdout)["result"]["assets"][0]["own_reviews"]
+    assert [r["hashed_before"] for r in (*answer["stale_definition"], *answer["stale_value"])] == ["0.9.0", "0.9.0"]
+    records = [r for r in index.build_index(load_manifest(paper))["records"] if r["kind"] == "Review"]
+    assert [r.get("hashed_before") for r in records] == ["0.9.0", "0.9.0"]
 
     # Typed as printed, each line records the review again, and the rule is met
     import shlex
@@ -415,6 +424,29 @@ def test_a_review_recorded_before_0_9_is_out_of_date_and_says_what_to_type(tmp_p
     assert [{key: review.get(key) for key in (*PERSON, *more)} for review in again] == [{**PERSON, **{k: None if k in by_hand else v for k, v in more.items()}}] * 2
 
 
+def test_an_old_review_that_gave_no_verdict_is_said_to_need_one(tmp_path):
+    """`chartbook review add` asks for a verdict: the line makes none up, and says that one is to be added."""
+    import shlex
+
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    path = paper / "reviews" / "curve_slope.toml"
+    _write(path, {"review": [{key: value for key, value in review.items() if key != "verdict"} for review in tomli.loads(path.read_text(encoding="utf-8"))["review"]]})
+
+    report = audit.format_audit_report(audit.audit_claims(paper))
+    typed = sorted(set(re.findall(r"record it again, `chartbook (review add [^`]+)`", report)))
+    assert len(typed) == 2 and not any("verdict" in words for words in typed)
+    assert "It gave no verdict, and a review now says what was found: add `--verdict` and the word for it" in report
+    for words in typed:
+        refused = CliRunner().invoke(main, [*shlex.split(words), "--project-dir", str(paper)])
+        assert refused.exit_code != 0 and "this one has no verdict" in refused.output
+        done = CliRunner().invoke(main, [*shlex.split(words), "--verdict", "approved", "--project-dir", str(paper)])
+        assert done.exit_code == 0, done.output
+    assert _standing(paper) == {"definition": True, "value": True}
+    # a review that was never from before 0.9.0 says nothing of it
+    assert not any("hashed_before" in r for r in index.build_index(load_manifest(paper))["records"] if r["kind"] == "Review" and r["current"])
+
+
 def test_a_field_no_shell_of_windows_takes_is_left_to_be_copied(monkeypatch):
     import functools
 
@@ -424,6 +456,9 @@ def test_a_field_no_shell_of_windows_takes_is_left_to_be_copied(monkeypatch):
     record = {"content_hash": "sha256:" + "c" * 64, "spec_hash": "sha256:" + "d" * 64, "files": [{"path": "definition.json", "content_hash": "sha256:" + "a" * 64}]}
     said = reviews.hashed_before_0_9("definition", "sha256:" + "a" * 64, None, record, "claim/peak", "acme/rates", fields={"reviewer": "Ann Lee", "tags": ["a"], "score": 9})
     assert '`chartbook review add claim/peak --scope definition --set "reviewer=Ann Lee" --set-toml "score=9"`' in said
+    assert "It gave no verdict" in said
+    again = reviews.hashed_before_0_9("definition", "sha256:" + "a" * 64, None, record, "claim/peak", "acme/rates", fields={"verdict": "needs work", "reviewer": "Ann"})
+    assert '`chartbook review add claim/peak --scope definition --verdict "needs work" --set "reviewer=Ann"`' in again and "It gave no verdict" not in again
     assert missing.NOT_TEXT not in said and said.endswith("Its tags cannot be typed in every shell: copy from the review above it in the file.")
 
 
@@ -516,4 +551,8 @@ def test_a_pin_of_a_claim_reviewed_before_0_9_names_its_owner(tmp_path):
     report = _report_on(tmp_path / "report", paper)
     assert not lock.pin(report).problems
     (said,) = _findings(report)
-    assert "recorded before ChartBook 0.9.0" in said and "its owner, rates, records it again (`chartbook review add claim/curve_slope --scope definition" in said
+    assert "recorded before ChartBook 0.9.0" in said
+    assert "its owner, rates, records it again (`chartbook review add claim/curve_slope --scope definition --verdict approved" in said
+    # and what to type to review it here, last and on a line of its own
+    assert said.splitlines()[-2].endswith("To review it here:"), said
+    assert said.splitlines()[-1].strip().startswith("chartbook review add rates:claim/curve_slope --scope definition --verdict approved"), said

@@ -146,11 +146,13 @@ Without uv: `pipx install cruft`.
 
 A `--scope definition` review now stands when the data is refreshed: the text of a number that the check holds to the data, `4.26%` in `[4.26%](#ten_year)`, is no longer part of a definition's hash ({doc}`guide/audit-a-result`). So the hash is new for every claim whose body cites a number, and for a table, a chart or another asset whose write-up cites one. A review of such an asset recorded before 0.9.0 names the old hash and is out of date, once. That holds for a review of its numbers too, which records the definition it saw. An asset that cites no checked number keeps its hash and its reviews.
 
-`chartbook audit` and `chartbook run --check` name each such review and print the line that records it again:
+`chartbook audit`, `chartbook review ls` and `chartbook run --check` name each such review and print the line that records it again:
 
 ```text
-! the review by maya (approved) is out of date: it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. Nothing it reviewed has changed: record it again, `chartbook review add claim/error_growth --scope definition --set reviewer=maya --set reviewer_type=human --set verdict=approved`.
+! the review by maya (approved) is out of date: it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. Nothing it reviewed has changed: record it again, `chartbook review add claim/error_growth --scope definition --verdict approved --set reviewer=maya --set reviewer_type=human`.
 ```
+
+`chartbook review ls` shows the same lines. Each carries the verdict the review gave and every other field of it. A review that gave no verdict has a line without one, and the message says to add `--verdict`: what was found is its reviewer's to say. In `--json`, such a review has `"hashed_before": "0.9.0"`.
 
 The line is printed while the words and numbers are the ones that were reviewed. After the next refresh of the data, an old review is out of date like any other, and its reviewer looks again. So record them before you refresh.
 
@@ -161,6 +163,13 @@ The line is printed while the words and numbers are the ones that were reviewed.
 - **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
 - **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
 - **A site made from `chartbook publish` shows its reviews,** with the reviewer's name and notes, as other sites do. To leave them out, write `show_reviews = false` under `[project]`.
+
+## If you audit in CI, or record reviews
+
+- **`chartbook audit` exits 1 where it prints `FAILED`.** Take `--check` off the line: it is refused, with these words. A job that ran `chartbook audit` with no option and went on after a failure now stops there.
+- **`chartbook review add` needs a verdict:** `chartbook review add claim/peak --verdict approved`. The reviewer is the name git has for you, unless `--set reviewer=NAME` names another. A script that added reviews with `--set verdict=approved` works as before.
+- **A `[[policy.reviews]]` rule counts approvals.** A review with no verdict, a rejection, or a verdict in a word of your own met a rule that named no verdict. If your reviews say `validated`, or nothing, either give them a verdict or name yours in the rule: `match = { verdict = "validated" }`. The finding names each review that was not counted.
+- **The audit's lines read differently.** A tick is for checks that pass and reviews that hold; `!` marks a review out of date and `·` what nobody reviewed, and each line says `numbers match` before the reviews. The fact-check workbook's column `Current Reviews` is `Reviews`, with the audit's words.
 
 ## If a check now fails
 

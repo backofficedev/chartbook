@@ -45,6 +45,8 @@ Error: backofficedev/us_rates_outlook: post-build check failed:
   '4.26%', expected 4.31 pct (exact 4.312 pct, stored 4.312 pct). Nothing after it was run.
 ```
 
+After a refresh that moves many numbers, the run shows the first five that are wrong and how many more there are, and its last line is the command that lists them all, each with its file and line: `chartbook run --check`.
+
 Only the number and its unit go inside the brackets, `[4.31%](#ten_year)`: the words around it, as in "4.31% a year", stay outside.
 
 A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.
@@ -164,7 +166,7 @@ chartbook claims check-tex \
 ```
 
 - **`notes/fact-check.md`** (declared under `[notes.fact_check]`): renders as an HTML table inside your ChartBook site alongside the HTML note counterpart (`notes/yield_outlook.md`) of your report.
-- **`paper/fact-check.xlsx`** (optional): contains two sheets—**`Document Citations`** (every `\cbcheck` and `\cbval` with file, line, written text, stored value, status, and `"Open in Catalog"` link, and every `\cbtable` and `\cbchart`) and **`Assets & Lineage`** (content hashes, current reviews, and upstream cone).
+- **`paper/fact-check.xlsx`** (optional): contains two sheets—**`Document Citations`** (every `\cbcheck` and `\cbval` with file, line, written text, stored value, status, and `"Open in Catalog"` link, and every `\cbtable` and `\cbchart`) and **`Assets & Lineage`** (content hashes, how the reviews stand in the audit's words, and upstream cone).
 
 For units, `?tol`/`?as`/`?scale` modifiers, regression-table decorations (`\sym{***}`, standard errors in parentheses), `.tex` rendering limits, and `chartbook claims check-tex --appendix`, see {doc}`../reference/claims-and-tables`.
 

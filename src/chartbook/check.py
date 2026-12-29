@@ -3179,7 +3179,7 @@ def check_claims(
                 problems.append(Problem(said.file, "tex", f"line {said.line}", f"{said.written}: {said.message}"))
             for said in old_values:
                 # A warning here, since `chartbook run` checks before the build that writes the file again;
-                # `claims check-tex` and `audit --check`, which are of the paper as it is, fail on it
+                # `claims check-tex` and `audit`, which are of the paper as it is, fail on it
                 if tex_warnings:
                     warnings.warn(f"{display_path(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", UserWarning, stacklevel=2)
                 else:
@@ -3275,12 +3275,12 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
             r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
         }
         for entry in own:
-            if entry.asset not in declared:
+            if reviews_mod.is_of_no_asset(entry.asset, pipeline_id, declared):
                 problems.append(
                     Problem(
                         Path(entry.source_path) if Path(entry.source_path).is_absolute() else base / entry.source_path,
                         "review", entry.id,
-                        f"asset {entry.raw_asset!r} is not an asset {pipeline_id} declares, so this review counts for nothing.",
+                        reviews_mod.of_no_asset_said({"raw_asset": entry.raw_asset, "asset": entry.asset}, pipeline_id),
                     )
                 )
 

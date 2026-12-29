@@ -41,7 +41,7 @@ import os
 import re
 import warnings
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 import tomli
 import tomli_w
@@ -622,17 +622,29 @@ def get_person() -> str:
     keeps the answer as plain text, and nothing in it says that it came
     from git. Empty where git has none.
     """
+    return _git_says_of_the_user("user.email")
+
+
+def get_person_name(folder: Union[str, Path, None] = None) -> str:
+    """The name git has for this user (``user.name``): who a review is by, where the command names nobody.
+
+    The user's own first, as :func:`get_person`, and otherwise what git says in *folder*. Empty where git has none.
+    """
+    return _git_says_of_the_user("user.name", folder)
+
+
+def _git_says_of_the_user(key: str, folder: Union[str, Path, None] = None) -> str:
     import subprocess
 
     from chartbook.identity import _git_environment
 
     # The user's own is asked for at the top of the disk: an `includeIf "gitdir:…"` there answers by the folder
-    for scope, folder in ((["--global", "--includes"], os.path.abspath(os.sep)), ([], None)):
+    for scope, where in ((["--global", "--includes"], os.path.abspath(os.sep)), ([], folder)):
         try:
             result = subprocess.run(
-                ["git", "config", *scope, "user.email"],
+                ["git", "config", *scope, key],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", env=_git_environment(),
-                stdin=subprocess.DEVNULL, cwd=folder,
+                stdin=subprocess.DEVNULL, cwd=where,
             )
         except OSError:
             return ""

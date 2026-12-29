@@ -1,9 +1,9 @@
 import { own } from "../own";
 import { dotted } from "../text";
-import { byId, fmtDate, fmtDateTime, shortHash, type ReviewRecord } from "../data";
+import { byId, fmtDate, fmtDateTime, reviewsShown, shortHash, site, type Rec, type ReviewRecord } from "../data";
 import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
-import { latestVerdict, reviewedCommit, reviewStatusLabel, verdictTone, verdictWords } from "../snapshotWords";
+import { latestVerdict, reviewedCommit, reviewState, reviewStateTitle, reviewStatusLabel, verdictTone, verdictWords } from "../snapshotWords";
 import { Badge, Card, RecLink, SectionTitle, type Tone } from "./ui";
 
 const VERDICT_ICON: Record<string, ReactNode> = {
@@ -25,9 +25,11 @@ function Verdict({ verdict, children }: { verdict: string | undefined; children?
 }
 
 /** For the line under a page's title: the newest review's verdict when it is not an approval, with whose and when. A click goes to the reviews. */
-export function LatestVerdict({ reviews }: { reviews?: ReviewRecord[] }) {
+export function LatestVerdict({ reviews, brief = false }: { reviews?: ReviewRecord[]; brief?: boolean }) {
   const last = latestVerdict(reviews);
   if (!last || last.tone === "good") return null;
+  // on a list's row, which is a link already: the verdict alone
+  if (brief) return <Verdict verdict={last.verdict} />;
   return (
     <button type="button" data-print="" title="The newest review of this" onClick={() => document.getElementById("reviews")?.scrollIntoView({ block: "start" })} className="rounded-md">
       <Verdict verdict={last.verdict}>
@@ -35,6 +37,41 @@ export function LatestVerdict({ reviews }: { reviews?: ReviewRecord[] }) {
         {last.at && !Number.isNaN(Date.parse(last.at)) && `, ${fmtDate(last.at)}`}
         {!last.current && " (of an earlier version)"}
       </Verdict>
+    </button>
+  );
+}
+
+/** The kinds whose page and row say whether they were reviewed: what a number rests on, and what is made of it. */
+const REVIEWED_KINDS = new Set(["Claim", "Table", "Model", "Chart", "Dataframe"]);
+
+/**
+ * Whether *r* was reviewed, as a small badge: beside a page's title, where it goes to the reviews below (*toReviews*
+ * first opens the tab they are on), and on a row of a list. Nothing where the site shows no reviews of *r*'s pipeline:
+ * "Not reviewed" would say more than the site knows. A catalog's page is of a snapshot, and its tooltip says so.
+ */
+export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boolean; toReviews?: () => void }) {
+  if (!REVIEWED_KINDS.has(r.kind) || !reviewsShown(r)) return null;
+  const s = reviewState(r.reviews);
+  const title = reviewStateTitle(s, site.mode === "catalog" || Boolean(r.from_store));
+  const badge = (
+    <Badge tone={s.tone} icon={s.state === "current" ? <Check aria-hidden className="size-3" /> : s.state === "stale" ? <CircleAlert aria-hidden className="size-3" /> : undefined}>
+      {s.words}
+    </Badge>
+  );
+  if (row || s.state === "none")
+    return (
+      <span data-review={s.state} title={title} className="inline-flex shrink-0">
+        {badge}
+      </span>
+    );
+  const go = () => {
+    toReviews?.();
+    // after the tab that has them is drawn
+    requestAnimationFrame(() => document.getElementById("reviews")?.scrollIntoView({ block: "start" }));
+  };
+  return (
+    <button type="button" data-print="" data-review={s.state} title={`${title}. To the reviews`} onClick={go} className="rounded-md">
+      {badge}
     </button>
   );
 }
@@ -96,7 +133,7 @@ export function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
               return (
                 <tr key={rev.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-5 py-4 align-top sm:table-row sm:p-0">
                   <td className="p-0 sm:px-5 sm:py-3.5">
-                    <div className="font-medium text-ink [overflow-wrap:anywhere] sm:min-w-24">{said("reviewer") ?? "Reviewer"}</div>
+                    <div className="font-medium text-ink [overflow-wrap:anywhere] sm:min-w-24">{said("reviewer") ?? "Someone unnamed"}</div>
                     {meta && <div className="mt-0.5 text-[12px] text-ink-3">{meta}</div>}
                   </td>
                   <td className="order-3 col-span-2 min-w-0 p-0 sm:px-3 sm:py-3.5">

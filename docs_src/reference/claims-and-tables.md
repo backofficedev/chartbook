@@ -35,6 +35,7 @@ range = { min = 0, max = 25 }
 - `?as=bps` checks against a converted value when the stored value has a unit.
 - `?scale=100` checks a unitless value multiplied by that factor (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`). A value with a unit ChartBook converts takes `?as=`, never `?scale=`; one whose unit is a label takes `?scale=`.
 - Only digits are checked; a label with no digit (`[the peak](#peak)`) checks only that the key exists. Mixing digits and words (`[about 5 percent](#peak)`) is refused, except where the stored value is that very text: a stored `"AR(1)"` is cited as `[AR(1)](#model)`. A label is read as its reader sees it: `[**5%**](#peak)` is `5%`.
+- A number is checked to the decimals you wrote: `[4.3%](#peak)` passes for a stored `4.312`, and `[4.31%](#peak)` too. A zero keeps the sign of the value it rounds: a stored `-0.02` is `[-0.0%](#low)`, never `[0.0%](#low)`, which would hide that it is negative. The message of a number that does not match says the one to write, `expected -0.0 pct`. For a number rounded further, `[2,300](#jobs?tol=50)` for a stored `2344`, give the tolerance.
 - `chartbook run --check` lists the numbers that do not match. `chartbook docs build` builds the site all the same, and warns of how many there are.
 - A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
 
@@ -96,7 +97,7 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 
 - **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
 - **Which review is a person's last word:** the one with the latest `reviewed_at`, whatever its time zone. One written by hand may leave its moment open, with no `reviewed_at`, a day alone, or a time with no zone. It is then after the reviews above it in its file and before those below, as far as their times allow. So a rejection added below an approval takes it back. Where that does not settle it, as between two files, the approval counts as the earlier: give both a time with a zone, `2026-12-01T10:00:00Z`.
-- **Policies (`[[policy.reviews]]` and `[policy.units]`):**
+- **Policies (`[[policy.reviews]]` and `[policy.units]`):** a review rule counts approvals. A rejection, a review with no verdict, or a verdict in a word of your own meets a rule only where the rule's `match` names that verdict.
 
 ```toml
 [[policy.reviews]]
@@ -111,9 +112,9 @@ require_units = true  # or ["claims", "tables"]
 ```
 
 - **Dependencies (`[policy.dependencies]`):**
-  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name ...`.
+  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name --verdict approved`.
   - `reviews = "adopt"`: adopt current reviews from the dependency's pinned commit or snapshot.
-  - Whole-dependency review: `chartbook review add acme/rates --set reviewer=desk ...` vouches for all of `acme/rates` at the pinned commit/snapshot.
+  - Whole-dependency review: `chartbook review add acme/rates --verdict approved --set reviewer=desk` vouches for all of `acme/rates` at the pinned commit/snapshot.
 
 - **Automated verifiers (`verified_by`):**
 

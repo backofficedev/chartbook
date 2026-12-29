@@ -75,6 +75,9 @@ class ReviewEntry:
     spec_hash: Optional[str] = None
     #: Why a review that is not current is not, where that is worth saying (a whole dependency's)
     why: Optional[str] = None
+    #: The version (:data:`BEFORE_0_9`) before which it was recorded, where it is out of date only for how that
+    #: version hashed what it reviewed, and nothing it reviewed has changed: *why* then says what to type
+    hashed_before: Optional[str] = None
     #: Set by :func:`add_review` where the file held this review already, as its reviewer's newest: nothing was written
     already: bool = False
 
@@ -99,6 +102,8 @@ class ReviewEntry:
             record["spec_hash"] = self.spec_hash
         if self.why:
             record["why"] = self.why
+        if self.hashed_before:
+            record["hashed_before"] = self.hashed_before
         return record
 
 
@@ -472,6 +477,10 @@ def evaluate_review_freshness(
     return False, "unmatched"
 
 
+#: What ``hashed_before`` says of a review recorded before 0.9.0 left the checked numbers out of a definition's hash
+BEFORE_0_9 = "0.9.0"
+
+
 def hashed_before_0_9(
     scope: str,
     target_hash: str,
@@ -496,7 +505,10 @@ def hashed_before_0_9(
         does not hold it (a claim's or a table's pinned record does, as the
         hash of its ``definition.json``).
     :param fields: What the review says (its reviewer, its verdict), which
-        the line to type says again.
+        the line to type says again: its verdict with ``--verdict``, which
+        ``chartbook review add`` asks for. Where it gave none, the line has
+        none and this says that it needs one: what was found is its
+        reviewer's to say.
     """
     named = target_hash if scope == "definition" else seen
     if not isinstance(record, Mapping) or not named:
@@ -514,9 +526,17 @@ def hashed_before_0_9(
 
     typed_again = f"chartbook review add {_quoted(raw_asset)}" + (" --scope definition" if scope == "definition" else "")
     by_hand = []
+    verdict = (fields or {}).get("verdict")
+    verdict = verdict if isinstance(verdict, str) and verdict.strip() else None
+    if verdict is not None:
+        word = _quoted(verdict)
+        if word == NOT_TEXT:
+            by_hand.append("verdict")
+        else:
+            typed_again += f" --verdict {word}"
     for key, value in (fields or {}).items():
-        if key == "reviewed_at" or value is None:
-            continue  # the time it is recorded again
+        if key in ("reviewed_at", "verdict") or value is None:
+            continue  # the time it is recorded again; and its verdict is said above
         word = _quoted(f"{key}={value}" if isinstance(value, str) else f"{key}={_toml_literal(value)}")
         if word == NOT_TEXT:
             by_hand.append(str(key))  # a quote or a sign that no one spelling makes text in every shell of Windows
@@ -526,10 +546,14 @@ def hashed_before_0_9(
         f"its owner, {owner}, records it again (`{typed_again}` there): a review of a dependency is adopted from its own files"
         if adopted else f"record it again, `{typed_again}`"
     )
+    needs = "" if verdict is not None else (
+        " It gave no verdict, and a review now says what was found: add `--verdict` and the word for it "
+        "(approved, rejected, or a word of the reviewer's own)."
+    )
     more = f" Its {' and '.join(by_hand)} cannot be typed in every shell: copy from the review above it in the file." if by_hand else ""
     return (
         "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. "
-        f"Nothing it reviewed has changed: {again}.{more}"
+        f"Nothing it reviewed has changed: {again}.{needs}{more}"
     )
 
 
@@ -754,7 +778,7 @@ class _ReviewReader:
                 fields=fields,
                 seq=seq,
             )
-            why = None
+            why, before_0_9 = None, False
             if scope == PIPELINE_SCOPE:
                 current, status, why = self._whole_dependency_state(asset_id, raw_asset, target_hash)
             else:
@@ -776,6 +800,7 @@ class _ReviewReader:
                 elif status == "stale":
                     typed = self._as_typed(asset_id) if self._as_typed is not None else None
                     why = hashed_before_0_9(scope, target_hash, definition_hash, target_record, raw_asset, self.pipeline_id, self.adopted, typed, fields)
+                    before_0_9 = why is not None
             found.append(
                 ReviewEntry(
                     id=review_id,
@@ -791,6 +816,7 @@ class _ReviewReader:
                     adopted=self.adopted,
                     spec_hash=definition_hash,
                     why=why,
+                    hashed_before=BEFORE_0_9 if before_0_9 else None,
                 )
             )
         return found
@@ -1008,13 +1034,14 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                     if review.asset.startswith(f"{own_id}:"):
                         asset = dep_id + review.asset[len(own_id):]
                         current, status = evaluate_review_freshness(review.scope, review.target_hash, records_by_id.get(asset), review.spec_hash)
-                        why = review.why
+                        why, before = review.why, None
                         if status == "stale" and why is None:
                             why = hashed_before_0_9(
                                 review.scope, review.target_hash, review.spec_hash, records_by_id.get(asset), review.raw_asset, dep_id, True,
                                 fields=review.fields,
                             )
-                        found[i] = dataclasses.replace(review, asset=asset, current=current, status=status, why=why)
+                            before = BEFORE_0_9 if why else None
+                        found[i] = dataclasses.replace(review, asset=asset, current=current, status=status, why=why, hashed_before=before)
             return found
     if kind in ("store", "path"):
         return _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store)
@@ -1072,6 +1099,9 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
         current, status = evaluate_review_freshness(scope, target_hash, records_by_id.get(asset), seen)
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
+        why = None
+        if status == "stale":
+            why = hashed_before_0_9(scope, target_hash, seen, records_by_id.get(asset), asset.rpartition(":")[2], dep_id, True, fields=fields)
         found.append(
             ReviewEntry(
                 id=record["id"],
@@ -1086,10 +1116,8 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
                 status=status,
                 adopted=True,
                 spec_hash=seen if scope == "value" else None,
-                why=(
-                    hashed_before_0_9(scope, target_hash, seen, records_by_id.get(asset), asset.rpartition(":")[2], dep_id, True, fields=fields)
-                    if status == "stale" else None
-                ),
+                why=why,
+                hashed_before=BEFORE_0_9 if why else None,
             )
         )
     return found
@@ -1413,6 +1441,17 @@ def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]
     return dep_id, commit
 
 
+def is_of_no_asset(asset_id: Any, pipeline_id: str, declared: Any) -> bool:
+    """Whether a review names an asset of this pipeline that it does not declare: a typo, or one renamed or removed since."""
+    return bool(pipeline_id) and isinstance(asset_id, str) and asset_id.startswith(f"{pipeline_id}:") and asset_id not in declared
+
+
+def of_no_asset_said(review: Mapping[str, Any], pipeline_id: str) -> str:
+    """What to say of a review that :func:`is_of_no_asset`; *review* is a ``Review`` record."""
+    named = review.get("raw_asset") or str(review.get("asset") or "").removeprefix(f"{pipeline_id}:")
+    return f"asset {named!r} is not an asset {pipeline_id} declares, so this review counts for nothing."
+
+
 def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:
     """Whether one *review* record satisfies a ``[[policy.reviews]]`` rule's scope & free-form match filters."""
     if not review.get("current"):
@@ -1422,6 +1461,10 @@ def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> boo
         return False
     match_spec = rule.get("match") or {}
     fields = review.get("fields") or {}
+    # A rule that asks for a review asks for an approval: a rejection, or a review with no verdict, vouches for
+    # nothing. A rule that names the verdicts it counts (`match = { verdict = ... }`) is taken at its word
+    if "verdict" not in match_spec and not approves(fields.get("verdict")):
+        return False
     for key, expected in match_spec.items():
         if key not in fields:
             return False

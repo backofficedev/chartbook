@@ -1001,7 +1001,10 @@ def _coerce_stored_year_month(stored: Any) -> Optional[tuple[int, int]]:
 
 
 def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str) -> Decimal:
-    """Round an exact :class:`Fraction` to *decimals* places using *rounding* (exact, no float drift)."""
+    """Round an exact :class:`Fraction` to *decimals* places using *rounding* (exact, no float drift).
+
+    A negative value that rounds to zero is -0.0, with its minus: that is how the check asks for it to be written.
+    """
     scale = 10**decimals
     scaled = value * scale
     # Exact integer division + remainder against scaled = q + r/d (0 <= r < d)
@@ -1018,8 +1021,9 @@ def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str
         elif rounding == ROUND_HALF_EVEN:
             if q % 2 == 1:
                 q += 1
-    signed_q = -q if neg else q
-    return Decimal(signed_q).scaleb(-decimals)
+    rounded = Decimal(q).scaleb(-decimals)
+    # An int has no -0, so the sign is put on the Decimal, which does
+    return rounded.copy_negate() if neg else rounded
 
 
 def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
