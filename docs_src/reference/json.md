@@ -11,6 +11,7 @@ $ chartbook ls dataframes --json
   "ok": true,
   "result": {
     "catalog": "/home/ana/.chartbook/catalog.toml",
+    "pipeline": null,
     "dataframes": [
       {
         "id": "acme/rates:dataframe/returns",
@@ -22,6 +23,7 @@ $ chartbook ls dataframes --json
         "made_at": "2026-01-05T12:00:00Z",
         "store": "default",
         "content_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "folder": null,
         "row_count": 2500,
         "columns": [
           {
