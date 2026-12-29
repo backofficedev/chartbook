@@ -546,6 +546,21 @@ class GitCache:
             )
             self.resolve(url, commit)
 
+    def on_a_branch(self, url: str, commit: str) -> bool:
+        """Whether a branch or a tag of the repository, as it was last fetched, has a commit: only then does a ``git clone`` bring it.
+
+        One that a rebase replaced, or of a branch deleted after a squash
+        merge, is on none. A host goes on giving it to who asks for it by
+        its full hash (:meth:`fetch_commit`).
+
+        :param commit: A full commit hash.
+        """
+        if not _FULL_COMMIT.match(commit):
+            raise ValueError(f"{commit!r} is not a full commit hash.")
+        return bool(self._git(
+            f"--git-dir={self.repo_path(url)}", "for-each-ref", "--count=1", "--contains", commit, "refs/heads", "refs/tags", DEFAULT_REF, url=url
+        ).strip())
+
     def resolve(self, url: str, rev: Optional[str] = None) -> str:
         """Turn a revision into the full hash of a commit, from the clone.
 

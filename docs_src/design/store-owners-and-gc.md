@@ -49,10 +49,11 @@ it. The date changes at most once a day, so a synced folder is not kept busy.
 
 ```console
 $ chartbook run
-course is read-only for you, so its owner cannot see that course/hw2 uses it. Nothing to do.
+Note: course is read-only for you, so its owner cannot see that course/hw2 uses it, and `chartbook store gc` there could clear what you are pinned to.
+Ask the owner to keep course/hw_data at 1234567.
 ```
 
-The run goes on. The owner decides what stays: a snapshot the owner's own projects use is kept.
+The run goes on, and says it again only when the project is pinned to a snapshot it has not named yet. The owner decides what stays: a snapshot the owner's own projects use is kept.
 
 ### Sam has moved on
 

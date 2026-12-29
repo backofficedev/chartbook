@@ -173,6 +173,10 @@ _WHOLE_FILE_FIELDS = frozenset({"readme", "path", "docs_path", "body_path", "pre
 _TOML_HEADER = re.compile(r"\s*\[\[?\s*([A-Za-z0-9_.\"'\- ]+?)\s*\]\]?\s*(?:#.*)?")
 
 
+#: What is wrong with a page or a paper that a merge left unfinished
+_CONFLICT_MARKS = "Git's conflict marks are in it: edit it to what it should say, and take them out."
+
+
 def _lines_of(path: Path) -> list[str]:
     """The lines of a file of text, as an editor counts them; none of a file that cannot be read."""
     return _lines_and_tables(path)[0]
@@ -1441,6 +1445,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
         too_little = _asks_for_too_little(pipeline_dir, toml_file)
         if too_little is not None:
             problems.append(too_little)
+        problems += _left_by_a_merge(pipeline_dir, dependencies)
         for key, entry in dependencies.items():
             table = _dependency_table(key)
             location = locate_pipeline(key, dependencies={key: entry})
@@ -1557,6 +1562,25 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 if missing is not None:
                     warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}", UserWarning, stacklevel=2)
     return problems
+
+
+def _left_by_a_merge(pipeline_dir: Path, dependencies: dict) -> list[Problem]:
+    """The pins that only the other side of an unfinished merge moved, and that the lockfile does not have yet; what else a merge left of the pins is a warning (:func:`chartbook.lock.of_a_merge`)."""
+    from chartbook import lock
+    from chartbook.run import in_its_folder
+
+    try:
+        locked = lock.read_lock(pipeline_dir) if dependencies else None
+    except lock.LockError:
+        return []  # said by the check of the outputs
+    if locked is None:
+        return []
+    waiting, said = lock.of_a_merge(pipeline_dir, locked, dependencies)
+    lockfile = pipeline_dir / lock.LOCK_FILE
+    for key, message in said.items():
+        warnings.warn(f"{lockfile}: [{_dependency_table(key)}] {message}.", UserWarning, stacklevel=3)
+    then = f"chartbook lock inputs{in_its_folder(pipeline_dir)}"
+    return [Problem(lockfile, _dependency_table(key), "", _say.then(f"{message}\nTo take it:", then)) for key, message in waiting.items()]
 
 
 def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path, dependencies: Optional[dict] = None) -> Optional[str]:
@@ -3299,6 +3323,9 @@ def check_claims(
         noted = reading if not page.built else None  # the numbers of a text that no person typed are none of `claims unlinked`'s
         if noted is not None:
             noted.pages.append((source_file, table, field, text, owner_claim))
+        marked = crosslinks.conflict_mark(text)
+        if marked is not None:  # both sides are shown as one text, and the numbers of both may well be right
+            problems.append(_at(Problem, source_file, table, field, (marked, "<<<<<<< "), _CONFLICT_MARKS))
         for link in crosslinks.extract_links(text, owner_claim=owner_claim):
             if link.error or link.ref is None:
                 continue
@@ -3536,6 +3563,10 @@ def check_claims(
             if reading is not None:
                 reading.tex_files.extend(tex_read or ())
                 reading.tex_results.extend((pipeline_id, one) for one in tex_results)
+            for file in dict.fromkeys(tex_read or ()):
+                marked = crosslinks.conflict_mark("\n".join(_lines_of(file)), markdown=False)
+                if marked is not None:
+                    problems.append(Problem(file, "tex", "", _CONFLICT_MARKS, line=marked))
             tex_cited.update(claims_mod.cbcheck_key(res.hit) for res in tex_results if res.hit.written or res.hit.raw_ref)
             if any(note.unwritten for note in tex_notes) or any(res.hit.no_such_input for res in tex_results):
                 # A file that the paper reads in is not there: not written yet, as the sections a build puts together are

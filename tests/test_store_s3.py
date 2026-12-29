@@ -1276,7 +1276,7 @@ class TestTwoPipelinesOnAnS3Store:
         (forecast / lock.LOCK_FILE).unlink()
         report = lock.pin(forecast)
         assert {e.status for e in report.events if e.asset} == {"pinned"}
-        assert report.unrooted == f"The store at {URL} is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do."
+        assert report.unrooted .startswith(f"The store at {URL} is read-only for you, so its owner cannot see that acme/forecast uses it, ")
         assert (forecast / lock.LOCK_FILE).is_file()
 
         # And offline, what it read before: `pin --check` and a read

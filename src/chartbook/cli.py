@@ -1180,7 +1180,7 @@ def _ask_to_trust_a_folder(folder, command=None, may_render=True, script="build"
         if later:
             lines.append("Trusting it also lets `chartbook run` run its build command, without asking:")
             lines += [f"    {line}" for line in _shown_command(later)]
-    lines.append("  y  it's mine: trust this folder and the folders inside it, and don't ask again")
+    lines.append("  y  it's mine: trust this folder, the folders inside it and its git worktrees, and don't ask again")
     if may_render:
         lines.append(
             "  r  render its site only, without running its code" if command
@@ -1225,7 +1225,7 @@ def _ask_to_trust_folders(folders: list, running: bool, script: str = "build") -
         "Rendering them as your own runs their manifests' SQL queries and reads the files they name, wherever they "
         "are; trusting them also lets `chartbook run` run their build commands, without asking."
     )
-    lines += ["  y  they're mine: trust them and the folders inside them, and don't ask again", "  n  stop"]
+    lines += ["  y  they're mine: trust them, the folders inside them and their git worktrees, and don't ask again", "  n  stop"]
     click.echo("\n".join(lines), err=True)
     if _ask("Trust them?", "yn") != "y":
         return False
@@ -4414,18 +4414,18 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     listed = listing.keys if listing is not None else set()
     # Always: its closing lines say what was written, the manifest's requires_chartbook among it
     _echo_pin_report(report, listed=listed, only=only)
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)
+    _say_unrooted(report.unrooted)
     if no_order is not None:
         # Said, and nothing undone: the cycle may be one the entry just added has no part in
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
-    if listing is not None:
-        _say_not_in_store(missing.said(listing, again=again, done="pinned"))
+    build_first = missing.said(listing, again=again, done="pinned") if listing is not None else []
+    if build_first:
+        _say_not_in_store(build_first)
     # Before the answer: with --json that says which could not be, and an error said after it would take its place
     _say_not_pinned([event for event in report.problems if event.dependency not in listed], bool(listed))
     if _answer:
-        _answer.pinned(report, listing)
+        _answer.pinned(report, listing, build_first)
     if report.problems:
         if unpinned_refuses is not None and on_refused is not None and any(
             event.dependency == unpinned_refuses for event in report.problems
@@ -4449,6 +4449,15 @@ def _met_by_rows(stood) -> list:
     return lines
 
 
+def _say_unrooted(said) -> None:
+    """Why a store has no note that this project uses it, or that its owner has to be told: a line of its own, and that of a store one may only read once."""
+    from chartbook import lock
+
+    said = lock.not_told_yet(said)
+    if said:
+        _say.note(said)
+
+
 def _echo_frozen_report(step, report):
     """Print what `chartbook lock inputs --check` or `run --frozen` found: one line when all is well, else each problem."""
     from chartbook import lock
@@ -4456,11 +4465,9 @@ def _echo_frozen_report(step, report):
     who = f"{step.id}: " if step is not None else ""
     if not report.problems and not report.dependencies:
         click.echo(f"{who}no dependencies to check.")
-        if report.unrooted:
-            click.echo(report.unrooted, err=True)
+        _say_unrooted(report.unrooted)
         return
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)  # only the note for gc: the pins are as they were
+    _say_unrooted(report.unrooted)  # only the note for gc: the pins are as they were
     if report.earlier:
         # Checked as this version would have written it; `chartbook lock inputs --check` writes nothing
         gone = lock.left_out_said(report.left_out)
@@ -4490,9 +4497,11 @@ def _echo_frozen_report(step, report):
             click.echo(f"  {line}")
     # A pinned table's display file that the store cannot give: a build says it and goes on, and a check
     # fails for one that a command would give (lock.FrozenReport.stops)
-    warned = report.warnings if step is None else report.without_displays
+    warned = [one for one in report.warnings if one.kind == "display"] if step is None else report.without_displays
     for line in lock.displays_said(((one.asset or one.dependency, one.message) for one in warned), step.id if step is not None else ""):
         click.echo(line, err=True)
+    for one in report.of_a_merge:
+        _say.warning(f"{who}{one.dependency}: {one.message}.")
     problems = report.problems if step is None else report.stops
     if not problems:
         by_build = getattr(report, "by_your_build", 0)
@@ -4794,22 +4803,21 @@ def lock_inputs(names, project_dir, moving, check_only):
     ]
     if not report.events and not report.written and not report.problems and not moved and not report.earlier and report.floor is None:
         click.echo("No dependencies to pin.")
-        if report.unrooted:
-            click.echo(report.unrooted, err=True)
+        _say_unrooted(report.unrooted)
         if _answer:
             _answer.pinned(report, None)
         return
     _echo_pin_report(report, listed=listed, asked_next=bool(moved) and not report.problems and _can_ask())
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)
+    _say_unrooted(report.unrooted)
     if no_order is not None:
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
-    if listing is not None:
-        _say_not_in_store(missing.said(listing, again="chartbook lock inputs", done="pinned"))
+    build_first = missing.said(listing, again="chartbook lock inputs", done="pinned") if listing is not None else []
+    if build_first:
+        _say_not_in_store(build_first)
     _say_not_pinned([p for p in report.problems if p.dependency not in listed], bool(listed))
     if _answer:
-        _answer.pinned(report, listing)
+        _answer.pinned(report, listing, build_first)
     if report.problems:
         raise SystemExit(1)
     if moved:
@@ -5821,6 +5829,13 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     return lines
 
 
+def _to_move_forward(keys, project_dir) -> str:
+    """The line that moves these dependencies' pins."""
+    from chartbook.missing import _quoted
+
+    return f"chartbook lock inputs --update {' '.join(_quoted(key) for key in keys)}{_in_its_folder(project_dir)}"
+
+
 # What follows the options is kept, so that `chartbook lineage claim/peak` is answered with the line that draws one asset's chain
 @main.command("lineage", short_help="Show where this pipeline's data comes from", context_settings={"allow_extra_args": True})
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline")
@@ -5869,7 +5884,7 @@ def lineage_command(ctx, project_dir, check, rehash):
         raise SystemExit(2)
     gaps = found.gaps()
     if _answer:
-        _answer.lineage(found, rehash)
+        _answer.lineage(found, rehash, lambda keys: _to_move_forward(keys, project_dir))
     else:
         for line in _lineage_lines(found.root):
             click.echo(line)
@@ -5882,6 +5897,10 @@ def lineage_command(ctx, project_dir, check, rehash):
             click.echo(f"{_say.good('No gaps')}{f': {walked}' if walked else ''}{rehashed}.")
         else:
             click.echo("It reads from no other pipeline.")
+        for one in found.apart():
+            first, keys = one.way()
+            _say.line(one.said())
+            _say.to_type(first, *([_to_move_forward(keys, project_dir)] if keys else []))
         if found.root.gaps:
             _say.to_type("To see what to do about this pipeline's own pins:", f"chartbook lock inputs --check{_in_its_folder(project_dir)}")
     if check and gaps:
@@ -6384,8 +6403,8 @@ def _run_script(
             # Nothing of the pins to say, and a manifest that admits a ChartBook which cannot read the
             # lockfile: a run writes no manifest, and says each time which command does
             click.echo(f"{step.id}: {lock.floor_said(pins.floor, _near(pins.floor.manifest), pins.lockfile.name, lock.where_to_pin(pins.floor))}")
-        if pins.unrooted and step.source != "git":
-            click.echo(pins.unrooted, err=True)
+        if step.source != "git":
+            _say_unrooted(pins.unrooted)
 
     try:
         report = runner.run(
@@ -6436,9 +6455,11 @@ def _run_script(
             said = missing.said(report.not_in_store, again=again)
             _say_not_in_store(said, report.reason == runner.NOT_IN_STORE)
             if _answer:
-                _answer.fail(*said)
+                _answer.not_in_store(said, report.not_in_store)
             if report.reason == runner.NOT_IN_STORE:
                 raise SystemExit(report.exit_code or 1)  # the list has said it
+        if _answer and report.not_as_it_says:
+            _answer.check_failed(report, f"chartbook run --check{_in_its_folder(report.failed.directory)}")
         from chartbook.utils import and_also
 
         _say.error(
@@ -9393,7 +9414,9 @@ def trust(path, render_only, repository, list_, forget):
 
     With no PATH, this folder. A folder's trust covers the folders inside
     it, so `chartbook trust ~/GitRepositories/ftsfr` trusts every pipeline
-    under it. --repository trusts the folder's origin repository instead:
+    under it. It covers the same folders in every git worktree of its
+    repository too, so agents that each work in a worktree do not stop
+    here; trust of a worktree covers that worktree alone. --repository trusts the folder's origin repository instead:
     every clone of it, wherever it is. A catalog's folder is trusted the
     same way (its logo, favicon and pages go into its site); the snapshots it
     renders need none, and are rendered as files from a store.
@@ -9452,9 +9475,11 @@ def trust(path, render_only, repository, list_, forget):
             _say.to_type("To trust one, in the pipeline's folder:", "chartbook trust")
             return
         if pipelines:
-            click.echo("Trusted, each with the folders inside it:")
-            for line in _table([(_near(one["path"]), one["level"], one["id"] or one["repository"] or "", (one["since"] or "")[:10]) for one in pipelines]):
+            click.echo("Trusted, each with the folders inside it and its git worktrees:")
+            lines = _table([(_near(one["path"]), one["level"], one["id"] or one["repository"] or "", (one["since"] or "")[:10]) for one in pipelines])
+            for one, line in zip(pipelines, lines):
                 click.echo(line)
+                _say_worktrees("trusted with it", config.worktrees_trusted_with(one["path"]))
         if repositories:
             click.echo("Trusted repositories, every clone of each:")
             for line in _table([(_printable(one["url"]), one["level"], (one["since"] or "")[:10]) for one in repositories]):
@@ -9468,6 +9493,8 @@ def trust(path, render_only, repository, list_, forget):
     manifest_path = folder / "chartbook.toml"
 
     if forget:
+        # Trusted only as worktrees of this folder until now
+        followed = _worktrees_trusted_with(folder) if not repository else []
         try:
             if repository:
                 remote = repository_key(get_git_remote_url(folder))
@@ -9486,10 +9513,14 @@ def trust(path, render_only, repository, list_, forget):
             fail(error)
         if removed:
             click.echo(f"No longer trusted: {named if repository else _near(named)}")
+            still = [one for one in followed if _trusted_to(one) is not None]
+            followed = [one for one in followed if one not in still]
+            _say_worktrees("nor", followed)
+            _say_worktrees("trusted still, by an entry of its own or of a folder above", still)
         else:
             click.echo(f"{named if repository else _near(named)} has no entry of its own in {_near(config.get_trust_path())}: nothing to take out.")
         if _answer:
-            _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder))
+            _answer.give(path=folder, repository=named if repository else None, removed_count=removed, level=_trusted_to(folder), worktrees=followed if removed else [])
         _say_what_still_trusts(folder, None)
         return
 
@@ -9506,7 +9537,7 @@ def trust(path, render_only, repository, list_, forget):
             fail(error)
         click.echo(f"{verb[level]}: {remote}, every clone of it")
         if _answer:
-            _answer.give(path=folder, id=None, repository=remote, level=level)
+            _answer.give(path=folder, id=None, repository=remote, level=level, worktrees=[])
         return
 
 
@@ -9523,11 +9554,29 @@ def trust(path, render_only, repository, list_, forget):
     except (ValueError, OSError) as error:
         fail(error)
     click.echo(f"{verb[level]}: {_near(folder)}" + (f" ({pipeline_id})" if pipeline_id else ""))
+    follow = _worktrees_trusted_with(folder)
+    _say_worktrees("and", follow)
     if _answer:
-        _answer.give(path=folder, id=pipeline_id, repository=remote, level=level)
+        _answer.give(path=folder, id=pipeline_id, repository=remote, level=level, worktrees=follow)
     _say_what_still_trusts(folder, level)
     if not manifest_path.is_file():
         click.echo("It has no chartbook.toml, so this trusts every pipeline in the folders inside it.")
+
+
+def _worktrees_trusted_with(folder: Path) -> list:
+    """The git worktrees that are trusted because *folder* is (:func:`chartbook.config.worktrees_trusted_with`); none where the record cannot be read, which its writer says."""
+    from chartbook import config
+
+    with contextlib.suppress(ValueError, OSError), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return config.worktrees_trusted_with(folder)
+    return []
+
+
+def _say_worktrees(how: str, worktrees: list) -> None:
+    """One line below a folder's, of its git worktrees."""
+    if worktrees:
+        click.echo(f"    {how}: {_counted(len(worktrees), 'git worktree')} ({_say.a_few(_near(one) for one in worktrees)})")
 
 
 def _trusted_to(folder: Path) -> "str | None":
@@ -9550,14 +9599,13 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
     import warnings as _warnings
 
     from chartbook import config
-    from chartbook.identity import get_git_remote_url, repository_key
 
     rank = {None: 0, "render": 1, "run": 2}
     try:
         with _warnings.catch_warnings():
             _warnings.simplefilter("ignore")
             now = config.trust_of(folder)
-            entries = config.read_trust()
+            entries = config.trusted_by(folder)
     except (ValueError, OSError):
         return
     if rank[now] <= rank[meant]:
@@ -9567,18 +9615,14 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
     elif config.in_ci() and config._covers(config._ci_checkout(), folder.resolve()):
         by = ["CI (the environment variable), which trusts the checkout"]
     else:
-        here = folder.resolve()
-        remote = None
         by = []
-        for entry in entries:
+        for entry, main in entries:
             if rank[entry["level"]] <= rank[meant]:
                 continue
-            if entry["kind"] == "pipeline" and config._covers(Path(entry["path"]), here):
-                by.append(f"the entry for {entry['path']}")
-            elif entry["kind"] == "repository":
-                remote = remote if remote is not None else (repository_key(get_git_remote_url(here)) or "")
-                if remote and entry["url"] == remote:
-                    by.append(f"the entry for the repository {entry['url']}")
+            if entry["kind"] == "repository":
+                by.append(f"the entry for the repository {entry['url']}")
+            else:
+                by.append(f"the entry for {entry['path']}" + (", of which it is a git worktree" if main is not None else ""))
     if not by:
         return
     click.echo(
@@ -10657,15 +10701,19 @@ def _others_in_the_catalog() -> tuple:
         if manifest["project"]["type"] != "catalog":
             return None, f"{_near(path)} is no catalog", []
         store, newest = _newest_stored(manifest)
+        since: dict = {}
+        for taken in (manifest.get("_snapshots") or ([],))[0]:
+            since[taken.pipeline] = min(taken.made_at, since.get(taken.pipeline, taken.made_at))
         with store.reading() if store is not None else contextlib.nullcontext():
             for pipeline_id, taken in sorted(newest.items()):
                 if taken is None:
                     continue
                 records, why = _index_once(taken, store)
+                made_in = (taken.first_commit, taken.subdirectory) if taken.first_commit else ()
                 name = store.name_of(taken.path) if hasattr(store, "name_of") else None
                 if why == snapshot.INDEX_NOT_READ:
                     why += f" in store {name or _said(store)}"  # as `chartbook ls` says it: which store to look at
-                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, name, () if why else records, why or ""))
+                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, name, () if why else records, why or "", made_in, since.get(pipeline_id, "")))
     except (StoreError, ValueError, OSError) as error:
         return None, f"the catalog {_near(path)} cannot be read ({_said(error)})", []
     return path, "", found
@@ -10806,8 +10854,9 @@ def _audit_command_body(
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
+    report.versions_apart = audit_mod.versions_apart(report, base)
     if _answer:
-        _answer.audited(report.to_dict())
+        _answer.audited(report.to_dict(), lambda keys: _to_move_forward(keys, base))
     else:
         click.echo(audit_mod.format_audit_report(report, _in_its_folder(base), _say.columns()))
 

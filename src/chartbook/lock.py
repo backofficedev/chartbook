@@ -2483,6 +2483,69 @@ def _with_the_other_side(project_dir: Path, now: Lock, dependencies: dict) -> tu
     ), events
 
 
+def of_a_merge(project_dir: Union[str, Path], locked: Lock, dependencies: dict, committed: bool = True) -> tuple[dict, dict]:
+    """What a merge leaves out of a lockfile, for a check to say: a dict of what fails it and one of what is only said, each by the dependency.
+
+    The first: in a merge that is not finished, with one side's file taken
+    whole, the pins that the other side alone moved. ``chartbook lock
+    inputs`` adds them, and until then every check said OK.
+
+    The second: the file was added or committed so, and git has forgotten
+    the sides. The merge's two parents still tell that it kept the older pin
+    where only one of them had moved it, which git never does by itself. It may
+    have been chosen, so it fails nothing, and it is said while that merge
+    is the last commit.
+
+    :param committed: Whether to ask git for those two parents. What fails
+        the check does not need them.
+    """
+    project_dir = Path(project_dir).resolve()
+    waiting, said = {}, {}
+    joining = _git_is_joining(project_dir)
+    for event in _with_the_other_side(project_dir, locked, dependencies)[1] if joining else ():
+        if event.status == "other_side":
+            waiting[event.dependency] = f"the other side of the merge alone changed its pin, to {event.detail[:7]}, and that is not in this lockfile yet."
+        else:
+            kept, _, other = event.detail.removeprefix("kept at ").partition("; ")
+            said[event.dependency] = f"both sides of the merge changed its pin. It is at {kept[:7]} here, and at {other.rpartition(' ')[2][:7]} on the other side"
+    if waiting or said or not committed:
+        return waiting, said
+    here = {entry["id"]: (entry.get("location") or {}).get("commit") for entry in locked.dependencies}
+    base, *sides = _pins_of_the_parents(project_dir, joining)
+    for key in sorted(set(here) & set(dependencies)):
+        was = base.get(key)
+        moved = {side.get(key) for side in sides} - {was, None}
+        if was and here[key] == was and len(moved) == 1 and any(side.get(key) == was for side in sides):
+            said[key] = (
+                f"the merge kept its pin at {was[:7]}, and the branch that alone had moved it has {moved.pop()[:7]}. "
+                f"If that was not meant, `chartbook lock inputs --update {key}` moves it forward"
+            )
+    return waiting, said
+
+
+def _pins_of_the_parents(project_dir: Path, joining: bool) -> list[dict]:
+    """The commit each dependency was pinned to where the two sides of a merge parted, and on each side; empty dicts where the last commit is no merge, or git cannot tell."""
+    none: list = [{}, {}, {}]
+    try:
+        merging = snapshot._git(project_dir, "rev-parse", "--verify", "-q", "MERGE_HEAD").split() if joining else []
+    except snapshot.SnapshotError:
+        merging = []  # another kind of join: a rebase, a cherry-pick
+    try:
+        parents = ["HEAD", *merging] if merging else snapshot._git(project_dir, "rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
+        if len(parents) != 2:
+            return none
+        parted = snapshot._git(project_dir, "merge-base", "--all", *parents).split()
+        if len(parted) != 1:
+            return none  # two branches that were merged both ways: no one commit they parted at
+        found = []
+        for commit in (parted[0], *parents):
+            locked = _lock_from_text(snapshot._git(project_dir, "show", f"{commit}:./{LOCK_FILE}"))
+            found.append({entry["id"]: (entry.get("location") or {}).get("commit") for entry in locked.dependencies})
+        return found
+    except (snapshot.SnapshotError, LockError, ValueError, KeyError):
+        return none  # a shallow clone, or a side with no lockfile
+
+
 def other_side_lines(project_dir: Union[str, Path], flag: str) -> list[str]:
     """The commands that take one side of a merge's lockfile, ``--ours`` or ``--theirs``, and then what the other side alone moved."""
     git, there = _git_and_folder(project_dir)
@@ -3154,7 +3217,10 @@ class FrozenProblem:
             meet. ``"display"`` for a table's display file or preview that
             the store cannot give, while it has the table's data: a check
             fails for it, and no build does (:attr:`FrozenReport.stops`).
-            Empty otherwise.
+            ``"other_side"`` for a dependency whose pin only the other side
+            of an unfinished merge moved, and which the side taken does not
+            have; ``"merge"`` for the warning that a merge kept the older pin,
+            or that both sides moved it (:func:`of_a_merge`). Empty otherwise.
         companions: The hashes of those display files and previews.
         is_a_warning: Whether a check says it and does not fail for it
             (:attr:`FrozenReport.warnings`).
@@ -3198,7 +3264,8 @@ class FrozenReport:
             to compare: what to say of it once, in lines
             (:func:`not_in_store_said`). Each such pin is a problem of
             kind ``"not_in_store"`` as well.
-        warnings: What is said and stops nothing, each of kind
+        warnings: What is said and stops nothing: of kind ``"merge"``, what
+            a merge left of the pins (:func:`of_a_merge`), and of kind
             ``"display"``: a pinned table's display file or preview that
             no snapshot in the store holds, which only a read of that
             file needs (:func:`_displays_no_snapshot_holds`), or that only
@@ -3234,8 +3301,13 @@ class FrozenReport:
 
     @property
     def without_displays(self) -> list[FrozenProblem]:
-        """What a build and a snapshot say, and go on from: every warning, and each such display file."""
-        return [problem for problem in self.problems if problem.kind == "display"] + self.warnings
+        """What a build and a snapshot say, and go on from: each such display file, whether a check fails for it or warns of it."""
+        return [problem for problem in [*self.problems, *self.warnings] if problem.kind == "display"]
+
+    @property
+    def of_a_merge(self) -> list[FrozenProblem]:
+        """The warnings of what a merge left of the pins (:func:`of_a_merge`)."""
+        return [problem for problem in self.warnings if problem.kind == "merge"]
 
     @property
     def by_your_build(self) -> int:
@@ -3335,6 +3407,16 @@ def to_build_it(entry: Optional[dict], folder: Optional[Union[str, Path]] = None
     else:
         where = f"in a clone of its repository{of}"
     return where, commit[:7], make_said(location, folder)
+
+
+def if_git_lacks_it(first: str = "the fetch") -> str:
+    """What to do where git does not know a commit that a line says to check out: a fetch brings what was pushed, and one that nobody pushed, or that a rebase replaced, stays unknown to it.
+
+    Git's own words, ``pathspec '1f2e3d4' did not match any file(s)``, name nothing to do.
+
+    :param first: What the line above has the person do before: ``the fetch``, ``the clone`` or ``git fetch``.
+    """
+    return f"If git does not know the commit after {first}, ask whoever made the snapshot to push it or share its store."
 
 
 def folder_said(path: str, folder: Optional[Union[str, Path]]) -> str:
@@ -3494,8 +3576,12 @@ def not_in_store_said(
         lines += [f"  If another store has {it}, add that one:", "    chartbook store add NAME FOLDER"]
     place, at, make = to_build_it(entry, folder)
     if place:
+        here = folder is not None and _has_commit_in(folder, commit)
+        # By its hash: a clone, and a plain fetch, leave out a commit whose branch was rebased, or squashed and deleted
+        fetch = [] if here or len(commit) != 40 else [f"    git fetch origin {commit}"]
         lines += [
-            f"  To build it yourself, {place}:", f"    git checkout {at}", f"    {make}",
+            f"  To build it yourself, {place}:", *fetch, f"    git checkout {at}", f"    {make}",
+            *([] if here else [f"  {if_git_lacks_it('the fetch' if fetch else '`git fetch`')}"]),
             "  Then, back on its branch, make a snapshot again: the newest is the one made last.",
             # This check fetches nothing, so it names what this pipeline lacks and no more
             "  To see all there is to build, in order, with what it reads in turn:", f"    chartbook run{there}",
@@ -3588,7 +3674,7 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
             return False, why  # the store is a later ChartBook's, and there is one thing to do
         said = f"The store's note that {locked.root or 'this project'} uses it could not be written: {why}"
         return False, and_also(said, "`chartbook store gc` goes by the note it has.")
-    return wrote, _unseen_said(unseen, locked.root)
+    return wrote, _unseen_said(unseen, locked.root, lock_path)
 
 
 def note_other_branches(project_dir: Path, project: str, store: Optional[Store] = None, take_back: bool = False) -> tuple[bool, str]:
@@ -3619,16 +3705,65 @@ def note_other_branches(project_dir: Path, project: str, store: Optional[Store] 
     return note_this_machine(lock_path, locked, store, pins, only_there=True)
 
 
-def _unseen_said(unseen: list, project: str) -> str:
-    """The one harmless line about stores this user cannot leave a note in; empty where there is none."""
+class Unseen(str):
+    """That a project uses snapshots of stores this user may only read, which their owners cannot see: said once of each snapshot (:func:`not_told_yet`)."""
+
+    lockfile: Path
+    snapshots: tuple
+
+
+def _unseen_said(unseen: list, project: str, lockfile: Path) -> str:
+    """The one line about stores this user cannot leave a note in, each as :func:`_unseen_in` gives it; empty where there is none.
+
+    A gc of the owner's goes by the notes of the store, so it can clear a
+    snapshot that is pinned here: the owner is to be asked, and by name.
+    """
     if not unseen:
         return ""
-    one = len(unseen) == 1
-    names = unseen[0] if one else f"{', '.join(unseen[:-1])} and {unseen[-1]}"
-    return (
+    stores = [name for name, _ in unseen]
+    one = len(stores) == 1
+    names = stores[0] if one else f"{', '.join(stores[:-1])} and {stores[-1]}"
+    used = sorted({(pipeline, commit) for _, found in unseen for pipeline, commit, _ in found})
+    said = Unseen(
         f"{names[0].upper() + names[1:] if names.startswith('the store at') else names} {'is' if one else 'are'} read-only for you, "
-        f"so {'its owner' if one else 'their owners'} cannot see that {project or 'this project'} uses {'it' if one else 'them'}. Nothing to do."
+        f"so {'its owner' if one else 'their owners'} cannot see that {project or 'this project'} uses {'it' if one else 'them'}, and "
+        f"`chartbook store gc` there could clear what you are pinned to. Ask the owner{'' if one else 's'} to keep "
+        f"{_say.a_few(f'{pipeline} at {commit[:7]}' for pipeline, commit in used) or 'the snapshots that you use'}."
     )
+    said.lockfile, said.snapshots = Path(lockfile), tuple(used)
+    return said
+
+
+def _unseen_in(store, snapshots) -> tuple:
+    """A store that no note can be left in: its name for a sentence, and which of these pinned snapshots it holds, so far as it can be read now."""
+    try:
+        held = store.snapshot_commits()
+    except (StoreError, OSError):  # away since the note was refused: which it holds is not known, and "the snapshots that you use" is said
+        held = set()
+    return _store_named(store), [one for one in snapshots if one[1] in held]
+
+
+def not_told_yet(said: str) -> str:
+    """The line about stores that may only be read, where it names a snapshot it has not named before on this computer; else empty.
+
+    What was told is kept in the cache. Any other sentence is given back as it is.
+    """
+    if not isinstance(said, Unseen):
+        return said
+    from chartbook.config import get_cache_path
+
+    try:
+        name = hashlib.sha256(os.path.realpath(said.lockfile).encode("utf-8", "surrogateescape")).hexdigest()[:32]
+        kept = get_cache_path() / "told-of-read-only-stores" / f"{name}.txt"
+        told = set(kept.read_text(encoding="utf-8").splitlines()) if kept.is_file() else set()
+        now = {f"{pipeline} {commit}" for pipeline, commit in said.snapshots} or {"-"}
+        if now <= told:
+            return ""
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text("\n".join(sorted(told | now)) + "\n", encoding="utf-8", newline="\n")
+    except (OSError, ValueError):
+        pass  # it is said again
+    return said
 
 
 def _store_named(store) -> str:
@@ -3859,8 +3994,8 @@ def _put_note(
 
     :param if_changed: Whether a note that already says this is left as it is.
     :param unseen: Given each store that holds a pin and that this user may
-        only read, as a sentence names it: no note can be left there, and
-        that is no failure.
+        only read, with the pinned snapshots it holds (:func:`_unseen_in`):
+        no note can be left there, and that is no failure.
     :param only_there: Whether a store that is yet to be made is left so.
     :returns: Whether a note was written or removed.
     """
@@ -3944,10 +4079,10 @@ def _put_note(
                 # A note that is there and names these pins says to the owner all but the day
                 seen = before is not None and merged.hashes <= set(before.hashes) and merged.snapshots <= set(before.snapshots or ())
                 if not seen and shows_a_pin(one, merged.hashes, merged.snapshots):
-                    unseen.append(_store_named(one))
+                    unseen.append(_unseen_in(one, merged.snapshots))
             elif first_error is None:
                 first_error = error
-    unseen += [_store_named(one) for one in only_shown_by_read_only(store, merged.hashes)]
+    unseen += [_unseen_in(one, merged.snapshots) for one in only_shown_by_read_only(store, merged.hashes)]
     if first_error is not None:
         raise first_error
     return wrote
@@ -3967,7 +4102,7 @@ def write_note(lock_path: Path, locked: Lock, store: Store) -> str:
     """
     unseen: list[str] = []
     _put_note(store, lock_path, pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=False, unseen=unseen)
-    return _unseen_said(unseen, locked.root)
+    return _unseen_said(unseen, locked.root, lock_path)
 
 
 def verify(
@@ -3976,6 +4111,7 @@ def verify(
     note: bool = False,
     fetch: bool = False,
     read_results: bool = False,
+    after_a_merge: bool = True,
 ) -> FrozenReport:
     """Say whether a pipeline can be built from its lockfile alone.
 
@@ -4033,6 +4169,9 @@ def verify(
         is read from git on this machine at its commit, into a scratch store
         that is thrown away, fetching nothing and writing nothing: met where
         git has it (``chartbook audit``, which reads as a check reads).
+    :param after_a_merge: Whether to ask git what a merge that is the last
+        commit kept back (:func:`of_a_merge`), for the warnings. What shows
+        none of them passes False.
     :returns: What was found. Nothing in :attr:`FrozenReport.stops` means
         the build can go ahead.
     :raises LockError: If *project_dir* is not a pipeline, or its lockfile
@@ -4085,8 +4224,13 @@ def verify(
         return read[0]
 
     under_new_names = _under_new_names(locked, dependencies)[1]
+    waiting, said_of_the_merge = of_a_merge(project_dir, locked, dependencies, committed=after_a_merge)
+    report.warnings += [FrozenProblem(key, None, said, "merge") for key, said in said_of_the_merge.items()]
     for key in sorted(dependencies):
         entry = entries.get(key)
+        if key in waiting:
+            report.problems.append(FrozenProblem(key, None, f"{waiting[key]} Run `chartbook lock inputs{there}`.", "other_side"))
+            continue
         if entry is not None and key in under_new_names:
             report.problems.append(
                 FrozenProblem(

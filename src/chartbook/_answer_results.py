@@ -205,7 +205,7 @@ class Results:
         self.give(
             id=asset_id(found["source"]),
             assets=[
-                {"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"], "snapshot": one.get("snapshot")}
+                {"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"], "snapshot": one.get("snapshot"), "other_id": one.get("other_id")}
                 for one in found["impacted_assets"]
             ],
             citations=[
@@ -230,7 +230,7 @@ class Results:
             verdicts_not_counted=verdicts_not_counted(assets),
         )
 
-    def audited(self, found: dict) -> None:
+    def audited(self, found: dict, moved_by) -> None:
         """``audit``: each asset with what was checked of it, and what is wrong in the pipeline as a whole."""
         root = found["root"]
         self.warn(found["warnings"])
@@ -245,19 +245,36 @@ class Results:
             citation_count=found["tex_checks"], outputs_check=output_locks(root, found.get("output_locks")),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
             verdicts_not_counted=found["verdicts_not_counted"],
+            versions_apart=[{**versions_apart(one, moved_by), "shared_by": [asset_id(claim) for claim in of]} for one, of in found["versions_apart"]],
         )
 
-    def lineage(self, found, rehashed: bool) -> None:
+    def lineage(self, found, rehashed: bool, moved_by) -> None:
         self.give(
             snapshot_count=found.snapshots, rehashed_count=found.rehashed if rehashed else None, gap_count=len(found.gaps()),
-            root=lineage_node(found.root.to_dict()),
+            versions_apart=[versions_apart(one, moved_by) for one in found.apart()], root=lineage_node(found.root.to_dict()),
         )
 
     # --- The lockfile, a snapshot, a run ---
 
-    def pinned(self, report, listing) -> None:
-        """``lock inputs``: what became of each pin, and what has to be built first."""
-        self.give(**pins(report, listing))
+    def not_in_store(self, said: list, listing) -> None:
+        """What stops a run whose dependencies are in no store: the list as a person reads it, and as data."""
+        self.fail(*said)
+        self.beside = {"to_build": to_build(listing)}
+        self.code = "not_in_store"
+
+    def check_failed(self, report, listed_by: str) -> None:
+        """What stops a run that built, where a number in the text is not the one the build made, or what it made is not as declared: each as ``run --check`` has it."""
+        from chartbook._say import count
+
+        found = report.not_as_it_says
+        after = " Nothing after it was run." if report.steps > 1 else ""
+        self.fail(f"{report.failed.id}: the build ran, and the check after it found {count(len(found), 'problem')}.{after}", listed_by)
+        self.beside = {"problems": [problem(one) for one in found]}
+        self.code = "check_failed"
+
+    def pinned(self, report, listing, build_first=()) -> None:
+        """``lock inputs``: what became of each pin, and what has to be built first, with the lines to type (*build_first*, as they are printed)."""
+        self.give(**pins(report, listing, build_first))
 
     def not_added(self, pipeline: str, manifest) -> None:
         """``add`` that took its line out again: an error, with why the pin could not be made."""
@@ -350,9 +367,14 @@ class Results:
 
     def trusted(self, path, everything: bool, ci_folder, pipelines: list, repositories: list) -> None:
         """``trust --list``."""
+        from chartbook.config import worktrees_trusted_with
+
         self.give(
             path=path, everything=everything, ci_folder=ci_folder,
-            folders=[{key: one[key] or None for key in ("path", "level", "id", "repository", "since")} for one in pipelines],
+            folders=[
+                {**{key: one[key] or None for key in ("path", "level", "id", "repository", "since")}, "worktrees": worktrees_trusted_with(one["path"])}
+                for one in pipelines
+            ],
             repositories=[{"repository": one["url"], "level": one["level"], "since": one["since"] or None} for one in repositories],
         )
 
@@ -484,8 +506,8 @@ def _raised(report) -> Optional[str]:
     return floor.now if floor is not None and floor.written else None
 
 
-def pins(report, listing) -> dict:
-    """What a pin did: each dependency with the snapshot it is pinned to, each asset with what became of its pin."""
+def pins(report, listing, build_first=()) -> dict:
+    """What a pin did: each dependency with the snapshot it is pinned to, each asset with what became of its pin; and what has to be built first, with the lines to type (*build_first*, as they are printed)."""
     from chartbook.multi_store import with_dependencies
 
     sources = with_dependencies(report.lockfile.parent) if report.snapshots else None
@@ -509,10 +531,15 @@ def pins(report, listing) -> dict:
             "detail": one.detail or None,
             "what_changed": [said for said in (getattr(report, of, {}).get(one.asset) for of in ("units_said", "rows_said", "files_said")) if said],
         } for one in report.events],
-        "to_build": [
-            {"pipeline": one.pipeline, "commit": one.commit, "repository": one.repository, "folder": one.folder} for one in (listing.wanted if listing else ())
-        ],
+        "to_build": to_build(listing), "hint": "\n".join(build_first[1:]).strip() or None,
     }
+
+
+def to_build(listing) -> list:
+    """The pipelines that have to be built and snapshotted first, in that order (:class:`chartbook.missing.Listing`)."""
+    return [
+        {"pipeline": one.pipeline, "commit": one.commit or None, "repository": one.repository or None, "folder": one.folder} for one in (listing.wanted if listing else ())
+    ]
 
 
 def pinned_snapshots(lockfile) -> dict:
@@ -598,13 +625,25 @@ def reviewed(found: dict) -> dict:
     }
 
 
+def versions_apart(one, moved_by) -> dict:
+    """A pipeline that is read at two versions (:class:`chartbook.lineage.Apart`)."""
+    first, keys = one.way()
+    return {
+        "pipeline": one.pipeline, "message": one.said(), "hint": f"{first}\n{moved_by(keys)}" if keys else first,
+        "read_by": [
+            {"reader": node.pipeline or node.label, "commit": child.commit or None, "made_at": child.made_at or None}
+            for same in one.versions for node, _, child in same
+        ],
+    }
+
+
 def audited_asset(found: dict) -> dict:
     return {
         "id": asset_id(found["asset"]), "kind": found["kind"], "name": found["name"] or None,
         "spec_hash": found["spec_hash"], "content_hash": found["content_hash"], "passed": found["ok"], "inline_passed": found["inline_ok"],
         "inline_errors": found["inline_errors"], "tex_check_count": found["tex_checks_total"], "tex_errors": found["tex_errors"],
         "lock_errors": found["lock_errors"], "own_reviews": reviewed(found["own_reviews"]) if found["own_reviews"] else None,
-        "cone": [reviewed(one) for one in found["cone_assets"]], "open_holes": [asset_id(one) for one in found["open_holes"]],
+        "cone": [{**reviewed(one), "commit": one["commit"]} for one in found["cone_assets"]], "open_holes": [asset_id(one) for one in found["open_holes"]],
         "shared_sources": [{"id": asset_id(one["source_id"]), "shared_by": [asset_id(by) for by in one["shared_by"]]} for one in found["shared_sources"]],
         "unprovenanced_ids": [asset_id(one) for one in found["unprovenanced_upstream"]],
         "verifiers": [{key: one.get(key) for key in ("tool", "target", "status", "message", "exit_code", "stdout", "stderr", "note")} for one in found["verifiers"]],

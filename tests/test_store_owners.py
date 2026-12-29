@@ -124,7 +124,7 @@ class TestNotes:
         assert config.get_person_said().startswith("maya on ")
 
     @pytest.mark.skipif(sys.platform == "win32" or not hasattr(os, "geteuid") or os.geteuid() == 0, reason="folder permissions")
-    def test_a_store_that_may_only_be_read_is_one_harmless_line(self, stores, tmp_path):
+    def test_a_store_that_may_only_be_read_is_one_line(self, stores, tmp_path):
         personal, _ = stores
         forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
         roots = personal.root / "_chartbook" / "roots"
@@ -135,7 +135,7 @@ class TestNotes:
         finally:
             roots.chmod(0o755)
         assert result.exit_code == 0, result.output
-        assert "personal is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.output
+        assert "personal is read-only for you, so its owner cannot see that acme/forecast uses it, and `chartbook store gc` there could clear what you are pinned to.\nAsk the owner to keep acme/rates at " in result.output
 
     def test_a_note_held_open_for_a_moment_is_not_said_to_be_read_only(self, stores, tmp_path, monkeypatch):
         forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
@@ -153,11 +153,17 @@ class TestNotes:
         forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(forecast)])
         assert result.exit_code == 0 and personal.roots() == []
-        assert result.output.count("personal is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do.") == 1
+        assert result.output.count("personal is read-only for you, so its owner cannot see that acme/forecast uses it, and `chartbook store gc` there could clear what you are pinned to.\nAsk the owner to keep acme/rates at ") == 1
         with open(forecast / "chartbook.toml", "a", encoding="utf-8") as manifest:
             manifest.write('\n[scripts]\nbuild = "echo built"\n')
         result = CliRunner().invoke(main, ["run", "--project-dir", str(forecast)])
-        assert "personal is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.output
+        assert result.exit_code == 0 and "read-only for you" not in result.output, "asked once, and not at each run"
+        # Another snapshot is another thing to ask for
+        _git(tmp_path / "rates", "commit", "-q", "--allow-empty", "-m", "later")
+        snapshot.make(tmp_path / "rates", store=personal)
+        later = _git(tmp_path / "rates", "rev-parse", "HEAD")
+        result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
+        assert f"acme/rates at {later[:7]}" in " ".join(result.output.split()), result.output
 
 
 class TestOwners:

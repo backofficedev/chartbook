@@ -22,6 +22,7 @@ Implements Sections 3, 4, 5, and 7 of ``docs_src/design/reviews-and-audit.md``:
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import datetime as _dt
 import functools
@@ -34,7 +35,7 @@ import warnings
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Collection, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
+from typing import Any, Callable, Collection, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
 from chartbook import _say, _surroundings
 from chartbook import check as check_mod
@@ -620,7 +621,7 @@ class ClaimAuditReport:
             "tex_errors": list(self.tex_errors),
             "lock_errors": [*self.lock_errors, *(["its numbers were made before the pins moved, and it was not built since"] if self.made_before_pins else [])],
             "own_reviews": self.own_reviews.to_dict() if self.own_reviews else None,
-            "cone_assets": [c.to_dict() for c in self.cone_assets],
+            "cone_assets": [{**c.to_dict(), "commit": self.pinned_at.get(c.asset_id)} for c in self.cone_assets],
             "open_holes": list(self.open_holes),
             "shared_sources": [s.to_dict() for s in self.shared_sources],
             "unprovenanced_upstream": list(self.unprovenanced_upstream),
@@ -686,6 +687,9 @@ class AuditReport:
     numbers: list = field(default_factory=list)
     #: Assets no audited claim or table rests on (a chart, a model, a note) that have a review out of date and none current
     reviews_out_of_date: list[AssetReviewSummary] = field(default_factory=list)
+    #: Each pipeline that a claim or a table above is made from at two versions (:class:`chartbook.lineage.Apart`), with
+    #: the IDs of those claims and tables (:func:`versions_apart`). It fails nothing
+    versions_apart: list = field(default_factory=list)
     #: Every reviewed asset of the project that no audited claim or table rests on, those above among them
     reviewed_besides: list[AssetReviewSummary] = field(default_factory=list)
     # For what a person reads; ``--json`` has none of these:
@@ -732,6 +736,7 @@ class AuditReport:
             "tex_checks": self.tex_checks,
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
             "verdicts_not_counted": verdicts_not_counted([*_every_summary(self), *self.reviewed_besides]),
+            "versions_apart": list(self.versions_apart),
         }
         if self.output_locks is not None:
             out["output_locks"] = self.output_locks
@@ -787,6 +792,32 @@ class Elsewhere:
     records: Sequence[Any]
     #: Why its index was not read, in words that end a sentence: its records are then none, and the answer names it
     not_read: str = ""
+    #: Where it was made: the first commit of its repository and its folder there; empty where its snapshot does not say
+    made_in: tuple = ()
+    #: When its earliest snapshot was made: a pipeline with the same ``made_in`` that stopped before that is likely it, by an earlier ID
+    since: str = ""
+
+
+def _by_another_id(root_id: Optional[str], made_in: Callable[[], tuple], elsewhere: Iterable[Elsewhere]) -> dict[str, set[str]]:
+    """The other IDs that each pipeline has had: those of the same repository and folder whose last snapshot is from before its first.
+
+    A pipeline's ID follows its repository's name, so one renamed on its
+    host goes on under another ID, while what read it names the old one.
+    (A fork of a project that has stopped looks the same: what is found
+    by such an ID is said to be.)
+
+    :param made_in: Says where the project's own pipeline was made: asked, of git, only of one with no snapshot under its ID yet.
+    """
+    known = [(one.pipeline, one.made_in, one.since or one.made_at, one.made_at) for one in elsewhere if one.made_in]
+    if known and root_id is not None and not any(pipeline == root_id for pipeline, *_ in known) and (here := made_in()):
+        known.append((root_id, here, "~", "~"))  # not made yet: after every time there is
+    found: dict[str, set[str]] = {}
+    for pipeline, where, since, _ in known:
+        for other, there, _, last in known:
+            if other != pipeline and there == where and last < since:
+                found.setdefault(pipeline, set()).add(other)
+                found.setdefault(other, set()).add(pipeline)
+    return found
 
 
 def _add_reverse_edges(records: Iterable[Any], into: dict[str, list[tuple[str, str]]], named=None) -> None:
@@ -1787,7 +1818,7 @@ def _audit(
                     if aid in not_pinned or aid.rpartition(":")[0] in not_pinned:
                         reviews_by_asset[aid] = [{**rec, "status": "unbuilt", "current": False} for rec in given]
             try:
-                lreport = lock.verify(base, store, read_results=True)  # a results pin is read from git, nothing written
+                lreport = lock.verify(base, store, read_results=True, after_a_merge=False)  # a results pin is read from git, nothing written
                 for prob in lreport.stops:  # a display file the store cannot give is no part of what is audited
                     where = prob.asset or prob.dependency  # each line names what it is about, as `chartbook lock` says it
                     said = f"{where}: {prob.message}" if where else prob.message
@@ -2424,6 +2455,18 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
     return found
 
 
+def _made_in(base: Path) -> tuple:
+    """Where a project's pipeline is made, as its snapshots would say it (:attr:`Elsewhere.made_in`)."""
+    from chartbook import snapshot
+
+    try:
+        code = snapshot.code_of(base)
+    except snapshot.SnapshotError:
+        return ()  # in no git repository, or one with no commit
+    first = snapshot._first_commit(code.top)
+    return (first, code.subdirectory) if first else ()
+
+
 def impact_analysis(
     project_dir: Union[str, Path, None],
     asset_ref: str,
@@ -2520,6 +2563,31 @@ def impact_analysis(
     # The other pipelines of a catalog, by the same lines: this project's own is read from its folder, never from its snapshot
     from chartbook.hubs import dependency_records, named_in_a_catalog
 
+    # One pipeline by its several names: what it was called before its repository was renamed, and, of what this
+    # project depends on, its key in [dependencies] where that is not its ID
+    others_ids = _by_another_id(root_id, (lambda: _made_in(base)) if is_pipeline else tuple, elsewhere)
+    its_id: dict[str, str] = {}
+    if is_pipeline:
+        with contextlib.suppress(lock.LockError):  # said by the check of the pins
+            locked = lock.read_lock(base)
+            its_id = {
+                one["key"]: one["id"] for one in dependency_records(
+                    [{**entry, "key": entry.get("id")} for entry in locked.dependencies] if locked is not None else []
+                ) if "key" in one
+            }
+    keys_of: dict[str, set[str]] = {}
+    for key, pipeline_id in its_id.items():
+        keys_of.setdefault(pipeline_id, set()).add(key)
+
+    def reached_from(asset: str) -> list[tuple[str, str, str]]:
+        """What is made from an asset or links to it, each with how, and the other ID it names the asset's pipeline by."""
+        owner, _, local = asset.rpartition(":")
+        same = {owner, its_id.get(owner, owner)}
+        same |= {key for one in tuple(same) for key in keys_of.get(one, ())}
+        before = {other for one in same for other in others_ids.get(one, ())} - same
+        names = [(one, "") for one in same] + [(one, one) for one in sorted(before)]
+        return [(child, how, by) for one, by in names for child, how in rev_edges.get(f"{one}:{local}" if one else local, ())]
+
     known_from: dict[str, Elsewhere] = {}
     kind_elsewhere: dict[str, str] = {}
     pipelines_read, not_looked_at = 0, []
@@ -2566,17 +2634,19 @@ def impact_analysis(
     while queue:
         current, depth = queue.popleft()
         if depth >= DEEPEST:
-            if rev_edges.get(current):
+            if reached_from(current):
                 depth_capped = True
             continue
         # Made from it before linked to it, where a record is both: the stronger tie is the one said
-        for child, rel in sorted(rev_edges.get(current, ()), key=lambda x: (x[0], _EDGES.index(x[1]))):
+        for child, rel, by in sorted(reached_from(current), key=lambda x: (x[0], bool(x[2]), _EDGES.index(x[1]))):
             if child in visited:
                 continue
             visited.add(child)
             crec = records_by_id.get(child) or {}
             ckind = str(crec.get("kind") or kind_elsewhere.get(child) or _guess_kind(child))
             found = {"id": child, "kind": ckind, "via": rel, "depth": depth + 1}
+            if by:
+                found["other_id"] = by
             other = known_from.get(child)
             if other is not None:
                 found["snapshot"] = {"pipeline": other.pipeline, "commit": other.commit, "made_at": other.made_at, "store": other.store}
@@ -3313,6 +3383,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     if report.output_locks is not None:
         lines += [(line, 4) for line in _output_locks_said(report.output_locks)]
 
+    lines += _apart_said(report, there)
+
     # What to do, the most urgent first. A value in the text that is not the stored one: each line says what to write
     # In one order in every command: chartbook.toml, then the notes and pages, then the paper, each in the order of the file
     listed_above = {*(one for c in report.claims for one in (*c.inline_errors, *c.tex_errors)), *report.problems}
@@ -3369,6 +3441,47 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         lines += [(f"  [{f.severity}] ({f.code}) {f'{f.asset}: ' if f.asset else ''}{f.message}", 4) for f in pr.findings]
     lines += _warnings_said(report.warnings if report.warnings_said is None else report.warnings_said, pinned_above=bool(report.no_lockfile))
     return _folded(lines, wide)
+
+
+def versions_apart(report: AuditReport, project_dir: Union[str, Path], store=None) -> list:
+    """The pipelines that a claim or a table is made from at two versions, each with the claims and tables it is so of.
+
+    A number may be a year ahead of the one beside it, though each is what
+    its pin says and every check passes: a report moved one of its pins, and
+    another pipeline it reads was built before that. What the walk cannot
+    read is said by the check of the pins, and nothing here.
+    """
+    from chartbook import lineage
+    from chartbook.snapshot import SnapshotError
+    from chartbook.store import StoreError
+
+    uses = {c.claim_id: {one.asset_id.rpartition(":")[0] for one in c.cone_assets} - {"", report.root} for c in report.claims}
+    if not any(uses.values()):
+        return []
+    try:
+        walked = lineage.walk(project_dir, store=store)
+    except (SnapshotError, StoreError, ValueError, OSError):  # a store that is away too: the check of the pins has said so above
+        return []
+    if not walked.apart():
+        return []
+    found: dict[str, tuple] = {}
+    for claim_id, through in uses.items():
+        for apart in walked.apart(through):
+            found.setdefault(apart.said(), (apart, []))[1].append(claim_id)
+    return list(found.values())
+
+
+def _apart_said(report: AuditReport, there: str) -> list:
+    """Those pipelines as a person reads them: which is read where, what rests on both, and what brings the versions together."""
+    from chartbook.missing import _quoted
+
+    lines: list = []
+    for apart, of in report.versions_apart:
+        first, keys = apart.way()
+        lines += [(apart.said(_say.a_few([_here(one, report.root) for one in of])), 0), (first, 0)]
+        if keys:
+            lines.append((f"  chartbook lock inputs --update {' '.join(_quoted(key) for key in keys)}{there}", None))
+    return lines
 
 
 def _output_locks_said(locks: Mapping) -> list[str]:
@@ -3457,6 +3570,10 @@ def format_impact_report(report: ImpactReport) -> str:
             for pipeline, commit, made_at in sorted(snapshots):
                 lines.append(f"  {pipeline} at {commit[:7]}, made {_say.when(made_at)}")
                 lines += rows([item for item in elsewhere if item["snapshot"]["pipeline"] == pipeline], 4)
+            for by in dict.fromkeys(item["other_id"] for item in elsewhere if item.get("other_id")):
+                lines.append(
+                    f"That includes what names {_say.printable(by)}: the same repository and folder, by the ID it had before or after a rename (or a fork of it)."
+                )
         lines += [*report.not_looked_at, limits]
     if report.depth_capped:
         lines.append(f"What is more than {DEEPEST} steps away was not looked for.")

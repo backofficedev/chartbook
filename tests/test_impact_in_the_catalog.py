@@ -50,7 +50,7 @@ class TestTheOwnerOfWhatOthersRestOn:
         found = answer(_impact(chain.curve, "dataframe/yields", "--json"))
         assert found["catalog"] == str(Path(os.environ["HOME"]) / ".chartbook" / "catalog.toml") and found["pipeline_count"] == 2
         own, *others = found["assets"]
-        assert own == {"id": "acme/curve:claim/level", "kind": "claim", "via": "depends_on", "depth": 1, "snapshot": None}
+        assert own == {"id": "acme/curve:claim/level", "kind": "claim", "via": "depends_on", "depth": 1, "snapshot": None, "other_id": None}
         assert [one["id"] for one in others] == ["acme/forecasts:table/errors", "acme/outlook:claim/band", "acme/outlook:note/outlook", "acme/outlook:claim/headline"]
         for one in others:
             assert one["snapshot"]["pipeline"] == one["id"].partition(":")[0] and len(one["snapshot"]["commit"]) == 40 and one["snapshot"]["made_at"].endswith("Z")
@@ -73,6 +73,35 @@ class TestTheOwnerOfWhatOthersRestOn:
         _write_toml(chain.outlook / "chartbook.toml", {**OUTLOOK, "claims": claims})
         snapshot(chain.outlook, "A write-up that links to the level")
         assert "\n    acme/outlook:claim/band\n" in _impact(chain.curve, "claim/level").stdout
+
+
+class TestAPipelineWhoseIdHasChanged:
+    """A repository renamed on its host has another ID from then on. In it, "nothing of the other pipelines depends on it" was said of what they read by the ID it had."""
+
+    @staticmethod
+    def _rename(chain, to: str) -> None:
+        manifest = chain.curve / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('"acme/curve"', f'"{to}"', 1), encoding="utf-8")
+
+    def test_what_reads_it_by_the_id_it_had_depends_on_it(self, chain):
+        self._rename(chain, "acme/yield_curve")
+        for when in ("before", "after"):  # its first snapshot under the new ID
+            ran = _impact(chain.curve, "claim/level")
+            assert "    acme/outlook:claim/band\n" in ran.stdout, f"{when}: {ran.stdout}"
+            assert "That includes what names acme/curve: the same repository and folder, by the ID it had before or after a rename" in ran.stdout
+            others = answer(_impact(chain.curve, "claim/level", "--json"))["assets"]
+            assert {one["other_id"] for one in others if one["depth"] == 1} == {"acme/curve"}
+            if when == "before":
+                snapshot(chain.curve, "Another name")
+
+    def test_the_copy_of_a_project_that_goes_on_is_another_pipeline(self, chain):
+        self._rename(chain, "ben/curve")
+        snapshot(chain.curve, "A fork")
+        manifest = chain.curve / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('"ben/curve"', '"acme/curve"', 1), encoding="utf-8")
+        snapshot(chain.curve, "The first goes on")
+        self._rename(chain, "ben/curve")
+        assert "That includes" not in _impact(chain.curve, "claim/level").stdout
 
 
 class TestWhatIsNotKnownIsNotClaimed:

@@ -36,7 +36,7 @@ from tests.test_lock_by_kind import _git
 #: The list's last line: the other way on
 SHARED = "If a store that you share has {}, point CHARTBOOK_STORE there, or wait for its sync."
 #: Below the commands that fetch a commit: `git checkout` of one that nobody pushed ended in git's own words, with nothing to do
-NOT_PUSHED = "     If git does not know the commit after the fetch, ask whoever made the snapshot to push it, or to share the store that has it."
+NOT_PUSHED = "     If git does not know the commit after the fetch, ask whoever made the snapshot to push it or share its store."
 ONE = ["Build it first, one command at a time:", ""]
 SEVERAL = ["Build them in this order, one command at a time:", ""]
 NO_ORDER = "Error: acme/report: these pipelines depend on each other, so there is no order to build in."
@@ -1024,7 +1024,7 @@ class TestACloneOnThisMachine:
         said = _said(_run(work, monkeypatch, "run"))
         assert said[3:9] == [
             f"1. acme/mid at {commit[:7]}    {_up('mid')} (a clone of https://example.org/acme/mid)",
-            f"     git -C {_q(work / 'mid')} fetch",
+            f"     git -C {_q(work / 'mid')} fetch origin {commit}",
             f"     git -C {_q(work / 'mid')} checkout {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(work / 'mid')}",
             NOT_PUSHED,
@@ -1050,7 +1050,7 @@ class TestACloneOnThisMachine:
         mine()
         said = _said(_run(work, monkeypatch, "run"))
         assert said[4:9] == [
-            f"     git -C {_q(top)} fetch",
+            f"     git -C {_q(top)} fetch origin {commit}",
             f"     git -C {_q(top)} checkout {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(top / 'pipelines' / 'mid')}",
             NOT_PUSHED,
@@ -1086,7 +1086,7 @@ class TestACloneOnThisMachine:
         mine()
         said = _said(_run(work, monkeypatch, "run"))
         assert said[4:7] == [
-            f"     git -C {_q(mid)} fetch --unshallow",
+            f"     git -C {_q(mid)} fetch --unshallow origin {commit}",
             f"     git -C {_q(mid)} checkout {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(mid)}",
         ]
@@ -1390,7 +1390,7 @@ class TestInThePipelinesOwnRepository:
         tree = work / f"my-report-at-{commit[:12]}"
         assert _said(result)[3:9] == [
             f"1. acme/rates at {commit[:7]}    . (a clone of https://example.org/acme/rates)",
-            f"     git -C {_q(report)} fetch",
+            f"     git -C {_q(report)} fetch origin {commit}",
             f"     git -C {_q(report)} worktree add {_q(tree)} {commit[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(tree)}",
             NOT_PUSHED,
@@ -1938,7 +1938,7 @@ class TestEachKindOfLine:
             lacks=True, shallow=True,
         )
         assert self._commands(work, line) == [
-            f"     git -C {_q(work / 'mid')} fetch --unshallow",
+            f"     git -C {_q(work / 'mid')} fetch --unshallow origin {self.COMMIT}",
             f"     git -C {_q(work / 'mid')} checkout {self.COMMIT[:12]}",
             f"     chartbook run --snapshot --project-dir {_q(work / 'mid' / 'pipelines' / 'mid')}",
             NOT_PUSHED,

@@ -537,6 +537,7 @@ class RunReport:
         failed: The pipeline in which it failed, if it did.
         exit_code: 0, or the exit code of what failed.
         script_failed: Whether it was the script itself that failed.
+        not_as_it_says: What the check after the build found, each problem.
         reason: What went wrong, when it was not the script itself.
         snapshots: The snapshot made of each pipeline after its build, as
             :class:`chartbook.snapshot.SnapshotReport`.
@@ -587,6 +588,8 @@ class RunReport:
     failed: Optional[Step] = None
     exit_code: int = 0
     script_failed: bool = False
+    #: What the check after the build found, where that is what stopped the run (:class:`chartbook.check.Problem`)
+    not_as_it_says: list = field(default_factory=list)
     reason: str = ""
     output_locks: list = field(default_factory=list)
     output_verify: list = field(default_factory=list)
@@ -2609,6 +2612,7 @@ def run(
                 if _post_problems:
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
+                    report.not_as_it_says = list(_post_problems)
                     # One problem a line, each as `chartbook run --check` says it
                     shown = [p.format(step.directory).rstrip(".") for p in _post_problems[:5]]
                     report.reason = "post-build check failed:\n  " + ".\n  ".join(shown) + "."
