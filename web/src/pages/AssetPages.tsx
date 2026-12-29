@@ -321,10 +321,11 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
-                      <span className="tnum block truncate text-[12px] text-ink-3">
+                      <span className="tnum block text-[12px] text-ink-3">
                         {rowsRead(r, d) ?? (d.location?.kind === "query" ? "query" : d.kind === "Dataframe" ? "Data" : d.kind)}
                         {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
                       </span>
+                      {!readEarlier(r, d) && <DoubtOf r={d} />}
                     </span>
                     <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
                   </RecLink>
@@ -900,8 +901,8 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
                     {d ? <RecLink r={d} className="text-[14px] font-medium text-ink hover:underline" /> : <Upstream id={i} />}
                     {d && <div className="mt-0.5 text-[12px] text-ink-3">{pipelineOf(d)?.name}</div>}
                     {moved?.includes(i) && <div className="mt-1.5 text-[12px] text-warn">Changed since the model was trained</div>}
+                    {d && !moved?.includes(i) && <DoubtOf r={d} />}
                     <div className="mt-3 space-y-1 font-mono text-[11.5px] text-ink-3 empty:hidden">
-                      
                       {from && (
                         <div>
                           snapshot {from.commit.slice(0, 7)} · {fmtDate(from.made_at)}
@@ -1324,6 +1325,16 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
   );
 }
 
+/**
+ * On a row of what a page's asset is made from: that a reviewer did not approve it, or that its review is out of date.
+ * The page's own badge says how the page's asset was reviewed, and `chartbook audit` lists these below it. Not said of
+ * an input read from an earlier snapshot: its record here is of the newest.
+ */
+function DoubtOf({ r }: { r: Rec }) {
+  const words = r.review?.state === "out_of_date" ? "Its review is out of date" : r.review?.state === "not_approved" ? "A reviewer did not approve it" : undefined;
+  return words ? <span data-doubt="" className="block text-[12px] text-warn">{words}</span> : null;
+}
+
 /** A list of assets as cards, under a heading that counts them: what a record is derived from, or what is derived from it. */
 function Related({ title, hint, inputs, of }: { title: string; hint: string; inputs: { id: string; rec?: Rec }[]; of?: Rec }) {
   if (!inputs.length) return null;
@@ -1342,6 +1353,7 @@ function Related({ title, hint, inputs, of }: { title: string; hint: string; inp
                 <span className="block truncate text-[13.5px] font-medium text-ink">{rec.name}</span>
                 <span className="block truncate font-mono text-[11.5px] text-ink-3">{rec.kind} · {id}</span>
                 {of && readEarlier(of, rec) && <span className="block text-[12px] text-ink-3">Read from an earlier snapshot: it has changed since</span>}
+                {of && !readEarlier(of, rec) && <DoubtOf r={rec} />}
               </span>
               <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
             </RecLink>

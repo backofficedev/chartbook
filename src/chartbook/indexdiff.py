@@ -119,6 +119,8 @@ class Change:
                 said.append(f"{noun} definition changed")
             if self.kind == "Table" and content_changed and not values_changed and not spec_changed:
                 said.append("rendered differently")  # a display-only table: its file is a rendering
+            elif self.kind == "Claim" and content_changed and not values_changed and not spec_changed and "body" in self.fields:
+                said.append("numbers in its text changed")  # one it cites from another claim, or its own typed with another rounding
             elif values_changed or (content_changed and not spec_changed):
                 said.append(f"{noun} values changed")
             if "body" in self.fields and _words_changed(*self.fields["body"]):
@@ -135,8 +137,10 @@ class Change:
                 pass  # a model's new bytes are its new version, which is said below
             elif self.earlier_version:
                 said.append("an earlier version again")
+            elif self.kind == "Note":
+                said += [] if "docs" in self.fields else ["write-up changed"]  # a note is its text, which is said below
             else:
-                said.append("rendered differently" if self.kind in RENDERED_KINDS else "data changed")
+                said.append("rendered differently" if self.kind in RENDERED_KINDS else "files changed" if self.kind == "File" else "data changed")
         if "dependencies" in self.fields:
             before, after = self.fields["dependencies"]
             pins = lambda entries: {str(e.get("id")): e.get("pinned_hash") for e in _items(entries) if isinstance(e, dict)}

@@ -262,3 +262,18 @@ class TestSearchByTheWordsAReaderHas:
     @pytest.mark.parametrize("where", ["the catalog", "the project", "another project"])
     def test_the_command_finds_it(self, told, typed, found, where):
         assert found in told["searches"][where, typed]
+
+
+@pytest.mark.parametrize(("kind", "fields", "words"), [
+    ("Note", {"content_hash": ("a", "b"), "docs": ("x", "y")}, ["write-up changed"]),
+    ("Note", {"content_hash": ("a", "b")}, ["write-up changed"]),
+    ("File", {"content_hash": ("a", "b")}, ["files changed"]),
+    ("Dataframe", {"content_hash": ("a", "b")}, ["data changed"]),
+    ("Claim", {"content_hash": ("a", "b"), "body": ("It is [2.07%](cb:claim/x#y).", "It is [1.95%](cb:claim/x#y).")}, ["numbers in its text changed"]),
+    ("Claim", {"content_hash": ("a", "b"), "values": ({"y": 1}, {"y": 2})}, ["claim values changed"]),
+])
+def test_what_a_snapshot_changed_is_said_of_what_the_asset_is(kind, fields, words):
+    """A note and a PDF had "data changed", and a claim whose own values stood, "claim values changed"."""
+    from chartbook.indexdiff import Change
+
+    assert Change(kind, f"acme/x:{kind}", fields).words == words

@@ -180,6 +180,7 @@ data = {{ n = {n} }}
 [tables.fit]
 path = "fit.csv"
 key_col = "k"
+depends_on = ["model/net"]
 [models.net]
 path = "net.txt"
 [files.paper]
@@ -216,6 +217,7 @@ class TestTheCodeOnAnEarlierSnapshotsPage:
             _text(folder / ".gitignore", "docs/\n_docs*/\n")
             _all_kinds(folder, 11)
             _git(folder, "init", "--quiet", "-b", "main")
+            assert cli("review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
             _commit(folder, "First")
             _git(folder, "tag", "v1")  # so that its site is kept with the newest one's
             assert cli("snapshot", "--as-is", folder=folder).exit_code == 0
@@ -244,6 +246,14 @@ class TestTheCodeOnAnEarlierSnapshotsPage:
             exec(line, held)
             loaded = str(eval(LOADS[asset], held))
         assert "11" in loaded and "22" not in loaded, line
+
+    def test_a_table_says_that_the_review_of_the_model_it_is_made_from_is_out_of_date(self, earlier, page):
+        """`chartbook audit` lists it under the table; the table's page had its own badge, and no word of what it rests on."""
+        _open(page, earlier[1], "/p/acme--all/table/fit")
+        assert page.locator("[data-related='Derived from'] a").inner_text().endswith("Its review is out of date")
+        (old,) = (earlier[1] / "versions" / "acme--all").glob(f"{_git(earlier[0] / 'all', 'rev-parse', 'v1').strip()[:7]}-*")
+        _open(page, old, "/p/acme--all/table/fit")
+        assert page.locator("[data-doubt]").count() == 0
 
     def test_one_whose_commit_has_a_later_snapshot_says_that_no_line_reads_it(self, tmp_path, page):
         """The data was made again and the code was not changed: the commit names the later snapshot, so the line would load that one."""
