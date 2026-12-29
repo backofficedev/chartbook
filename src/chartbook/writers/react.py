@@ -48,6 +48,10 @@ from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _
 SHELL_DIR = "web"
 #: The data file the shell's index.html reads first.
 DATA_FILE = "site.js"
+#: When the site was made, as one line of script beside :data:`DATA_FILE`: a page that is open reads it as it moves
+#: to another page, and loads again where the site was built since (web/src/rebuilt.ts). The time is to the second,
+#: and a build with nothing changed keeps it: a page does not load again for a build that changed nothing
+STAMP_FILE = "stamp.js"
 #: What the shell's index.html must hold for this writer to lay a site out with it.
 SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js")
 #: A chart's figure or a notebook's cells over this many bytes of JSON is left out, with a note on its page.
@@ -2131,6 +2135,8 @@ class ReactWriter(SphinxWriter):
             "look": self._look()["theme"],
             # Whether the site shows reviews at all: where it does not, no page says "Not reviewed" of an asset
             "reviews_shown": shown_on_sites(self.manifest or {}),
+            # That STAMP_FILE is beside this, for a page that is open to read
+            "stamped": True,
             "records": views,
         }
         produced.update(self._files_of(views, html_dir))
@@ -2146,6 +2152,9 @@ class ReactWriter(SphinxWriter):
         _put_text(html_dir / DATA_FILE, text)
         sizes[DATA_FILE] = len(text)
         produced.add(DATA_FILE)
+        # After the data, so that a page which sees the new stamp loads the new data
+        _put_text(html_dir / STAMP_FILE, f"window.__cb_built&&window.__cb_built({json.dumps(self.index.get('generated_at'), allow_nan=True)});\n")
+        produced.add(STAMP_FILE)
         self.produced = produced
         self._keep_memory()
         return sizes

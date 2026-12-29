@@ -12,6 +12,7 @@ import { ChartsPage, ClaimsPage, NotesPage, TablesPage, DataListPage, Diagnostic
 import { PipelinePage } from "./pages/PipelinePage";
 import { SearchPage } from "./pages/SearchPage";
 import { relativeHashHistory } from "./hashHistory";
+import { watchForRebuild } from "./rebuilt";
 
 document.title = siteName;
 
@@ -100,6 +101,9 @@ const tree = root.addChildren([
 // from a copy in a folder or under a sub-path)
 // An error in one page is that page's: without a component of its own, the root's took its place, menu and all
 const router = createRouter({ routeTree: tree, history: relativeHashHistory(), defaultPreload: "intent", defaultErrorComponent: PageStopped });
+
+// A site built again while this page is open: seen on the next move to another page (rebuilt.ts)
+watchForRebuild(site.generated_at, site.stamped === true, (listener) => router.subscribe("onResolved", listener));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

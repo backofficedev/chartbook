@@ -760,6 +760,70 @@ def _with(site, target, change):
     return target
 
 
+def _built_again(site, at, change=None):
+    """What a build that ran again leaves in *site*: its data with *change* made and the time *at*, and the line beside it that says the time."""
+    said = (site / "site.js").read_text(encoding="utf-8")
+    told = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+    if change:
+        change(told)
+        (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps({**told, "generated_at": at}) + ";", encoding="utf-8")
+    (site / "stamp.js").write_text(f"window.__cb_built&&window.__cb_built({json.dumps(at)});\n", encoding="utf-8")
+
+
+def test_a_page_that_is_open_takes_the_site_that_was_built_again(desk, browser, tmp_path):
+    """After `chartbook catalog build` ran again, a page that was open kept the lists and pages of the build before, until someone loaded it again."""
+    import shutil
+
+    site = shutil.copytree(desk["catalog"], tmp_path / "catalog")
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+
+    def go(name):
+        page.locator(f"aside a[href$='/{name}']").first.click()
+        page.wait_for_function(f"location.hash.endsWith('/{name}')")
+        reader.settle()
+
+    def stayed():
+        """Whether the page is the one that was open: a page loaded again has lost what was put on it."""
+        return page.evaluate("window.KEPT === true")
+
+    def renamed(told):
+        next(record for record in told["records"] if record["id"] == "acme/outlook:claim/headline")["name"] = "Growth, said again"
+
+    try:
+        reader.open(site, "/claims")
+        assert "Growth, said again" not in page.locator("main").inner_text()
+        page.evaluate("window.KEPT = true")
+        # Nothing was built: moving from page to page loads nothing again
+        go("tables")
+        go("claims")
+        assert stayed()
+        # The catalog is built again while the page is open: the next move takes it
+        _built_again(site, "2031-01-01T00:00:00+00:00", renamed)
+        page.locator("aside a[href$='/tables']").first.click()
+        page.wait_for_function("window.KEPT !== true && location.hash.endsWith('/tables') && document.querySelector('main')", timeout=20_000)
+        reader.settle()
+        go("claims")
+        assert "Growth, said again" in page.locator("main").inner_text()
+        # And then it stays: the page has the data of that build
+        page.evaluate("window.KEPT = true")
+        go("tables")
+        go("claims")
+        assert stayed()
+        # A browser that hands the page its old data again: the page loads again once for a build, and does not go round
+        _built_again(site, "2031-02-02T00:00:00+00:00")
+        page.locator("aside a[href$='/tables']").first.click()
+        page.wait_for_function("window.KEPT !== true && location.hash.endsWith('/tables') && document.querySelector('main')", timeout=20_000)
+        reader.settle()
+        page.evaluate("window.KEPT = true")
+        go("claims")
+        go("tables")
+        assert stayed()
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
 def test_diagnostics_says_that_nothing_fails_where_nothing_is_required(desk, browser, tmp_path):
     """"Complete 0 of 7, 0%" over amber fields, with a 7 in the menu, read as a catalog that fails: it counted optional write-ups."""
     reader = _Reader(browser, 1280, "light")

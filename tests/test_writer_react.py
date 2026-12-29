@@ -828,6 +828,34 @@ class TestRebuildingOnlyWhatChanged:
         assert {f.name for f in written} <= {react.DATA_FILE, "index.json", "llms.txt", ".nojekyll"}
         assert re.search(r"^Site: (1 file written|nothing changed)\.$", second, re.M), second
 
+    def test_a_site_says_beside_its_data_when_it_was_made(self, pipeline_project, shell, monkeypatch):
+        """A page that is open reads this line as it moves to another page, and loads again where the site was built since."""
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        chart = sorted((project / "_output").rglob("*.html"))[0]
+        _plotly_html(chart)
+        monkeypatch.chdir(project)
+
+        def stamp():
+            said = (project / "docs" / react.STAMP_FILE).read_text(encoding="utf-8")
+            site = _site(project / "docs")
+            assert site["stamped"] is True
+            assert said == f"window.__cb_built&&window.__cb_built({json.dumps(site['generated_at'])});\n"
+            return site["generated_at"]
+
+        self._build(project)
+        first = stamp()
+        # Nothing changed: the site is the one before, and says the time it said
+        self._build(project)
+        assert stamp() == first
+        # A chart changed: the data and the line beside it say the one new time
+        import time
+
+        time.sleep(1.1)  # a site says when it was made to the second
+        chart.write_text(go.Figure(go.Bar(x=["a", "b"], y=[1, 2], name="bars")).to_html(include_plotlyjs="cdn"), encoding="utf-8", newline="\n")
+        self._build(project)
+        assert stamp() != first
+
     def test_a_changed_chart_is_read_again_and_a_removed_one_leaves_the_site(self, pipeline_project, shell, monkeypatch):
         project = pipeline_project.resolve()
         _set_writer(project, "react")

@@ -215,6 +215,8 @@ export interface Site {
   look?: string;
   /** False where the site shows no reviews (show_reviews = false): then nothing says of an asset that it has none. */
   reviews_shown?: boolean;
+  /** Whether the writer put stamp.js beside site.js: when the site was made, which an open page reads to see that it was built again */
+  stamped?: boolean;
   records: Rec[];
 }
 

@@ -137,6 +137,13 @@ and Sphinx re-renders only what changed. Deleting `_docs/` is always safe, and a
 never wrong. `--watch` is the incremental build in a loop; open the site with `chartbook docs open`
 and refresh.
 
+A page of a React site that is open when the site is built again takes the new build by itself: as
+you move to another page it reads `stamp.js`, one line beside `site.js` that says when the site was
+made, and loads again where that time is no longer its own. This holds for `chartbook docs build`
+and `chartbook catalog build`, on a site opened from a disk and on one that is served. A build that
+changed nothing keeps the time, and no page loads again. The page you are looking at is not
+redrawn until you move; refresh it to see it at once.
+
 ## Debugging
 
 - **A value on a page is wrong.** Find the record in `_docs/index.json`. If the record is right,
