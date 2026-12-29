@@ -328,8 +328,12 @@ def check_paths(
     # A kept output where a `chartbook restore` was cut short, or is running now: the files there may not be all of
     # it, and it is not on disk, as `chartbook run` and `chartbook snapshot` count it
     if not skip_outputs or gathered:
-        from chartbook.hashing import cut_short
-        from chartbook.snapshot import cut_short_said
+        from chartbook import built
+        from chartbook.hashing import cut_short, find_files
+        from chartbook.snapshot import cut_short_said, files_gone, gone_said
+        from chartbook.store import StoreError
+
+        noted: dict = {}  # what the last build of each pipeline's folder left
 
         listed = {(missing.pipeline_id, _FILE_TYPE_FIELDS[missing.file_type][0], missing.item_id)
                   for missing in missing_files if missing.file_type in _FILE_TYPE_FIELDS}
@@ -347,6 +351,24 @@ def check_paths(
                         (not_built if gathered else problems).append(Problem(
                             _manifest_file(manifest, pipeline_id, base_dir), f"{section}.{item_id}", "path",
                             (f"{NOT_BUILT_YET}: " if gathered else "") + cut_short_said(str(full_path), left),
+                        ))
+                        continue
+                    # And one that has lost some of the files the last build here left: the next build would make those again
+                    try:
+                        found = find_files(full_path)
+                    except (OSError, StoreError):
+                        continue  # too long a path, on Windows: said by what reads the output
+                    if found is None or not found.files or found.single:
+                        continue
+                    if pipeline_dir not in noted:
+                        noted[pipeline_dir] = built.left(pipeline_dir) or {}
+                    gone = files_gone(full_path, found, noted[pipeline_dir], directory=pipeline_dir)
+                    if gone is not None and gone.files:
+                        (not_built if gathered else problems).append(Problem(
+                            _manifest_file(manifest, pipeline_id, base_dir), f"{section}.{item_id}", "path",
+                            (f"{NOT_BUILT_YET}: " if gathered else "")
+                            + f"{gone_said(declared, gone)}, which the last build here left; it is marked keep = true, and "
+                            f"`chartbook restore` puts them back where the store has them",
                         ))
 
     # A series' write-up. The build does not render these yet, so nothing

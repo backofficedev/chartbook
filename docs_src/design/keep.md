@@ -197,6 +197,20 @@ restoring by itself before the build (after a change to the code the old bytes w
 build would skip the step, and the output would be stale with nothing said); and a doit helper that
 asks the store (ChartBook logic in dodo.py, for one build tool).*
 
+A folder, or a glob, that is there and has lost some of its files stops the build too, and the message names the
+files (*2026-12-28; before, the build made them again with nothing said, and `chartbook restore` said that nothing was
+missing*). It has lost files where it has fewer than, and none other than, what the last build here left (the note
+of that build, which costs no look at the store where the folder is whole), or, where no note says or the folder has
+other files than that build left, the version that `chartbook restore` would put back. Only names are compared, so a
+folder that something wrote again under other names (a writer of partitions names each file anew) is another
+version, and stops nothing; a build tool run by hand that left fewer files of the same names is stopped once, and
+`--remake` goes on. `chartbook restore` reads the files that are there, and puts the rest beside them only where each
+is a file of the version it puts back, so that the folder is that version whole: two versions' files in one folder
+are a folder no build made. Otherwise it puts none, exits 1, and says to move the folder away and restore, or to
+build with `--remake`. Where the store's version does not have the files the last build left, it says that only a
+build makes them. Before the first snapshot nothing stops, as for a file. `chartbook run --check` names the files
+that the last build left and that are gone. `chartbook snapshot --as-is` still takes such a folder as it is.
+
 `--frozen` stops the same way: the stop is about the folder, not the store. The stop and `restore`
 agree on which snapshot an asset comes from (`snapshot.version_to_restore`). Where the asset is not
 locked, a newest version whose bytes are gone is refused, never quietly replaced by an older one,

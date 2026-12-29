@@ -6243,7 +6243,9 @@ def restore_command(names, project_dir):
     """Put this pipeline's own assets back on disk, from its snapshots in the store.
 
     With no NAMES, every asset chartbook.toml marks `keep = true` that is
-    not on disk: a costly output, after a clean or in a fresh clone. Name
+    not on disk: a costly output, after a clean or in a fresh clone. A
+    folder that has lost some of its files gets them back beside the
+    others, where those are the files of the version that comes back. Name
     assets to put those back, kept or not, as `chartbook path` names them,
     kind first: `dataframe/embeddings`, `model/forecaster`, `chart/curve`.
 
@@ -6313,6 +6315,8 @@ def restore_command(names, project_dir):
     for name, why in report.left:
         said = f"{name} was not put back: {_printable(why)}"
         _say.error(said) if asked and len(report.left) == 1 else click.echo(said, err=True)
+        for words, command in report.ways.get(name, ()):
+            _say.to_type(words, command, err=True)
     if any(why.startswith("on disk at ") for _, why in report.left):
         click.echo("To have the store's version in its place, move the file to another folder or delete it, and type this again.", err=True)
     if any(why == snapshots.NO_SNAPSHOT_HOLDS_IT for _, why in report.left) and snapshots.is_shallow(directory):
