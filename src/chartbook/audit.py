@@ -3458,7 +3458,7 @@ def versions_apart(report: AuditReport, project_dir: Union[str, Path], store=Non
         return []
     try:
         walked = lineage.walk(project_dir, store=store)
-    except (SnapshotError, StoreError, ValueError, OSError):
+    except (SnapshotError, StoreError, ValueError, OSError):  # a store that is away too: the check of the pins has said so above
         return []
     if not walked.apart():
         return []

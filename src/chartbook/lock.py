@@ -3734,7 +3734,7 @@ def _unseen_in(store, snapshots) -> tuple:
     """A store that no note can be left in: its name for a sentence, and which of these pinned snapshots it holds, so far as it can be read now."""
     try:
         held = store.snapshot_commits()
-    except (StoreError, OSError):
+    except (StoreError, OSError):  # away since the note was refused: which it holds is not known, and "the snapshots that you use" is said
         held = set()
     return _store_named(store), [one for one in snapshots if one[1] in held]
 
