@@ -690,7 +690,9 @@ def _to_070(doc, *, declared: dict, root: bool, by_hand: list, keyless: list, pa
         entries = doc.get(section)
         if not isinstance(entries, Mapping):
             continue
-        old_keys = _old_keys(section)
+        # In one order every time: a set's order is drawn anew by each process, and with it how many keys an entry is
+        # asked for before one is found, which the test of how a command's cost grows counts
+        old_keys = sorted(_old_keys(section))
         # Where a section's tables are not side by side in the file, tomlkit gathers them all again each time it is
         # asked for: so an entry with nothing old in it is told from this one gathering
         for key, said in list(entries.items()):
