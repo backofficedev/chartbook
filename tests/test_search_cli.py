@@ -417,3 +417,66 @@ def test_a_projects_claim_is_found_by_the_keys_of_its_values(tmp_path):
     assert found("ten year") == {"curve_at_end": "value ten_year"}  # and no file outside the project is read for its keys
     assert found("slope 10y") == {"written_here": "value slope_10y_2y"}
     assert list(found("10-year yield")) == ["curve_at_end"]
+
+
+UNNAMED = """\
+[project]
+id = "acme/funding"
+name = "Funding"
+[scripts]
+build = "echo built"
+[files.repo]
+path = "./repo.pdf"
+[files.repo_spread]
+name = "  "
+path = "./repo_spread.pdf"
+[files.other]
+name = "Other series"
+description = "Not the repo market"
+path = "./other.pdf"
+[claims.funding]
+name = "Funding costs rose"
+body = "The repo rate rose."
+"""
+
+
+def test_an_asset_with_no_name_is_found_by_its_key_as_its_name_as_on_the_site(tmp_path, monkeypatch):
+    """A site shows an asset whose entry has no name by its key, and its search finds it by that name, first.
+
+    ``chartbook search repo`` listed the files asset ``repo`` after a claim
+    that mentions the repo rate and an asset whose description says "repo":
+    with no name it was found by its ID alone, which ranks below both.
+    """
+    from tests.fixtures import use_site
+
+    use_site(writer="react")
+    folder = tmp_path / "funding"
+    folder.mkdir()
+    (folder / "chartbook.toml").write_text(UNNAMED, encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text("# Funding\n", encoding="utf-8", newline="\n")
+    for name in ("repo", "repo_spread", "other"):
+        (folder / f"{name}.pdf").write_bytes(b"%PDF-1.4 " + name.encode())
+    monkeypatch.chdir(folder)
+    runner = CliRunner()
+    built = runner.invoke(main, ["docs", "build", "-f", str(tmp_path / "site")])
+    assert built.exit_code == 0, built.output
+    said = (tmp_path / "site" / "site.js").read_text(encoding="utf-8")
+    on_the_site = {record["id"]: record["name"] for record in json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))["records"]}
+    assert on_the_site["acme/funding:file/repo"] == "repo" and on_the_site["acme/funding:file/repo_spread"] == "repo_spread"
+
+    found = runner.invoke(main, ["search", "repo", "--project-dir", str(folder), "--json"])
+    assert found.exit_code == 0, found.output
+    # Names that begin with it, in the order of the alphabet; then the claim that says it; then the description
+    assert [one["id"].rpartition(":")[2] for one in answer(found)["results"]] == ["file/repo", "file/repo_spread", "claim/funding", "file/other"]
+    # What it prints of each is as it was: the entry gave no name
+    assert not any((one["name"] or "").strip() for one in answer(found)["results"][:2])
+
+
+def test_records_with_no_name_rank_by_the_last_part_of_their_id():
+    records = [
+        {"kind": "claim", "id": "a:claim/said", "pipeline": "a", "name": "Said", "body": "The repo rate rose."},
+        {"kind": "dataframe", "id": "a:dataframe/repo", "pipeline": "a", "name": None},
+        {"kind": "chart", "id": "a:chart/repo.daily", "pipeline": "a"},
+        {"kind": "pipeline", "id": "b/repo", "description": "a pipeline is not named by its ID"},
+    ]
+    assert [one["id"] for one in search_records(records, query="repo")["items"]] == ["a:dataframe/repo", "a:chart/repo.daily", "a:claim/said", "b/repo"]

@@ -268,10 +268,25 @@ class _Fields(NamedTuple):
     keys: list[str]
 
 
+def _name_of(record: Mapping[str, Any]) -> str:
+    """What a record is called where a site lists it: its name, and for an asset whose entry gives none, its key.
+
+    A site shows such an asset by its key, never untitled (the React
+    writer's view), and its search finds it by that name. The key is the
+    last part of its ID; a pipeline's ID is not its name.
+    """
+    name = str(record.get("name") or "")
+    if name.strip():
+        return name
+    _owner, colon, local = str(record.get("id") or "").rpartition(":")
+    kind = normalize_kind(str(record.get("kind") or ""))
+    return local.rpartition("/")[2] if colon and kind not in ("pipeline", "catalog", "note_collection") else name
+
+
 def _fields_of(record: Mapping[str, Any]) -> _Fields:
     body = record.get("body") if _is(record, "claim") else None
     return _Fields(
-        name=folded(str(record.get("name") or "")),
+        name=folded(_name_of(record)),
         tags=[folded(str(t)) for t in (record.get("tags") or [])],
         description=folded(str(record.get("description") or "")),
         id=folded(str(record.get("id") or "")),

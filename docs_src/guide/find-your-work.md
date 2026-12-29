@@ -147,7 +147,7 @@ chartbook search curve --tag "Yield Curve"
 
 Several words are one search, with quotes around them or without. The results come in the order the site's search gives them: one rule, in the terminal and in the browser.
 
-1. Names first: a name that says what you typed, then a name that has each of its words.
+1. Names first: a name that says what you typed, then a name that has each of its words. An asset whose entry gives no `name` goes by its key, as a site shows it.
 2. Then claims. A claim's body is what it says, so `10-year yield` brings up the claim whose body states the 10-year yield, before any description or write-up that mentions it. A claim is also found by the keys of its values: `ten-year`, `ten year` and `ten_year` all find the claim with the key `ten_year`.
 3. Then tags, descriptions, IDs, a dataset's columns, and the words of write-ups, a pipeline's pages and notebooks.
 
