@@ -89,6 +89,12 @@ def test_one_after_a_build_that_failed_in_every_list(work):
     assert _record(work)["let_through"] == [why]
     assert f"Taken with --as-is: {why}" in " ".join(_typed("ls", "versions").split())
     assert [one["let_through"] for one in _answer("ls", "versions")["snapshots"]] == [[why]]
+    # A project that doit builds has the same words at each of its snapshots: said once, and the others point to it
+    put(work, "README.md", "# Rates, again\n")
+    commit(work)
+    _typed("snapshot", "--as-is")
+    listed = _typed("ls", "versions")
+    assert " ".join(listed.split()).count(why) == 1 and listed.count("(--as-is, as above)") == 1, listed
 
 
 def test_one_with_an_output_older_than_its_data(work):

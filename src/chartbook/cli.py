@@ -10130,10 +10130,14 @@ def ls_versions(ctx):
                 [(_printable(t.pipeline), _short_hash(t.commit), _when(t.made_at), *([stores.name_of(t.path)] if several else [])) for t in reversed(found)],
                 indent=0,
             )
+            said = set()  # a project that doit builds has the same words at each of its snapshots, which made the list twice as long
             for taken, line in zip(reversed(found), rows):
-                click.echo(line)
-                for under in _let_through_lines(taken, "    "):
-                    click.echo(under)
+                under = _let_through_lines(taken, "    ")
+                again = bool(under) and (taken.pipeline, *under) in said
+                click.echo(f"{line}  (--as-is, as above)" if again else line)
+                for one in () if again else under:
+                    click.echo(one)
+                said.add((taken.pipeline, *under))
     if len(unreadable) == 1:
         _say.warning(unreadable[0][1])
     elif unreadable:
