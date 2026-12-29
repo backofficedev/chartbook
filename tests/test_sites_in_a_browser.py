@@ -720,6 +720,25 @@ def test_a_review_that_a_later_one_replaced_is_not_counted_and_is_folded_away(de
         reader.context.close()
 
 
+def test_a_review_that_is_out_of_date_says_why_in_its_row(desk, browser, tmp_path):
+    """Why a review is out of date, which the writer says where there is more to say (which scores of a model changed), is read in its row."""
+    why = "its scores changed since: rmse was 0.214 and is 0.198"
+
+    def told(site):
+        headline = next(record for record in site["records"] if record["id"] == "acme/outlook:claim/headline")
+        next(review for review in headline["reviews"] if not review["current"])["why"] = why
+
+    reader = _Reader(browser, 390, "light")
+    try:
+        reader.open(_with(desk["outlook"], tmp_path / "why", told), "/p/acme--outlook/claim/headline")
+        row = reader.page.locator("#reviews tr[data-review-row='out of date']")
+        assert "Its scores changed since: rmse was 0.214 and is 0.198." in row.inner_text()
+        assert why.capitalize() not in reader.page.locator("#reviews tr[data-review-row=current]").inner_text()
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
 def test_a_pipeline_that_records_no_review_has_no_badge_of_reviews(desk, browser):
     """"Not reviewed" on every claim, table and dataframe of a project that never set out to be reviewed read as a reproach."""
     reader = _Reader(browser, 1280, "light")
