@@ -518,19 +518,21 @@ def _ast_verified_hrefs(blanked: str) -> set[str]:
     return found
 
 
-def _ast_html(as_text: str) -> str:
-    """The HTML a Markdown parser finds in a text (tags in a sentence, and blocks of HTML), end to end; no code, and no tag that a backslash makes text."""
-    found: list[str] = []
+def _ast_html(as_text: str) -> list[tuple[int, int, str]]:
+    """The HTML a Markdown parser finds in a text, each piece with the lines of its block (from, up to): a tag in a sentence, a block of HTML.
 
-    def walk(toks: list) -> None:
-        for tok in toks:
-            if tok.type in ("html_inline", "html_block"):
-                found.append(tok.content)
-            if tok.children:
-                walk(tok.children)
-
-    walk(MarkdownIt("commonmark").enable("table").parse(as_text))
-    return "\n".join(found)
+    No code, indented or fenced, and no tag that a backslash makes text.
+    """
+    found: list[tuple[int, int, str]] = []
+    for tok in MarkdownIt("commonmark").enable("table").parse(as_text):
+        if tok.map is None:
+            continue
+        if tok.type == "html_block":
+            found.append((tok.map[0], tok.map[1], tok.content))
+        for child in tok.children or ():
+            if child.type == "html_inline":
+                found.append((tok.map[0], tok.map[1], child.content))
+    return found
 
 
 def _html_anchors(markdown: str, blanked: str, as_text: str, owner_claim: Optional[str], require_kind: bool) -> list[ProseLink]:
@@ -547,8 +549,11 @@ def _html_anchors(markdown: str, blanked: str, as_text: str, owner_claim: Option
         assert attr is not None
         group = "double" if attr.group("double") is not None else "single" if attr.group("single") is not None else "bare"
         raw_href = html.unescape(attr.group(group)).strip()
-        if not _is_cb_or_local(raw_href, owner_claim) or as_text[m.start() : m.start("label")] not in in_html:
+        if not _is_cb_or_local(raw_href, owner_claim):
             continue
+        tag, at = as_text[m.start() : m.start("label")], as_text.count("\n", 0, m.start())
+        if not any(first <= at < after and tag in piece for first, after, piece in in_html):
+            continue  # in code, or text: no anchor that a reader could follow
         common: dict[str, Any] = dict(
             label=markdown[m.start("label") : m.end("label")], raw_href=raw_href, line=_line_number(markdown, m.start()),
             start=m.start(), end=m.end(), href_start=m.start("attrs") + attr.start(group), href_end=m.start("attrs") + attr.end(group),

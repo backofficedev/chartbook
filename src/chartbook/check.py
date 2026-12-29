@@ -3231,7 +3231,7 @@ def check_claims(
         said = "a number linked to a whole claim is checked against nothing: name the value it is, with #KEY after the claim's name."
         if keys:
             said += f" Its keys: {', '.join(keys[:10])}{', ...' if len(keys) > 10 else ''}."
-        return f"{said} Write [{label}]({address}#{meant or 'KEY'})"
+        return f"{said} Write [{label}]({address}#{meant or 'KEY'})."
 
     def _check_prose_claim_values(
         source_file: Path,

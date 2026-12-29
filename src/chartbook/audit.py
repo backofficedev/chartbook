@@ -1808,6 +1808,8 @@ def _audit(
                 # Under the claim or table it cites, as one in the paper is, where that is one of those audited
                 link = re.search(r"\]\(cb:([^)\s#?]+)", prob.message)
                 owner = _cited(link[1]) if link else ""
+                if prob.ref and prob.ref.partition("#")[0] in target_ids:  # the value it cites, however the link is written
+                    owner = prob.ref.partition("#")[0]
                 if prob.line is not None and owner in target_ids and Path(prob.file).suffix != ".toml":
                     inline_problems_by_claim.setdefault(owner, []).append(prob.format(base))
                     if prob.fault in _NOT_AS_STORED:
