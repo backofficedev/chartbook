@@ -235,6 +235,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- **A model that did not change is no longer said to be trained on other data.** The snapshot after a model's first one said `up to date again; trained on other data` on its page, and counted it among the assets that changed, when neither the model nor the data it was trained on had.
 - **`chartbook audit --impact` finds what reads a pipeline by the ID it had before its repository was renamed.** It said that nothing of the other pipelines depends on it. `other_id` in `--json` is that ID.
 - **The lines to type bring a commit that is on no branch any more.** A colleague's snapshot of a branch since squashed and deleted, or rebased, was built with `git clone` and `git checkout`, which ended in `pathspec did not match`. The commit is fetched by its hash.
 - **A commit that nobody pushed is said to be so by `chartbook lock --check` too,** with whom to ask. Where ChartBook has just fetched the repository and it is not there, the list has no lines that cannot work.
