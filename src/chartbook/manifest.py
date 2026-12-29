@@ -127,8 +127,25 @@ class V1FormatError(ValueError):
     def __init__(self, source: Union[str, Path], project_dir: Optional[Union[str, Path]] = None, raw: Optional[dict] = None):
         from chartbook.upgrade import upgrade_said
 
+        both = beside_a_project(raw) if raw is not None else ""
+        if both:
+            super().__init__(f"{source} {both}")  # nothing an upgrade can choose between
+            return
         hint = _PROJECT_CALLED_PIPELINE if raw is not None and project_called_pipeline(raw) else _V1_HINT
         super().__init__(f"{source}: {hint} {upgrade_said(project_dir or Path(source).parent)}")
+
+
+def beside_a_project(raw_manifest: dict) -> str:
+    """What to say of a manifest with a ``[project]`` and a table that ``[project]`` took the place of (``[pipeline]``, v1's ``[config]`` and ``[site]``); empty where it has not both."""
+    if "project" not in raw_manifest:
+        return ""
+    olds = [f"[{name}]" for name in ("pipeline", "config", "site") if detect_v1_format({name: raw_manifest[name]} if name in raw_manifest else {})]
+    if not olds:
+        return ""
+    return (
+        f"has a [project] table and {' and '.join(olds)} too. [project] is the one that is read: move into it what "
+        f"{olds[0] if len(olds) == 1 else 'the others'} {'says' if len(olds) == 1 else 'say'}, and delete {'it' if len(olds) == 1 else 'them'} there."
+    )
 
 
 def project_called_pipeline(raw_manifest: dict) -> bool:

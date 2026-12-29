@@ -509,6 +509,27 @@ class TestAProjectTableCalledPipeline:
         project = load_manifest(tmp_path)["project"]
         assert (project["id"], project["name"], project["description"]) == ("acme/study", "A study", "Words")
 
+    @pytest.mark.parametrize("within", ["\n[pipeline.scripts]\nbuild = 'true'\n", "\n[[pipeline.people]]\nname = 'Ann'\n\n[pipeline.people.at]\nx = 1\n"])
+    @pytest.mark.parametrize("before_the_data", [True, False])
+    def test_a_table_inside_it_is_renamed_with_it(self, tmp_path, monkeypatch, within, before_the_data):
+        """Found by a review: ``[pipeline.scripts]`` kept its heading, so the upgraded file was refused as of format v1, and a second upgrade was a traceback."""
+        monkeypatch.chdir(tmp_path)
+        guessed = self.GUESSED.replace("\n[dataframes.few]", within + "\n[dataframes.few]") if before_the_data else self.GUESSED + within
+        (tmp_path / "chartbook.toml").write_text(guessed, encoding="utf-8", newline="\n")
+        assert CliRunner().invoke(main, ["upgrade", "--write"], catch_exceptions=False).exit_code == 0
+        assert (tmp_path / "chartbook.toml").read_text(encoding="utf-8") == guessed.replace("[pipeline", "[project")
+        assert "Nothing to change" in CliRunner().invoke(main, ["upgrade"], catch_exceptions=False).output
+
+    def test_one_beside_a_project_is_said_to_be_and_no_upgrade_is_named(self, tmp_path, monkeypatch):
+        """Found by a review: with both tables the file was "the old v1 format", and the `chartbook upgrade` it said to type was a traceback."""
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "chartbook.toml").write_text(self.GUESSED + '\n[project]\nname = "Mine"\n', encoding="utf-8", newline="\n")
+        for typed in (["run", "--check"], ["upgrade"], ["upgrade", "--write"]):
+            ended = CliRunner().invoke(main, typed)
+            assert ended.exit_code == 1 and isinstance(ended.exception, SystemExit), ended.output
+            assert "has a [project] table and [pipeline] too." in " ".join(ended.output.split()) and "v1" not in ended.output, ended.output
+            assert "chartbook upgrade" not in ended.output
+
     def test_upgrade_of_a_v1_file_names_the_id_and_the_name_that_it_leaves_out(self, tmp_path, monkeypatch):
         """v1's ``[pipeline] id`` was a short code, and the ID comes from the folder now: said, and no longer only in the diff."""
         monkeypatch.chdir(tmp_path)
