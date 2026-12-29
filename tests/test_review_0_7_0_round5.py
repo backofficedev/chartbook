@@ -302,7 +302,8 @@ class TestA9Tables:
     def test_the_cli_says_what_a_table_is_made_of_in_plain_words(self, work, store):
         folder = _paper(work)
         listed = _cli("ls", "tables", "--project-dir", str(folder)).output
-        assert "acme/paper:table/summary" in listed and "tier" not in listed
+        # The folder's own, as it is typed in the folder
+        assert re.search(r"^table/summary +this folder$", listed, re.M) and "tier" not in listed, listed
         shown = _cli("tables", "show", "summary", "--project-dir", str(folder)).output
         assert re.search(r"^  Data +.*summary\.csv$", shown, re.M) and "Tier" not in shown
 

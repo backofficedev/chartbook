@@ -504,6 +504,15 @@ class TestWhatTheFourthReviewFound:
             lock.clone_instead({"_store": "acme/rates"}, "acme/forecast", None, False, lambda: [], "github.com")
 
 
+def _as_from_a_shallow_clone(taken) -> None:
+    """A snapshot's record with no first commit in it, as one made in a shallow clone has: in the snapshot's own folder, beside its files."""
+    import dataclasses
+    import json
+
+    document = dataclasses.replace(taken, first_commit="").to_document()
+    taken.path.write_text(json.dumps(document, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
 def _mallory(host: Path, value: float = 666.0):
     from tests.test_dependencies_by_id import _another
 
@@ -655,11 +664,10 @@ class TestWhatTheSixthReviewFound:
 
         _upstream(host, 4.0)
         taken = _mallory(host)
-        taken.path.unlink()
-        snapshot._write(dataclasses.replace(taken, first_commit=""), default_store())  # as from a shallow clone
+        _as_from_a_shallow_clone(taken)
         forecast = _forecast(host / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
-        assert "first_commit" not in _entry(forecast)["location"]
+        assert _entry(forecast)["location"]["commit"] == taken.commit and "first_commit" not in _entry(forecast)["location"]
         monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "another-machines-store"))
         report = lock.update(forecast)
         (event,) = [e for e in report.events if e.status == "unfetched"]
@@ -717,12 +725,12 @@ class TestWhatTheSeventhReviewFound:
         pl.DataFrame({"d": ["2024-01-01"], "r": [5.0]}).write_parquet(repository / "_data" / "treasury.parquet")
         _commit(repository, "On a side branch")
         taken = snapshot.make(repository).snapshot
-        taken.path.unlink()
-        snapshot._write(dataclasses.replace(taken, first_commit=""), default_store())  # as from a shallow clone
+        _as_from_a_shallow_clone(taken)
         _git(repository, "checkout", "--quiet", "main")
         _git(repository, "branch", "--quiet", "-D", "side")  # the commit is on no branch now
         forecast = _forecast(host / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
+        assert _entry(forecast)["via"] == "store" and _entry(forecast)["location"]["commit"] == taken.commit
         monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "another-machines-store"))
         report = lock.update(forecast)
         assert not [e for e in report.events if e.status == "unfetched"] and _entry(forecast)["via"] == "rev"

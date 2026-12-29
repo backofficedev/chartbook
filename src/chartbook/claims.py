@@ -1474,8 +1474,9 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
     content_hash = location.content_hash
     if spec_hash is None or content_hash is None:
         try:
-            computed_spec, computed_content = hashing.hash_claim(entry, base_dir, body_text=body)
-            spec_hash = spec_hash or computed_spec
+            # What a review covers is the tool's to say: a project with the client alone reads the values
+            computed_spec, computed_content = hashing.hash_claim(entry, base_dir, body_text=body, reviewed=hashing.reads_markdown())
+            spec_hash = spec_hash or computed_spec or None
             content_hash = content_hash or computed_content.content_hash
         except OSError:
             pass

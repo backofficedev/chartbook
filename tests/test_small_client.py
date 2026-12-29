@@ -165,6 +165,7 @@ class TestThePinnedFile:
             "claim": "claims.get('acme/rates:claim/slope#now').value",
             "write": "claims.write('mine', {'now': 0.25}).name",
             "read_back": "claims.get('mine#now').value",
+            "hashes": "[claims.load('mine').spec_hash, claims.load('mine').content_hash[:7]]",
             "model": "models.path('acme/rates:ar1').read_bytes().decode()",
             "env": "env.get('NOT_SET_ANYWHERE', default='x')",
         })
@@ -176,6 +177,8 @@ class TestThePinnedFile:
         assert told["files"] == ["gave", 2] and told["ref"] == ["gave", "read_parquet("]
         assert told["index"] == ["gave", 1]
         assert told["claim"] == ["gave", 0.5] and told["write"] == ["gave", "mine.toml"] and told["read_back"] == ["gave", 0.25]
+        # Of its own folder's claim: the hash of what was read, and not of what a review covers, which the tool works out
+        assert told["hashes"] == ["gave", [None, "sha256:"]]
         assert told["model"] == ["gave", "weights"] and told["env"] == ["gave", "x"]
 
     def test_sql_names_the_extra(self, report, small):

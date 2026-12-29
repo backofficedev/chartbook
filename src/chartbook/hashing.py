@@ -1196,12 +1196,36 @@ def table_bundle_files(
     return sorted(files.items(), key=lambda pair: pair[0])
 
 
-def _bundle_hashes(bundle: list[tuple[str, bytes]], *, claim: bool = False) -> tuple[str, ContentHash, list["FileEntry"]]:
-    """A bundle's ``spec_hash``, of its definition as a review covers it, and its ``content_hash``, of its files as they are."""
+def reads_markdown() -> bool:
+    """Whether the reader of Markdown is installed: the tool has it, and a project with the client alone has not.
+
+    What a review covers of a text that cites a checked number is found
+    by it (:func:`definition_reviewed`), and so is the tool's to say: a
+    project's own script reads a claim's or a table's values, with the
+    ``content_hash`` of what it read, and no ``spec_hash``.
+    """
+    global _READS_MARKDOWN
+    if _READS_MARKDOWN is None:
+        import importlib.util
+
+        _READS_MARKDOWN = importlib.util.find_spec("markdown_it") is not None
+    return _READS_MARKDOWN
+
+
+_READS_MARKDOWN: Optional[bool] = None
+
+
+def _bundle_hashes(
+    bundle: list[tuple[str, bytes]], *, claim: bool = False, reviewed: bool = True,
+) -> tuple[str, ContentHash, list["FileEntry"]]:
+    """A bundle's ``spec_hash``, of its definition as a review covers it, and its ``content_hash``, of its files as they are.
+
+    :param reviewed: False for the ``content_hash`` alone, with ``""`` as the ``spec_hash``.
+    """
     entries: list[FileEntry] = []
     spec_hash = ""
     for rel_name, raw_bytes in bundle:
-        if rel_name == "definition.json":
+        if rel_name == "definition.json" and reviewed:
             spec_hash = spec_hash_of_definition(raw_bytes, claim=claim)
         entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=format_hash(hashlib.sha256(raw_bytes).hexdigest())))
     return spec_hash, hash_listing(entries), entries
@@ -1213,9 +1237,14 @@ def hash_table(
     *,
     docs_text: Optional[str] = None,
     payload_bytes: Optional[bytes] = None,
+    reviewed: bool = True,
 ) -> tuple[str, ContentHash]:
-    """``(spec_hash, content_hash)`` of a structured table, as :func:`stage_table_bundle` would stage it."""
-    spec_hash, content, _ = _bundle_hashes(table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes))
+    """``(spec_hash, content_hash)`` of a structured table, as :func:`stage_table_bundle` would stage it.
+
+    :param reviewed: False where only the ``content_hash`` is asked for: the ``spec_hash`` is then ``""`` (:func:`reads_markdown`).
+    """
+    bundle = table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes)
+    spec_hash, content, _ = _bundle_hashes(bundle, reviewed=reviewed)
     return spec_hash, content
 
 
@@ -1254,8 +1283,11 @@ def hash_claim(
     body_text: Optional[str] = None,
     docs_text: Optional[str] = None,
     payload_bytes: Optional[bytes] = None,
+    reviewed: bool = True,
 ) -> tuple[str, ContentHash]:
     """Compute ``(spec_hash, content_hash)`` for a claim.
+
+    :param reviewed: False where only the ``content_hash`` is asked for: the ``spec_hash`` is then ``""`` (:func:`reads_markdown`).
 
     ``spec_hash`` is the SHA-256 of ``definition.json`` with the text of
     its checked numbers left out (:func:`spec_hash_of_definition`): the same
@@ -1271,7 +1303,7 @@ def hash_claim(
         docs_text=docs_text,
         payload_bytes=payload_bytes,
     )
-    spec_hash, content, _ = _bundle_hashes(bundle, claim=True)
+    spec_hash, content, _ = _bundle_hashes(bundle, claim=True, reviewed=reviewed)
     return spec_hash, content
 
 
