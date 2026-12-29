@@ -722,16 +722,19 @@ def _record_again(scope: str, raw_asset: str, owner: str, adopted: bool, fields:
             by_hand.append(str(key))  # a quote or a sign that no one spelling makes text in every shell of Windows
         else:
             typed_again += f" {'--set' if isinstance(value, str) else '--set-toml'} {word}"
-    again = (
-        f"its owner, {owner}, records it again (`{typed_again}` there): a review of a dependency is adopted from its own files"
-        if adopted else f"record it again, `{typed_again}`"
-    )
-    needs = "" if verdict is not None else (
-        " It gave no verdict, and a review now says what was found: add `--verdict` and the word for it "
-        "(approved, rejected, or a word of the reviewer's own)."
-    )
-    more = f" Its {' and '.join(by_hand)} cannot be typed in every shell: copy from the review above it in the file." if by_hand else ""
-    return f"{again}.{needs}{more}"
+    again = f"its owner, {owner}, records it again (`{typed_again}{_THERE}" if adopted else f"record it again, `{typed_again}`."
+    needs = "" if verdict is not None else _NEEDS_A_VERDICT
+    more = f" Its {' and '.join(by_hand)}{_BY_HAND}" if by_hand else ""
+    return f"{again}{needs}{more}"
+
+
+#: What follows the line that records a review again, in the sentence that has it (:func:`_record_again`, read back by :func:`recorded_before`)
+_THERE = "` there): a review of a dependency is adopted from its own files."
+_NEEDS_A_VERDICT = (
+    " It gave no verdict, and a review now says what was found: add `--verdict` and the word for it "
+    "(approved, rejected, or a word of the reviewer's own)."
+)
+_BY_HAND = " cannot be typed in every shell: copy from the review above it in the file."
 
 
 @dataclass(frozen=True)
@@ -755,28 +758,42 @@ class RecordedBefore:
 
 
 _RECORDED_BEFORE = re.compile(r"it was recorded before ChartBook (\d+\.\d+\.\d+)\b")
-_BY_ITS_OWNER = re.compile(r"[:,] its owner, (?P<owner>.+?), records it again \(`(?P<typed>.+)` there\): a review of a dependency is adopted from its own files\.(?P<more>.*)$", re.S)
+_BY_ITS_OWNER = re.compile(r"[:,] its owner, (?P<owner>.+?), records it again \(`")
 
 
 def recorded_before(review: Mapping[str, Any]) -> Optional[RecordedBefore]:
-    """The parts of a ``why`` that ends in :func:`_record_again` (and the one of a review from before 0.7.0); None of any other review."""
+    """The parts of a ``why`` that ends in :func:`_record_again` (and the one of a review from before 0.7.0); None of any other review.
+
+    The line holds what the reviewer wrote (a note, a verdict of their
+    own), which may be any text: a backtick, a full stop, a sentence of
+    this module. So it is found from both ends of the sentence, by what
+    this module wrote before it and after it, and never by what is in it.
+    """
     why = review.get("why")
     began = _RECORDED_BEFORE.match(why) if isinstance(why, str) else None
     if began is None:
         return None
     which = "hashed" if why.startswith(HASHED_OTHERWISE) else "scores" if why.startswith(NO_SCORES_RECORDED) else ""
-    theirs = _BY_ITS_OWNER.search(why)
-    if theirs is not None:
-        return RecordedBefore(began[1], theirs["typed"], theirs["owner"], theirs["more"].strip(), which)
-    said, lead, rest = why.partition(" record it again, `")
-    # The line ends at the backtick and full stop that nothing, or a sentence of this module, follows: a word in it may hold both
-    at = rest.find("`.")
-    while lead and at >= 0:
-        after = rest[at + 2:]
-        if not after or after.startswith((" It gave no verdict", " Its ")):
-            return RecordedBefore(began[1], rest[:at], None, after.strip(), which)
-        at = rest.find("`.", at + 1)
-    return None
+    rest, more = why, ""
+    if rest.endswith(_BY_HAND):
+        # ` Its tags and notes cannot be typed ...`, after the end of the line or of the sentence that asks for a verdict
+        at = rest.rfind(" Its ")
+        while at >= 0 and not rest[:at].endswith(("`.", _THERE, _NEEDS_A_VERDICT)):
+            at = rest.rfind(" Its ", 0, at)
+        if at < 0:
+            return None
+        rest, more = rest[:at], rest[at:].strip()
+    if rest.endswith(_NEEDS_A_VERDICT):
+        rest, more = rest[: -len(_NEEDS_A_VERDICT)], f"{_NEEDS_A_VERDICT.strip()} {more}".strip()
+    if rest.endswith(_THERE):
+        theirs = _BY_ITS_OWNER.search(rest)
+        if theirs is None:
+            return None
+        return RecordedBefore(began[1], rest[theirs.end(): -len(_THERE)], theirs["owner"], more, which)
+    said, lead, typed = rest.partition(" record it again, `")
+    if not lead or not typed.endswith("`."):
+        return None
+    return RecordedBefore(began[1], typed[:-2], None, more, which)
 
 
 def _toml_literal(value: Any) -> str:

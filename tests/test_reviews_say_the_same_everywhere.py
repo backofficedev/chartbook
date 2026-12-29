@@ -565,6 +565,7 @@ def test_the_guide_shows_lines_the_audit_prints(paper):
         lambda: (paper / "reviews" / "headline.toml").unlink(),
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=maya"),
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=ana"),
+        lambda: _replace(paper / "paper/main.tex", "14.0", "99.9"),  # a wrong number in the paper: FAILED, and the claim's line says how many
     ]
     for step in steps:
         step()
@@ -766,17 +767,22 @@ def test_lineage_of_one_asset_says_the_line_that_draws_it(paper):
     assert ran.exit_code == 2 and "\n  chartbook audit claim/headline --project-dir " in ran.output, ran.output
 
 
-def test_a_wrong_number_in_a_note_is_under_the_claim_it_cites(paper):
+def test_a_wrong_number_in_a_note_is_of_the_claim_it_cites(paper):
     """It was among "problems of no one claim or table", though the note cites one claim; the paper's sat under theirs."""
     with open(paper / "notes" / "method.md", "a", encoding="utf-8", newline="\n") as file:
         file.write("\nThe spread is [99 bps](cb:claim/headline#spread).\n")
     ran = _run(paper, "audit")
     assert ran.exit_code == 1 and "of no one claim or table" not in ran.output, ran.output
     lines = ran.output.splitlines()
-    at = next(i for i, line in enumerate(lines) if line.startswith("  ✗ claim/headline"))
-    assert lines[at + 1].startswith("      ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): Value mismatch"), ran.output
-    # It is that claim's: the table's audit passes, and the claim's own does not
-    assert _run(paper, "audit", "table/fit").exit_code == 0 and _run(paper, "audit", "claim/headline").exit_code == 1
+    # The claim's line says how many, and each is in the one list of wrong numbers below the lines, as one in the paper is
+    (claim,) = [line for line in lines if line.startswith("  ✗ claim/headline")]
+    assert "   1 value written is not the stored one; " in claim
+    at = lines.index("1 value written in the text is not the stored one:")
+    assert lines[at + 1].startswith("  ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): Value mismatch") and ran.output.count("Value mismatch") == 1
+    # It is that claim's: the table's audit passes, and the claim's own does not, and says it under the claim
+    assert _run(paper, "audit", "table/fit").exit_code == 0
+    own = _run(paper, "audit", "claim/headline")
+    assert own.exit_code == 1 and "\n      ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): Value mismatch" in own.output
 
 
 # What a policy finds ------------------------------------------------------------------------------------

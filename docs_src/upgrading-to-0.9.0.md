@@ -146,13 +146,17 @@ Without uv: `pipx install cruft`.
 
 A `--scope definition` review now stands when the data is refreshed: the text of a number that the check holds to the data, `4.26%` in `[4.26%](#ten_year)`, is no longer part of a definition's hash ({doc}`guide/audit-a-result`). So the hash is new for every claim whose body cites a number, and for a table, a chart or another asset whose write-up cites one. A review of such an asset recorded before 0.9.0 names the old hash and is out of date, once. That holds for a review of its numbers too, which records the definition it saw. An asset that cites no checked number keeps its hash and its reviews.
 
-`chartbook audit`, `chartbook review ls` and `chartbook run --check` name each such review and print the line that records it again:
+`chartbook audit`, `chartbook review ls` and `chartbook run --check` say so once, for all of them, and list the lines that record them again. Paste them together:
 
 ```text
-! the review by maya (approved) is out of date: it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. Nothing it reviewed has changed: record it again, `chartbook review add claim/error_growth --scope definition --verdict approved --set reviewer=maya --set reviewer_type=human`.
+10 reviews were recorded before 0.9.0, which leaves the checked numbers out of a definition's hash.
+Nothing they reviewed has changed. To record them again:
+  chartbook review add claim/curve_slope --scope definition --verdict approved --set reviewer=maya --set reviewer_type=human
+  chartbook review add claim/error_growth --scope definition --verdict approved --set reviewer=maya --set reviewer_type=human
+  …
 ```
 
-`chartbook review ls` shows the same lines. Each carries the verdict the review gave and every other field of it. A review that gave no verdict has a line without one, and the message says to add `--verdict`: what was found is its reviewer's to say. In `--json`, such a review has `"hashed_before": "0.9.0"`.
+The line of each asset says only that its review is out of date. Each line to type carries the verdict the review gave and every other field of it. A review that gave no verdict has a line without one, and a sentence under it says to add `--verdict`: what was found is its reviewer's to say. A `[[policy.reviews]]` rule that fails only for these reviews is counted below them, with the rule once: `10 findings of the policy, which those reviews meet once they are recorded again`. In `--json`, such a review has `"hashed_before": "0.9.0"`, and its `why` is the reason and the line in one sentence.
 
 The line is printed while the words and numbers are the ones that were reviewed. After the next refresh of the data, an old review is out of date like any other, and its reviewer looks again. So record them before you refresh.
 
@@ -162,10 +166,12 @@ The line is printed while the words and numbers are the ones that were reviewed.
 
 - **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
 - **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
-- **A review of a model is of its scores too, and those you have are out of date.** A review recorded with 0.8.0 names the model's file and says nothing of its scores (`metrics_path`), so nothing says which scores it approved. Of a model that has scores it no longer counts: a `[[policy.reviews]]` rule that asks for it fails, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` say why and print the line that records it again, with its verdict and its other fields:
+- **A review of a model is of its scores too, and those you have are out of date.** A review recorded with 0.8.0 names the model's file and says nothing of its scores (`metrics_path`), so nothing says which scores it approved. Of a model that has scores it no longer counts: a `[[policy.reviews]]` rule that asks for it fails, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` say why and print the line that records it again, with its verdict and its other fields, in the same list as the reviews of definitions above:
 
   ```text
-  ! the review by maya (approved) is out of date: it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none. The model's file has not changed; if its scores are the ones reviewed, record it again, `chartbook review add model/forecaster --verdict approved --set reviewer=maya`.
+  1 review was recorded before 0.9.0, which keeps a model's scores with a review of it, and it has none.
+  The model's file has not changed. If its scores are the ones reviewed, to record it again:
+    chartbook review add model/forecaster --verdict approved --set reviewer=maya
   ```
 
   Look at the scores first: the review you record is of the ones there now. The line is printed while the model's file is the one that was reviewed; a model with no scores keeps its reviews. From then on, a model scored again has a review out of date, and the audit says which score changed: `rmse was 0.214 and is 0.198`.

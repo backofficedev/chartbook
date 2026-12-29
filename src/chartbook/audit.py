@@ -1770,6 +1770,8 @@ def _audit(
                 cid = str(AssetRef(kind=section[:-1], name=cname).in_pipeline(root_id))
                 if prob.line is not None:  # a number in its text, where every command says it: chartbook.toml:12: ...
                     said = prob.format(base)
+                    if prob.fault in _NOT_AS_STORED:
+                        not_as_stored.append(said)
                 else:
                     said = f"{prob.field}: {prob.told()}" if section == "tables" and prob.field else prob.told()
                 inline_problems_by_claim.setdefault(cid, []).append(said)
@@ -1786,6 +1788,8 @@ def _audit(
                 owner = _cited(link[1]) if link else ""
                 if prob.line is not None and owner in target_ids and Path(prob.file).suffix != ".toml":
                     inline_problems_by_claim.setdefault(owner, []).append(prob.format(base))
+                    if prob.fault in _NOT_AS_STORED:
+                        not_as_stored.append(prob.format(base))
                 else:
                     prose_problems.append(prob.format(base))
                     if prob.fault in _NOT_AS_STORED:
@@ -1907,6 +1911,8 @@ def _audit(
             if not tr.ok:
                 c_tex_errs.append(_tex_said(tr))
                 numbers.append(check_mod.tex_problem(tr))
+                if numbers[-1].fault in _NOT_AS_STORED:
+                    not_as_stored.append(c_tex_errs[-1])
             # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
             tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
 
@@ -2604,8 +2610,12 @@ def _recorded_before(own) -> list:
     # A model scored again since its last review: the asset's line says which scores, and no older review has more to say
     stale_value = [] if _scored_again(own.stale_value) else own.stale_value
     # A review recorded before 0.7.0 is out of date for that alone
-    old = [r for r in [*stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why") and not _of_other_scores(r)]
-    # And one recorded before 0.9.0, of its numbers and of its definition: each has its own line to type
+    old = [
+        r for r in [*stale_value, *own.stale_definition][:1]
+        if not own.current_value and r.get("why") and not _of_other_scores(r) and not _from_before_0_9(r)
+    ]
+    # And one recorded before 0.9.0, of its numbers and of its definition: each has its own line to type, until that
+    # one is recorded again (its definition's was listed for good where nobody had reviewed its numbers)
     old += [
         r for stale, current in ((stale_value, own.current_value), (own.stale_definition, own.current_definition))
         for r in [r for r in stale if _from_before_0_9(r)][-1:] if not current and r not in old
@@ -2665,6 +2675,8 @@ def _to_record_again(reviews: Sequence, there: str = "") -> list:
     """
     lines: list = []
     found = [r if isinstance(r, tuple) else (r, reviews_mod.recorded_before(r)) for r in reviews]
+    # In one order wherever they are listed: by the line, which starts with the asset
+    found = sorted(found, key=lambda one: (one[1] is None, getattr(one[1], "typed", "")))
     for version in dict.fromkeys(old.version for _, old in found if old is not None and old.version in _BEFORE):
         mine = [old for _, old in found if old is not None and old.version == version and old.owner is None]
         if mine:
@@ -2830,7 +2842,7 @@ def _mark_of(of) -> str:
     return "!" if _lapsed(of) or _not_approved(of) else "✓" if of.current_value or of.current_definition else "·"
 
 
-def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: bool = False, reviewed: bool = True) -> list[str]:
+def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: bool = False, reviewed: bool = True, below: Collection[str] = ()) -> list[str]:
     """What the report says of one claim or table below its line: what is wrong with it alone, and what is upstream that a reader should know.
 
     What it shares with other lines is said once, in a section below them
@@ -2841,8 +2853,9 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
     :param rows: The assets that have a line of their own in the report, which says how their reviews stand.
     :param settled: Whether all that the policy asks of it is a review that is listed with the line that records it again.
     :param reviewed: Whether the report has a review of anything: where it has none, what is upstream and not reviewed is said once, below every line.
+    :param below: The values written in the text that are not the stored ones, which the report lists together below every line.
     """
-    lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors)]
+    lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors) if said not in below]
     if c.fails_policy and not settled:
         lines.append("✗ the policy asks more of it: see below")
     lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
@@ -2869,10 +2882,8 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
             more = f" and {len(which) - 3} more" if len(which) > 3 else ""
             lines.append(f"{mark} upstream, {what}: {', '.join(which[:3])}{more}")
     # Two claims it rests on that come from one source are one piece of evidence, not two
-    if len(c.shared_sources) > 1 and not c.rests_on:
-        # Among every claim and table, how many: the audit of this one alone names each
-        lines.append(f"- not independent: {len(c.shared_sources)} sources are each under several of the claims it rests on (its own audit names them)")
-    else:
+    if len(c.shared_sources) <= 1 or c.rests_on:
+        # Several of them, among every claim and table, are named in one line below all (:func:`format_audit_report`): the audit of this one says each
         lines += [
             f"- not independent: {_listed([_here(by, root) for by in sh.shared_by])} {'both' if len(sh.shared_by) == 2 else 'all'} "
             f"rest on {_here(sh.source_id, root)}"
@@ -2881,11 +2892,15 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
     return lines
 
 
-def _checks_said(c, not_pinned: Collection[str] = ()) -> list[str]:
+def _checks_said(c, not_pinned: Collection[str] = (), below: Collection[str] = ()) -> list[str]:
     """What the checks of one claim or table found, in the few words of its line; nothing where what failed is said under it."""
     if c.ok:
         return ["numbers match" if c.to_dict()["kind"] in ("claim", "table") else "checks pass"]
     said = ["the pins do not hold"] if c.lock_errors else []
+    wrong = len({one for one in (*c.inline_errors, *c.tex_errors) if one in below})
+    if wrong:
+        # Which, and what to write, is with every other below
+        said.append(f"{_say.count(wrong, 'value')} written {'is not the stored one' if wrong == 1 else 'are not the stored ones'}")
     # What a dependency with no pin leaves unread follows from that, and is not said again
     if any(aid.rpartition(":")[0] not in not_pinned for aid in c.unresolved_ids):
         said.append("rests on what could not be read")
@@ -2941,6 +2956,9 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     reviewed = any(
         of.current_value or of.current_definition or of.stale_value or of.stale_definition or of.stale_pipeline or of.unbuilt for of in summaries.values()
     )
+    # The values written in the text that are not the stored ones are one thing to do, listed together: those that cite
+    # a claim or a table above, and those that cite what is upstream
+    moved = set(report.not_as_stored)
 
     if report.claims:
         kinds: dict[str, int] = {}
@@ -2969,12 +2987,19 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         widest = max(len(name) for name, _ in shown)
         for name, c in shown:
             # What the checks found is said in words beside who reviewed it, and the mark is for both (:func:`_mark`)
-            said = "; ".join([*_checks_said(c, report.not_pinned), *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
+            said = "; ".join([*_checks_said(c, report.not_pinned, moved), *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
             lines.append((f"  {_mark(c)} {name.ljust(widest) if said else name}{'   ' + said if said else ''}", widest + 7))
-            under = _of_one_audited(c, root, rows=rows, settled=c.claim_id not in open_to, reviewed=reviewed or drawn)
+            under = _of_one_audited(c, root, rows=rows, settled=c.claim_id not in open_to, reviewed=reviewed or drawn, below=moved)
             lines += [(f"      {said}", 8) for said in under]
         for c in report.claims:
             lines += [(line, None) for line in _chain_said(c, root)]
+        several = [name for name, c in shown if len(c.shared_sources) > 1 and not c.rests_on]
+        if several:
+            one = len(several) == 1
+            lines.append((
+                f"{len(several):,} of these rest{'s' if one else ''} on evidence that is not independent in several ways, "
+                f"which {'its own audit' if one else 'the audit of each'} says: {', '.join(several)}", 2,
+            ))
         if not reviewed and not drawn:
             # With no review of anything, what is upstream is not reviewed either: once, and not under each line
             bare = list(dict.fromkeys(
@@ -2998,7 +3023,9 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         lines += [(line, 4) for line in _output_locks_said(report.output_locks)]
 
     # What to do, the most urgent first. A value in the text that is not the stored one: each line says what to write
-    wrong = [said for said in report.problems if said in report.not_as_stored]
+    wrong = list(dict.fromkeys(
+        said for said in (*(one for c in report.claims for one in (*c.inline_errors, *c.tex_errors)), *report.problems) if said in moved
+    ))
     if wrong:
         lines.append((f"{_say.count(len(wrong), 'value')} written in the text {'is not the stored one' if len(wrong) == 1 else 'are not the stored ones'}:", 0))
         lines += [(f"  ✗ {said}", 4) for said in wrong]

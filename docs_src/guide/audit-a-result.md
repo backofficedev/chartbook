@@ -47,7 +47,7 @@ Each line starts with a mark:
 | `✓` | Its checks pass, and its reviews hold. |
 | `!` | Its checks pass, and a review of it is out of date, or is not an approval. |
 | `·` | Its checks pass, and nobody has reviewed it. |
-| `✗` | A check failed. A line below says each thing that is wrong: a number in its text, a citation in the paper, a license, or something it is made from. |
+| `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. |
 
 If a data refresh changes the numbers, a review of them (`--scope value`) is out of date, while a review of the definition holds. Say the numbers of `claim/forecast_band` were reviewed too, and then changed. Its line says so, and the first line counts the reviews that no longer hold:
 
@@ -82,9 +82,22 @@ claim/forecast_band rests on:
   └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 39f205f       · not reviewed
 ```
 
-A wrong number in a note or a page that cites a claim is listed under that claim, as one in the paper is.
+Below the lines the audit says what there is to do, each thing once, the most urgent first. Every value written in the paper, a note or a page that is not the stored one is in one list, by its file and line, with what to write. The line of a claim or table says how many are its own; the rest cite another pipeline's.
 
-With a policy, a claim or table that a rule finds wanting is marked `✗`, and the findings are listed below. A finding about another pipeline's asset ends with the line that reviews it here.
+```console
+$ chartbook audit
+Audit of backofficedev/us_rates_outlook: FAILED (10 claims, 3 tables, 54 \cbcheck citations)
+  …
+  ✗ claim/curve_slope               1 value written is not the stored one; definition reviewed by jeremy (approved)
+  …
+2 values written in the text are not the stored ones:
+  ✗ paper/main.tex:95: \cbcheck{61 bps}{claim/curve_slope#slope}: Value mismatch: prose wrote '61 bps', expected 79 bps.
+  ✗ notes/yield_outlook.md:8: [5.46 bps](cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse): Value mismatch: prose wrote '5.46 bps', expected 5.47 bps.
+```
+
+After the wrong numbers come the reviews, where there are two kinds to tell apart: those that are out of date because what they reviewed changed, which someone has to look at again, and those that only have to be recorded again after an upgrade, with the lines that do it, one under the other, to paste ({doc}`../upgrading-to-0.9.0`). A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins, and not under each claim.
+
+With a policy, a claim or table that a rule finds wanting is marked `✗`, and the findings are listed last. A finding about another pipeline's asset ends with the line that reviews it here. Findings that the reviews listed above meet once they are recorded again are counted, with the rule once. `chartbook run --check` says the same in its own form, a line for each problem, and one line for a rule that fails several assets alike.
 
 To see only how the reviews stand, of every asset the pipeline declares, charts and notes too:
 
