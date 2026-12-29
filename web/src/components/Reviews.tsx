@@ -3,7 +3,7 @@ import { dotted } from "../text";
 import { byId, fmtDate, fmtDateTime, shortHash, site, type Rec, type ReviewRecord } from "../data";
 import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
-import { latestVerdict, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, verdictTone, verdictWords } from "../snapshotWords";
+import { latestVerdict, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
 import { counted } from "../text";
 import { Badge, Card, RecLink, SectionTitle, type Tone } from "./ui";
 
@@ -82,6 +82,35 @@ export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boole
     <button type="button" data-print="" data-review={s.state} title={`${title}. To the reviews`} onClick={go} className="rounded-md">
       {badge}
     </button>
+  );
+}
+
+/**
+ * One quiet line under a page's title: of the claims and tables the page gathers, how many are reviewed, how many
+ * have a review out of date, how many are not approved and how many nobody reviewed, by the writer's word of each
+ * (a record's `review`). Each count goes to the list (*to*, with the state). Nothing where none of them says how its
+ * reviews stand: their pipelines record no review, or the site shows none.
+ *
+ * @param states One for each thing counted: its `review.state`, or undefined where its record has no `review`.
+ * @param lead What is counted, before the counts: written by the number that have a state.
+ */
+export function StandingLine({ states, lead, to }: { states: (string | undefined)[]; lead: (counted: number) => string; to: (state: string) => void }) {
+  const counts = standingCounts(states);
+  if (!counts.length) return null;
+  const unsaid = states.filter((s) => s === undefined).length;
+  return (
+    <p data-standing-line="" className="basis-full text-[13px] leading-relaxed text-ink-3">
+      {lead(states.length - unsaid)}{" "}
+      {counts.map((c, i) => (
+        <span key={c.state}>
+          {i > 0 && <span aria-hidden>{" · "}</span>}
+          <button type="button" data-print="" data-standing={c.state} onClick={() => to(c.state)} className="rounded-sm text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+            {c.count} {c.said}
+          </button>
+        </span>
+      ))}
+      {unsaid > 0 && <span>{" · "}{unsaid} of a pipeline whose reviews are not here</span>}
+    </p>
   );
 }
 

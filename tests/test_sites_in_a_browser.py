@@ -834,3 +834,55 @@ def test_a_document_under_files_is_opened_from_its_page(desk, browser, which):
         context.close()
         served.shutdown()
         served.server_close()
+
+
+def _standing_line(page):
+    """What the line under a page's title counts, by the state each count is of."""
+    return {part.get_attribute("data-standing"): part.inner_text().strip() for part in page.locator("main header [data-standing-line] [data-standing]").all()}
+
+
+@pytest.mark.parametrize("which", ["outlook", "catalog"])
+def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, browser, which):
+    """Where a reader lands first, the document with the numbers and its pipeline, nothing said whether anyone had checked them."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    page.set_viewport_size({"width": 1280, "height": 500})
+    in_view = "(row) => { const at = row.getBoundingClientRect(); return at.top >= 0 && at.bottom <= innerHeight; }"
+    try:
+        # The note cites seven numbers: two of the band, one each of three claims and two tables
+        reader.open(desk[which], "/p/acme--outlook/note/outlook")
+        assert "Of the 7 numbers it cites from claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
+        assert _standing_line(page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        rows = page.locator("#numbers-cited a")
+        assert rows.count() == 6 and sorted(row.get_attribute("data-review") for row in rows.locator("[data-review]").all()) == ["none", "none", "not_approved", "out_of_date", "reviewed", "reviewed"]
+        assert "2 numbers" in rows.filter(has_text="The band around the forecast").inner_text()
+        # Each count is a link to the list, at the first it counts
+        page.locator("main header [data-standing=not_approved]").click()
+        page.wait_for_function(in_view, arg=page.locator("#numbers-cited [data-review=not_approved]").element_handle(), timeout=5_000)
+        assert not reader.look()
+        rows.filter(has_text="How much the curve steepens").click()
+        page.wait_for_function("location.hash.endsWith('/claim/slope')", timeout=5_000)
+        # The pipeline: its four claims and two tables, and a badge on each of their rows
+        reader.open(desk[which], "/p/acme--outlook")
+        assert "Of its 6 claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
+        assert _standing_line(page) == {"reviewed": "2 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert page.locator("main [data-kind-list=Claim] [data-review]").count() == 4 and page.locator("main [data-kind-list=Table] [data-review]").count() == 2
+        page.locator("main header [data-standing=out_of_date]").click()
+        page.wait_for_function(in_view, arg=page.locator("main [data-kind-list] [data-review=out_of_date]").element_handle(), timeout=5_000)
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_a_pipeline_that_records_no_review_has_no_line_of_reviews(desk, browser):
+    reader = _Reader(browser, 390, "dark")
+    try:
+        for which in ("quick", "catalog"):
+            reader.open(desk[which], "/p/acme--quick")
+            assert not reader.page.locator("main [data-standing-line], main [data-review]").count() and not reader.look()
+        # At a phone's width the outlook's line wraps, and widens nothing
+        for address in ("/p/acme--outlook", "/p/acme--outlook/note/outlook"):
+            reader.open(desk["catalog"], address)
+            assert reader.page.locator("main header [data-standing-line]").count() == 1 and not reader.look()
+    finally:
+        reader.context.close()
