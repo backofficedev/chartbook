@@ -121,6 +121,8 @@ class Report:
     numbers: list = _listed(default_factory=list)
     files: list = _listed(default_factory=list)
     cited: int = 0
+    #: The files whose numbers could not be read
+    unread: list = _listed(default_factory=list)
     #: The ID of the project, where it is one: its own claims are named without it
     own: str = ""
 
@@ -241,7 +243,7 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
     with reads_only(), declared_in(base_dir), warnings.catch_warnings():
         warnings.simplefilter("ignore")
         check.check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, reading=reading)
-        pages = {base_dir / "chartbook.toml", *(file for file, *_ in reading.pages)}  # a manifest may have no text
+        pages = {base_dir / "chartbook.toml", *(file for file, *_ in reading.pages), *reading.unread}  # a manifest may have no text
         # A LaTeX file that is named is read as `claims check-tex` reads one, whether or not the manifest names it
         papers = [one for one in asked if one not in pages]
         for one in papers:
@@ -277,12 +279,15 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         (Path(folder) / entry["path"]).resolve() for name, folder in folders.items()
         for entry in (get_pipeline_manifest(manifest, name).get("tables") or {}).values() if entry.get("path")
     }
+    unread = list(reading.unread)
     for file in dict.fromkeys([*reading.tex_files, *read_in]):
         text, is_no_latex = claims.read_tex(file)
-        if file not in built and not is_no_latex and not text.startswith("% Written by `chartbook export tex`"):
+        if is_no_latex:
+            unread.append(file)
+        elif file not in built and not text.startswith("% Written by `chartbook export tex`"):
             texts.append((file, "tex", "path", text, claims.tex_prose(text), paper))
 
-    report = Report(own=next(iter(folders)) if len(folders) == 1 else "")
+    report = Report(unread=[one for one in dict.fromkeys(unread) if not wanted or one in wanted], own=next(iter(folders)) if len(folders) == 1 else "")
     counted: dict = {}
     for file, table, field, text, prose, pool in texts:
         if wanted and file not in wanted:

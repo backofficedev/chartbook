@@ -1311,13 +1311,18 @@ def build_react_cb_embeds(
     return table
 
 
-def extract_notebook_markdown(notebook_path: Path) -> list[tuple[int, str]]:
-    """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``."""
+def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None) -> list[tuple[int, str]]:
+    """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``.
+
+    :param unread: A list to append the notebook to where it cannot be read.
+    """
     from chartbook.utils import current_notebook
 
     try:
         data = current_notebook(jsonfile.loads(notebook_path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
+        if unread is not None:
+            unread.append(notebook_path)
         return []
     cells = data.get("cells") if isinstance(data, dict) else None
     if not isinstance(cells, list):

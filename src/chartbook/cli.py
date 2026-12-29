@@ -10409,10 +10409,12 @@ def claims_unlinked(paths, every, project_dir):
         report = unlinked.find(load_manifest(base_dir=base), base, only=[Path(one) for one in paths], every=every)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
+    here = Path.cwd()
+    for one in report.unread:
+        warnings.warn(f"{display_path(one, here).as_posix()} cannot be read, so its numbers are not listed.", UserWarning, stacklevel=2)
     if _answer:
         _answer.unlinked(report)
         return
-    here = Path.cwd()
     for one in report.numbers:
         said = " ".join(one.typed.split())  # its unit may be on the next line
         if one.beside is not None:
@@ -10427,7 +10429,7 @@ def claims_unlinked(paths, every, project_dir):
     beside = [one for one in report.numbers if one.beside is not None]
     read = f"({_counted(len(report.files), 'file')} read, {_counted(report.cited, 'cited number')})"
     if not report.numbers:
-        click.echo(f"None: no number {'is typed without a link' if every else 'typed without a link sits beside a cited value'} {read}.")
+        click.echo(f"No number {'is typed without a link' if every else 'typed without a link sits beside a cited value'} {read}.")
         return
     click.echo("")
     differ = sum(1 for one in beside if not one.matches)

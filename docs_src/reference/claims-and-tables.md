@@ -95,7 +95,7 @@ notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope
 
 ### Numbers with no link
 
-`chartbook claims unlinked [PATHS...]` lists the numbers typed without a link that sit beside a cited value, by file and line, each with the citation, the value stored now, and whether the number matches it. It reads what `chartbook run --check` reads, or only the files you name, and a LaTeX file that is named is read whether or not `tex_files` has it. It exits 0 whatever it finds. {doc}`../guide/numbers-in-a-paper` says when to use it.
+`chartbook claims unlinked [PATHS...]` lists the numbers typed without a link that sit beside a cited value, by file and line, each with the citation, the value stored now, and whether the number matches it. It reads what `chartbook run --check` reads, or only the files you name, and a LaTeX file that is named is read whether or not `tex_files` has it. It exits 0 whatever it finds, and warns of a page it could not read. {doc}`../guide/numbers-in-a-paper` says when to use it.
 
 - **Beside a cited value** is a number that a citation in the same file writes too, to the same decimals and in the same unit; or one in the unit of a citation, within 5% of the value stored for it. With no unit it must have as many decimals as the citation. In a table only the first counts, since the rows of a column are often close to each other. For LaTeX, the citations are those of the whole paper.
 - **`--all`** lists every number typed with a unit, with decimals or with grouped thousands (`1,250`).

@@ -381,6 +381,8 @@ class Reading:
     pages: list = _listed(default_factory=list)
     #: Each link to one value that could be loaded: the file, table and field, the link (:class:`chartbook.crosslinks.ProseLink`), the reference in full, the stored value and its unit
     cited: list = _listed(default_factory=list)
+    #: Each page that could not be read: a notebook cut short, a note that is not UTF-8
+    unread: list = _listed(default_factory=list)
     #: The LaTeX files read, those read in among them, in reading order
     tex_files: list = _listed(default_factory=list)
     #: The pipeline and each ``\\cbcheck`` of its files (:class:`chartbook.claims.TexCheckResult`)
@@ -3215,6 +3217,9 @@ def check_claims(
             return cdata
         return None
 
+    #: The pages that could not be read, whose numbers are held to nothing
+    unread: list = reading.unread if reading is not None else []
+
     def _check_prose_claim_values(
         source_file: Path,
         table: str,
@@ -3419,7 +3424,7 @@ def check_claims(
                 try:
                     _check_prose_claim_values(rp, "project", "readme", rp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir)
                 except (OSError, UnicodeDecodeError):
-                    pass
+                    unread.append(rp)
 
         # site_dir pages
         site_dir_rel = (pm.get("project") or {}).get("site_dir")
@@ -3433,7 +3438,7 @@ def check_claims(
                             md_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir,
                         )
                     except (OSError, UnicodeDecodeError):
-                        pass
+                        unread.append(md_file)
 
         # Asset docs, notes, notebooks, and claim bodies (all 8 sections)
         source_map = pm.get("_source_map") or {}
@@ -3456,7 +3461,7 @@ def check_claims(
                                     bp, f"claims.{name}", "body_path", bp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
                                 )
                             except (OSError, UnicodeDecodeError):
-                                pass
+                                unread.append(bp)
                 if isinstance(entry.get("docs"), str) and entry["docs"]:
                     _check_prose_claim_values(
                         src_toml, f"{section}.{name}", "docs", entry["docs"], pipeline_id, pipeline_dir, owner_claim=owner
@@ -3469,12 +3474,12 @@ def check_claims(
                                 dp, f"{section}.{name}", "docs_path", dp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
                             )
                         except (OSError, UnicodeDecodeError):
-                            pass
+                            unread.append(dp)
                 if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     np_file = (pipeline_dir / entry["path"]).resolve()
                     if np_file.is_file():
                         if np_file.suffix.lower() == ".ipynb":
-                            for cell_idx, cell_text in crosslinks.extract_notebook_markdown(np_file):
+                            for cell_idx, cell_text in crosslinks.extract_notebook_markdown(np_file, unread):
                                 _check_prose_claim_values(
                                     np_file, f"notes.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
                                 )
@@ -3484,11 +3489,11 @@ def check_claims(
                                     np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir
                                 )
                             except (OSError, UnicodeDecodeError):
-                                pass
+                                unread.append(np_file)
                 elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     nb_file = (pipeline_dir / entry["path"]).resolve()
                     if nb_file.is_file():
-                        for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file):
+                        for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file, unread):
                             _check_prose_claim_values(
                                 nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
                             )

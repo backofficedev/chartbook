@@ -278,9 +278,9 @@ def test_it_ends_with_0_and_says_none_plainly(project):
     (project / "notes" / "outlook.md").write_text("# Outlook\n\nThe slope was [95.2 basis points](cb:claim/curve#slope).\n", encoding="utf-8", newline="\n")
     said = _run("notes/outlook.md")
     assert said.exit_code == 0
-    assert said.output == "None: no number typed without a link sits beside a cited value (1 file read, 1 cited number).\n"
+    assert said.output == "No number typed without a link sits beside a cited value (1 file read, 1 cited number).\n"
     every = _run("notes/outlook.md", "--all")
-    assert every.exit_code == 0 and every.output == "None: no number is typed without a link (1 file read, 1 cited number).\n"
+    assert every.exit_code == 0 and every.output == "No number is typed without a link (1 file read, 1 cited number).\n"
 
 
 def test_with_files_only_those_are_listed(project):
@@ -300,7 +300,23 @@ def test_a_latex_file_the_manifest_does_not_name_is_read_and_another_file_is_ref
     assert "draft.md is no file whose numbers are checked" in said.output and "[notes.NAME]" in said.output
     assert _run("nothing.md").exit_code == 2
     (project / "chartbook.toml").write_text('[project]\nid = "acme/p"\nname = "P"\n', encoding="utf-8", newline="\n")
-    assert _run("chartbook.toml").output == "None: no number typed without a link sits beside a cited value (0 files read, 0 cited numbers).\n"
+    assert _run("chartbook.toml").output == "No number typed without a link sits beside a cited value (0 files read, 0 cited numbers).\n"
+
+
+def test_a_page_that_cannot_be_read_is_named(project):
+    """The answer is of the files that were read, and says which was not."""
+    manifest = MANIFEST + '\n[notes.nb]\nname = "Nb"\npath = "nb.ipynb"\n\n[notes.old]\nname = "Old"\npath = "old.md"\n'
+    (project / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    (project / "nb.ipynb").write_text('{"cells": [', encoding="utf-8", newline="\n")
+    (project / "old.md").write_bytes(b"A slope of 95.2 bps, \xe9.\n")
+    (project / "paper.tex").write_bytes(b"%PDF-1.7\x00\x01")
+    with pytest.warns(UserWarning, match="cannot be read") as warned:
+        assert _run().exit_code == 0
+    said = [str(one.message) for one in warned]
+    for name in ("nb.ipynb", "old.md", "paper.tex"):
+        assert f"{name} cannot be read, so its numbers are not listed." in said
+    with pytest.warns(UserWarning, match="nb.ipynb"):
+        assert _run("nb.ipynb").exit_code == 0
 
 
 def test_in_json_each_number_has_its_place_and_the_citation_it_is_beside(project):
