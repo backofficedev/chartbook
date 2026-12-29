@@ -334,7 +334,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, now
         unread = snapshots.unreadable_newer(store, pipeline) if pipeline else ""
         gone = [name for name in missing if name not in partly or partly[name][1] is not None]
         if unread and gone:
-            raise snapshots.SnapshotError(f"{gone[0]} is kept, and {_not_on_disk(gone[0], declared, partly)}, and {unread}") from None
+            raise _kept_and_not_to_be_had(gone[0], snapshots.CannotTell(unread), _not_on_disk(gone[0], declared, partly)) from None
         return []
     held = []
     try:
@@ -350,7 +350,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, now
             # have one of this data, and a stop for it would never end
             data_gone = any(which == "data" for which, _ in parts_missing[name])
             if holder is None and (isinstance(why, snapshots.CannotTell) or (data_gone and why != snapshots.NO_SNAPSHOT_HOLDS_IT)):
-                raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
+                raise _kept_and_not_to_be_had(name, why)
             if holder is not None:
                 held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
             continue
@@ -373,7 +373,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, now
                 continue
             partly[name] = (found, gone)
         if holder is None and why != snapshots.NO_SNAPSHOT_HOLDS_IT:
-            raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why, _not_on_disk(name, declared, partly)))
+            raise _kept_and_not_to_be_had(name, why, _not_on_disk(name, declared, partly))
         if holder is not None:
             held.append((name, declared[name][0], holder))
             if name in partly and in_part is not None:
@@ -417,12 +417,38 @@ def _of_a_shallow_clone(step: "Step", names: list, store: Optional[Store], remak
     ]))
 
 
-def _kept_and_not_to_be_had(name: str, why: str, where: str = "is not on disk") -> str:
-    """What stops a build where a kept asset is not on disk, and a snapshot has it that cannot be read now, or may have it."""
-    from chartbook import snapshot as snapshots
+class KeptStop(snapshots.SnapshotError):
+    """What stops a build where a kept asset is not on disk, and a snapshot has it that cannot be read now, or may have it.
 
-    waits = "" if isinstance(why, snapshots.CannotTell) else ". If a sync is still bringing its files, wait for it to finish"
-    return f"{name} is kept, and {where}, and {why.rstrip('.')}{waits}"
+    Attributes:
+        ways: Lines a person may type about it, each with the words that
+            say what it is for (:class:`chartbook.snapshot.CannotTell`).
+        remake: The words before the line that builds all the same, where
+            "which makes it again" would not be so.
+    """
+
+    def __init__(self, said: str, ways: Iterable = (), remake: str = "") -> None:
+        super().__init__(said)
+        self.ways, self.remake = tuple(ways), remake
+
+
+def _kept_and_not_to_be_had(name: str, why: str, where: str = "is not on disk") -> KeptStop:
+    """The stop for a kept asset that is not on disk, where a snapshot has it that cannot be read now, or may have it: what is so, then why, each a sentence."""
+    waits = "" if isinstance(why, snapshots.CannotTell) else " If a sync is still bringing its files, wait for it to finish."
+    reason = str(why).rstrip(".")
+    if re.match(r"[a-z]+ ", reason):  # a word that begins the sentence, and no name, path or command
+        reason = reason[0].upper() + reason[1:]
+    return KeptStop(f"{name} is kept, and {where}. {reason}.{waits}", getattr(why, "ways", ()), getattr(why, "remake", ""))
+
+
+def _stopped_for_kept(step_id: str, error: Exception, again: str) -> str:
+    """What `chartbook run` says where :func:`kept_missing` stopped it: why, then each line to type alone on its line, the one that builds all the same last."""
+    said = str(error)
+    lines = [f"{step_id}: {said}" + ("" if said.endswith(".") or "\n" in said else ".")]
+    ways = [*getattr(error, "ways", ()), (getattr(error, "remake", "") or "To build all the same, which makes it again:", again)]
+    for number, (words, command) in enumerate(ways):
+        lines.append(_say.then(("Nothing was built. " if number == 0 else "") + words, command))
+    return "\n".join(lines)
 
 
 def kept_cut_short(directory: Union[str, Path], declared: str) -> Optional[Path]:
@@ -2078,10 +2104,7 @@ def run(
                 kept = kept_missing(step.directory, store, nowhere, in_part=in_part)
                 shallow = _of_a_shallow_clone(step, nowhere, store, (f"{remake_command} --upstream" if upstream else remake_command) + in_its_folder(here))
             except snapshots.SnapshotError as error:
-                raise RunError(
-                    f"{step.id}: {error}. `{f'{remake_command} --upstream' if upstream else remake_command}{in_its_folder(here)}` runs the build all the same, which makes it again."
-                    f"\nNothing was built."
-                ) from None
+                raise RunError(_stopped_for_kept(step.id, error, (f"{remake_command} --upstream" if upstream else remake_command) + in_its_folder(here))) from None
             if shallow:
                 echo(shallow)
             for name, declared, taken in kept:
@@ -2558,12 +2581,12 @@ def run(
                             if _step_manifest is not None:
                                 _check.warn_of_picture_files(_step_manifest, step.directory)
                                 _check.warn_of_chart_scripts(_step_manifest, step.directory)
-                            _post_problems = [] if _step_manifest is None else [
+                            _post_problems = [] if _step_manifest is None else _check.as_listed([
                                 *_check.check_csv_columns(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
                                 *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
-                            ]
+                            ])
                     finally:
                         # Said whether or not a check raised after them
                         for _one in _said_of_checks(_said):

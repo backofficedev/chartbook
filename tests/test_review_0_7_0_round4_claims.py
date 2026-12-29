@@ -232,15 +232,16 @@ def test_a8_a_thousands_group_after_a_leading_zero_is_refused():
     assert units.check_prose_match(1234567, "1,234,567").ok
 
 
-def test_a9_a_zero_keeps_the_sign_of_the_value_it_rounds():
+def test_a9_a_zero_never_gains_a_minus_and_may_drop_one():
     wrong_minus = units.check_prose_match(0.03, "-0.0")
-    assert not wrong_minus.ok and "write '0.0'" in wrong_minus.message
-    hidden = units.check_prose_match(-0.04, "0.0")
-    assert not hidden.ok and "write '-0.0'" in hidden.message and "negative" in hidden.message
+    assert not wrong_minus.ok and "write '0.0'" in wrong_minus.message and "positive" in wrong_minus.message
+    # -0.0% is what no outlook prints: a negative value that rounds to zero is written either way
+    assert units.check_prose_match(-0.04, "0.0").ok
     assert units.check_prose_match(-0.04, "-0.0").ok
     assert units.check_prose_match(0.03, "0.0").ok
     assert units.check_prose_match(0, "-0.0").ok and units.check_prose_match(0.0, "0").ok
-    assert not units.check_prose_match(-0.3, "0").ok
+    assert units.check_prose_match(-0.3, "0").ok and units.check_prose_match(-0.3, "-0").ok and not units.check_prose_match(0.3, "-0").ok
+    assert not units.check_prose_match(-0.6, "0").ok and not units.check_prose_match(-0.3, "0.3").ok  # no zero: the sign is kept
     # An explicit tolerance is the writer's own: no sign rule
     assert units.check_prose_match(-0.04, "0.0", query={"tol": "0.05"}).ok
 
@@ -579,12 +580,11 @@ def test_r5_3_a_part_of_a_display_only_table_says_so_plainly(tmp_path):
 @pytest.mark.parametrize(
     ("value", "written", "unit", "latex", "wanted"),
     [
-        (-0.00001, "0.00%", "%", False, "'-0.00%'"),
         (0.00001, "-0.00%", "%", False, "'0.00%'"),
-        (-0.001, "$0.00", None, False, "'-$0.00'"),
-        (-0.001, "0.0 pp", None, False, "'-0.0 pp'"),
-        (-0.000001, "$0.00$\\%", "%", True, "'$-0.00$\\%'"),
-        (-0.001, "0.00", None, False, "'-0.00'"),
+        (0.001, "-$0.00", None, False, "'$0.00'"),
+        (0.001, "-0.0 pp", None, False, "'0.0 pp'"),
+        (0.000001, "$-0.00$\\%", "%", True, "'$0.00$\\%'"),
+        (0.001, "-0.00", None, False, "'0.00'"),
     ],
 )
 def test_r5_6_the_signed_zero_suggestion_keeps_the_unit_written(value, written, unit, latex, wanted):

@@ -1066,6 +1066,17 @@ def _quoted(text: Union[str, Path], windows: Optional[bool] = None, batch: bool 
     return '"' + text + "\\" * (len(text) - len(text.rstrip("\\"))) + '"'
 
 
+def make_folder_line(folder: Union[str, Path]) -> str:
+    """The line that makes a folder, and those above it, as this system's shells take it.
+
+    ``mkdir -p`` for a POSIX shell. On Windows a plain ``mkdir``: ``cmd.exe``
+    and PowerShell make the folders above it too, and ``cmd.exe`` would take
+    ``-p`` for a folder to make. Git Bash there makes the last folder only,
+    which is the case of a store named in a folder that is there.
+    """
+    return f"mkdir {_quoted(folder)}" if os.name == "nt" else f"mkdir -p {_quoted(folder)}"
+
+
 def _is_a_network_path(text: str) -> bool:
     """Whether a word is a network path as Windows writes one: two backslashes and a server's name, and not a device's path (``\\\\?\\``, ``\\\\.\\``)."""
     return re.match(r"\\\\[^\\?.]", text) is not None

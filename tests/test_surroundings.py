@@ -1,5 +1,6 @@
 """ChartBook installed apart from the project it works on (``chartbook._surroundings``): whose Python runs what."""
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -287,8 +288,16 @@ def test_a_second_ctrl_c_stops_what_the_script_started(tmp_path):
     )
     deaf = int(started.stdout.readline())
     os.killpg(started.pid, signal.SIGINT)
-    while "Ctrl-C again" not in started.stderr.readline():
-        pass
+    said = []
+    while "Ctrl-C again" not in (line := started.stderr.readline()):
+        said.append(line)
+        if not line:
+            # Its output ended, and no line will come: reading on would never end
+            for pid in (deaf, started.pid):
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+            started.communicate(timeout=30)
+            pytest.fail(f"It ended, with {started.returncode}, before it said what a second Ctrl-C does. It said: {''.join(said)!r}")
     os.killpg(started.pid, signal.SIGINT)
     started.communicate(timeout=30)  # which ends when nothing holds its output open any more
     with pytest.raises(ProcessLookupError):

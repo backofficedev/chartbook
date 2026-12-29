@@ -617,7 +617,7 @@ class TestAfterReview:
         assert report.put_back == []
         assert report.left == [("embeddings", f"the newest snapshot holding it, at {newer.commit[:7]}, names bytes the store does not have")]
         # They may be on their way, in a sync: the costly output is not made again without a word
-        with pytest.raises(run.RunError, match="If a sync is still bringing its files, wait.*\n?.*--remake.*runs the build all the same"):
+        with pytest.raises(run.RunError, match=r"If a sync is still bringing its files, wait for it to finish\.\nNothing was built\. To build all the same, which makes it again:\n  chartbook run --remake"):
             run.run(costly, echo=lambda line: None)
         assert run.run(costly, remake=True, echo=lambda line: None).failed is None
 

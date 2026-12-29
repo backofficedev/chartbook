@@ -126,6 +126,10 @@ function fmtReviewField(v: unknown): string {
   }
 }
 
+function sentence(said = ""): string {
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? "" : "."}`;
+}
+
 /** The fields a review's line says in its own words; any other is listed under them by its name. */
 const SAID = new Set(["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes", "comment"]);
 
@@ -162,6 +166,7 @@ function ReviewRow({ rev }: { rev: ReviewRecord }) {
           <Verdict verdict={said("verdict")} />
           <Of rev={rev} />
         </div>
+        {rev.why && <p className="mt-1 text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">{sentence(rev.why)}</p>}
         {["comment", "notes"].map((k) => said(k) && <p key={k} className="mt-1 text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">{said(k)}</p>)}
         {extra.length > 0 && (
           <dl className="mt-1.5 space-y-0.5 text-[12px] text-ink-2">

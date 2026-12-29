@@ -34,11 +34,11 @@ def listed_asset(record: dict) -> dict:
 
 
 def read_asset(record: dict) -> dict:
-    """A line of ``ls``: the asset, and the snapshot it is read from. Null for a project's folder, of which nothing is hashed."""
+    """A line of ``ls``: the asset, and the snapshot it is read from, or the project's folder that declares it, of which only a claim's and a table's values are hashed."""
     taken, content_hash = record.get("taken"), (record.get("indexed") or {}).get("content_hash")
     return {
         **listed_asset(record), "commit": taken.commit if taken else None, "made_at": taken.made_at if taken else None, "store": record.get("store") or None,
-        "content_hash": content_hash if isinstance(content_hash, str) and content_hash else None,
+        "content_hash": content_hash if isinstance(content_hash, str) and content_hash else None, "folder": record.get("folder") or None,
     }
 
 
@@ -55,6 +55,20 @@ def read_dataframe(record: dict) -> dict:
     }
 
 
+def problem(one) -> dict:
+    """A :class:`chartbook.check.Problem`: where it is and what is wrong, and of a number cited what would be right. Null where it does not apply.
+
+    ``cited`` is the very characters of the text and ``expected`` the same
+    with the stored value in their place, so a program can put one for the
+    other at ``file`` and ``line``.
+    """
+    return {
+        "file": Path(one.file), "line": one.line, "position": one.position, "section": one.table or None, "field": one.field or None,
+        "message": one.told(), "fault": one.fault, "ref": one.ref, "cited": one.cited, "expected": one.expected, "stored_value": one.stored_value,
+        "stored_unit": one.stored_unit,
+    }
+
+
 class Results:
     """The answers that take more than a line, a method for each."""
 
@@ -64,19 +78,15 @@ class Results:
     def warn(self, said: Iterable[str]) -> None:
         raise NotImplementedError
 
-    def listed(self, catalog, records: Iterable[dict], kind: Optional[str] = None) -> None:
-        """``ls``: a list for each kind, or for the one asked for."""
+    def listed(self, catalog, records: Iterable[dict], kind: Optional[str] = None, **found) -> None:
+        """``ls``: a list for each kind, or for the one asked for. ``ls KIND`` gives the project's ``pipeline`` beside it."""
         from chartbook.refs import KIND_TABLES
 
         lists = {"pipeline": "pipelines", **KIND_TABLES}
-        found: dict = {lists[one]: [] for one in ([kind] if kind else lists)}
+        found.update({lists[one]: [] for one in ([kind] if kind else lists)})
         for record in records:
             found[lists[record["kind"]]].append(read_dataframe(record) if kind == "dataframe" else read_asset(record))
         self.give(catalog=catalog, **found)
-
-    def declared(self, pipeline: str, kind: str, rows: list) -> None:
-        """``ls claims`` and ``ls tables``: what one pipeline declares, with its hashes."""
-        self.give(pipeline=pipeline, **{f"{kind}s": [{**listed_asset({**row, "kind": kind, "pipeline": pipeline}), **{key: one for key, one in row.items() if key not in ("name", "description")}} for row in rows]})
 
     def stores(self, stores, catalog) -> None:
         self.give(catalog=catalog, stores=[
@@ -144,31 +154,50 @@ class Results:
     def wrote(self, kind: str, name: str, pipeline: Optional[str], path, changed: bool) -> None:
         self.give(id=asset_id(name, pipeline or "", kind), path=path, changed=changed)
 
-    def citations(self, results: list, macros: list, appendices) -> None:
-        """``claims check-tex``: every ``\\cbcheck``, and each other macro that names nothing."""
+    def citations(self, results: list, macros: list, appendices, read=(), nothing: Optional[str] = None, refused: bool = False) -> None:
+        """``claims check-tex``: every ``\\cbcheck``, and each other macro that names nothing.
+
+        :param read: Each file that was read, those read in among them.
+        :param nothing: What is said where the files hold no citation, which is no pass: a warning.
+        :param refused: Whether that fails: files typed to be checked, with nothing in them to check.
+        """
+        if nothing is not None:
+            self.warn([nothing])
+        from chartbook.check import placed, tex_problem
+
+        places = {id(one): at.position for one, at in zip(results, placed([tex_problem(one) for one in results]))}
         wrong = [{
-            "macro": one.kind, "number": None, "file": Path(one.file), "line": one.line, "cited": one.written, "ref": one.ref or None, "passed": False,
-            "unchecked": False, "message": one.message, "stored_value": None, "stored_unit": None, "content_hash": None, "warnings": [],
+            "macro": one.kind, "number": None, "file": Path(one.file), "line": one.line, "position": None, "cited": one.written, "ref": one.ref or None,
+            "passed": False,
+            "unchecked": False, "message": one.message, "fault": None, "expected": None, "stored_value": None, "stored_unit": None, "content_hash": None,
+            "warnings": [],
         } for one in macros]
         checked = [{
-            "macro": "cbcheck", "number": one.index, "file": Path(one.hit.file), "line": one.hit.line, "cited": one.hit.written,
+            "macro": "cbcheck", "number": one.index, "file": Path(one.hit.file), "line": one.hit.line, "position": places[id(one)],
+            "cited": one.hit.written,
             "ref": one.resolved_ref or one.hit.raw_ref or None, "passed": one.ok, "unchecked": bool(one.unchecked), "message": one.message or None,
+            "fault": None if one.ok else one.fault, "expected": None if one.ok else one.expected,
             "stored_value": one.stored_value, "stored_unit": one.stored_unit, "content_hash": one.content_hash, "warnings": list(one.warnings),
         } for one in results]
         self.give(
-            passed=not wrong and all(one["passed"] for one in checked), citations=wrong + checked, appendices=[Path(one) for one in appendices],
+            passed=not wrong and not refused and all(one["passed"] for one in checked), citation_count=sum(1 for one in results if one.hit.problem is None),
+            citations=wrong + checked, tex_files=[Path(one) for one in read], appendices=[Path(one) for one in appendices],
         )
 
     def impact(self, found: dict, base) -> None:
-        """``audit --impact``: what depends on an asset."""
+        """``audit --impact``: what depends on an asset, in the project and then in the other pipelines of the catalog, each with the snapshot it is known from."""
         self.give(
             id=asset_id(found["source"]),
-            assets=[{"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"]} for one in found["impacted_assets"]],
+            assets=[
+                {"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"], "snapshot": one.get("snapshot")}
+                for one in found["impacted_assets"]
+            ],
             citations=[
                 {"file": Path(base) / one["file"], "line": one["line"], "macro": one["macro"], "cited": one["written"] or None, "id": asset_id(one["claim"])}
                 for one in found["impacted_tex"]
             ],
-            depth_capped=found["depth_capped"],
+            depth_capped=found["depth_capped"], catalog=Path(found["catalog"]) if found["catalog"] else None, pipeline_count=found["pipelines_read"],
+            pipeline=found["pipeline"] or None,
         )
 
     def reviews(self, pipeline: str, assets: list, problems: list) -> None:
@@ -195,7 +224,8 @@ class Results:
                 "auditor": one["auditor"], "passed": one["ok"], "summary": one["summary"] or None, "data": one["data"],
                 "findings": [_about(finding, "code", "severity", "message", "details") for finding in one["findings"]],
             } for one in found["plugin_results"]],
-            problems=[{"message": one} for one in found["problems"]], outputs_check=output_locks(root, found.get("output_locks")),
+            problems=[{"message": one} for one in found["problems"]], numbers=[problem(one) for one in found["numbers"]],
+            outputs_check=output_locks(root, found.get("output_locks")),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
         )
 
@@ -266,10 +296,7 @@ class Results:
 
     def checked(self, manifest, problems: list, not_built: list) -> None:
         """``run --check``."""
-        def line(one) -> dict:
-            return {"file": Path(one.file), "section": one.table or None, "field": one.field or None, "message": one.message}
-
-        self.give(path=manifest, passed=not problems, problems=[line(one) for one in problems], not_built=[line(one) for one in not_built])
+        self.give(path=manifest, passed=not problems, problems=[problem(one) for one in problems], not_built=[problem(one) for one in not_built])
 
     def restored(self, folder, report) -> None:
         pipeline = pipeline_of(folder)
@@ -523,7 +550,7 @@ def review_line(one: dict) -> dict:
         "review": one.get("id"), "id": asset_id(one.get("asset")) if one.get("asset") else None, "scope": one.get("scope"),
         "target_hash": one.get("target_hash"), "current": bool(one.get("current")), "source": one.get("source_path"),
         "adopted": bool(one.get("adopted")), "why": one.get("why") or None, "hashed_before": one.get("hashed_before") or None,
-        "fields": one.get("fields") or {},
+        "scores_hash": one.get("scores_hash"), "scores": one.get("scores"), "fields": one.get("fields") or {},
     }
 
 
