@@ -70,7 +70,7 @@ To have the version of 618a624 back, delete ./_data/forecaster.pt, then:
   chartbook restore
 ```
 
-If the model's scores file is the other branch's too, it is named beside the model: delete both. Where only the scores are, that file alone is named, and nothing is refused for it. Until the model is this branch's, `chartbook snapshot` makes no snapshot, since it would say that this branch made the other one's model. Where the model is meant to be this branch's too, `chartbook snapshot --as-is` takes it. A model that came with its branch's work is taken with nothing said: after you merge or squash the branch, or cherry-pick the commit. It goes the other way too: go from `main` to a branch that is ahead, and `main`'s older model is said to be there. ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.
+If the model's scores file is the other branch's too, it is named beside the model: delete both. Where only the scores are, that file alone is named, and nothing is refused for it. Until the model is this branch's, `chartbook snapshot` makes no snapshot, since it would say that this branch made the other one's model. Where the model is meant to be this branch's too, `chartbook snapshot --as-is` takes it. A model that came with its branch's work is taken with nothing said: after you merge or squash the branch, or cherry-pick the commit. It goes the other way too: go from `main` to a branch that is ahead, and `main`'s older model is said to be there. A branch that renamed the output is told the same, since the other branch's model is at the same path. ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.
 
 ## 4. Tell your build tool
 

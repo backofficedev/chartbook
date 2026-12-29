@@ -166,7 +166,10 @@ A renamed asset is in no snapshot of its branch by its new name until the next o
 manifest declares no more and that has its path, or the bytes `chartbook.lock` has for it, and what is printed says what
 it was called (*2026-12-28; before, a clone made after a rename built the costly output again, with nothing said*). Once the
 branch has a snapshot by the present name, those of that name alone count, since a different model may have had the path
-for a while, in a commit that was reverted; a newer one by another name is said, and no more. One
+for a while, in a commit that was reverted; a newer one by another name is said, and no more. That is the rule for
+what is put back. Whose a file on disk is, after a switch of branches (below), is asked of every name the output had at
+its path: the branch that renamed it has the other branch's versions by the old name (*2026-12-29; before, such a file
+was taken for this branch's own, and its snapshot said that this branch made it*). One
 whose name and path both changed, and that is not locked, cannot be told from a new one. A pipeline's snapshots are kept
 by its folder in the repository, so where that folder moved, the ones made before are found by the renames git tells of
 its `chartbook.toml`.

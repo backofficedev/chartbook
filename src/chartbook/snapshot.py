@@ -7687,7 +7687,12 @@ def _made_in_another_folder(directory: Path, store: Store, raw: Mapping) -> list
 
 
 def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping, line: Line = Line()) -> list:
-    """The same snapshots, with an asset of theirs under the name chartbook.toml gives it now, where no snapshot of this branch (*line*) has that name.
+    """The same snapshots, with an asset of theirs under the name chartbook.toml gives it now, where no snapshot of this branch (*line*) has that name (:func:`_by_the_names`)."""
+    return _by_the_names(snapshots, directory, raw, line)[0]
+
+
+def _by_the_names(snapshots: list, directory: Path, raw: Mapping, line: Line = Line()) -> tuple[list, list]:
+    """The same snapshots, with an asset of theirs under the name chartbook.toml gives it now, where no snapshot of this branch (*line*) has that name; and with it there by every name it had.
 
     So a costly output that was renamed is found where it is missing from
     the disk, and is not made again: in a clone made after the rename,
@@ -7706,6 +7711,13 @@ def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping, line: Li
     What is put back and what is told of a file on disk
     (:func:`kept_otherwise`) both go by this list: with one of its own each,
     the one asked for a version that the other never gave.
+
+    The second list gives each snapshot that has the asset by an old name,
+    and not by the present one, that record under the present name, also
+    where this branch has a snapshot by the present name. Nothing is put
+    back from it. It tells whose a file on disk is: after a switch of
+    branches it may be the version of a branch that still has the old name,
+    and that is no version of this branch for having another name there.
     """
     from chartbook.lock import LockError
 
@@ -7714,7 +7726,7 @@ def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping, line: Li
     new = {name: path for name, path in declared.items() if structured_table_entry(raw, name) is None}
     gone = sorted(name for name in built if name not in declared and not _in_the_manifest(raw, name))
     if not new or not gone:
-        return snapshots
+        return snapshots, snapshots
     try:
         locked = {name: one.record.get("content_hash") for name, one in locked_outputs(directory, raw).items() if name not in built}
     except (LockError, OSError, ValueError):
@@ -7739,27 +7751,32 @@ def by_the_names_of_now(snapshots: list, directory: Path, raw: Mapping, line: Li
         # A commit that changed the manifest alone renamed the asset, and made nothing in another way
         return any(_is_here(directory, line.head, commit, all, besides=MANIFEST_NAME) for commit in list(commits)[:_MOST_ASKED])
 
+    def under(called: dict, later: dict) -> list:
+        found = []
+        for taken in snapshots:
+            renamed = {}
+            for name, olds in called.items():
+                olds = [old for old in olds if (taken.assets.get(old) or {}).get("content_hash")]
+                if olds and not (taken.assets.get(name) or {}).get("content_hash"):
+                    old = next((one for one in olds if of(taken, one, name)), olds[0])
+                    renamed[name] = {**taken.assets[old], "formerly": old}
+            for name, (old, newer) in later.items():
+                record = taken.assets.get(name) or {}
+                if record.get("content_hash") not in (None, newer.assets[old]["content_hash"]) and taken.made_at < newer.made_at:
+                    renamed[name] = {**record, "later_as": (old, newer.commit[:7])}
+            found.append(replace(taken, assets={**taken.assets, **renamed}) if renamed else taken)
+        return found
+
     built_here = _built_in(filter(ours, snapshots))
     later = {}
+    by_every_name = dict(called)
     for name, olds in called.items():
         if olds and (name in built_here or (name in built and came_here(name))):
             old, taken = next((old, taken) for taken in reversed(snapshots) for old in olds if of(taken, old, name))
             later[name] = (old, taken)
             called[name] = []
-    found = []
-    for taken in snapshots:
-        renamed = {}
-        for name, olds in called.items():
-            olds = [old for old in olds if (taken.assets.get(old) or {}).get("content_hash")]
-            if olds and not (taken.assets.get(name) or {}).get("content_hash"):
-                old = next((one for one in olds if of(taken, one, name)), olds[0])
-                renamed[name] = {**taken.assets[old], "formerly": old}
-        for name, (old, newer) in later.items():
-            record = taken.assets.get(name) or {}
-            if record.get("content_hash") not in (None, newer.assets[old]["content_hash"]) and taken.made_at < newer.made_at:
-                renamed[name] = {**record, "later_as": (old, newer.commit[:7])}
-        found.append(replace(taken, assets={**taken.assets, **renamed}) if renamed else taken)
-    return found
+    found = under(called, later)
+    return found, under(by_every_name, {}) if later else found
 
 
 def _same_path(one: object, other: str) -> bool:
@@ -7860,7 +7877,9 @@ def kept_otherwise(directory: Union[str, Path], store: Optional[Store] = None, d
     line = history_line(directory)
     if not line.head:
         return []
-    snapshots = by_the_names_of_now(history(directory, store), directory, raw, line)
+    # Whose the file on disk is, is asked of every name the output had at its path: a branch that renamed it has the
+    # other branch's versions by the old name, and one of those left on disk by a switch is no version of this branch
+    snapshots, by_any_name = _by_the_names(history(directory, store), directory, raw, line)
     otherwise = []
     asked = False
     for name, path, absolute, size in there:
@@ -7870,7 +7889,7 @@ def kept_otherwise(directory: Union[str, Path], store: Optional[Store] = None, d
                 otherwise.append(KeptOtherwise(name, path, own, "not the version chartbook.lock has", in_store=False))
             continue
         held_at: dict = {}  # by their hash, the snapshots that hold each version, oldest first
-        for taken in snapshots:
+        for taken in by_any_name:
             record = taken.assets.get(name) or {}
             if record.get("content_hash"):
                 held_at.setdefault(record["content_hash"], []).append(taken)
