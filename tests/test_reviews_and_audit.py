@@ -450,6 +450,8 @@ class TestReviews:
                 "--verdict",
                 "approved",
                 "--set",
+                "reviewer=alice",
+                "--set",
                 "target_hash=sha256:00000000",
                 "--project-dir",
                 str(proj),
