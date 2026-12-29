@@ -888,7 +888,8 @@ class TestAPipelineFromTheStoreAlone:
         with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
             manifest.write('\n[models.forecaster]\nname = "Forecaster"\npath = "_models/forecaster.bin"\ndocs = "A model."\n')
         found = answer(CliRunner().invoke(main, ["ls", "--catalog", str(folder), "--json"]))
-        no_snapshot = dict.fromkeys(("commit", "made_at", "store", "content_hash"))
+        # No snapshot was read, and it is no project one stands in: `folder` says where the project's own are
+        no_snapshot = dict.fromkeys(("commit", "made_at", "store", "content_hash", "folder"))
         assert found["pipelines"] == [{
             "id": "pipeline_a", "kind": "pipeline", "pipeline": "pipeline_a", "name": "Pipeline PIPELINE_A", "description": "Description for Pipeline PIPELINE_A",
             **no_snapshot,

@@ -13,7 +13,7 @@ Added a review of the definition of backofficedev/us_rates_outlook:claim/error_g
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
-- **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes.
+- **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes. Of a model it vouches for the scores too: one that is scored again asks for a new review, even where its file is the same.
 - **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes.
 
 A review says who it is by and what they found. `--verdict` is required: `approved`, `rejected`, or a word of your own. The reviewer is the name git has for you (`git config user.name`), and a review typed at a terminal in that name is marked `reviewer_type = "human"`. To name another reviewer, add `--set reviewer=NAME`; an agent adds `--set reviewer=NAME --set reviewer_type=ai`. Any other field is yours to add: `--set role=lead`.
@@ -24,7 +24,7 @@ What does make a `definition` review stale: a word changed outside the links, a 
 
 A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
 
-The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says which it is: `Reviewed · current`, `Review out of date` where every review is of an earlier version, or `Not reviewed`. The lists of claims and tables have the badge on each row, and a catalog's Diagnostics page counts the claims, tables and models that have a current review and lists those that have none. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
+The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says how they stand, by the rule that gives a line of `chartbook audit` its mark: `Reviewed` where the audit prints `✓`, `Review out of date` or `Not approved` where it prints `!`, and `Not reviewed` where it prints `·`. So a claim whose definition was approved and whose numbers have moved since their review says `Review out of date`, on its page as in the audit. The lists of claims and tables have the same badge on each row. A reviewer has one review of each scope: the page counts and lists those, and folds a reviewer's earlier ones away under "Earlier". A note's page, the document with the numbers, has one line under its title: of the numbers it cites from claims and tables, how many are reviewed, how many have a review out of date, how many are not approved and how many nobody reviewed, each a link to the list under the text ("Where its numbers come from"). A pipeline's page has the same line for its claims and tables. A pipeline with no review of anything has no badge and no such line at all, so a project that never set out to be reviewed is not told `Not reviewed` on every page. A catalog's Diagnostics page counts the claims, tables and models that are reviewed, lists the others, and names the pipelines it leaves out because they record no review. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
 
 ## 2. Run `chartbook audit`
 
@@ -61,6 +61,14 @@ Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 
 
 The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, or a finding of a policy. That is what CI needs, with no option.
 A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review ({doc}`../reference/claims-and-tables`).
+
+A review of a model's numbers is of its scores too. Score the model again and the review is out of date, though the model's file is the same, and the line says which score:
+
+```console
+$ chartbook audit model/forecaster
+Audit of acme/rates: OK, 1 review out of date (1 model)
+  ! model/forecaster   checks pass; the review of its numbers is out of date: its scores changed since: rmse was 0.214 and is 0.198
+```
 
 Name one asset, and the audit is of it alone, with what it rests on drawn below: each asset upstream, the commit a dependency is pinned at, and how its reviews stand.
 

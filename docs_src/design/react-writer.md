@@ -19,6 +19,7 @@ writer copies the shell and writes, beside it, the **data** its pages read:
 docs/
   index.html  assets/  vendor/      the shell, as the wheel has it
   site.js                           window.__CHARTBOOK__ = {...}: every record the pages show
+  stamp.js                          when the site was made: an open page reads it to see a new build
   data/charts/<key>.js              one chart's Plotly figure, loaded when its page opens
   data/notebooks/<key>.js           one notebook's cells, loaded when its page opens
   _static/<pipeline>/<chart>.html   each chart as made (a download, and what a catalog reads)

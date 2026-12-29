@@ -13,8 +13,8 @@ test("prose's table rules never reach a table that an embed draws", () => {
 
 test("a review is a stack on a phone and a table's row from there up", () => {
   const reviews = source("components/Reviews.tsx");
-  assert.match(reviews, /<tr key=\{rev\.id\} className="grid [^"]*sm:table-row/);
-  assert.match(reviews, /<thead className="hidden sm:table-header-group">/);
+  assert.match(reviews, /<tr data-review-row=\{[^}]*\} className="grid [^"]*sm:table-row/);
+  assert.match(reviews, /<thead className=\{head \? "hidden sm:table-header-group" : "sr-only"\}>/);
 });
 
 test("the data list keeps a size on one line and a name wide enough to read", () => {

@@ -8,7 +8,7 @@ import { useEffect } from "react";
 import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, goneOf, linkOf, pipelineColor, records, site, tableMeta, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
-import { ReviewTimeline } from "../components/Reviews";
+import { ReviewBadge, ReviewTimeline, StandingLine } from "../components/Reviews";
 import { Upstream } from "../components/Upstream";
 import { Words } from "../components/Words";
 import { navOf, SiteNav } from "../components/SiteNav";
@@ -23,7 +23,11 @@ function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string })
         <Icon className="size-4 text-ink-2" strokeWidth={1.8} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-medium text-ink">{r.name}</span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="truncate text-[14px] font-medium text-ink">{r.name}</span>
+          {/* as the lists of claims and of tables say it */}
+          {(r.kind === "Claim" || r.kind === "Table") && <ReviewBadge r={r} row />}
+        </span>
         <span className="block truncate text-[12.5px] text-ink-3">{r.description && <Words text={r.description} />}</span>
       </span>
       {meta && <span className="tnum hidden shrink-0 text-[12.5px] text-ink-3 sm:block">{meta}</span>}
@@ -123,6 +127,13 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   // the newest snapshot whose own site the catalog built: its notebooks, write-ups and the pipeline's pages
   const fullSite = p.snapshots?.[0]?.href as string | undefined; // only the newest: an older one would be a different version
   const readers = site.records.filter((r) => r.kind === "Pipeline" && (r.dependencies ?? []).some((d: any) => d.id === p.id));
+  // What a reader of its numbers asks first: how the reviews of its claims and tables stand
+  const checked = a.filter((r) => r.kind === "Claim" || r.kind === "Table");
+  const toStanding = (state: string) => {
+    setTab("overview");
+    // after the tab is drawn: the first row that says so, or the list of claims where that row is on a later page of it
+    requestAnimationFrame(() => (document.querySelector(`[data-kind-list] [data-review="${state}"]`) ?? document.querySelector("[data-kind-list=Claim], [data-kind-list=Table]"))?.scrollIntoView({ block: "center" }));
+  };
 
   return (
     <>
@@ -156,6 +167,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         {(p.os_compatibility ?? []).map((o: string) => (
           <Tag key={o}>{o}</Tag>
         ))}
+        <StandingLine states={checked.map((r) => r.review?.state)} lead={(n) => (n === 1 ? "Its one claim or table:" : `Of its ${n} claims and tables:`)} to={toStanding} />
       </PageHeader>
 
       <Tabs
@@ -193,7 +205,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                 }
                 if (kind === "Claim") {
                   return (
-                    <section key={kind}>
+                    <section key={kind} data-kind-list={kind}>
                       <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
                       <Card className="divide-y divide-line overflow-hidden">
                         {claimPages.shown.map((c) => {
@@ -224,7 +236,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                   return [Layers, r.location?.kind];
                 };
                 return (
-                  <section key={kind}>
+                  <section key={kind} data-kind-list={kind}>
                     <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
                     <Card className="divide-y divide-line overflow-hidden">
                       {list.map((r) => {

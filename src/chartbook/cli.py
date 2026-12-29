@@ -2780,7 +2780,7 @@ def _with_the_sites_words(index: dict, site_file) -> "list | None":
 
 def _of_plain_types(record: dict) -> dict:
     """A stored record without the fields ``search`` reads that are not of the type an index has: others can write to a store."""
-    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list}
+    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list, "values": dict}
     kept = {k: v for k, v in record.items() if k not in types or isinstance(v, types[k])}
     if "columns" in kept:
         kept["columns"] = [column for column in kept["columns"] if isinstance(column, dict)]
@@ -2792,6 +2792,8 @@ def _of_plain_types(record: dict) -> dict:
 def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
     from pathlib import Path
+
+    from chartbook import tomlfile
     from chartbook.refs import KIND_TABLES
 
     records = _ls_records(manifest)
@@ -2810,6 +2812,14 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec[field] = entry[key]
                     if folder is not None and not rec.get("docs_text") and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                         rec["docs_text"] = _write_up_in(folder, entry["docs_path"])
+                    if kind == "claim":
+                        # The keys of its values, which a claim is found by: written in the manifest, or in its file of values
+                        values = entry.get("data") if isinstance(entry.get("data"), dict) else entry.get("values")
+                        if not isinstance(values, dict) and folder is not None and isinstance(entry.get("data_path"), str) and entry["data_path"].lower().endswith(".toml"):
+                            with contextlib.suppress(ValueError):
+                                values = tomlfile.loads(_write_up_in(folder, entry["data_path"]))
+                        if isinstance(values, dict) and values:
+                            rec["values"] = values
                     if not rec.get("tags"):
                         tags = list(entry.get("tags") or entry.get("topic_tags") or [])
                         if tags:
@@ -2856,7 +2866,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec = None
                     if rec is None:
                         continue
-                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns"):
+                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values"):
                         if entry.get(field) and not rec.get(field):
                             rec[field] = entry[field]
                     docs_obj = entry.get("docs")
@@ -2910,10 +2920,14 @@ def _search_records_from_manifest(manifest, base_dir=None):
 def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir):
     """Fuzzy and full-text search across catalog or pipeline assets.
 
-    Finds what the site's Search page finds: names, descriptions, tags, IDs, a
-    dataset's columns and the words of write-ups, with filters by asset type,
-    pipeline and tag. The words are those of the site as it was last built,
-    and, for a pipeline snapshotted since, those of its newest snapshot.
+    Finds what the site's search finds, in its order: names first, then what
+    a claim says (its body, and the keys of its values), then tags,
+    descriptions, IDs, a dataset's columns and the words of write-ups, with
+    filters by asset type, pipeline and tag. Several words are found in any
+    order, each where it starts a word, and a word typed with a hyphen is
+    found written with an underscore or a space: `ten-year` finds the key
+    `ten_year`. The words are those of the site as it was last built, and,
+    for a pipeline snapshotted since, those of its newest snapshot.
 
     \b
     Examples:
@@ -3900,7 +3914,7 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
     and snapshot; then comes its write-up (its docs or docs_path), and a
     note's is its text. A dataframe's has its sources and license, its rows
     and dates and a table of its columns too, and a claim's what it states
-    and its values. Name the asset by its ID, as `chartbook ls` prints it, or with keywords.
+    and its values. Its reviews are at the end. Name the asset by its ID, as `chartbook ls` prints it, or with keywords.
     A bare name is a pipeline, so `chartbook get-docs yield_curve` is its
     README. A notebook has no write-up: its page says where its file is.
     Read from the pipeline's newest snapshot in the catalog's stores.
@@ -10799,6 +10813,9 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
+    if not getattr(entry, "already", False):
+        for said in reviews_mod.misspelled(extra):
+            _say.warning(f"{said[:1].upper()}{said[1:]}" if said.startswith("'") else said)
     # The file as this folder sees it: relative to it when inside it, and quoted where it has a space
     where = _file_said(base / entry.source_path) if not Path(entry.source_path).is_absolute() else _file_said(entry.source_path)
     if getattr(entry, "already", False):
@@ -10810,12 +10827,13 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             f"Added a review of all of {entry.asset}, at commit {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
+        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else "numbers"
         click.echo(
-            f"Added a review of the {'numbers' if entry.scope == 'value' else 'definition'} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
+            f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
         )
     if _answer:
         _answer.give(
-            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash,
+            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash, scores_hash=entry.scores_hash,
             path=base / entry.source_path, changed=not getattr(entry, "already", False),
         )
 

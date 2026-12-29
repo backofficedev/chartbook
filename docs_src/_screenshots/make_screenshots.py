@@ -17,6 +17,8 @@ an ``END_DATE`` some months before, the first one's data is shorter).
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
 is read or written: the home folder, the store, the cache and trust are pointed at the temporary folder.
+The browser is given a profile there too, and no keychain: it reads and writes nothing of your own
+browser, asks for nothing, and shows no window.
 """
 import os
 import shutil
@@ -214,6 +216,11 @@ def photograph(chrome: str, site: Path, scratch: Path, shots) -> None:
             raw = scratch / f"{name}-{mode}.png"
             command = [
                 chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                # A profile of its own in the temporary folder, and no keychain: the person's browser is left alone
+                f"--user-data-dir={scratch / 'browser'}", "--use-mock-keychain", "--password-store=basic",
+                "--no-first-run", "--no-default-browser-check",
+                # It looks at a site on this machine, and asks nothing of anywhere else
+                "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps",
                 f"--window-size={width},{height + cut}", f"--screenshot={raw}",
                 *(["--force-dark-mode"] if mode == "dark" else []),
                 f"http://127.0.0.1:{server.server_port}/{page}",
