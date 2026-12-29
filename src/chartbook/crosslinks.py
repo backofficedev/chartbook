@@ -16,7 +16,7 @@ import re
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Iterator, Optional, Union
+from typing import Any, Callable, Iterator, NamedTuple, Optional, Union
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
@@ -57,14 +57,16 @@ _INLINE_MATH_RE = re.compile(r"(?<!\\)(?<!\$)\$(?!\$)(?!\s)([^\n$]*?(?<!\s)(?<!\
 # Span-level Markdown link patterns over the blanked mirror
 #: A link's label: brackets in it are balanced, one level deep ([the [10y] data](cb:x)), as CommonMark allows
 _LABEL = r"(?:\\.|\[(?:\\.|[^\[\]\\])*\]|[^\[\]\\])*"
+#: What may stand between the parts of a link's brackets: spaces and one line break, after which a quotation goes on with its >
+_LINK_GAP = r"(?:[ \t]*\n[ \t>]*|[ \t]*)"
 _INLINE_LINK_RE = re.compile(
     r"(?<!!)\[(?P<label>" + _LABEL + r")\]\("
-    r"[ \t]*(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s()\n]+(?:\([^\s()\n]*\)[^\s()\n]*)*))"
-    r"(?:[ \t]+(?:\"[^\"]*\"|'[^']*'))?[ \t]*\)"
+    + _LINK_GAP + r"(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s()\n]+(?:\([^\s()\n]*\)[^\s()\n]*)*))"
+    r"(?:(?=\s)" + _LINK_GAP + r"(?:\"[^\"]*\"|'[^']*'|\([^()\n]*\)))?" + _LINK_GAP + r"\)"
 )
 _AUTOLINK_RE = re.compile(r"<(?P<href>cb:[^<>\s\n]+)>")
 _REF_DEF_RE = re.compile(
-    r"^[ \t]{0,3}\[(?P<id>[^\]\n]+)\]:[ \t]*(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s\n]+))",
+    r"^[ \t]{0,3}\[(?P<id>[^\]\n]+)\]:" + _LINK_GAP + r"(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s\n]+))",
     re.M,
 )
 _REF_USE_RE = re.compile(
@@ -187,7 +189,11 @@ class _FirstAtLeast:
         return node - size
 
 
-def _blank_fences(text: str) -> str:
+#: The opening line of a directive that has a title or a caption with a link in it: ```{table} Peak: [4.26%](cb:claim/fit#peak)
+_DIRECTIVE_TITLE_RE = re.compile(r"^[ \t]*(?:`{3,}|:{3,})[ \t]*\{(?!\.)[^}\s]+\}[ \t]*(?=.*(?:\]\(|\]\[|<))(?=\S)")
+
+
+def _blank_fences(text: str, fill: str = " ") -> str:
     """Blank code/math fenced blocks while preserving the bodies of non-code MyST directives and of Quarto's divs.
 
     A directive's body is read as the text around it is, nested fences in
@@ -204,6 +210,7 @@ def _blank_fences(text: str) -> str:
     lines = text.splitlines(keepends=True)
     n = len(lines)
     blank = [False] * n
+    titles: dict[int, int] = {}  # where the title of a directive starts, on the line that opens it
     # The lines that can close a fence, by its character: (index, how many)
     closers: dict[str, tuple[list[int], list[int]]] = {}
     for k, raw_line in enumerate(lines):
@@ -244,6 +251,9 @@ def _blank_fences(text: str) -> str:
                 # Keep opening/closing fence lines blanked (so markdown-it parses inner prose),
                 # and read the body as any text, its own code fences blanked
                 blank[i] = True
+                title = _DIRECTIVE_TITLE_RE.match(lines[i])
+                if title:
+                    blank[i], titles[i] = False, title.end()  # a page shows it, with its links
                 if has_close:
                     blank[j] = True
                 todo.append((i + 1, j))
@@ -251,6 +261,8 @@ def _blank_fences(text: str) -> str:
                 for k in range(i, end_idx):
                     blank[k] = True
             i = end_idx
+    for k, start in titles.items():
+        lines[k] = fill * start + lines[k][start:]
     return "".join(_blank_preserving_newlines(line) if blank[k] else line for k, line in enumerate(lines))
 
 
@@ -265,6 +277,17 @@ def _on_its_own_lines(found: "re.Match") -> bool:
     return not before.strip() and not text[found.end():len(text) if end == -1 else end].strip()
 
 
+def _begins_a_line_of_text(comment: "re.Match") -> bool:
+    """Whether a comment on one line is the first thing on it, with text after it: MkDocs shows that text as any other."""
+    text = comment.string
+    end = text.find("\n", comment.end())
+    return (
+        "\n" not in comment.group(0)
+        and not text[text.rfind("\n", 0, comment.start()) + 1:comment.start()].strip()
+        and bool(text[comment.end():len(text) if end == -1 else end].strip())
+    )
+
+
 def blank_non_prose(markdown: str, *, fill: str = " ") -> str:
     """Return a same-length string with comments, code, and math blanked out.
 
@@ -274,11 +297,11 @@ def blank_non_prose(markdown: str, *, fill: str = " ") -> str:
     :param fill: What code spans and math become. A Markdown parser is given
         :data:`_AS_TEXT`: a line that begins with a code span would, as spaces, begin
         with four or more of them, which is a code block, and its links none.
-        Fences and comments are always spaces.
+        Fences are always spaces, and so is a comment, but one that a line of text begins with.
     """
-    s = _blank_fences(markdown)
+    s = _blank_fences(markdown, fill)
     s = _COMMENT_OR_CODE_RE.sub(
-        lambda m: _filled(m.group(0), " " if m.group(0).startswith("<!--") else fill), s
+        lambda m: _filled(m.group(0), " " if m.group(0).startswith("<!--") and not _begins_a_line_of_text(m) else fill), s
     )
     # Display math on lines of its own, and in no paragraph, is a block, as a fence is; else it is part of the text
     s = _DISPLAY_MATH_RE.sub(lambda m: _filled(m.group(0), " " if _on_its_own_lines(m) else fill), s)
@@ -1276,10 +1299,11 @@ def rewrite_sphinx_links(
             # Degrade to plain text (no dead link)
             plain_label = link.ref_text if link.style == "autolink" else link.label
             edits[(link.start, link.end)] = plain_label
-        elif link.style == "reference":
+        elif link.style == "reference" and not as_raw_html:
             # Replace the reference definition's URL span (relative .md link)
             edits[(link.href_start, link.href_end)] = target
         elif as_raw_html:
+            # A reference too, [4.26%][peak], where it is used: Sphinx takes the address of its definition for a page's, and finds none
             label_html = html.escape(link.label)
             href_html = html.escape(target, quote=True)
             title_html = f' title="{html.escape(" ".join(title.split()), quote=True)}"' if title else ""
@@ -1494,10 +1518,12 @@ def build_react_cb_embeds(
     return table
 
 
-def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None) -> list[tuple[int, str]]:
+def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None, printed: Optional[list] = None) -> list[tuple[int, str]]:
     """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``.
 
     :param unread: A list to append the notebook to where it cannot be read.
+    :param printed: A list to append ``(1-based cell index, text)`` to for each Markdown output that has a ``cb:`` link: a page
+        shows it as it does a cell's text.
     """
     from chartbook.utils import current_notebook
 
@@ -1524,41 +1550,160 @@ def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None
                 continue
             if text:
                 out.append((idx, text))
+        outputs = cell.get("outputs") if printed is not None and isinstance(cell, dict) else None
+        for output in outputs if isinstance(outputs, list) else ():
+            shown = output.get("data") if isinstance(output, dict) else None
+            text = shown.get("text/markdown") if isinstance(shown, dict) else None
+            text = "".join(str(one) for one in text) if isinstance(text, list) else text
+            if printed is not None and isinstance(text, str) and CB_SCHEME in text:
+                printed.append((idx, text))
     return out
+
+
+class Prose(NamedTuple):
+    """One Markdown text of a pipeline that a page shows, by where it is written (:func:`prose_of`)."""
+
+    file: Path
+    #: The table and the field that declare it, as a :class:`chartbook.check.Problem` names them: ``claims.peak``, ``body``
+    table: str
+    field: str
+    text: str
+    #: Why it could not be read, where it could not: :attr:`text` is then empty
+    error: Optional[Exception] = None
+    #: The claim whose own text it is, where ``#key`` names a value of it
+    owner_claim: Optional[str] = None
+    #: Whether what declares it is published
+    publish: bool = True
+    #: Whether a build wrote it, and no person typed it: a table's display file, what a notebook's cell printed
+    built: bool = False
+
+
+class NoNotebook(ValueError):
+    """A file that ends in ``.ipynb`` and holds no whole notebook."""
+
+
+def _cells_of(file: Path, table: str, publish: bool = True) -> Iterator[Prose]:
+    unread: list = []
+    printed: list = []
+    for index, text in extract_notebook_markdown(file, unread, printed):
+        yield Prose(file, table, f"cell[{index}]", text, publish=publish)
+    if unread:
+        yield Prose(file, table, "path", "", NoNotebook("it is no whole notebook (JSON)"), publish=publish)
+    for index, text in printed:
+        yield Prose(file, table, f"cell[{index}] output", text, publish=publish, built=True)
+
+
+def prose_of(manifest: dict, folder: Path) -> Iterator[Prose]:
+    """Every Markdown text of a pipeline that a page of its site shows: what is checked, and what ``chartbook publish`` looks through.
+
+    The one list of them. ``chartbook run --check`` had two, for the links
+    and for the numbers in them, and ``publish`` a third: a number in a
+    table that is a Markdown file was in the first alone, one in a notebook
+    of the site folder in none, and a page showed each as linked to its
+    value with nothing holding it to that value.
+
+    :param manifest: The pipeline's own manifest.
+    :param folder: The pipeline's folder.
+    """
+    from chartbook.refs import KIND_TABLES
+    from chartbook.sitefiles import site_pages
+
+    def read(file: Path, table: str, field: str, owner: Optional[str] = None, publish: bool = True, built: bool = False) -> Iterator[Prose]:
+        if not file.is_file():
+            return  # said where it is declared
+        try:
+            yield Prose(file, table, field, file.read_text(encoding="utf-8"), None, owner, publish, built)
+        except (OSError, UnicodeDecodeError) as error:
+            yield Prose(file, table, field, "", error, owner, publish, built)
+
+    def named(entry: dict, key: str) -> Optional[Path]:
+        value = entry.get(key)
+        return (folder / value).resolve() if isinstance(value, str) and value.strip() else None
+
+    folder = Path(folder)
+    project = manifest.get("project") or {}
+    readme = named(project, "readme")
+    if readme is not None:
+        yield from read(readme, "project", "readme")
+
+    entries = [
+        (section, name, entry) for section in KIND_TABLES.values() for name, entry in (manifest.get(section) or {}).items() if isinstance(entry, dict)
+    ]
+    site_folder = project.get("_resolved_site_dir")
+    if site_folder:
+        # A notebook of the site folder that an entry declares too is read for the entry
+        declared = {named(entry, "path") for section, _, entry in entries if section in ("notes", "notebooks")}
+        for page in site_pages(Path(site_folder), notebooks=True):
+            file = Path(site_folder) / page
+            if file.suffix.lower() != ".ipynb":
+                yield from read(file, "site", page)
+            elif file.resolve() not in declared:
+                yield from _cells_of(file, "site")
+
+    sources = manifest.get("_source_map") or {}
+    for section, name, entry in entries:
+        table, publish = f"{section}.{name}", entry.get("publish") is not False
+        owner = name if section == "claims" else None
+        toml = Path(sources.get((section, name)) or folder / "chartbook.toml")
+        for text, path in (("body", "body_path"), ("docs", "docs_path")):
+            if text == "body" and section != "claims":
+                continue
+            if isinstance(entry.get(text), str) and entry[text]:
+                yield Prose(toml, table, text, entry[text], None, owner, publish)
+            elif (file := named(entry, path)) is not None:
+                yield from read(file, table, path, owner, publish)
+        if section in ("notes", "notebooks") and (file := named(entry, "path")) is not None and file.is_file():
+            if section == "notebooks" or file.suffix.lower() == ".ipynb":
+                yield from _cells_of(file, table, publish)
+            else:
+                yield from read(file, table, "path", None, publish)
+        for key in ("path", "preview_path") if section == "tables" else ():
+            # A table drawn from a .md file is Markdown the site draws: its cb: links are prose's
+            file = named(entry, key)
+            if file is not None and file.suffix.lower() in (".md", ".markdown"):
+                yield from read(file, table, key, None, publish, built=True)
 
 
 def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[tuple[str, str, Optional[str]]]:
     """Return ``(surface_label, markdown_text, owner_claim_name)`` entries owned by *record*.
 
     Covers asset ``docs`` / ``docs_path``, ``Note`` files, ``Notebook`` Markdown
-    cells, ``Pipeline`` README + ``site_pages``, and ``Claim`` ``body``.
+    cells, ``Pipeline`` README + ``site_pages`` (not the notebooks beside
+    them, which the React site has no page for), tables that are Markdown
+    files, and ``Claim`` ``body``.
     """
     kind = record.get("kind")
     entries: list[tuple[str, str, Optional[str]]] = []
+    owner = (record.get("ref") or {}).get("name") if kind == "Claim" else None  # whose value `#key` names
 
     if kind == "Claim":
         body = record.get("body")
         if isinstance(body, str) and body:
-            owner_name = (record.get("ref") or {}).get("name")
-            entries.append(("body", body, owner_name))
+            entries.append(("body", body, owner))
 
     # Inline or file-backed write-up (`docs`)
     docs = record.get("docs")
     if isinstance(docs, dict):
         if isinstance(docs.get("text"), str) and docs["text"]:
-            entries.append(("docs", docs["text"], None))
+            entries.append(("docs", docs["text"], owner))
         elif isinstance(docs.get("path"), str):
             p = Path(docs["path"])
             if not p.is_absolute() and base_dir is not None:
                 p = base_dir / p
             if p.is_file():
                 try:
-                    entries.append((docs["path"], p.read_text(encoding="utf-8"), None))
+                    entries.append((docs["path"], p.read_text(encoding="utf-8"), owner))
                 except (OSError, UnicodeDecodeError):
                     pass
 
-    # Note file (markdown or notebook, when not already read via docs)
-    if kind == "Note":
+    def cells(notebook: Path, label: str) -> None:
+        printed: list = []
+        for cell_idx, cell_text in (*extract_notebook_markdown(notebook, printed=printed), *printed):
+            entries.append((f"{label}#cell-{cell_idx}", cell_text, None))
+
+    # Note file (markdown or notebook, when not already read via docs), and a table that is a Markdown file
+    table = kind == "Table" and str((record.get("location") or {}).get("path") or "").lower().endswith((".md", ".markdown"))
+    if kind == "Note" or table:
         loc = record.get("location") or {}
         rp = loc.get("resolved_path") or loc.get("path")
         if isinstance(rp, str):
@@ -1567,8 +1712,7 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
                 p = base_dir / p
             if p.is_file() and not any(lbl == loc.get("path") for lbl, _, _ in entries):
                 if p.suffix.lower() == ".ipynb" or record.get("format") == "notebook":
-                    for cell_idx, cell_text in extract_notebook_markdown(p):
-                        entries.append((f"{loc.get('path') or p.name}#cell-{cell_idx}", cell_text, None))
+                    cells(p, loc.get("path") or p.name)
                 else:
                     try:
                         entries.append((loc.get("path") or str(p), p.read_text(encoding="utf-8"), None))
@@ -1584,8 +1728,7 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
             if not p.is_absolute() and base_dir is not None:
                 p = base_dir / p
             if p.is_file():
-                for cell_idx, cell_text in extract_notebook_markdown(p):
-                    entries.append((f"{loc.get('path') or p.name}#cell-{cell_idx}", cell_text, None))
+                cells(p, loc.get("path") or p.name)
 
     # Pipeline site pages (`docs_src/site/*.md`)
     if kind == "Pipeline":

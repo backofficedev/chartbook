@@ -290,3 +290,14 @@ def test_nothing_in_a_snapshot_runs_on_a_catalogs_page_or_takes_it_over(writer, 
     assert {page: dict(after[page] - before[page]) for page in after if after[page] - before[page]} == {}
     whole = b"".join(page.read_bytes() for page in tmp_path.glob("hostile/user/.chartbook/docs/cb/**/*.html"))
     assert b"over the page" in whole  # so the text was there to be shown
+
+
+def test_a_chart_that_is_left_out_says_the_folder_is_not_trusted():
+    """The React shell says it too. In a clone of a person's own it said that the site was made from a store, which it was not."""
+    from chartbook import sitefiles
+
+    shell = (Path(__file__).resolve().parents[1] / "web/src/exhibit.ts").read_text(encoding="utf-8")
+    assert sitefiles.WITHHELD["svg"] in shell
+    for said in sitefiles.WITHHELD.values():
+        assert "a site made from a store, or from a folder that is not trusted, does not" in said
+        assert said.split(". ")[0] in shell

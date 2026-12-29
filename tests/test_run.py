@@ -26,7 +26,7 @@ from chartbook.missing import _quoted
 from chartbook.run import _STOP_ON_FAILURE, RunError, Step, _batch_script, execute, plan
 from chartbook.store import default_store
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the scripts here are POSIX shell")
+posix = pytest.mark.posix
 
 # Appends the pipeline's name to one shared file, so the order can be read back
 LOG = 'echo "$(basename "$PWD")" >> ../order.log'

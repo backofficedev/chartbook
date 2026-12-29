@@ -37,7 +37,7 @@ COMMIT = "a" * 40
 PIN_LINE = "In a pipeline that depends on it, move to it with:"
 PIN_LINES = [PIN_LINE, "  chartbook lock inputs --update"]
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
+posix = pytest.mark.posix
 
 
 @pytest.fixture

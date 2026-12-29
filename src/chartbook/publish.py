@@ -465,7 +465,7 @@ def _check_publish_crossrefs(
 ) -> None:
     """Refuse live embeds of ``publish = false`` assets (always) and ``cb:`` links to them unless allowed."""
     from chartbook import crosslinks
-    from chartbook.refs import KIND_TABLES
+    from chartbook.check import shown_file
 
     omitted = _omitted_local_assets(manifest)
     if not omitted:
@@ -492,59 +492,14 @@ def _check_publish_crossrefs(
                         f"{label} (line {link.line}): links to unpublished asset '{link.ref.kind}/{link.ref.name}' (publish = false)"
                     )
 
-    project = manifest.get("project") or {}
-    readme = project.get("readme")
-    if isinstance(readme, str) and readme.strip():
-        rp = (base_dir / readme).resolve()
-        if rp.is_file():
-            try:
-                _scan(readme, rp.read_text(encoding="utf-8"))
-            except (OSError, UnicodeDecodeError):
-                pass
-    site_dir = project.get("_resolved_site_dir")
-    if site_dir and Path(site_dir).is_dir():
-        for md_file in sorted(Path(site_dir).rglob("*.md")):
-            if md_file.is_file():
-                try:
-                    _scan(md_file.relative_to(base_dir).as_posix(), md_file.read_text(encoding="utf-8"))
-                except (OSError, UnicodeDecodeError, ValueError):
-                    pass
-    for section in KIND_TABLES.values():
-        for name, entry in (manifest.get(section) or {}).items():
-            if not isinstance(entry, dict) or entry.get("publish") is False:
-                continue
-            owner = name if section == "claims" else None
-            if section == "claims":
-                if isinstance(entry.get("body"), str) and entry["body"]:
-                    _scan(f"[claims.{name}] body", entry["body"], owner_claim=owner)
-                elif isinstance(entry.get("body_path"), str) and entry["body_path"].strip():
-                    bp = (base_dir / entry["body_path"]).resolve()
-                    if bp.is_file():
-                        try:
-                            _scan(entry["body_path"], bp.read_text(encoding="utf-8"), owner_claim=owner)
-                        except (OSError, UnicodeDecodeError):
-                            pass
-            if isinstance(entry.get("docs"), str) and entry["docs"]:
-                _scan(f"[{section}.{name}] docs", entry["docs"], owner_claim=owner)
-            elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
-                dp = (base_dir / entry["docs_path"]).resolve()
-                if dp.is_file():
-                    try:
-                        _scan(entry["docs_path"], dp.read_text(encoding="utf-8"), owner_claim=owner)
-                    except (OSError, UnicodeDecodeError):
-                        pass
-            if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
-                np = (base_dir / entry["path"]).resolve()
-                if np.is_file():
-                    try:
-                        _scan(entry["path"], np.read_text(encoding="utf-8"))
-                    except (OSError, UnicodeDecodeError):
-                        pass
-            elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
-                nb = (base_dir / entry["path"]).resolve()
-                if nb.is_file():
-                    for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb):
-                        _scan(f"{entry['path']}#cell-{cell_idx}", cell_text)
+    for page in crosslinks.prose_of(manifest, base_dir):
+        if page.publish:
+            shown = shown_file(page.file, base_dir)
+            if page.file.suffix.lower() == ".toml":
+                shown = f"[{page.table}] {page.field}"
+            elif page.field.startswith("cell["):
+                shown = f"{shown} {page.field}"
+            _scan(shown, page.text, owner_claim=page.owner_claim)
 
     if embed_errors:
         detail = "\n  - ".join(embed_errors)
@@ -744,7 +699,8 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
             elif suffix == ".ipynb":
                 notebook = current_notebook(jsonfile.loads(staged.read_text(encoding="utf-8")))
                 changed = False
-                for cell in notebook.get("cells") or []:
+                held = notebook.get("cells") if isinstance(notebook, dict) else None
+                for cell in held if isinstance(held, list) else ():
                     if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":
                         continue
                     source = cell.get("source")

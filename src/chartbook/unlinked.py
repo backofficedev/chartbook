@@ -27,6 +27,7 @@ What is beside none is given only where every number is asked for.
 
 from __future__ import annotations
 
+import bisect
 import os
 import re
 import warnings
@@ -214,6 +215,27 @@ def _right_for(cited: Cited, typed: str, latex: bool) -> bool:
     ).ok
 
 
+class _Near:
+    """The citations that a number may sit beside, by their value: a manifest of 800 claims held each number to each citation in turn."""
+
+    def __init__(self, pool: list):
+        self.pool = pool
+        self.written: dict = {}
+        for at, cited in enumerate(pool):
+            self.written.setdefault(cited.number.value, []).append(at)
+        self.stored: dict = {}  # by the unit of a number: each value in it, in order, and whose it is
+
+    def to(self, number: Typed) -> list:
+        """The places in the pool that :func:`_rank` may take: what is written the same, and what is stored within :data:`CLOSE`."""
+        unit = repr(number.unit)
+        if unit not in self.stored:
+            self.stored[unit] = sorted((_stored_in(cited, number.unit), at) for at, cited in enumerate(self.pool))
+        inner, outer = sorted(Fraction(number.value) / (1 + sign * Fraction(CLOSE)) for sign in (1, -1))
+        values = self.stored[unit]
+        close = values[bisect.bisect_left(values, (inner,)):bisect.bisect_left(values, (outer, len(self.pool)))]
+        return sorted({*self.written.get(number.value, ()), *(at for _, at in close)})
+
+
 def _placed(file: Path, table: str, field: str, text: str, number: Typed) -> tuple:
     """The line of *file* that *number* of *text* is on, the line of the text, and the place on the file's line; None for what is not found."""
     from chartbook import check
@@ -312,17 +334,20 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
 
     report = Report(unread=[one for one in dict.fromkeys(unread) if not wanted or one in wanted], own=next(iter(folders)) if len(folders) == 1 else "")
     counted: dict = {}
+    near: dict = {}
+    order: dict = {}  # of the files, as they are read
     for file, table, field, text, prose, pool in texts:
         if wanted and file not in wanted:
             continue
         counted[id(pool)] = len(pool)
-        if file not in report.files:
-            report.files.append(file)
+        if id(pool) not in near:
+            near[id(pool)] = _Near(pool)
+        order.setdefault(file, len(order))
         latex = table == "tex"
         tables = [found.span() for found in _TABLE[latex].finditer(prose)]
         for number in numbers_in(prose, latex=latex):
             in_table = any(first <= number.start < last for first, last in tables)
-            ranked = [(*rank, cited.file != file, at) for at, cited in enumerate(pool) if (rank := _rank(number, in_table, cited))]
+            ranked = [(*rank, cited.file != file, at) for at in near[id(pool)].to(number) if (rank := _rank(number, in_table, cited := pool[at]))]
             if not ranked and not every:
                 continue
             typed = text[number.start:number.end]
@@ -336,7 +361,8 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
             beside_it = sorted(((one, _right_for(one, typed, latex)) for one in named.values()), key=lambda one: one[1])
             cited, matches = beside_it[0] if beside_it else (None, False)
             report.numbers.append(Unlinked(file, table, field, line, text_line, position, typed, cited, matches, tuple(beside_it[1:])))
-    report.numbers.sort(key=lambda one: (report.files.index(one.file), one.line or 0, one.position or 0))
+    report.files.extend(order)
+    report.numbers.sort(key=lambda one: (order[one.file], one.line or 0, one.position or 0))
     report.cited = sum(counted.values())
     without = [
         one for one in problems

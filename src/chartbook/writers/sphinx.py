@@ -1103,7 +1103,8 @@ class SphinxWriter:
             elif ":site/" in source_id:
                 pipe_part, _, page_rel = source_id.partition(":site/")
                 if self.theme == "pipeline" and pipe_part == record.get("pipeline"):
-                    rel = posixpath.relpath(page_rel, from_dir)
+                    # index_toc.md is a part of the front page, and no page of its own
+                    rel = posixpath.relpath("index.md" if page_rel.lower() == "index_toc.md" else page_rel, from_dir)
                     lines.append(f"- [{page_rel}]({rel})")
                 else:
                     lines.append(f"- `{source_id}`")

@@ -7632,7 +7632,7 @@ def _sync_dependency(
                     _report_kept(before, key, store, report)
                     records[asset_id] = before
                 else:
-                    report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=f"{pointer.relative_to(directory)} {hashing.LFS_SAID}"))
+                    report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=f"{pointer.relative_to(directory).as_posix()} {hashing.LFS_SAID}"))
                     records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
                 continue
 
@@ -7864,7 +7864,7 @@ def _pin_table_from_checkout(
         if old is not None and not commit_moved:
             _report_kept(before, key, store, report)  # not fetched here, and pinned where it was
             return before
-        report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=f"{pointer.relative_to(directory)} {hashing.LFS_SAID}"))
+        report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=f"{pointer.relative_to(directory).as_posix()} {hashing.LFS_SAID}"))
         return snapshot.table_record(ref, key, entry, None, None)
     spec_hash, current = hashing.hash_table(entry, directory)
 
@@ -7983,7 +7983,7 @@ def _pin_asset(
         if old is not None and not commit_moved:
             _report_kept(had, key, store, report)  # not fetched here, and pinned where it was
             return had
-        detail = f"{pointer.relative_to(within) if within is not None and pointer.is_relative_to(within) else pointer} {hashing.LFS_SAID}"
+        detail = f"{pointer.relative_to(within).as_posix() if within is not None and pointer.is_relative_to(within) else pointer} {hashing.LFS_SAID}"
         report.events.append(PinEvent("lfs", key, asset_id, old=old, detail=detail))
         return _asset_record(ref, key, declared_path, None, True)
 

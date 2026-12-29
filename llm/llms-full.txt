@@ -134,7 +134,7 @@ chartbook config [--catalog PATH]        # which catalog.toml data loading uses 
 chartbook create-data-glimpses [-o, --output-dir DIR] [--no-samples] [--no-stats] [--size-threshold MB] [--project-dir PATH]
 chartbook data get-path --pipeline ID --dataframe NAME [--catalog PATH]    # `get-docs` and `get-docs-path` take the same
 chartbook docs build [OUTPUT_DIR] [-f, --force-write] [--watch] [--watch-interval SECONDS] [--incremental] [--strict | --no-strict] [--size-threshold MB] [--all-versions] [--project-dir PATH]
-chartbook docs build [--keep-build-dirs] [--docs-build-dir DIR] [--temp-docs-src-dir DIR] [--publish-dir DIR] [--strip-mathjax2 | --no-strip-mathjax2]    # Sphinx and MkDocs, for a build that goes wrong
+chartbook docs build [--keep-build-dirs] [--docs-build-dir DIR] [--temp-docs-src-dir DIR] [--strip-mathjax2 | --no-strip-mathjax2]    # Sphinx and MkDocs, for a build that goes wrong
     # -f answers yes where the build asks: a site with no list of its files (0.8 or earlier), or of another project. It never makes the build replace files that are no ChartBook site
     # --size-threshold: a larger file (default 50) is not read for its date range. --watch: build again on every change, until Ctrl-C
 chartbook docs open [OUTPUT_DIR] [--project-dir PATH]
@@ -390,7 +390,8 @@ $ chartbook ls dataframes
 acme/marketing:dataframe/campaigns   Campaign Data
 acme/sales:dataframe/transactions    Sales Transactions
 
-$ cd ~/projects/sales && chartbook ls dataframes
+$ cd ~/projects/sales
+$ chartbook ls dataframes
 dataframe/transactions               Sales Transactions   this folder
 acme/marketing:dataframe/campaigns   Campaign Data
 

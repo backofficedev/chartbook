@@ -76,30 +76,19 @@ from chartbook.identity import (
     in_another_case,
     match_pipeline_ref,
 )
-from chartbook.refs import DEFAULT_KIND, KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.refs import DEFAULT_KIND, KIND_TABLES, KINDS, PATH_EXAMPLES, AssetRef, parse_asset_ref
 from chartbook.utils import and_also, because
 
 MANIFEST_NAME = "chartbook.toml"
 
 #: The kinds of asset a manifest can declare, and so the kinds that resolve.
-RESOLVABLE_KINDS = ("dataframe", "chart", "table", "notebook", "note", "model", "file", "claim")
+RESOLVABLE_KINDS = KINDS
 
 #: The manifest tables those kinds are declared in. Each table is its own
 #: namespace: ``[dataframes.gdp]`` and ``[charts.gdp]`` are two assets,
 #: ``dataframe/gdp`` and ``chart/gdp``.
 ASSET_TABLES = tuple(KIND_TABLES[kind] for kind in RESOLVABLE_KINDS)
 
-#: An example ``path`` per table, used when telling someone what to add.
-_EXAMPLE_PATHS = {
-    "dataframes": "./_data/{name}.parquet",
-    "charts": "./_output/{name}.html",
-    "tables": "./_output/{name}.tex",
-    "notebooks": "./_output/{name}.ipynb",
-    "notes": "./docs_src/{name}.md",
-    "models": "./_models/{name}.joblib",
-    "files": "./_data/{name}/",
-    "claims": "./claims/data/{name}.toml",
-}
 
 
 class UnsupportedReferenceError(ValueError):
@@ -2143,7 +2132,7 @@ def _resolve_local(asset: AssetRef, manifest_dir: Path) -> Location:
             manifest_path,
             declared,
             kind=asset.kind,
-            example_path=_EXAMPLE_PATHS[table].format(name=name),
+            example_path=PATH_EXAMPLES[table].format(name=name),
             elsewhere=_of_a_dependency(asset, manifest_dir),
         )
 
@@ -2178,7 +2167,7 @@ def _resolve_local(asset: AssetRef, manifest_dir: Path) -> Location:
         )
     declared_path = entry.get("path")
     if not isinstance(declared_path, str) or not declared_path.strip():
-        example = _EXAMPLE_PATHS[table].format(name=name)
+        example = PATH_EXAMPLES[table].format(name=name)
         raise ValueError(
             f"[{table}.{name}] in {manifest_path} has no 'path'. Add one, "
             f'e.g. path = "{example}".'

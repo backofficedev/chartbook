@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from chartbook import jsonfile
-from chartbook.config import untrusted_source
+from chartbook.config import stored_version_build, untrusted_source
 from chartbook.incremental import OWN_FILE
 
 #: Files of the theme that are not copied to the root of the Sphinx tree:
@@ -290,9 +290,9 @@ def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) 
 
 #: Why a chart is not drawn in a site made from a store, as the React site says it (``web/src/exhibit.ts``), by what it is
 WITHHELD = {
-    "svg": "This chart is an SVG file, which can hold a script, so a site made from a store does not show it.",
+    "svg": "This chart is an SVG file, which can hold a script, so a site made from a store, or from a folder that is not trusted, does not show it.",
     "scripts": (
-        "This chart is drawn by scripts that are not in its file, which a site made from a store does not run. A file with "
+        "This chart is drawn by scripts that are not in its file, which a site made from a store, or from a folder that is not trusted, does not run. A file with "
         'its scripts in it is shown (from Plotly: write_html("x.html"); from Altair: chart.save("x.html", inline=True)).'
     ),
 }
@@ -631,7 +631,7 @@ def not_built(record: dict) -> bool:
 
 def not_built_text(path: str, command: str) -> str:
     """What stands in for an output that is not built, with *path* and *command* already marked up."""
-    if untrusted_source():
+    if stored_version_build():  # not any folder that is not trusted: a clone just made is one, and is built with that command
         return NOT_BUILT_IN_VERSION.format(path=path)
     return NOT_BUILT.format(path=path, command=command)
 
@@ -1500,6 +1500,21 @@ def built_sites(folder: Path) -> list:
     from chartbook.incremental import OWN_FILE
 
     return sorted({marker.parent for marker in Path(folder).rglob(OWN_FILE)})
+
+
+def site_pages(folder: Path, notebooks: bool = False) -> list:
+    """The Markdown files of a site folder that are pages of the site, by their path there, sorted; its notebooks too if *notebooks*.
+
+    A site that ChartBook built in the folder is no page of it (:func:`copy_site_pages`).
+    """
+    built = built_sites(folder)
+    found = [*folder.rglob("*.md"), *(folder.rglob("*.ipynb") if notebooks else ())]
+    return sorted(
+        page.relative_to(folder).as_posix()
+        for page in found
+        if page.is_file() and _a_site_page(page.relative_to(folder)) and ".ipynb_checkpoints" not in page.relative_to(folder).parts
+        and not any(page.is_relative_to(site) for site in built)
+    )
 
 
 def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES, writer=None, size_threshold: float = 50) -> None:

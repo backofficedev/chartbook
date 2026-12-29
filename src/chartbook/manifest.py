@@ -41,6 +41,7 @@ from chartbook.identity import (
     split_rev,
     validate_pipeline_id,
 )
+from chartbook.refs import KIND_TABLES, KINDS, PATH_EXAMPLES
 from chartbook.utils import extract_notebook_title, is_glob_pattern
 
 BASE_DIR = Path(".").resolve()
@@ -96,7 +97,7 @@ PROJECT_DEFAULTS = {
 SITE_KEYS = ("writer", "theme", "accent_color")
 
 #: Entity sections that mark a manifest as pipeline-shaped.
-ENTITY_SECTIONS = ("charts", "dataframes", "tables", "notebooks", "notes", "models", "files", "claims")
+ENTITY_SECTIONS = tuple(KIND_TABLES.values())
 
 #: v1 sections whose presence identifies an unmigrated manifest.
 V1_MARKER_SECTIONS = ("config", "site", "pipeline")
@@ -2364,19 +2365,7 @@ _LIST_EXAMPLES = {
     "depends_on": '["dataframe/treasury_rates", "chart/yield_curve"]',
 }
 
-#: Where an entry's ``path`` usually is, by table, for the same messages.
-_PATH_EXAMPLES = {
-    "dataframes": "./_data/{key}.parquet",
-    "charts": "./_output/{key}.html",
-    "tables": "./_output/{key}.tex",
-    "notebooks": "./_output/{key}.ipynb",
-    "notes": "./docs_src/{key}.md",
-    "models": "./_models/{key}.joblib",
-    "files": "./_data/{key}/",
-    "claims": "./claims/data/{key}.toml",
-}
-
-#: And where the other ``*_path`` fields point.
+#: Where the ``*_path`` fields other than ``path`` (:data:`chartbook.refs.PATH_EXAMPLES`) usually point.
 _OTHER_PATH_EXAMPLES = {
     "excel_path": "./_output/{key}.xlsx",
     "metrics_path": "./_output/{key}_metrics.json",
@@ -2581,7 +2570,7 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
             if table != "models":
                 for field, value in entry.items():
                     if field == "path":
-                        _require_string(value, where, field, _PATH_EXAMPLES[table].format(key=key))
+                        _require_string(value, where, field, PATH_EXAMPLES[table].format(name=key))
                     elif field == "docs_path":
                         _require_string(value, where, field, f"./docs_src/{table}/{key}.md")
                     elif field.endswith("_path"):
@@ -3709,7 +3698,6 @@ def _check_depends_on_cycles(
     source_map: Optional[Mapping[tuple[str, str], Path]] = None,
 ) -> None:
     """Enforce that local ``depends_on`` edges across all 8 asset kinds form a strict DAG."""
-    from chartbook.refs import KIND_TABLES, KINDS
 
     graph: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for kind in KINDS:
@@ -3760,7 +3748,6 @@ def validate_depends_on(
     stored_version: bool = False,
 ) -> None:
     """Validate ``depends_on = [...]`` uniformly across all 8 asset kinds and enforce an 8-kind DAG."""
-    from chartbook.refs import KIND_TABLES, KINDS
     from chartbook.resolve import PipelineNotFoundError, locate_pipeline, parse_declared_ref
 
     base = Path(base_dir)
@@ -3837,7 +3824,6 @@ def validate_verified_by_all(
     source_map: Optional[Mapping[tuple[str, str], Path]] = None,
 ) -> None:
     """Validate optional ``verified_by`` tables uniformly across all 8 asset kinds."""
-    from chartbook.refs import KIND_TABLES
 
     base = Path(base_dir)
     default_source = base / "chartbook.toml"

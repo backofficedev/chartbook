@@ -42,6 +42,8 @@ import tomlkit
 from tomlkit.container import OutOfOrderTableProxy
 from tomlkit.items import AoT, Array, Comment, SingleKey, Table, Whitespace
 
+from chartbook.refs import KIND_TABLES
+
 #: The old lineage keys: (key, the kind it named, the only table it was read in)
 LEGACY_LINEAGE = (
     ("dataframe", "dataframe", "charts"),
@@ -51,7 +53,7 @@ LEGACY_LINEAGE = (
 )
 
 #: The sections that declare assets, in the order 0.7.0 reads them
-SECTIONS = ("dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
+SECTIONS = tuple(KIND_TABLES.values())
 
 
 def upgrade_said(folder: Union[str, Path]) -> str:

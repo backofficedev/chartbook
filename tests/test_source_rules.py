@@ -311,8 +311,11 @@ GONE = {
 def _wrong_command(line: str):
     """What is wrong with a line as typed after ``chartbook``: a command, an option or a word more than there is. None for a whole one."""
     command, path, words_left, takes_value = main, "chartbook", 0, False
+    line = line.replace(" | --", " --")  # one or the other, in a list of what a command takes: [--strict | --no-strict]
     for word in re.split(r"\s+", re.split(r"\s(?:&&|\||;|#|>|2>)\s?", line.strip() + " ")[0].strip()):
         word = word.rstrip(",;:")
+        if re.match(r"\[+-|[^\[]*\]$", word):
+            word = word.strip("[]")
         if not word:
             continue
         if word.startswith("-") and word.strip("-"):
@@ -351,8 +354,11 @@ def _said_in_the_source():
 
 
 def _said_in_the_pages():
-    pages = [ROOT / "README.md", *(ROOT / "docs_src").rglob("*.md"), *(ROOT / "src" / "chartbook" / "skills").glob("*.md"), *(ROOT / "llm").rglob("*.md")]
-    for path in pages:
+    # The texts for assistants are .txt: asked for as .md, not one of them was ever read here
+    places = [("", "README.md"), ("docs_src", "**/*.md"), ("src/chartbook/skills", "*.md"), ("llm", "*.txt"), ("template", "**/*.md")]
+    found = [sorted((ROOT / folder).glob(pattern)) for folder, pattern in places]
+    assert all(found), "a place with no page in it: this looks at nothing there"
+    for path in (path for pages in found for path in pages):
         relative = path.relative_to(ROOT).as_posix()
         # What was decided or changed when, and how to come from an earlier version, name what is gone
         if path.is_file() and not re.search(r"docs_src/(design/|changelog|roadmap|upgrading-to)|/_", relative):
@@ -385,6 +391,9 @@ def test_the_rule_for_commands_finds_a_wrong_one():
     assert _wrong_command("store info foo") == "`chartbook store info` takes no foo" and _wrong_command("store ls -z") == "`chartbook store ls` has no option -z"
     assert _wrong_command("pin --update") == "`chartbook` has no command pin"
     assert _wrong_command("store gc --members") == "`chartbook store gc` has no option --members"
+    # As a page lists what a command takes
+    assert _wrong_command("docs build [OUTPUT_DIR] [-f, --force-write] [--strict | --no-strict] [--size-threshold MB]") is None
+    assert _wrong_command("docs build [--strict | --no-strict] [--publish-dir DIR]") == "`chartbook docs build` has no option --publish-dir"
 
 
 # --- Patterns, exceptions and what is quoted ----------------------------------------
@@ -800,12 +809,117 @@ def test_the_rule_for_a_persons_path_finds_a_wrong_one():
     assert not _expects_a_slash_of_a_persons_folder(ast.parse("assert f\"Your store: {Path('~/x')}\" in result.output"))
 
 
-def test_the_file_of_a_problem_is_named_in_one_way():
-    """On Windows one answer said ``notes\\outlook.md: ...`` and then ``1 problem in notes/outlook.md`` (3 bugs): ``check.shown_file`` writes both."""
-    wrong = [
-        _at(path, node) for path, node in _calls()
-        if (node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")) == "display_path"
-        and node.args and isinstance(node.args[0], ast.Attribute) and node.args[0].attr == "file" and not _within(path, node, "shown_file")
+#: What gives a path from a folder: a ``Path``, whose text has ``\\`` on Windows
+_GIVES_A_RELATIVE_PATH = {"display_path", "relative_to", "relpath"}
+
+
+def _written_as_the_system_does(tree) -> list:
+    """The paths from a folder that are put into a text as they are: ``f"{file.relative_to(folder)}: ..."``, or by a name that was given one in the same function."""
+    def gives(node) -> bool:
+        if isinstance(node, ast.IfExp):
+            return gives(node.body) or gives(node.orelse)
+        name = getattr(getattr(node, "func", None), "attr", getattr(getattr(node, "func", None), "id", ""))
+        if not isinstance(node, ast.Call) or ast.unparse(node.func).startswith("posixpath."):
+            return False
+        return name in _GIVES_A_RELATIVE_PATH or (name in ("Path", "str") and any(map(gives, node.args)))
+
+    found = []
+    for _, nodes in _own_nodes(tree):
+        given = {
+            target.id for node in nodes if isinstance(node, ast.Assign) and gives(node.value) for target in node.targets if isinstance(target, ast.Name)
+        }
+        found += [
+            node.value for node in nodes if isinstance(node, ast.FormattedValue) and node.conversion == -1
+            and (gives(node.value) or (isinstance(node.value, ast.Name) and node.value.id in given))
+        ]
+        found += [  # and what goes into a list of files, which is joined: str(display_path(problem.file, folder))
+            node for node in nodes if isinstance(node, ast.Call) and ast.unparse(node.func) == "str" and node.args
+            and isinstance(node.args[0], ast.Call) and "display_path" in ast.unparse(node.args[0].func)
+        ]
+    return found
+
+
+def test_a_file_of_a_project_is_named_in_one_way():
+    """On Windows one answer said ``notes\\outlook.md: ...`` and then ``1 problem in notes/outlook.md`` (3 bugs), which CI's Windows alone showed.
+
+    ``check.shown_file(file, folder)`` names one as every command does, and ``.as_posix()`` writes any other.
+    """
+    wrong = [_at(path, node) for path in SOURCE for node in _written_as_the_system_does(_tree(path))]
+    assert not wrong, "Name a file in a message by check.shown_file(file, folder), or write .as_posix():\n" + "\n".join(wrong)
+
+
+def test_the_rule_for_a_files_name_finds_a_wrong_one():
+    def found(source: str) -> list:
+        return [ast.unparse(node) for node in _written_as_the_system_does(ast.parse(source))]
+
+    assert found('f"{display_path(problem.file, here)}: wrong"') == ["display_path(problem.file, here)"]
+    assert found("shown = display_path(self.file, relative_to)\nreturned = f'{shown}: [{table}]'") == ["shown"]
+    assert found('f"{file.relative_to(top) if file.is_relative_to(top) else file} is a pointer"')
+    assert found("pages = [str(display_path(problem.file, folder)) for problem in wrong]") == ["str(display_path(problem.file, folder))"]
+    assert not found('f"{shown_file(file, here)} and {file.relative_to(top).as_posix()} and {_quoted(display_path(folder))}"')
+
+
+#: Pairs of lists or maps that are alike today and answer two questions, each with why
+_ALIKE_AND_APART = {
+    ("config.py _TRUE_OR_FALSE", "formats.py _BOOLEANS"): "a variable of the environment typed by hand; a cell of a CSV",
+    ("search.py _KIND_ALIASES", "writers/sphinx.py _REACT_SEGMENT"): "a word typed to search; a folder in the address of a page",
+}
+
+
+def _lists_of_a_module(tree) -> dict:
+    """The items of each list or map of five or more that a module writes out at its top, with the value of each where it is a map."""
+    found = {}
+    for node in tree.body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or node.value is None:
+            continue
+        value, name = node.value, ast.unparse(node.targets[0] if isinstance(node, ast.Assign) else node.target)
+        if isinstance(value, ast.Call) and ast.unparse(value.func) in ("frozenset", "set", "tuple", "list", "dict") and len(value.args) == 1:
+            value = value.args[0]
+        if isinstance(value, ast.Dict):
+            items = {(ast.unparse(k), ast.unparse(v)) for k, v in zip(value.keys, value.values) if isinstance(k, ast.Constant)}
+        elif isinstance(value, (ast.Tuple, ast.List, ast.Set)) and all(isinstance(item, ast.Constant) for item in value.elts):
+            items = {ast.unparse(item) for item in value.elts}
+        else:
+            continue
+        if len(items) >= 5:
+            found[name] = items
+    return found
+
+
+def _written_twice(modules: dict) -> list:
+    """The pairs of lists with the same items in any order, and of maps that say the same of five things or more: one is a copy, which goes out of date."""
+    lists = [(f"{module} {name}", items) for module, tree in modules.items() for name, items in _lists_of_a_module(tree).items()]
+    return [
+        (one, other) for place, (one, items) in enumerate(lists) for other, others in lists[place + 1:]
+        if items == others or len({item for item in items & others if isinstance(item, tuple)}) >= 5
     ]
-    assert not wrong, "The file that something is wrong in is named by check.shown_file(file, folder):\n" + "\n".join(wrong)
-    assert "shown_file(self.file" in (ROOT / "src" / "chartbook" / "check.py").read_text(encoding="utf-8"), "the rule looks at a function that is used"
+
+
+def test_a_list_is_written_once():
+    """The map of missing files was written twice, and the shorter one named `table_docs.u` for `tables.u.docs_path`."""
+    found = _written_twice({path.relative_to(ROOT / "src" / "chartbook").as_posix(): _tree(path) for path in SOURCE})
+    assert set(found) - set(_ALIKE_AND_APART) == set()
+    assert set(_ALIKE_AND_APART) - set(found) == set(), "no longer alike: take it out of the list"
+
+
+def test_the_rule_for_a_list_written_twice_finds_one():
+    kinds = '("chart", "table", "note", "model", "file")'
+    whole = '{"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6}'
+    short = '{"a": 1, "b": 2, "c": 3, "d": 4, "e": 5}'
+    other = '{"a": 9, "b": 8, "c": 7, "d": 6, "e": 5}'
+    modules = {"m.py": ast.parse(f"A = {kinds}\nB = {whole}"), "n.py": ast.parse(f"C = frozenset({kinds})\nD: dict = {short}\nE = {other}\nF = B")}
+    assert _written_twice(modules) == [("m.py A", "n.py C"), ("m.py B", "n.py D")]
+
+
+@pytest.mark.parametrize("reason, should_have", [
+    ("Skipped: could not import 'moto': No module named 'moto'", True),
+    ("Skipped: MkDocs is not installed", True),
+    ("Skipped: git not installed", True),
+    ("Skipped: pdflatex is not installed", False),
+    ("Skipped: Playwright is not installed: uv run --with playwright pytest", False),
+    ("Skipped: this disk tells letter cases apart", False),
+])
+def test_a_test_ci_skips_for_a_library_it_should_have_fails(reason, should_have):
+    from tests.conftest import skipped_for_what_ci_should_have
+
+    assert skipped_for_what_ci_should_have(reason) is should_have

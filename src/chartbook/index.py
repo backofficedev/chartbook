@@ -50,7 +50,7 @@ from chartbook.manifest import (
     _working_pipeline_ids,
     get_pipeline_manifest,
 )
-from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.refs import KIND_TABLES, KINDS, AssetRef, parse_asset_ref
 from chartbook.resolve import known_as, locate_pipeline
 from chartbook.utils import and_also
 
@@ -68,7 +68,7 @@ SCHEMAS_DIR = Path(__file__).parent / "schemas" / "chartbook"
 
 #: The kinds of asset this module writes records for, in the order a
 #: pipeline's assets are listed.
-ASSET_KINDS = ("dataframe", "chart", "table", "notebook", "note", "model", "file", "claim")
+ASSET_KINDS = KINDS
 
 #: The most files a record of a files asset, or of a dataframe of many
 #: parts, lists; ``file_count`` says how many there are in all.
@@ -1725,15 +1725,10 @@ def _site_pages(project: dict, base_dir: Path) -> Optional[tuple[dict, list[str]
     resolved = project.get("_resolved_site_dir")
     if not resolved:
         return None
-    from chartbook.sitefiles import _a_site_page, built_sites
+    from chartbook.sitefiles import site_pages
 
     folder = Path(resolved)
-    built = built_sites(folder)  # a site built in the folder is no page of it (sitefiles.copy_site_pages)
-    pages = sorted(
-        page.relative_to(folder).as_posix()
-        for page in folder.rglob("*.md")
-        if page.is_file() and _a_site_page(page.relative_to(folder)) and not any(page.is_relative_to(site) for site in built)
-    )
+    pages = site_pages(folder)
     try:
         shown = Path(os.path.relpath(folder, base_dir)).as_posix()
     except ValueError:  # on another drive (Windows), where no relative path reaches it

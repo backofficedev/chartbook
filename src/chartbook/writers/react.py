@@ -1807,14 +1807,10 @@ class ReactWriter(SphinxWriter):
     @staticmethod
     def _site_notebook_files(site_folder: Path) -> list:
         """The notebooks kept in a site folder, by path there: what its ``index_toc.md`` may list."""
-        from chartbook.sitefiles import _a_site_page
+        from chartbook.sitefiles import site_pages
 
         try:
-            return sorted(
-                path.relative_to(site_folder).as_posix()
-                for path in site_folder.rglob("*.ipynb")
-                if _a_site_page(path.relative_to(site_folder)) and ".ipynb_checkpoints" not in path.parts
-            )
+            return [page for page in site_pages(site_folder, notebooks=True) if page.endswith(".ipynb")]
         except OSError:
             return []
 

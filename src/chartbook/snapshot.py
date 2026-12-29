@@ -127,7 +127,7 @@ from chartbook.manifest import (
     resolve_project_type,
     with_normal_paths,
 )
-from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
+from chartbook.refs import KIND_TABLES, KINDS, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
     COMPANIONS, OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, StoreUnreachableError, declared_name, default_store,
@@ -6900,7 +6900,7 @@ def _put_documents(
             return None, None
         for file in staged.rglob("*"):
             if file.is_symlink():  # never written above; checked all the same
-                raise SnapshotError(f"A link appeared among the documents being stored: {file.relative_to(staged)}")
+                raise SnapshotError(f"A link appeared among the documents being stored: {file.relative_to(staged).as_posix()}")
         stored = pending.put(staged, place="", links=LINKS)
     return {"content_hash": stored.content_hash, "size_bytes": stored.size_bytes, "files": list(stored.files)}, stored.stored
 
@@ -8812,7 +8812,7 @@ def _refuse_a_pointer(files: Iterable[Path], directory: Path) -> None:
     """
     pointer = hashing.lfs_pointer(files)
     if pointer is not None:
-        shown = pointer.relative_to(directory) if pointer.is_relative_to(directory) else pointer
+        shown = pointer.relative_to(directory).as_posix() if pointer.is_relative_to(directory) else pointer
         raise SnapshotError(f"{shown} is a Git LFS pointer, and not the file itself: `git lfs pull` fetches it. No snapshot was made.")
 
 
@@ -9468,9 +9468,7 @@ def stored_asset_text(taken: Snapshot, store: Store, content_hash: object, limit
 STORED_ASSETS_SHOWN = 100
 
 #: The records of an index that are a pipeline's assets, each with the kind its ID names
-_ASSET_KINDS = {
-    "Dataframe": "dataframe", "Chart": "chart", "Table": "table", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"
-}
+RECORD_KINDS = {kind.capitalize(): kind for kind in KINDS}
 
 
 def stored_assets(
@@ -9497,7 +9495,7 @@ def stored_assets(
     if not records and why:
         records = list(taken.assets.values())
     for record in records:
-        if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:
+        if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in RECORD_KINDS:
             continue  # a kind that is no text is no kind: one that cannot be looked up is not looked up
         if published_only and record.get("publish") is False:
             continue
@@ -9508,7 +9506,7 @@ def stored_assets(
             ref = parse_asset_ref(text)
         except ValueError:
             continue
-        if ref.pipeline_id != taken.pipeline or ref.registry or ref.kind != _ASSET_KINDS[record["kind"]] or ref.part or ref.rev:
+        if ref.pipeline_id != taken.pipeline or ref.registry or ref.kind != RECORD_KINDS[record["kind"]] or ref.part or ref.rev:
             continue
         listed.setdefault(str(ref), {
             "kind": record["kind"], "id": str(ref), "name": plain_line(record.get("name"), 200),

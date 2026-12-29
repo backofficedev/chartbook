@@ -349,7 +349,7 @@ def _named() -> dict:
 class TestTheFourTablesTheDesignNames:
     """Under 2 GB on the class's yield curve, CRSP daily, the GKX characteristics and RavenPack."""
 
-    @pytest.mark.parametrize("name", sorted(_named()))
+    @pytest.mark.parametrize("name", sorted(_named()) or ["none named"])
     def test_under_two_gigabytes(self, name, tmp_path, capsys):
         entry = _named()[name]
         path = Path(_in_the_real_home(entry["path"]))
