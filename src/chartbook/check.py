@@ -413,6 +413,8 @@ class Reading:
     pages: list = _listed(default_factory=list)
     #: Each link to one value that could be loaded: the file, table and field, the link (:class:`chartbook.crosslinks.ProseLink`), the reference in full, the stored value and its unit
     cited: list = _listed(default_factory=list)
+    #: Each link to one value of a dependency that was compared with nothing, since it is not pinned or not fetched here: a :class:`Problem` at its place, that says so
+    not_compared: list = _listed(default_factory=list)
     #: Each page that could not be read: a notebook cut short, a note that is not UTF-8
     unread: list = _listed(default_factory=list)
     #: The LaTeX files read, those read in among them, in reading order
@@ -1281,7 +1283,9 @@ def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
 
 
 def _pinned_keys(pipeline_dir: Path, dependencies: Optional[dict] = None) -> Optional[set[str]]:
-    """The dependency keys a pipeline's lockfile pins; empty with no lockfile.
+    """The dependency keys a pipeline's lockfile pins something of; empty with no lockfile.
+
+    One that is listed with nothing of it pinned, as `chartbook lock inputs` leaves one that has no snapshot yet, is not among them.
 
     None if there is a lockfile and it cannot be read: a warning says so,
     and no dependency is then said to be unpinned on its account.
@@ -1297,7 +1301,10 @@ def _pinned_keys(pipeline_dir: Path, dependencies: Optional[dict] = None) -> Opt
         return None
     if locked is None:
         return set()
-    return {listed["id"] for listed in locked.dependencies if listed.get("id")}
+    return {
+        listed["id"] for listed in locked.dependencies
+        if listed.get("id") and (lock.holds_a_pin(listed, {**locked.assets_of(listed["id"]), **locked.earlier_of(listed["id"])}) or (listed.get("location") or {}).get("commit"))
+    }
 
 
 def _asks_for_too_little(pipeline_dir: Path, toml_file: Path) -> Optional[Problem]:
@@ -1498,7 +1505,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     warnings.warn(
                         f"{toml_file}: [{table}] git: not checked. "
                         f"{strip_url_credentials(location.url)} has not been "
-                        f"fetched here; `chartbook lock inputs` fetches it.",
+                        f"fetched here; `chartbook lock inputs` fetches it. {NOT_COMPARED}",
                         UserWarning,
                         stacklevel=2,
                     )
@@ -3393,7 +3400,10 @@ def check_claims(
                 target_data = _load_target_claim(qref.pipeline_id, qref.name, pipeline_dir, ref)
             except Exception as err:  # noqa: BLE001
                 if claims_mod._not_pinned_in_a_check(err):
-                    continue  # not pinned yet: the dependency's own warning says so, and a check pins nothing
+                    # Not pinned yet: the dependency's own warning says so, and a check pins nothing
+                    if noted is not None:
+                        noted.not_compared.append(_at(Problem, source_file, table, field, link, claims_mod._unchecked_said(err, qref)[0], ref=str(qref)))
+                    continue
                 problems.append(
                     _at(Problem, source_file, table, field, link, f"cannot load {link.raw_href!r}: {err}", ref=str(qref), cited=link.label, fault="load")
                 )
@@ -3632,7 +3642,7 @@ def check_claims(
     return problems
 
 
-def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = False, unlisted: Optional[list] = None) -> list[WrongNumber]:
+def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = False, unlisted: Optional[list] = None, uncompared: Optional[list] = None) -> list[WrongNumber]:
     """The numbers cited in a pipeline's pages that are not the stored ones, as ``chartbook run --check`` finds them; no other problem, and nothing said.
 
     :param tex: Whether the paper is read too (``[project] tex_files``, and
@@ -3640,6 +3650,8 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
         snapshot is of the paper as well.
     :param unlisted: Given a list, with *tex*, it is added the problem of each ``.tex`` file that
         git tracks whose citations nothing checks, since ``tex_files`` does not reach it.
+    :param uncompared: Given a list, it is added the file of each number that was compared with nothing: what it cites
+        is not pinned yet, was not built, or has no such key.
     """
     from chartbook.refs import declared_in
     from chartbook.resolve import reads_only
@@ -3647,9 +3659,14 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
     base_dir = Path(base_dir).resolve()
     with reads_only(), declared_in(base_dir), warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        found = check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=tex)
+        reading = Reading()
+        found = check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=tex, reading=reading)
     if unlisted is not None:
         unlisted.extend(p for p in found if p.fault == "unlisted")
+    if uncompared is not None:
+        uncompared += [one.file for one in reading.not_compared]
+        uncompared += [one.hit.file for _, one in reading.tex_results if one.unchecked]
+        uncompared += [p.file for p in found if p.fault in ("load", "key") and not isinstance(p, WrongNumber)]
     return [p for p in found if isinstance(p, WrongNumber)]
 
 

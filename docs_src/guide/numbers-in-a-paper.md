@@ -198,6 +198,8 @@ When a paper cites results from another pipeline whose underlying data you do no
 
 `chartbook lock inputs` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
 
+Until a dependency is pinned, none of the numbers cited from it is compared with anything. `chartbook run --check` and `chartbook audit` warn of it, and the audit's first line counts them: `1 number linked in its text, 1 more not compared`.
+
 A pin stays where it is until you move it. Where a store of yours has a snapshot of that pipeline which is newer than the commit pinned, `chartbook run` and `chartbook lock inputs` say what changed and the line that moves the pin:
 
 ```text

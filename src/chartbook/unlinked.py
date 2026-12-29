@@ -368,12 +368,16 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         one for one in problems
         if one.cited is not None and one.stored_value is None and one.fault in ("load", "key") and (not wanted or one.file.resolve() in wanted)
     ]
-    report.no_value = len(without)
+    # And those of a dependency that is not pinned yet, which the check passes over
+    not_pinned = [(one.file, one.message) for one in reading.not_compared]
+    not_pinned += [(one.hit.file, one.warnings[0]) for _, one in reading.tex_results if one.unchecked and one.warnings]
+    not_pinned = [said.removeprefix("not checked: ") for file, said in not_pinned if not wanted or file.resolve() in wanted]
+    report.no_value = len(without) + len(not_pinned)
 
     def why(message: str) -> str:
         message = re.sub(r"^.*?cannot (?:load|resolve) '[^']*': ", "", message, flags=re.S)
         within = re.escape(f"{base_dir}{os.sep}") + r"([^:\n]*?\.\w+)"
         return re.sub(within, lambda file: file[1].replace(os.sep, "/"), message)  # as check.shown_file names one
 
-    report.why_no_value = list(dict.fromkeys(why(one.message) for one in without if one.fault == "load"))
+    report.why_no_value = list(dict.fromkeys([*(why(one.message) for one in without if one.fault == "load"), *not_pinned]))
     return report
