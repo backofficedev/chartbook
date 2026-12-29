@@ -4405,8 +4405,7 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     listed = listing.keys if listing is not None else set()
     # Always: its closing lines say what was written, the manifest's requires_chartbook among it
     _echo_pin_report(report, listed=listed, only=only)
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)
+    _say_unrooted(report.unrooted)
     if no_order is not None:
         # Said, and nothing undone: the cycle may be one the entry just added has no part in
         _say.error(f"{no_order.root}: {no_order}")
@@ -4440,6 +4439,15 @@ def _met_by_rows(stood) -> list:
     return lines
 
 
+def _say_unrooted(said) -> None:
+    """Why a store has no note that this project uses it, or that its owner has to be told: a line of its own, and that of a store one may only read once."""
+    from chartbook import lock
+
+    said = lock.not_told_yet(said)
+    if said:
+        _say.note(said)
+
+
 def _echo_frozen_report(step, report):
     """Print what `chartbook lock inputs --check` or `run --frozen` found: one line when all is well, else each problem."""
     from chartbook import lock
@@ -4447,11 +4455,9 @@ def _echo_frozen_report(step, report):
     who = f"{step.id}: " if step is not None else ""
     if not report.problems and not report.dependencies:
         click.echo(f"{who}no dependencies to check.")
-        if report.unrooted:
-            click.echo(report.unrooted, err=True)
+        _say_unrooted(report.unrooted)
         return
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)  # only the note for gc: the pins are as they were
+    _say_unrooted(report.unrooted)  # only the note for gc: the pins are as they were
     if report.earlier:
         # Checked as this version would have written it; `chartbook lock inputs --check` writes nothing
         gone = lock.left_out_said(report.left_out)
@@ -4787,14 +4793,12 @@ def lock_inputs(names, project_dir, moving, check_only):
     ]
     if not report.events and not report.written and not report.problems and not moved and not report.earlier and report.floor is None:
         click.echo("No dependencies to pin.")
-        if report.unrooted:
-            click.echo(report.unrooted, err=True)
+        _say_unrooted(report.unrooted)
         if _answer:
             _answer.pinned(report, None)
         return
     _echo_pin_report(report, listed=listed, asked_next=bool(moved) and not report.problems and _can_ask())
-    if report.unrooted:
-        click.echo(report.unrooted, err=True)
+    _say_unrooted(report.unrooted)
     if no_order is not None:
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
@@ -6388,8 +6392,8 @@ def _run_script(
             # Nothing of the pins to say, and a manifest that admits a ChartBook which cannot read the
             # lockfile: a run writes no manifest, and says each time which command does
             click.echo(f"{step.id}: {lock.floor_said(pins.floor, _near(pins.floor.manifest), pins.lockfile.name, lock.where_to_pin(pins.floor))}")
-        if pins.unrooted and step.source != "git":
-            click.echo(pins.unrooted, err=True)
+        if step.source != "git":
+            _say_unrooted(pins.unrooted)
 
     try:
         report = runner.run(
@@ -6440,7 +6444,7 @@ def _run_script(
             said = missing.said(report.not_in_store, again=again)
             _say_not_in_store(said, report.reason == runner.NOT_IN_STORE)
             if _answer:
-                _answer.fail(*said)
+                _answer.not_in_store(said, report.not_in_store)
             if report.reason == runner.NOT_IN_STORE:
                 raise SystemExit(report.exit_code or 1)  # the list has said it
         from chartbook.utils import and_also

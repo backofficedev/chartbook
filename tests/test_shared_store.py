@@ -849,7 +849,7 @@ class TestAMachineThatOnlyReads:
         finally:
             roots.chmod(0o755)
         assert result.exit_code == 0, result.output
-        assert "is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.stderr
+        assert "is read-only for you, so its owner cannot see that acme/forecast uses it, and `chartbook store gc` there could clear what you are pinned to.\nAsk the owner to keep acme/rates at " in result.stderr
         assert (clone / "built.txt").is_file()
 
     def test_a_read_keeps_its_pins(self, reader, monkeypatch):
@@ -1360,7 +1360,7 @@ class TestRunnersThatShareAName:
         finally:
             roots.chmod(0o755)
         assert result.exit_code == 0, result.output  # the pins are made
-        assert "is read-only for you, so its owner cannot see that acme/forecast uses it. Nothing to do." in result.output
+        assert "is read-only for you, so its owner cannot see that acme/forecast uses it, and `chartbook store gc` there could clear what you are pinned to.\nAsk the owner to keep acme/rates at " in result.output
 
 
 class TestAnOldNoteWhoseProjectIsGone:

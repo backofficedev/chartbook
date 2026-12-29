@@ -174,6 +174,7 @@ answer["result"]["path"]
 | `not_trusted` | The pipeline's folder is not trusted to run: `chartbook trust` |
 | `not_found` | Nothing has that name: an asset, a pipeline, a version or a project |
 | `store_unavailable` | A store is not there, or cannot be reached |
+| `not_in_store` | What it depends on is in no store of yours. The error has `to_build` too: what to build and snapshot first, in that order |
 | `script_failed` | The project's own script failed. The exit code is the script's |
 | `no_tool` | There is no ChartBook tool on this computer to run the command with |
 | `interrupted` | It was stopped before it ended, as by Ctrl-C |

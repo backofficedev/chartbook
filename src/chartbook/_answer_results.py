@@ -265,6 +265,12 @@ class Results:
 
     # --- The lockfile, a snapshot, a run ---
 
+    def not_in_store(self, said: list, listing) -> None:
+        """What stops a run whose dependencies are in no store: the list as a person reads it, and as data."""
+        self.fail(*said)
+        self.beside = {"to_build": to_build(listing)}
+        self.code = "not_in_store"
+
     def pinned(self, report, listing) -> None:
         """``lock inputs``: what became of each pin, and what has to be built first."""
         self.give(**pins(report, listing))
@@ -519,10 +525,15 @@ def pins(report, listing) -> dict:
             "detail": one.detail or None,
             "what_changed": [said for said in (getattr(report, of, {}).get(one.asset) for of in ("units_said", "rows_said", "files_said")) if said],
         } for one in report.events],
-        "to_build": [
-            {"pipeline": one.pipeline, "commit": one.commit, "repository": one.repository, "folder": one.folder} for one in (listing.wanted if listing else ())
-        ],
+        "to_build": to_build(listing),
     }
+
+
+def to_build(listing) -> list:
+    """The pipelines that have to be built and snapshotted first, in that order (:class:`chartbook.missing.Listing`)."""
+    return [
+        {"pipeline": one.pipeline, "commit": one.commit or None, "repository": one.repository or None, "folder": one.folder} for one in (listing.wanted if listing else ())
+    ]
 
 
 def pinned_snapshots(lockfile) -> dict:

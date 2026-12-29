@@ -579,6 +579,7 @@ CODES = {
     "not_trusted": "The pipeline's folder is not trusted to run: `chartbook trust`",
     "not_found": "Nothing has that name: an asset, a pipeline, a version or a project",
     "store_unavailable": "A store is not there, or cannot be reached",
+    "not_in_store": "What it depends on is in no store of yours. The error has `to_build` too: what to build and snapshot first, in that order",
     "script_failed": "The project's own script failed. The exit code is the script's",
     "no_tool": "There is no ChartBook tool on this computer to run the command with",
     "interrupted": "It was stopped before it ended, as by Ctrl-C",
@@ -600,6 +601,9 @@ STATUSES = {
     "store_problem": "wrong_file no_record unreadable_record",
     "verifier": "passed failed skipped static_ok static_error",
 }
+
+#: What an error has beside its message and hint, by its code
+ERRORS = {"not_in_store": "to_build[to_build]"}
 
 #: The commands that can answer and still fail (``ok`` is false, with a ``result`` and no ``error``), each with the key that says what they found
 FINDS = {
@@ -737,6 +741,9 @@ def wrong_with(document) -> list:
         error = document["error"]
         if document["ok"]:
             said.append("ok is true beside an error")
+        if isinstance(error, dict) and error.get("code") in ERRORS:
+            said += _wrong_in({key: error[key] for key in list(error)[3:]}, ERRORS[error["code"]], "error")
+            error = {key: error[key] for key in list(error)[:3]}
         if not isinstance(error, dict) or list(error) != ["code", "message", "hint"] or error["code"] not in CODES or not isinstance(error["message"], str) or not error["message"].strip():
             said.append(f"error is a code, a message and a hint: {error!r}")
         elif error["hint"] is not None and (not isinstance(error["hint"], str) or not error["hint"].strip()):

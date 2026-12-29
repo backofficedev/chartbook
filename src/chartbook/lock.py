@@ -3405,6 +3405,16 @@ def to_build_it(entry: Optional[dict], folder: Optional[Union[str, Path]] = None
     return where, commit[:7], make_said(location, folder)
 
 
+def if_git_lacks_it(first: str = "the fetch") -> str:
+    """What to do where git does not know a commit that a line says to check out: a fetch brings what was pushed, and one that nobody pushed, or that a rebase replaced, stays unknown to it.
+
+    Git's own words, ``pathspec '1f2e3d4' did not match any file(s)``, name nothing to do.
+
+    :param first: What the line above has the person do before: ``the fetch``, ``the clone`` or ``git fetch``.
+    """
+    return f"If git does not know the commit after {first}, ask whoever made the snapshot to push it, or to share the store that has it."
+
+
 def folder_said(path: str, folder: Optional[Union[str, Path]]) -> str:
     """A dependency's folder as a person reaches it from where the command was typed: *path*, as ``[dependencies]`` names it, where that is right from there, and the whole of *folder* where it is not."""
     from chartbook.identity import plain_line
@@ -3564,6 +3574,7 @@ def not_in_store_said(
     if place:
         lines += [
             f"  To build it yourself, {place}:", f"    git checkout {at}", f"    {make}",
+            *([] if folder is not None and _has_commit_in(folder, commit) else [f"  {if_git_lacks_it('`git fetch`')}"]),
             "  Then, back on its branch, make a snapshot again: the newest is the one made last.",
             # This check fetches nothing, so it names what this pipeline lacks and no more
             "  To see all there is to build, in order, with what it reads in turn:", f"    chartbook run{there}",
@@ -3656,7 +3667,7 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
             return False, why  # the store is a later ChartBook's, and there is one thing to do
         said = f"The store's note that {locked.root or 'this project'} uses it could not be written: {why}"
         return False, and_also(said, "`chartbook store gc` goes by the note it has.")
-    return wrote, _unseen_said(unseen, locked.root)
+    return wrote, _unseen_said(unseen, locked.root, lock_path)
 
 
 def note_other_branches(project_dir: Path, project: str, store: Optional[Store] = None, take_back: bool = False) -> tuple[bool, str]:
@@ -3687,16 +3698,65 @@ def note_other_branches(project_dir: Path, project: str, store: Optional[Store] 
     return note_this_machine(lock_path, locked, store, pins, only_there=True)
 
 
-def _unseen_said(unseen: list, project: str) -> str:
-    """The one harmless line about stores this user cannot leave a note in; empty where there is none."""
+class Unseen(str):
+    """That a project uses snapshots of stores this user may only read, which their owners cannot see: said once of each snapshot (:func:`not_told_yet`)."""
+
+    lockfile: Path
+    snapshots: tuple
+
+
+def _unseen_said(unseen: list, project: str, lockfile: Path) -> str:
+    """The one line about stores this user cannot leave a note in, each as :func:`_unseen_in` gives it; empty where there is none.
+
+    A gc of the owner's goes by the notes of the store, so it can clear a
+    snapshot that is pinned here: the owner is to be asked, and by name.
+    """
     if not unseen:
         return ""
-    one = len(unseen) == 1
-    names = unseen[0] if one else f"{', '.join(unseen[:-1])} and {unseen[-1]}"
-    return (
+    stores = [name for name, _ in unseen]
+    one = len(stores) == 1
+    names = stores[0] if one else f"{', '.join(stores[:-1])} and {stores[-1]}"
+    used = sorted({(pipeline, commit) for _, found in unseen for pipeline, commit, _ in found})
+    said = Unseen(
         f"{names[0].upper() + names[1:] if names.startswith('the store at') else names} {'is' if one else 'are'} read-only for you, "
-        f"so {'its owner' if one else 'their owners'} cannot see that {project or 'this project'} uses {'it' if one else 'them'}. Nothing to do."
+        f"so {'its owner' if one else 'their owners'} cannot see that {project or 'this project'} uses {'it' if one else 'them'}, and "
+        f"`chartbook store gc` there could clear what you are pinned to. Ask the owner{'' if one else 's'} to keep "
+        f"{_say.a_few(f'{pipeline} at {commit[:7]}' for pipeline, commit in used) or 'the snapshots that you use'}."
     )
+    said.lockfile, said.snapshots = Path(lockfile), tuple(used)
+    return said
+
+
+def _unseen_in(store, snapshots) -> tuple:
+    """A store that no note can be left in: its name for a sentence, and which of these pinned snapshots it holds, so far as it can be read now."""
+    try:
+        held = store.snapshot_commits()
+    except (StoreError, OSError):
+        held = set()
+    return _store_named(store), [one for one in snapshots if one[1] in held]
+
+
+def not_told_yet(said: str) -> str:
+    """The line about stores that may only be read, where it names a snapshot it has not named before on this computer; else empty.
+
+    What was told is kept in the cache. Any other sentence is given back as it is.
+    """
+    if not isinstance(said, Unseen):
+        return said
+    from chartbook.config import get_cache_path
+
+    try:
+        name = hashlib.sha256(os.path.realpath(said.lockfile).encode("utf-8", "surrogateescape")).hexdigest()[:32]
+        kept = get_cache_path() / "told-of-read-only-stores" / f"{name}.txt"
+        told = set(kept.read_text(encoding="utf-8").splitlines()) if kept.is_file() else set()
+        now = {f"{pipeline} {commit}" for pipeline, commit in said.snapshots} or {"-"}
+        if now <= told:
+            return ""
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text("\n".join(sorted(told | now)) + "\n", encoding="utf-8", newline="\n")
+    except (OSError, ValueError):
+        pass  # it is said again
+    return said
 
 
 def _store_named(store) -> str:
@@ -3927,8 +3987,8 @@ def _put_note(
 
     :param if_changed: Whether a note that already says this is left as it is.
     :param unseen: Given each store that holds a pin and that this user may
-        only read, as a sentence names it: no note can be left there, and
-        that is no failure.
+        only read, with the pinned snapshots it holds (:func:`_unseen_in`):
+        no note can be left there, and that is no failure.
     :param only_there: Whether a store that is yet to be made is left so.
     :returns: Whether a note was written or removed.
     """
@@ -4012,10 +4072,10 @@ def _put_note(
                 # A note that is there and names these pins says to the owner all but the day
                 seen = before is not None and merged.hashes <= set(before.hashes) and merged.snapshots <= set(before.snapshots or ())
                 if not seen and shows_a_pin(one, merged.hashes, merged.snapshots):
-                    unseen.append(_store_named(one))
+                    unseen.append(_unseen_in(one, merged.snapshots))
             elif first_error is None:
                 first_error = error
-    unseen += [_store_named(one) for one in only_shown_by_read_only(store, merged.hashes)]
+    unseen += [_unseen_in(one, merged.snapshots) for one in only_shown_by_read_only(store, merged.hashes)]
     if first_error is not None:
         raise first_error
     return wrote
@@ -4035,7 +4095,7 @@ def write_note(lock_path: Path, locked: Lock, store: Store) -> str:
     """
     unseen: list[str] = []
     _put_note(store, lock_path, pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=False, unseen=unseen)
-    return _unseen_said(unseen, locked.root)
+    return _unseen_said(unseen, locked.root, lock_path)
 
 
 def verify(

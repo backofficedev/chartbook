@@ -1021,7 +1021,7 @@ class TestClearingOldSnapshots:
                 os.chmod(path, mode)
         assert report.written and (user / lock.LOCK_FILE).exists()
         assert set(_statuses(report).values()) == {"pinned"}
-        assert report.unrooted.endswith("is read-only for you, so its owner cannot see that acme/user uses it. Nothing to do.")
+        assert "is read-only for you, so its owner cannot see that acme/user uses it, and `chartbook store gc` there could clear" in report.unrooted
         assert lock.verify(user, store).problems == []
 
     def test_the_newest_is_kept_and_old_unpinned_ones_may_go(self, three):

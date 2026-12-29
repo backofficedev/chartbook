@@ -88,3 +88,65 @@ class TestOnePipelineReadAtTwoVersions:
         snapshot.make(work / "rates")
         _say_in(folder, monkeypatch, "lock inputs --update acme/rates")
         assert "is read at" not in _say_in(folder, monkeypatch, "lineage")
+
+
+@pytest.fixture
+def unpushed(work, monkeypatch):  # noqa: F811
+    """A report pinned to a commit of ann's that is in her clone alone, and a store that does not have the snapshot; the full commit."""
+    from chartbook import config, identity
+
+    address = "https://example.org/acme/a.git"
+    (work / "gitconfig").write_text(f'[url "{(work / "origin").as_posix()}/"]\n\tinsteadOf = https://example.org/acme/\n', encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(work / "gitconfig"))
+    monkeypatch.setenv(config.GIT_CACHE_ENV_VAR, str(work / "git-cache"))
+    ann = work / "ann"
+    ann.mkdir()
+    _upstream(ann, "a", 1)
+    _git(ann / "a", "remote", "add", "origin", address)
+    identity._git_remote_cache.clear()  # asked before it had one, by this same process
+    snapshot.make(ann / "a")
+    _git(work, "clone", "-q", "--bare", str(ann / "a"), str(work / "origin" / "a.git"))
+    commit = _upstream(ann, "a", 2)
+    _reader(work, ("a",))
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "mine"))
+    return commit
+
+
+class TestACommitThatNobodyPushed:
+    """`chartbook lock --check` said `git checkout 1f2e3d4`, and git: "pathspec '1f2e3d4' did not match any file(s)"."""
+
+    ASKS = "ask whoever made the snapshot to push it, or to share the store that has it."
+
+    @pytest.mark.parametrize("typed", ["lock --check", "lock inputs --check"])
+    def test_a_check_which_fetches_nothing_says_whom_to_ask_if_git_lacks_it(self, unpushed, work, monkeypatch, typed):  # noqa: F811
+        said = " ".join(_say_in(work / "r", monkeypatch, typed, code=1).split())
+        assert f"git checkout {unpushed[:7]}" in said and said.count(f"If git does not know the commit after `git fetch`, {self.ASKS}") == 1, said
+
+    def test_a_run_which_fetched_the_repository_gives_no_lines_that_cannot_work(self, unpushed, work, monkeypatch):  # noqa: F811
+        """`git clone`, `git checkout` of a commit that it had just seen is not there, and `chartbook run --snapshot`."""
+        said = _say_in(work / "r", monkeypatch, "run", code=1)
+        assert "That commit is not in its repository: it was never pushed, or a rebase replaced it. Ask whoever made" in " ".join(said.split()), said
+        assert "git clone" not in said and "checkout" not in said and [line.split(" --")[0] for line in _typed(said)] == ["chartbook run"], said
+        # Once it is pushed, the last line gives all there is to type
+        _git(work / "ann" / "a", "push", "-q", "origin", "main")
+        assert f"checkout {unpushed[:7]}" in _say_in(work / "r", monkeypatch, "run", code=1)
+
+    def test_a_folder_that_has_the_commit_needs_no_such_line(self, work, monkeypatch):  # noqa: F811
+        from chartbook import config
+
+        _upstream(work, "a", 1)
+        folder = _reader(work, ("a",))
+        manifest = folder / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('[dependencies."acme/a"]', '[dependencies."acme/a"]\npath = "../a"'), encoding="utf-8")
+        _say_in(folder, monkeypatch, "lock inputs --update acme/a")
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "mine"))
+        said = _say_in(folder, monkeypatch, "lock --check", code=1)
+        assert "git checkout" in said and self.ASKS not in said, said
+
+    def test_json_of_a_refused_run_has_the_list_as_data(self, unpushed, work, monkeypatch):  # noqa: F811
+        """It was one text, `hint`, that an agent had to take apart, where `lock inputs --json` has `to_build`."""
+        found = _json(work / "r", monkeypatch, "run")
+        assert not found["ok"] and found["error"]["code"] == "not_in_store"
+        [first] = found["error"]["to_build"]
+        assert (first["pipeline"], first["repository"], first["folder"]) == ("acme/a", "https://example.org/acme/a", None)
+        assert unpushed.startswith(first["commit"]) and "Ask whoever made the snapshot to push it" in found["error"]["hint"]

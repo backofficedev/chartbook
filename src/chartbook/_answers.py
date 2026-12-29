@@ -83,13 +83,14 @@ def plain(value):
 
 def document(
     command: Optional[str], *, result: Optional[dict] = None, error: Optional[tuple] = None, code: Optional[str] = None, ok: bool = False, warnings=(),
+    beside: Optional[dict] = None,
 ) -> dict:
-    """The envelope: a ``result``, or an ``error`` with what to do about it, never both."""
+    """The envelope: a ``result``, or an ``error`` with what to do about it, never both; *beside* is what the error has as data."""
     said = {"schema": SCHEMA, "command": command, "chartbook": __version__, "ok": ok}
     if error is None:
         said["result"] = plain(result if result is not None else {})
     else:
-        said["error"] = {"code": code or "failed", "message": error[0], "hint": error[1] or None}
+        said["error"] = {"code": code or "failed", "message": error[0], "hint": error[1] or None, **plain(beside or {})}
     said["warnings"] = list(warnings)
     return said
 
@@ -170,6 +171,8 @@ class Answer(Results):
         self._before = 0
         self._warned: list[str] = []
         self._failure: Optional[tuple] = None
+        #: What an error has beside its message and hint, as data (:data:`chartbook._answer_shapes.ERRORS`)
+        self.beside: dict = {}
         #: What kind of error stopped the command, where the command knows it and no exception says so
         self.code: Optional[str] = None
 
@@ -463,7 +466,7 @@ def run(main: click.Group, call: Callable, arguments: list, begin: Callable[[Opt
             before = said.errors_before() if error is not None else []
             whole = document(
                 command_of(main, arguments), result=result, error=error, code=said.code or kind, ok=code == 0,
-                warnings=[*said.warnings(printed.text), *before],
+                warnings=[*said.warnings(printed.text), *before], beside=said.beside,
             )
             put_back()
             if output is not None and not deliver(whole, output):

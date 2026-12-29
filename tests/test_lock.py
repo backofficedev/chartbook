@@ -311,7 +311,7 @@ class TestFrozen:
         finally:
             os.chmod(roots, mode)
         assert report.written
-        assert report.unrooted == f"The store at {store} is read-only for you, so its owner cannot see that downstream uses it. Nothing to do."
+        assert report.unrooted .startswith(f"The store at {store} is read-only for you, so its owner cannot see that downstream uses it, and `chartbook store gc` there could clear what you are pinned to. Ask the owner to keep rates at ")
         assert set(_statuses(report).values()) == {"pinned"}
         assert lock.verify(downstream, store).problems == []
 
