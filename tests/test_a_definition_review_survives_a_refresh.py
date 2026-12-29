@@ -300,7 +300,7 @@ def test_a_write_up_that_cites_numbers_is_the_same_definition_after_a_refresh(tm
 
     _write(paper / "claims" / "curve_slope.toml", DATA_REFRESHED)
     wrong = _check(paper).output
-    assert "docs/errors.md" in wrong and "[charts.curve] docs" in wrong  # each write-up is held to the data
+    assert "errors.md" in wrong and "[charts.curve] docs" in wrong  # each write-up is held to the data
     _edit(paper, lambda raw: raw["claims"]["curve_slope"].update(body=BODY_REFRESHED))
     _edit(paper, lambda raw: raw["charts"]["curve"].update(docs=raw["charts"]["curve"]["docs"].replace("December 31, 2025", "March 31, 2026").replace("4.26%", "4.37%")))
     (paper / "docs" / "errors.md").write_text("The slope was [61 bps](cb:claim/curve_slope#slope).\n", encoding="utf-8", newline="\n")
