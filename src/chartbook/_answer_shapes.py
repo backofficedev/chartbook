@@ -415,7 +415,7 @@ OBJECTS = {
     "note": "store person project last_used?",
     "not_forgotten": "store project message",
     # A run, a snapshot, the lockfile
-    "pins": "lockfile written requires_chartbook? dependencies[dependency] events[pin] to_build[to_build]",
+    "pins": "lockfile written requires_chartbook? dependencies[dependency] events[pin] to_build[to_build] hint?",
     "pipeline_pins": "pipeline +pins",
     "dependency": "dependency linked snapshot{snapshot}?",
     "pin": "dependency id? status old? new? detail? what_changed",

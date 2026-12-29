@@ -133,6 +133,8 @@ If a store that you share has it, wait for its sync, or add that store:
      chartbook store add NAME FOLDER
 ```
 
+The lines also bring a commit that is on no branch any more, as after a squash merge or a rebase: they fetch it by its hash. Where nobody pushed the commit, the list says to ask whoever made the snapshot.
+
 For a dependency that names its folder (`path = "../us-treasury-curve"`) and is not in `chartbook.lock` yet, `chartbook run --upstream` does these steps for you.
 
 (lock-your-own-data)=
@@ -211,6 +213,8 @@ Wrote chartbook.lock.
 ```
 
 A dependency that you both moved to different snapshots stays as the side you took has it. The answer names the commit of the other side, and the two lines that take that one.
+
+Until you type `chartbook lock inputs`, `chartbook lock --check` and `chartbook run --check` fail, and name each dependency that only the other side had moved. Once the lockfile is added to git, the older pin may be the one you want, so they go on to say it and no longer fail.
 
 git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type `chartbook run` and `chartbook lock outputs --update` all the same.
 

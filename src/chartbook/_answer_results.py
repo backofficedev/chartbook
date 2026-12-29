@@ -272,9 +272,9 @@ class Results:
         self.beside = {"problems": [problem(one) for one in found]}
         self.code = "check_failed"
 
-    def pinned(self, report, listing) -> None:
-        """``lock inputs``: what became of each pin, and what has to be built first."""
-        self.give(**pins(report, listing))
+    def pinned(self, report, listing, build_first=()) -> None:
+        """``lock inputs``: what became of each pin, and what has to be built first, with the lines to type (*build_first*, as they are printed)."""
+        self.give(**pins(report, listing, build_first))
 
     def not_added(self, pipeline: str, manifest) -> None:
         """``add`` that took its line out again: an error, with why the pin could not be made."""
@@ -506,8 +506,8 @@ def _raised(report) -> Optional[str]:
     return floor.now if floor is not None and floor.written else None
 
 
-def pins(report, listing) -> dict:
-    """What a pin did: each dependency with the snapshot it is pinned to, each asset with what became of its pin."""
+def pins(report, listing, build_first=()) -> dict:
+    """What a pin did: each dependency with the snapshot it is pinned to, each asset with what became of its pin; and what has to be built first, with the lines to type (*build_first*, as they are printed)."""
     from chartbook.multi_store import with_dependencies
 
     sources = with_dependencies(report.lockfile.parent) if report.snapshots else None
@@ -531,7 +531,7 @@ def pins(report, listing) -> dict:
             "detail": one.detail or None,
             "what_changed": [said for said in (getattr(report, of, {}).get(one.asset) for of in ("units_said", "rows_said", "files_said")) if said],
         } for one in report.events],
-        "to_build": to_build(listing),
+        "to_build": to_build(listing), "hint": "\n".join(build_first[1:]).strip() or None,
     }
 
 

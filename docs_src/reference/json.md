@@ -219,7 +219,7 @@ answer["result"]["path"]
 | `chartbook link` | `pipeline`, `path`, `folder` |
 | `chartbook lock` | `help` |
 | `chartbook lock --check` | `lockfile`, `passed`, `inputs_check`? {inputs_check}, `outputs_check`? {outputs_check} |
-| `chartbook lock inputs` | `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
+| `chartbook lock inputs` | `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build], `hint`? |
 | `chartbook lock inputs --check` | `lockfile`, `passed`, `inputs_check`? {inputs_check}, `outputs_check`? {outputs_check} |
 | `chartbook lock outputs` | `lockfile`, `written`, `deleted`, `up_to_date`, `outputs` [output], `pending` [output], `skipped_sources`, `requires_chartbook`? |
 | `chartbook lock outputs --check` | `lockfile`, `passed`, `inputs_check`? {inputs_check}, `outputs_check`? {outputs_check} |
@@ -319,8 +319,8 @@ answer["result"]["path"]
 | outputs_check | `passed`, `required`, `message`?, `checks` [output_check], `orphans` [output_name], `unlocked` [output_name], `date_col_drift` [date_col_drift], `skipped_sources` |
 | person_project | `person`, `project` |
 | pin | `dependency`, `id`?, `status`, `old`?, `new`?, `detail`?, `what_changed` |
-| pins | `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
-| pipeline_pins | `pipeline`, `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
+| pins | `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build], `hint`? |
+| pipeline_pins | `pipeline`, `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build], `hint`? |
 | read_by | `reader`, `commit`?, `made_at`? |
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |

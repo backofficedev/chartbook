@@ -1115,9 +1115,12 @@ If `chartbook store gc --undo` says that a pipeline lacks files, they were moved
 
 `git` dependencies are cloned into `~/.chartbook/git/` (override with `CHARTBOOK_GIT_CACHE` or `[git] path = "..."`). You can delete the cache safely; the next `chartbook lock inputs` or `lock inputs --update` re-fetches as needed. What ChartBook works out about files and records is in `~/.chartbook/cache/`, moved by `CHARTBOOK_CACHE` or `[cache] path`, and can be deleted too.
 
+(trust)=
 ### Trust: `~/.chartbook/trust.toml`
 
 A pipeline's build script runs only after you trust its folder (`chartbook trust` or confirming the first-run prompt; see {design}`trust`). Under `CI`, the working repository is trusted (`CI` set to `0`, `false`, `no`, `off` or nothing is not CI); `CHARTBOOK_TRUST=all` trusts every folder (for isolated containers). Stored-snapshot builds always run untrusted (`CHARTBOOK_UNTRUSTED_SOURCE=1`).
+
+Trust of a folder covers the folders inside it, and the same folders in each git worktree of its repository, at the same level. So an agent that works in a worktree of a project you trust builds there without asking. The repository in the folder you trusted has to list the worktree as its own (`git worktree list` shows them); a clone, a submodule and a copy of a worktree's folder are not covered. Trust of a worktree is of that worktree alone. `chartbook trust --list` names the worktrees that are trusted with a folder, and `chartbook trust --forget` in the folder takes it from them too.
 
 Until you trust it, a folder is shown and not run: `chartbook docs build` makes its site with no query of a database, and reads and writes nothing through a link that leads out of the folder. If a declared file is such a link, the build stops and names it. In a folder you trust, a link to a larger disk is followed.
 

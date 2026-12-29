@@ -229,6 +229,13 @@ class TestACommitThatNobodyPushed:
         assert (first["pipeline"], first["repository"], first["folder"]) == ("acme/a", "https://example.org/acme/a", None)
         assert unpushed.startswith(first["commit"]) and "Ask whoever made the snapshot to push it" in found["error"]["hint"]
 
+    def test_json_of_pins_that_could_not_be_made_has_what_to_type(self, unpushed, work, monkeypatch):  # noqa: F811
+        """`to_build` had what has to be built, and nothing in the answer said how."""
+        (work / "r" / "chartbook.lock").unlink()
+        found = _json(work / "r", monkeypatch, "lock inputs")
+        assert not found["ok"] and [one["pipeline"] for one in found["result"]["to_build"]] == ["acme/a"]
+        assert "chartbook run --snapshot" in found["result"]["hint"] and "chartbook lock inputs --project-dir" in found["result"]["hint"], found
+
 
 class TestAPageThatAMergeLeftUnfinished:
     """Both sides of the text went on the site, one under the other between git's marks, and every check said OK."""

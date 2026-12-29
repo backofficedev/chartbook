@@ -184,6 +184,8 @@ What a pipeline changed since its snapshot is not known here, nor what its paper
 
 That second part is as old as each pipeline's newest snapshot, and says which one. A project that has changed since and made no snapshot is known as it was. A paper is in no snapshot, so the citations in another pipeline's paper are listed only by `chartbook audit --impact` in that pipeline's own project. Where there is no catalog, or it cannot be read, the answer is of this project alone and its last line says so. A pipeline whose newest snapshot has no index that can be read is named as not looked at, with the store it is in. With `--json`, each asset of another pipeline has the `snapshot` it is known from.
 
+A repository renamed on GitHub gives its pipeline another ID. What still reads it by the old one is listed too, and a line says so.
+
 The project's own assets are named as the audit names them, by `KIND/NAME`; another pipeline's have its ID in front.
 
 The owner of an upstream need not be in its project, or have it on this computer. Outside any project, name the asset with its pipeline, and the catalog answers alone:
@@ -215,7 +217,25 @@ backofficedev/us_rates_outlook (this folder)
 No gaps.
 ```
 
-This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap. Lineage is of the whole pipeline; for what one claim or table rests on, type `chartbook audit claim/NAME`.
+This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.
+
+One pipeline may be read at two versions, once by you and once by a pipeline between, which was built earlier. Each number is still what its own pin says, so nothing fails, and lineage says it:
+
+```console
+$ chartbook lineage
+acme/outlook (this folder)
+├── acme/rates at e540755, made 2026-12-29 18:24 UTC
+└── acme/spreads at f85abba, made 2026-12-29 18:23 UTC
+    └── acme/rates at d750766, made 2026-12-29 18:23 UTC
+No gaps: 3 snapshots upstream.
+acme/rates is read at 2 versions: d750766 by acme/spreads, and e540755 by this pipeline. What uses both may rest on data that differ.
+acme/spreads first needs a new snapshot, built on e540755 or later. Then, here:
+  chartbook lock inputs --update acme/spreads
+```
+
+`chartbook audit` says the same where a claim or a table is made from both, and names it. Two versions with the same data are not mentioned.
+
+Lineage is of the whole pipeline; for what one claim or table rests on, type `chartbook audit claim/NAME`.
 
 `chartbook lineage` looks upstream only, at whole pipelines. What rests on an asset, downstream, is `chartbook audit --impact`, above.
 

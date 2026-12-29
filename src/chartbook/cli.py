@@ -4410,12 +4410,13 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
         # Said, and nothing undone: the cycle may be one the entry just added has no part in
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
-    if listing is not None:
-        _say_not_in_store(missing.said(listing, again=again, done="pinned"))
+    build_first = missing.said(listing, again=again, done="pinned") if listing is not None else []
+    if build_first:
+        _say_not_in_store(build_first)
     # Before the answer: with --json that says which could not be, and an error said after it would take its place
     _say_not_pinned([event for event in report.problems if event.dependency not in listed], bool(listed))
     if _answer:
-        _answer.pinned(report, listing)
+        _answer.pinned(report, listing, build_first)
     if report.problems:
         if unpinned_refuses is not None and on_refused is not None and any(
             event.dependency == unpinned_refuses for event in report.problems
@@ -4802,11 +4803,12 @@ def lock_inputs(names, project_dir, moving, check_only):
     if no_order is not None:
         _say.error(f"{no_order.root}: {no_order}")
         raise SystemExit(1)
-    if listing is not None:
-        _say_not_in_store(missing.said(listing, again="chartbook lock inputs", done="pinned"))
+    build_first = missing.said(listing, again="chartbook lock inputs", done="pinned") if listing is not None else []
+    if build_first:
+        _say_not_in_store(build_first)
     _say_not_pinned([p for p in report.problems if p.dependency not in listed], bool(listed))
     if _answer:
-        _answer.pinned(report, listing)
+        _answer.pinned(report, listing, build_first)
     if report.problems:
         raise SystemExit(1)
     if moved:
