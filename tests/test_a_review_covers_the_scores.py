@@ -19,6 +19,7 @@ from chartbook.cli import main
 from chartbook.index import build_index
 from chartbook.manifest import load_manifest
 from tests.test_lock_by_kind import _git
+from tests.fixtures import as_printed
 
 FEW = {"rmse": 0.214, "mae": 0.171, "n": 5120}
 
@@ -166,7 +167,7 @@ def test_names_and_texts_of_any_kind_are_read_back(model):
     assert _reviews(model)[0]["scores"] == odd and _reviews(model)[0]["current"]
 
 
-TYPED = "chartbook review add model/net --verdict approved --set reviewer=ann"
+TYPED = as_printed("chartbook review add model/net --verdict approved --set reviewer=ann")
 AGAIN = f"record it again, `{TYPED}`."
 OLD = (
     "the review by ann (approved) is out of date: it was recorded before ChartBook 0.9.0, which keeps a model's scores "

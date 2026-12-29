@@ -1847,8 +1847,10 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     _echo_recommended(recommended)
     if problems:
         files = len({p.file for p in problems})
+        # The one file as its lines above name it: within the project with forward slashes on every system
+        only = display_path(problems[0].file, relative_to=Path.cwd())
         click.echo(
-            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {display_path(problems[0].file, relative_to=Path.cwd()) if files == 1 else _counted(files, 'file')}."
+            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {(only if only.is_absolute() else only.as_posix()) if files == 1 else _counted(files, 'file')}."
             + (f" {outputs}, which is no problem." if outputs else ""),
             err=True,
         )

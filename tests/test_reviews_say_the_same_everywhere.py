@@ -23,7 +23,7 @@ from chartbook import audit, hashing, index, missing
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
-from tests.fixtures import use_site
+from tests.fixtures import as_printed, use_site
 
 PIPELINE = "acme/paper"
 #: One asset of every kind. The claim rests on the first five; nothing rests on the rest
@@ -396,14 +396,14 @@ def test_every_place_says_that_a_review_has_no_record_of_the_scores(paper, tmp_p
     """A review of 0.8 went on counting for a model whatever its scores were. It is out of date, and who can record it again reads the line that does."""
     _recorded_with_no_scores(paper)
     why = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
-    again = "if its scores are the ones reviewed, record it again, `chartbook review add model/ar1 --verdict approved --set reviewer=maya`."
+    again = as_printed("if its scores are the ones reviewed, record it again, `chartbook review add model/ar1 --verdict approved --set reviewer=maya`.")
     said = _reasons(paper, tmp_path)
     # What a person reads says it once, below the lines of the assets, and the line to type on a line of its own
     read = ("audit", "audit ASSET", "review ls")
     below = (
         "\n1 review was recorded before 0.9.0, which keeps a model's scores with a review of it, and it has none.\n"
         "The model's file has not changed. If its scores are the ones reviewed, to record it again:\n"
-        "  chartbook review add model/ar1 --verdict approved --set reviewer=maya --project-dir "
+        + as_printed("  chartbook review add model/ar1 --verdict approved --set reviewer=maya --project-dir ")
     )
     assert not [place for place in read if said[place].count(below) != 1 or "`" in said[place]], said
     assert not [place for place, text in said.items() if why not in text and place not in (*read, "the workbook")], said

@@ -54,6 +54,15 @@ def _pages(site: Path) -> dict:
     return {record["id"]: record for record in json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))["records"]}
 
 
+def _seen(site: Path, built) -> str:
+    """What a failure shows of a catalog's site that offers no document: what the build said, each snapshot's site, and the copies there are."""
+    pages = _pages(site)
+    versions = [{k: one.get(k) for k in ("name", "rendered", "present", "site", "writer")} for one in pages.get("acme/outlook", {}).get("snapshots") or []]
+    copies = sorted(file.relative_to(site).as_posix() for file in site.rglob("*") if file.is_file() and "files" in file.parts)
+    placeholders = [file.read_text(encoding="utf-8", errors="replace")[:600] for file in site.glob("versions/*/*/index.html") if file.stat().st_size < 4000]
+    return f"catalog build said: {built.output!r}\nsnapshots: {versions}\ncopies: {copies}\nplaceholders: {placeholders}"
+
+
 @pytest.fixture
 def outlook(tmp_path) -> Path:
     use_site(writer="react")
@@ -88,8 +97,9 @@ def test_a_site_copies_a_document_for_its_page_and_no_data(outlook, tmp_path):
 
 def test_a_catalog_offers_the_copy_of_its_newest_snapshot(outlook):
     _run(outlook, "run --snapshot")
-    _run(outlook, "catalog build")
+    built = _run(outlook, "catalog build")
     site = Path.home() / ".chartbook" / "docs"
+    assert "document" in _pages(site)["acme/outlook:file/paper"], _seen(site, built)
     first = _pages(site)["acme/outlook:file/paper"]["document"]
     assert first["href"].startswith("versions/acme--outlook/") and first["href"].endswith("/_static/acme--outlook/files/paper.pdf")
     assert (site / first["href"]).read_bytes() == b"%PDF-1.4 the paper"
@@ -124,12 +134,14 @@ def test_a_document_that_the_store_does_not_have_is_shown_from_the_index(outlook
     held = [file for file in Path(str(store)).rglob("outlook.pdf") if file.is_file()]
     assert held, "the store keeps the paper"
     for file in held:
+        file.chmod(0o600)  # a store's file is read-only, and Windows removes none that is
         file.unlink()
     laid = snapshots.materialize(taken, tmp_path / "laid", store, data=False, published_only=True)
     assert not (tmp_path / "laid" / "paper" / "outlook.pdf").exists() and "acme/outlook:file/paper" in laid.from_index
-    _run(outlook, "catalog build")
+    built = _run(outlook, "catalog build")
     pages = _pages(Path.home() / ".chartbook" / "docs")
-    assert "document" not in pages["acme/outlook:file/paper"] and pages["acme/outlook:file/sheet"]["document"]
+    assert "document" not in pages["acme/outlook:file/paper"]
+    assert "document" in pages["acme/outlook:file/sheet"], _seen(Path.home() / ".chartbook" / "docs", built)
 
 
 @pytest.mark.parametrize(

@@ -33,6 +33,7 @@ from click.testing import CliRunner
 from chartbook import _say, hashing, lock, reviews
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
+from tests.fixtures import as_printed
 
 PERSON = {"reviewer": "ann", "reviewer_type": "human", "verdict": "approved"}
 RULE = {"label": "A person approved how the claim is defined", "kinds": ["claim"], "scope": "definition", "min_count": 1, "match": {"reviewer_type": "human"}}
@@ -247,7 +248,7 @@ def test_reviews_of_0_8_are_one_cause_and_five_lines(made, tmp_path):
     cause = (
         "5 reviews were recorded before 0.9.0, which leaves the checked numbers out of a definition's hash and keeps a model's scores with a review of it.\n"
         "No file they reviewed has changed. To record them again (a model's, if its scores are the ones reviewed):\n"
-        "  chartbook review add claim/band --scope definition --verdict approved --set reviewer=ann --set reviewer_type=human --project-dir "
+        + as_printed("  chartbook review add claim/band --scope definition --verdict approved --set reviewer=ann --set reviewer_type=human --project-dir ")
     )
     for command in ("audit", "review ls"):
         said = _said(folder, command)
@@ -285,7 +286,7 @@ def test_run_check_says_a_rule_once_for_the_claims_it_fails_alike(made, tmp_path
         assert one["message"] == (
             "requires >= 1 current definition review matching reviewer_type='human', found 0. The review by ann (approved) is out of date: "
             "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. Nothing it reviewed has changed: "
-            f"record it again, `chartbook review add claim/{name} --scope definition --verdict approved --set reviewer=ann --set reviewer_type=human`."
+            + as_printed(f"record it again, `chartbook review add claim/{name} --scope definition --verdict approved --set reviewer=ann --set reviewer_type=human`.")
         )
 
 
@@ -294,7 +295,7 @@ def test_the_answers_for_a_program_have_each_finding_whole(made, tmp_path):
     folder = _copy(made, tmp_path)
     why = (
         "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. Nothing it reviewed has changed: "
-        "record it again, `chartbook review add claim/band --scope definition --verdict approved --set reviewer=ann --set reviewer_type=human`."
+        + as_printed("record it again, `chartbook review add claim/band --scope definition --verdict approved --set reviewer=ann --set reviewer_type=human`.")
     )
     audited = _answer(folder, "audit")
     (band,) = [one for one in audited["assets"] if one["id"] == "acme/outlook:claim/band"]
@@ -495,7 +496,8 @@ def test_the_line_is_read_back_out_of_the_reason_as_it_was_put_in(fields, adopte
     old = reviews.recorded_before({"why": why})
     assert old is not None and (old.version, old.why, old.owner) == ("0.9.0", "hashed", "acme/rates" if adopted else None)
     assert old.typed.startswith("chartbook review add claim/peak --scope definition") and f"`{old.typed}`" in why
-    assert ("--verdict" in old.typed) is ("verdict" in fields)
+    # (a verdict that no one spelling makes text in every shell of Windows is left to be copied by hand there)
+    assert ("--verdict" in old.typed) is ("verdict" in fields and not old.more.startswith("Its verdict"))
     assert old.more.startswith("It gave no verdict, and a review now says what was found") is ("verdict" not in fields)
     assert why.endswith(old.more)
     if os.name == "nt":
