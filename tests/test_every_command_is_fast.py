@@ -331,7 +331,8 @@ BUDGETS = [
     Budget("lock outputs", opens=31, stats=(200, 0), git=(4, 0), programs=(1, 0), imports=READS, seconds=4),
     # It reads the paper in tex_files for what it cites: paper.tex 5 times, and 31 more looks than with no paper
     Budget("export tex out.tex", opens=16, stats=(111, 0), git=(1, 0)),
-    Budget("publish", opens=36, stats=(305, 0), git=(1, 0), imports=READS_AND_TEMPLATES),
+    # Two git more than before: when the project's code changed, which the staged folder, having no git, cannot say
+    Budget("publish", opens=36, stats=(305, 0), git=(3, 0), imports=READS_AND_TEMPLATES),
     Budget("create-data-glimpses", opens=7, stats=(65, 0), git=(1, 0), imports=READS),
     Budget("docs build -f", opens=111, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4),
     Budget("catalog build", opens=1762, each=224, stats=(6510, 856), git=(27, 2), programs=(7, 1), imports=READS_AND_TEMPLATES, seconds=25),

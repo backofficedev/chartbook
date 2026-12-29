@@ -394,7 +394,7 @@ class TestU3ReviewsFromBefore070:
         assert reviews.recorded_before({"why": entry.why}).typed == as_printed("chartbook review add claim/peak --verdict approved --set reviewer=ann")
         new = {k: v for k, v in old.items() if k != "definition_hash"}
         (plain,) = reader.entries({"review": [new]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
-        assert not plain.current and plain.why is None
+        assert not plain.current and plain.why == "it changed since"  # and nothing of an earlier ChartBook
 
     def test_pin_update_at_the_same_commit_says_rehashed_not_moved(self, work, finm_upstream, store):
         import json

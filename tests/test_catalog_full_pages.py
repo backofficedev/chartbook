@@ -266,7 +266,7 @@ class TestThePageOfAnAsset:
         page = html.unescape(SphinxWriter({**built, "records": [*built["records"], model]}, theme="catalog").page(model))
         for heading in ("## Scores", "## Versions", "## Trained On", "## Files", "## Model Manifest", "## History"):
             assert heading in page, heading
-        assert "| rmse | 0.5 |" in page and "bad" not in page.split("## Versions")[0].split("## Scores")[1]
+        assert "| rmse | 0.5 |" in page and "| bad | x |" in page  # a score that is a word is shown, as a React catalog shows it
         files = dict(
             chart, kind="File", id="acme/upstream:file/f", ref={"name": "f", "kind": "file"}, inputs=[],
             stored={"content_hash": "sha256:" + "0" * 64, "size_bytes": 4, "file_count": 1, "extensions": {".txt": 1},

@@ -126,8 +126,13 @@ class _Words:
 
         return said
 
-    def filled(self, text: str) -> str:
-        return re.sub("q[a-z]+q", lambda word: self.text.get(word[0], word[0]), text)
+    def filled(self, text: str, on_a_page: bool = False) -> str:
+        def said(word) -> str:
+            own = self.text.get(word[0].lower(), word[0])
+            own = plain_line(own, 100_000) if on_a_page and word[0].lower() in self.text else own  # with no blank before it
+            return own[:1].upper() + own[1:] if word[0][0] == "Q" else own  # a verdict begins its line, with a capital
+
+        return re.sub("[qQ][a-z]+q", said, text)
 
 
 def _made_twice(root: Path, writer: str, own: bool) -> tuple:
@@ -173,7 +178,7 @@ def _differences(words: _Words, plain: Path, texts: Path, alike) -> list:
             wrong.append(f"{name}: more {dict(blocks[1] - blocks[0])}, fewer {dict(blocks[0] - blocks[1])}")
             continue
         # In any order: a list in the order of its names is another with other names
-        said = (Counter(alike(words.filled(text.replace(str(plain.parents[0 if plain.name == "site" else 2]), ""))) for _, text in one),
+        said = (Counter(alike(words.filled(text.replace(str(plain.parents[0 if plain.name == "site" else 2]), ""), on_a_page=True)) for _, text in one),
                 Counter(alike(text.replace(str(texts.parents[0 if texts.name == "site" else 2]), "")) for _, text in two))
         if said[0] != said[1]:
             wrong.append(f"{name}: shows {list(said[1] - said[0])[:4]}, not {list(said[0] - said[1])[:4]}")

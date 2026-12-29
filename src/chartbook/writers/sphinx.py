@@ -1134,7 +1134,9 @@ class SphinxWriter:
             thash = str(rev.get("target_hash") or "")
             fields = rev.get("fields") if isinstance(rev.get("fields"), dict) else {}
             said = {key: _as_text(fields[key]) for key in sorted(fields) if fields[key] is not None}
-            verdict = said.pop("verdict", "").replace("&#95;", " ") or "Reviewed"
+            verdict = said.pop("verdict", "") or "Reviewed"
+            if re.fullmatch("[a-z]+(_[a-z]+)+", str(fields.get("verdict") or "")):
+                verdict = str(fields["verdict"]).replace("_", " ")  # `changes_requested`; any other is as its reviewer wrote it
             by = said.pop("reviewer", "") or "someone unnamed"
             said.pop("reviewed_at", None)
             given = _as_text(str(fields.get("reviewed_at") or "")[:10])  # its day
