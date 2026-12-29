@@ -2731,16 +2731,18 @@ def run(
                 try:
                     out_ver = lock.verify_outputs(step.directory)
                     report.output_verify.append((step, out_ver))
+                    takes_one = ((snapshot and step.source == "asked") or step.snapshot_first) and noted is not None
+                    of_unlocked = lock.rows_of_unlocked(step.directory, out_ver) if takes_one else []
                     if left is not None and not replaced and _step_manifest is not None:
                         # The rows of what was built are known now: which outputs were made with others
-                        older = built.made_with(noted, left, _step_manifest, out_ver.checks)
+                        older = built.made_with(noted, left, _step_manifest, [*out_ver.checks, *of_unlocked])
                         if older:
                             report.older[step.id] = older
                     shown_checks = [
                         c for c in out_ver.checks
                         if (c.kind, c.name) not in newly_locked and c.status != "UNBUILT"
                     ]
-                    unread += [(c.name, c.detail) for c in out_ver.checks if c.unread]
+                    unread += [(c.name, c.detail) for c in (*out_ver.checks, *of_unlocked) if c.unread]
                     if unread:
                         # Its columns can be read, and not its rows: as much no data as a file that is no table
                         report.failed, report.exit_code = step, 1

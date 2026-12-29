@@ -10253,6 +10253,35 @@ def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Seque
     return lines
 
 
+def rows_of_unlocked(project_dir: Union[str, Path], report: OutputVerifyReport) -> list:
+    """What each dataframe holds that ``chartbook.lock`` does not lock, as :func:`verify_outputs` says it of one that it does.
+
+    For a run that ends in a snapshot, which locks nothing and hashes the
+    same rows a moment later: they are kept, and hashed once. One whose rows
+    could not be hashed just now is left out.
+    """
+    from chartbook import rowhash
+
+    project_dir = Path(project_dir).resolve()
+    root, manifest = _output_manifest(project_dir)
+    eligible, _ = _eligible_outputs(manifest, require_outputs=report.require_outputs, auto=False)
+    cache, found = hashing.HashCache(), []
+    for kind, name in (*report.unlocked, *report.optional_unlocked):
+        if kind != "dataframe" or (kind, name) not in eligible:
+            continue
+        try:
+            record, _, _ = _build_output_record(project_dir, root, kind, name, eligible[kind, name][1], cache, True)
+        except (LockError, OutputNotFetched, OSError, ValueError, RuntimeError):
+            continue
+        if record is not None:
+            why = rowhash.not_read(record)
+            found.append(standins.OutputCheck(
+                name=name, kind=kind, status="EXACT", expected=record, actual_content_hash=record["content_hash"],
+                actual_size_bytes=record["size_bytes"], detail=f"{standins.UNREAD} ({why})" if why else "",
+            ))
+    return found
+
+
 def verify_outputs(
     project_dir: Union[str, Path] = ".",
     *,

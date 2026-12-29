@@ -6305,10 +6305,11 @@ def _echo_snapshot(report, upstream=False, folder=None):
     if report.made and folder is not None and _others_wait_for_its_commit(report, folder):
         there = _in_its_folder(folder)
         from chartbook.missing import _quoted
+        from chartbook.snapshot import push_words
 
         _say.to_type(
             "Others use this store, and the commit is not pushed: they can read this snapshot, and not check out the code that made it. To push it:",
-            f"git{f' -C {_quoted(folder)}' if there else ''} push",
+            " ".join([f"git{f' -C {_quoted(folder)}' if there else ''} push", *map(_quoted, push_words(folder))]),
         )
     if getattr(report, "new_store", ""):
         # A CHARTBOOK_STORE with a slip in it, or a shared folder that is not there, was made without a word

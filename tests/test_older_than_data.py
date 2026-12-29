@@ -234,6 +234,21 @@ def test_to_look_at_the_chart_makes_it_no_newer(work):
     assert "older than" not in work.builds([]).output
 
 
+def test_a_run_that_makes_the_snapshot_itself_knows_the_rows_too(work, monkeypatch):
+    """``chartbook run --snapshot`` locks no output, so nothing had hashed the rows, and it took the chart of the ones before."""
+    os.unlink(work.home / "chartbook.lock")
+    monkeypatch.setenv("CHARTBOOK_CACHE", str(work.root / "another cache"))  # the first build here, as in a script that types no other command
+    _typed("lock", "inputs")
+    for steps, raw, code in ((ALL, [10, 20], 0), (["raw", "cleaned", "fit"], [10, 90], 1)):
+        _put(work.home / "asked.json", json.dumps({**work.asked, "steps": steps, "raw": raw}))
+        _put(work.home / "build.py", BUILD.replace("steps.json", "asked.json"))
+        _commit(work.home, "Asked")
+        result = _typed("run", "--snapshot")
+        assert result.exit_code == code, result.output
+        assert ("chart/prices (./_output/prices.html): dataframe/cleaned changed" in _text(result)) is bool(code), result.output
+        assert not json.loads((work.home / "chartbook.lock").read_text(encoding="utf-8")).get("outputs")
+
+
 def test_the_source_of_a_paper_is_prose(work):
     """Under [files], as a coauthor finds it in the catalog: the way out that was printed is to delete it."""
     manifest = work.home / "chartbook.toml"
@@ -249,7 +264,7 @@ def test_the_source_of_a_paper_is_prose(work):
 def test_what_is_to_stay_as_it_is_has_its_way_out(work):
     """A chart made by hand once a month, a model trained once a week, of data that is pulled each day."""
     left = work.builds(["raw", "cleaned", "prices", "level"], raw=[10, 90])
-    assert "mark it `keep = true` in chartbook.toml" in _text(left), left.output
+    assert "take data that it does not use out of `depends_on`, or mark it `keep = true`" in _text(left), left.output
     manifest = work.home / "chartbook.toml"
     _put(manifest, manifest.read_text(encoding="utf-8").replace("[models.fit]\n", "[models.fit]\nkeep = true\n"))
     assert "older than" not in work.builds(["raw", "cleaned", "prices", "level"], raw=[10, 95]).output

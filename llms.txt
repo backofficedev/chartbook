@@ -139,6 +139,7 @@ chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX c
 # After `chartbook lock inputs --update` type `chartbook run`: until then `run --check` and `audit` fail, since the numbers are of the pins before
 # `chart/x is older than its data`: a build changed the rows of a dataframe in its depends_on and did not write the chart again. `run --check`,
 # `audit` and `snapshot` fail until it is written: delete the file and `chartbook run`, or add its script to the build. `--as-is` is no fix
+# Right as it is? Take data it does not use out of its depends_on. `keep = true` (left while the data changes) is the person's to decide: ask
 chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
                                              # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)

@@ -111,6 +111,14 @@ def test_rows_that_are_damaged_past_the_columns(project, locked):
     assert taken.exit_code == 1 and "its last build here failed" in taken.output, taken.output
 
 
+def test_no_snapshot_is_made_of_damaged_rows_in_the_same_command(project):
+    home = project("prices.csv")
+    (home / "made").write_text("Rates, in percent\na,b\n1,2,3\n4,5,6\n", encoding="utf-8", newline="\n")
+    result = _typed("run", "--snapshot")
+    assert result.exit_code == 1 and "it left data that cannot be read:\n  prices: " in result.output, result.output
+    assert not list((home.parent / "store").rglob("snapshot.json"))
+
+
 def test_nothing_of_a_failed_build_is_locked(project):
     home = project("prices.csv")
     manifest = home / "chartbook.toml"
