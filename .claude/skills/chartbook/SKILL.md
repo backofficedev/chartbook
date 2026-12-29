@@ -133,7 +133,7 @@ chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with o
 chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH). LaTeX source only: a Word file or
                                              # PDF is refused; a file with no \cbcheck answers "nothing was checked" (exit 1 when you named it,
-                                             # 0 for tex_files); \cbchek and other near-miss macros, and a bare # in a reference, fail
+                                             # 0 for tex_files); \cbchek and other near-miss macros fail
 chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
 chartbook ls tables         # List declared tables with tier and data format (--project-dir)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows

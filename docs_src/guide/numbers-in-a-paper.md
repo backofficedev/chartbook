@@ -204,7 +204,7 @@ FAIL [4] paper/main.tex:93: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_en
 1 of 54 \cbcheck citations failed.
 ```
 
-Two slips that LaTeX itself would not catch fail the check as well. A `\cb…` macro that is not ChartBook's and is close to one, `\cbchek{3.47\%}{…}`, checks nothing: the check names the one you meant. And the `#` of a reference is written `\#`:
+A slip that LaTeX would report only as an undefined macro, and a draft with a macro of your own would not report at all, fails the check as well. A `\cb…` macro that is not ChartBook's and is close to one, `\cbchek{3.47\%}{…}`, checks nothing, and the check names the one you meant:
 
 ```console
 $ chartbook claims check-tex

@@ -2536,8 +2536,6 @@ _DEFINES_A_MACRO = re.compile(
 )
 _LOADS_A_PACKAGE = re.compile(r"\\(?:usepackage|RequirePackage|documentclass|LoadClass)\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
 #: A ``\cbcheck{written}{reference}`` on one line, the written value with braces of its own two deep
-_CBCHECK_AT = re.compile(r"\\cbcheck\s*\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}\s*\{([^{}]*)\}")
-_BARE_HASH = re.compile(r"(?<!\\)#(?!\d)")
 
 
 def _cb_macros_defined(text: str) -> set[str]:
@@ -2781,17 +2779,6 @@ def check_tex_macros(
                         f"\\{name} is no macro of ChartBook's, so nothing here is checked"
                         + (f"; did you mean \\{close[0]}?" if close else f". Its macros: {', '.join(chr(92) + one for one in CB_MACROS[:5])}."),
                         name,
-                    )
-                )
-            for found in _CBCHECK_AT.finditer(line):
-                if _TEX_PARAMETER.search(found.group(2)) or not _BARE_HASH.search(found.group(2)):
-                    continue
-                problems.append(
-                    TexMacroProblem(
-                        path, number, found.group(0),
-                        "the # of the reference is written \\# in LaTeX, which stops at a bare one: "
-                        f"\\cbcheck{{{found.group(1)}}}{{{_BARE_HASH.sub(lambda _: chr(92) + '#', found.group(2))}}}",
-                        "cbcheck", unescape_ref(found.group(2)),
                     )
                 )
             for found in CBVAL_AT.finditer(line):

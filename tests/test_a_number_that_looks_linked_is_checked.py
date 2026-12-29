@@ -149,8 +149,6 @@ def test_such_a_link_is_a_fault_of_its_own_in_json_and_audit_fails_on_it(project
         ("\\cbcheck{2.5\\%}{claim/growth\\#latest}", "\\cbchek{7.5\\%}{claim/growth\\#latest}", "paper.tex:8: \\cbchek{7.5\\%}{claim/growth\\#latest}: \\cbchek is no macro of ChartBook's, so nothing here is checked; did you mean \\cbcheck?"),
         ("\\cbnote{noted}", "\\cbvall{claim/growth}{latest}", "\\cbvall is no macro of ChartBook's, so nothing here is checked; did you mean \\cbval?"),
         ("\\cbnote{noted}", "\\cbnumber{7.5\\%}{claim/growth\\#latest}", "\\cbnumber is no macro of ChartBook's, so nothing here is checked. Its macros: \\cbcheck, \\cbval, \\cbvallink, \\cbtable, \\cbchart."),
-        # A # that is not escaped: the check read it, and pdflatex stopped at it
-        ("\\cbcheck{2.5\\%}{claim/growth\\#latest}", "\\cbcheck{2.5\\%}{claim/growth#latest}", "paper.tex:8: \\cbcheck{2.5\\%}{claim/growth#latest}: the # of the reference is written \\# in LaTeX, which stops at a bare one: \\cbcheck{2.5\\%}{claim/growth\\#latest}"),
     ],
 )
 def test_a_macro_that_is_nearly_chartbooks_fails_and_names_the_one_meant(project, right, wrong, says):
@@ -159,6 +157,15 @@ def test_a_macro_that_is_nearly_chartbooks_fails_and_names_the_one_meant(project
         said = _run(*words)
         assert said.exit_code == 1 and says in said.output, (words, said.output)
     assert "OK:" not in _run("claims", "check-tex").output
+
+
+def test_a_reference_with_a_bare_hash_is_checked_and_is_no_mistake(project):
+    """``{claim/growth#latest}`` is a form the export file defines beside ``\\#``, and LaTeX takes it in running text."""
+    _put(project / "paper.tex", "\\cbcheck{2.5\\%}{claim/growth\\#latest}", "\\cbcheck{2.5\\%}{claim/growth#latest}")
+    assert _run("claims", "check-tex").output.splitlines()[-1] == "OK: 1 \\cbcheck citation verified."
+    _put(project / "paper.tex", "\\cbcheck{2.5\\%}{claim/growth#latest}", "\\cbcheck{7.5\\%}{claim/growth#latest}")
+    said = _run("claims", "check-tex")
+    assert said.exit_code == 1 and "expected 2.5 pct" in said.output and "1 of 1" in said.output, said.output
 
 
 def test_one_mistake_is_one_problem(project):

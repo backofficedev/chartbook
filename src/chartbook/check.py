@@ -3286,7 +3286,7 @@ def check_claims(
                 return None
             try:
                 keys = ", ".join(_load_target_claim(pipeline_id, owner_claim, pipeline_dir, AssetRef(kind="claim", name=owner_claim)).keys())
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - the keys are a help in the message; why they cannot be read is said where the claim is checked
                 keys = ""
             return (
                 f"a value linked to {address!r}, which is no key of this claim, no file and no address: nothing is checked. "
