@@ -184,7 +184,7 @@ answer["result"]["path"]
 |---|---|
 | `chartbook add` | `pipeline`, `dependency`, `path`, `pins` {pins} |
 | `chartbook audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check} |
-| `chartbook audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
+| `chartbook audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count` |
 | `chartbook catalog build` | `catalog`, `site`, `url`, `gc`? {gc} |
 | `chartbook catalog disable` | `catalog`, `pipeline`, `disabled`, `changed` |
 | `chartbook catalog enable` | `catalog`, `pipeline`, `disabled`, `changed` |
@@ -192,7 +192,7 @@ answer["result"]["path"]
 | `chartbook catalog migrate` | `catalog`, `without_snapshot` [unmoved] |
 | `chartbook catalog open` | `catalog`, `site`, `url`, `opened`, `up_to_date`? |
 | `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `outputs_check`? {outputs_check} |
-| `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
+| `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count` |
 | `chartbook claims check-tex` | `passed`, `citations` [citation], `appendices` |
 | `chartbook claims get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
 | `chartbook claims show` | `id`, `kind`, `pipeline`?, `name`?, `description`?, `body`?, `data_format`?, `path`?, `spec_hash`?, `content_hash`?, `depends_on`, `tags`, `verified_by`?, `values`?, `table`? |
@@ -281,7 +281,7 @@ answer["result"]["path"]
 | gc_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `size_bytes`, `message` |
 | gc_store | `store`, `url`?, `yours`, `message` |
 | held | `pipeline`, `snapshot_count` |
-| impacted_asset | `id`, `kind`, `via`?, `depth` |
+| impacted_asset | `id`, `kind`, `via`?, `depth`, `snapshot`? {snapshot} |
 | impacted_citation | `file`, `line`, `macro`, `cited`?, `id` |
 | index_asset | `id`, `kind` |
 | inputs_check | `passed`, `dependency_count`, `pin_count`, `problems` [lock_problem] |
@@ -537,7 +537,7 @@ answer["result"]["path"]
 | `pin_count` | a whole number | How many assets are pinned |
 | `pins` | an object | What was pinned, as `chartbook lock inputs` says it |
 | `pipeline` | text | The pipeline's ID; in a list of one kind, that of the project the command was typed in, and null outside one |
-| `pipeline_count` | a whole number | How many pipelines there are |
+| `pipeline_count` | a whole number | How many pipelines there are; of `audit --impact`, how many others of the catalog were looked at |
 | `pipeline_ids` | a list of texts | The pipelines with a snapshot in the store |
 | `pipelines` | a list of objects | The pipelines |
 | `problems` | a list of objects | What is wrong |
@@ -586,7 +586,7 @@ answer["result"]["path"]
 | `skill` | an object | The skill for Claude Code |
 | `skipped` | a list of objects | Pipelines whose script did not run, and why |
 | `skipped_sources` | a list of texts | What was not checked, as its data is in a source and not in a file |
-| `snapshot` | an object | The snapshot that is read; null where the working folder is, or there is none |
+| `snapshot` | an object | The snapshot that is read, or that it is known from; null where the working folder is, or there is none |
 | `snapshot_count` | a whole number | How many snapshots there are |
 | `snapshots` | a list of objects | The snapshots |
 | `snippet` | text | The words around the match |

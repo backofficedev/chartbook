@@ -679,6 +679,12 @@ class ImpactReport:
     impacted_claims: list[str] = field(default_factory=list)
     impacted_tex: list[dict[str, Any]] = field(default_factory=list)
     depth_capped: bool = False
+    #: The catalog whose other pipelines were looked at, by their newest snapshots; None where none was read
+    catalog: Optional[str] = None
+    #: Why no catalog was read, in words that end a sentence
+    catalog_not_read: str = ""
+    #: How many other pipelines of the catalog were looked at
+    pipelines_read: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -687,7 +693,51 @@ class ImpactReport:
             "impacted_claims": list(self.impacted_claims),
             "impacted_tex": list(self.impacted_tex),
             "depth_capped": self.depth_capped,
+            "catalog": self.catalog,
+            "catalog_not_read": self.catalog_not_read,
+            "pipelines_read": self.pipelines_read,
         }
+
+
+@dataclass(frozen=True)
+class Elsewhere:
+    """Another pipeline as a catalog knows it: the records of the index its newest snapshot holds."""
+
+    pipeline: str
+    commit: str
+    made_at: str
+    store: Optional[str]
+    records: Sequence[Any]
+
+
+def _add_reverse_edges(records: Iterable[Any], into: dict[str, list[tuple[str, str]]], named=None) -> None:
+    """Add to *into*, for everything a record is made from or links to, that record and how it is reached.
+
+    The lines of a lineage, turned around: ``inputs`` (``depends_on``),
+    ``links_out`` (a ``cb:`` link or a ``\\cbcheck``, to the whole asset)
+    and the ``inputs`` of a ``provenance``. A project's own index and a
+    snapshot's are read the same way.
+
+    :param named: How an input is named in a catalog (:func:`chartbook.hubs.named_in_a_catalog`), for a snapshot's index.
+    """
+    for rec in records:
+        if not isinstance(rec, Mapping) or rec.get("kind") == "Review":
+            continue
+        rid = rec.get("id")
+        if not isinstance(rid, str):
+            continue
+        for inp in rec.get("inputs") or ():
+            if isinstance(inp, str):
+                into.setdefault(named(inp) if named else inp, []).append((rid, "depends_on"))
+        for linked in rec.get("links_out") or ():
+            if isinstance(linked, str):
+                # Strip #part so links to a claim part still trace back to the whole claim
+                into.setdefault(linked.split("#", 1)[0], []).append((rid, "cb_link"))
+        prov = rec.get("provenance")
+        if isinstance(prov, Mapping):
+            for pitem in prov.get("inputs") or ():
+                if isinstance(pitem, Mapping) and isinstance(pitem.get("ref"), str):
+                    into.setdefault(pitem["ref"].strip(), []).append((rid, "provenance"))
 
 
 # ---------------------------------------------------------------------------
@@ -1968,14 +2018,22 @@ def impact_analysis(
     asset_ref: str,
     *,
     command: str = "chartbook audit --impact",
+    elsewhere: Iterable[Elsewhere] = (),
 ) -> ImpactReport:
     """Compute reverse downstream blast radius of *asset_ref* across depends_on, cb: links, and \\cbcheck.
 
     Uses a ``visited`` set and ``DEEPEST = 64`` cap so cyclic ``cb:`` links
     between notes/claims always terminate safely.
 
+    The project's own assets are read from its folder. Those of other
+    pipelines are known as far as *elsewhere* says: an asset found there
+    has the ``snapshot`` it is known from, and is listed after the
+    project's own. A paper of another pipeline is in no snapshot, so its
+    citations are not found.
+
     :param command: The command as typed, which an error names
         (``chartbook audit --impact`` or ``chartbook claims audit --impact``).
+    :param elsewhere: The other pipelines of a catalog, each by its newest snapshot's index.
     """
     base = Path(project_dir).resolve()
     manifest = load_manifest(base)
@@ -2000,42 +2058,13 @@ def impact_analysis(
 
     # Build reverse edges: parent_id -> list[(child_id, relation)]
     rev_edges: dict[str, list[tuple[str, str]]] = {}
-
-    def _add_edge(src: str, dst: str, rel: str) -> None:
-        rev_edges.setdefault(src, []).append((dst, rel))
-
-    for rec in all_records:
-        if not isinstance(rec, dict) or rec.get("kind") == "Review":
-            continue
-        rid = rec.get("id")
-        if not isinstance(rid, str):
-            continue
-        for inp in rec.get("inputs") or ():
-            if isinstance(inp, str):
-                _add_edge(inp, rid, "depends_on")
-        for linked in rec.get("links_out") or ():
-            if isinstance(linked, str):
-                # Strip #part so links to a claim part still trace back to the whole claim
-                whole = linked.split("#", 1)[0]
-                _add_edge(whole, rid, "cb_link")
-        prov = rec.get("provenance")
-        if isinstance(prov, Mapping):
-            for pitem in prov.get("inputs") or ():
-                if isinstance(pitem, Mapping) and isinstance(pitem.get("ref"), str):
-                    _add_edge(pitem["ref"].strip(), rid, "provenance")
+    _add_reverse_edges(all_records, rev_edges)
 
     pinned_recs: Mapping = {}
     if is_pipeline:
         pinned_recs, _, _ = _load_pinned_claim_records(base, manifest)
-        for pid, prec in pinned_recs.items():
-            for inp in prec.get("inputs") or ():
-                if isinstance(inp, str):
-                    _add_edge(inp, pid, "depends_on")
-            prov = prec.get("provenance")
-            if isinstance(prov, Mapping):
-                for pitem in prov.get("inputs") or ():
-                    if isinstance(pitem, Mapping) and isinstance(pitem.get("ref"), str):
-                        _add_edge(pitem["ref"].strip(), pid, "provenance")
+        # What is pinned is named by its ID, and a pin holds no links
+        _add_reverse_edges(({**prec, "id": pid, "links_out": ()} for pid, prec in pinned_recs.items()), rev_edges)
 
     # An asset of this project that it does not declare depends on nothing: never "nothing depends on it",
     # which a typo would be told as safe to change
@@ -2067,6 +2096,28 @@ def impact_analysis(
             + (f"; did you mean {suggestion!r}?" if suggestion else ".")
         )
 
+    # The other pipelines of a catalog, by the same lines: this project's own is read from its folder, never from its snapshot
+    from chartbook.hubs import named_in_a_catalog
+
+    known_from: dict[str, Elsewhere] = {}
+    kind_elsewhere: dict[str, str] = {}
+    pipelines_read = 0
+    for other in elsewhere:
+        if other.pipeline == root_id:
+            continue
+        pipelines_read += 1
+        own = [
+            rec for rec in other.records
+            if isinstance(rec, Mapping) and isinstance(rec.get("id"), str) and rec.get("pipeline") == other.pipeline and rec.get("publish") is not False
+        ]
+        about_it = next((rec for rec in other.records if isinstance(rec, Mapping) and rec.get("kind") == "Pipeline" and rec.get("id") == other.pipeline), {})
+        _add_reverse_edges(own, rev_edges, named_in_a_catalog(about_it.get("dependencies")))
+        for rec in own:
+            if rec["id"] not in records_by_id and rec["id"] not in pinned_recs:
+                known_from[rec["id"]] = other
+                if isinstance(rec.get("kind"), str):
+                    kind_elsewhere[rec["id"]] = rec["kind"]
+
     # BFS reverse traversal with visited set and DEEPEST cap
     visited: set[str] = {canon_source}
     impacted_assets: list[dict[str, Any]] = []
@@ -2080,15 +2131,18 @@ def impact_analysis(
             if rev_edges.get(current):
                 depth_capped = True
             continue
-        for child, rel in sorted(rev_edges.get(current, ()), key=lambda x: (x[0], x[1])):
+        # Made from it before linked to it, where a record is both: the stronger tie is the one said
+        for child, rel in sorted(rev_edges.get(current, ()), key=lambda x: (x[0], _EDGES.index(x[1]))):
             if child in visited:
                 continue
             visited.add(child)
             crec = records_by_id.get(child) or {}
-            ckind = str(crec.get("kind") or _guess_kind(child))
-            impacted_assets.append(
-                {"id": child, "kind": ckind, "via": rel, "depth": depth + 1}
-            )
+            ckind = str(crec.get("kind") or kind_elsewhere.get(child) or _guess_kind(child))
+            found = {"id": child, "kind": ckind, "via": rel, "depth": depth + 1}
+            other = known_from.get(child)
+            if other is not None:
+                found["snapshot"] = {"pipeline": other.pipeline, "commit": other.commit, "made_at": other.made_at, "store": other.store}
+            impacted_assets.append(found)
             if ckind == "Claim":
                 impacted_claims.append(child)
             queue.append((child, depth + 1))
@@ -2138,10 +2192,12 @@ def impact_analysis(
 
     return ImpactReport(
         source=canon_source,
-        impacted_assets=impacted_assets,
+        # The project's own first, each part in the order it was reached
+        impacted_assets=sorted(impacted_assets, key=lambda one: "snapshot" in one),
         impacted_claims=sorted(impacted_claims),
         impacted_tex=impacted_tex,
         depth_capped=depth_capped,
+        pipelines_read=pipelines_read,
     )
 
 
@@ -2307,24 +2363,54 @@ def _output_locks_said(locks: Mapping) -> list[str]:
 
 #: What an edge of the graph is called where a person reads it
 _HOW_IT_IS_REACHED = {"depends_on": "", "cb_link": "by a link", "provenance": "as its source"}
+#: The edges, the strongest tie first
+_EDGES = ("depends_on", "provenance", "cb_link")
 
 
 def format_impact_report(report: ImpactReport) -> str:
     """Format an :class:`ImpactReport` as concise terminal text."""
 
-    if not report.impacted_assets and not report.impacted_tex:
-        return f"Nothing depends on {_shown(report.source)}: no asset of this project, and no citation in its paper."
-    reached = [_say.count(len(report.impacted_assets), "asset")] if report.impacted_assets else []
-    if report.impacted_tex:
-        reached.append(_say.count(len(report.impacted_tex), "citation in the paper", "citations in the paper"))
-    alone = len(report.impacted_assets) + len(report.impacted_tex) == 1
-    lines = [f"{' and '.join(reached)} {'depends' if alone else 'depend'} on {_shown(report.source)}:"]
-    # A pipeline's ID is no asset's: read as one, `rates_paper` would show as dataframe/rates_paper
-    lines += _say.rows(
-        (item["id"] if item["kind"] == "Pipeline" else _shown(item["id"]), _HOW_IT_IS_REACHED.get(item["via"], item["via"]) if item["depth"] == 1 else f"{item['depth']} steps away")
-        for item in report.impacted_assets
-    )
-    lines += _say.rows((f"{hit['file']}:{hit['line']}", hit["macro"]) for hit in report.impacted_tex)
+
+    def rows(items, indent=2):
+        # A pipeline's ID is no asset's: read as one, `rates_paper` would show as dataframe/rates_paper
+        return _say.rows(
+            ((item["id"] if item["kind"] == "Pipeline" else _shown(item["id"]), _HOW_IT_IS_REACHED.get(item["via"], item["via"]) if item["depth"] == 1 else f"{item['depth']} steps away")
+             for item in items),
+            indent,
+        )
+
+    here = [item for item in report.impacted_assets if "snapshot" not in item]
+    elsewhere = [item for item in report.impacted_assets if "snapshot" in item]
+    if not here and not report.impacted_tex:
+        lines = [f"Nothing in this project depends on {_shown(report.source)}: no asset of it, and no citation in its paper."]
+    else:
+        reached = [_say.count(len(here), "asset")] if here else []
+        if report.impacted_tex:
+            reached.append(_say.count(len(report.impacted_tex), "citation in the paper", "citations in the paper"))
+        alone = len(here) + len(report.impacted_tex) == 1
+        lines = [f"{' and '.join(reached)} {'depends' if alone else 'depend'} on {_shown(report.source)}:"]
+        lines += rows(here)
+        lines += _say.rows((f"{hit['file']}:{hit['line']}", hit["macro"]) for hit in report.impacted_tex)
+    # Other pipelines: what the catalog's newest snapshots say, and no more than that
+    if report.catalog is None:
+        lines.append(f"Other pipelines were not looked at: {report.catalog_not_read or 'no catalog was read'}.")
+    elif not report.pipelines_read:
+        lines.append("The catalog has no other pipeline.")
+    else:
+        limits = "What a pipeline changed since its snapshot is not known here, nor what its paper cites."
+        if not elsewhere:
+            others = "the other pipeline" if report.pipelines_read == 1 else f"the {report.pipelines_read:,} other pipelines"
+            lines.append(f"In the catalog, nothing of {others} depends on it, by the newest snapshot{'' if report.pipelines_read == 1 else ' of each'}.")
+        else:
+            snapshots = {(item["snapshot"]["pipeline"], item["snapshot"]["commit"], item["snapshot"]["made_at"]) for item in elsewhere}
+            lines.append(
+                f"In the catalog, {_say.count(len(elsewhere), 'asset')} of {_say.count(len(snapshots), 'other pipeline')} "
+                f"{'depends' if len(elsewhere) == 1 else 'depend'} on it, by the newest snapshot of each:"
+            )
+            for pipeline, commit, made_at in sorted(snapshots):
+                lines.append(f"  {pipeline} at {commit[:7]}, made {_say.when(made_at)}")
+                lines += rows([item for item in elsewhere if item["snapshot"]["pipeline"] == pipeline], 4)
+        lines.append(limits)
     if report.depth_capped:
         lines.append(f"What is more than {DEEPEST} steps away was not looked for.")
     return "\n".join(lines)

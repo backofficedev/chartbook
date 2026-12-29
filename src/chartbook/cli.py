@@ -5668,6 +5668,9 @@ def lineage_command(project_dir, check, rehash):
     holds (by hash), and its recorded pins cover every dependency its own
     manifest declares. Nothing is written.
 
+    This is upstream. What rests on one of this pipeline's assets,
+    downstream, is `chartbook audit --impact KIND/NAME`.
+
     \b
     Examples:
         chartbook lineage
@@ -10267,6 +10270,46 @@ def _audit_command(*arguments):
         _audit_command_body(*arguments)
 
 
+def _others_in_the_catalog() -> tuple:
+    """For `audit --impact`: every pipeline of this computer's catalog, by the index of its newest snapshot.
+
+    What the catalog's site draws its lineage from, read as `chartbook ls`
+    reads it. Nothing is made: where there is no catalog yet, or it or a
+    store cannot be read, the answer is of the project alone, and says so.
+
+    :returns: The catalog's path, or None and why it was not read; and a
+        :class:`chartbook.audit.Elsewhere` for each pipeline.
+    """
+    from chartbook import audit as audit_mod
+    from chartbook.manifest import load_manifest
+    from chartbook.store import StoreError
+
+    try:
+        path = _default_catalog_path()
+    except click.ClickException as error:
+        return None, f"the settings that name the catalog are faulty ({error.message})", []
+    if path is None:
+        return None, "there is no catalog on this computer yet", []
+    found = []
+    try:
+        manifest = load_manifest(base_dir=path.parent)
+        if manifest["project"]["type"] != "catalog":
+            return None, f"{_near(path)} is no catalog", []
+        store, newest = _newest_stored(manifest)
+        with store.reading() if store is not None else contextlib.nullcontext():
+            for pipeline_id, taken in sorted(newest.items()):
+                if taken is None:
+                    continue
+                records, why = _index_once(taken, store)
+                if why:
+                    _say.note(f"{pipeline_id} is not looked at: the index of its newest snapshot ({taken.commit[:7]}) {why}.")
+                    continue
+                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, store.name_of(taken.path) if hasattr(store, "name_of") else None, records))
+    except (StoreError, ValueError, OSError) as error:
+        return None, f"the catalog {_near(path)} cannot be read ({_said(error)})", []
+    return path, "", found
+
+
 def _audit_command_body(
     every_kind,
     ref,
@@ -10287,13 +10330,17 @@ def _audit_command_body(
     base = _enclosing_project(project_dir)
 
     if impact_ref is not None:
+        catalog, not_read, elsewhere = _others_in_the_catalog()
         try:
             imp = audit_mod.impact_analysis(
-                base, impact_ref, command="chartbook audit --impact" if every_kind else "chartbook claims audit --impact"
+                base, impact_ref, command="chartbook audit --impact" if every_kind else "chartbook claims audit --impact", elsewhere=elsewhere
             )
         except Exception as error:  # noqa: BLE001
             raise click.ClickException(_said(error)) from None
+        imp.catalog, imp.catalog_not_read = str(catalog) if catalog is not None else None, not_read
         if _answer:
+            if catalog is None:
+                _answer.warn([f"Other pipelines were not looked at: {not_read}."])
             _answer.impact(imp.to_dict(), base)
         else:
             click.echo(audit_mod.format_impact_report(imp))
@@ -10374,7 +10421,7 @@ def _audit_command_body(
     "impact_ref",
     default=None,
     metavar="ASSET_REF",
-    help="List what depends on ASSET_REF, directly or through another asset (depends_on, cb: links, \\cbcheck)",
+    help="List what depends on ASSET_REF, directly or through another asset (depends_on, cb: links, \\cbcheck): here, and in the catalog's other pipelines",
 )
 @click.option(
     "--run-verifiers",
@@ -10411,7 +10458,7 @@ def claims_audit(
     allow_untracked,
     project_dir,
 ):
-    """Check where claims and tables come from; or, with --impact, list what depends on one asset."""
+    """Check where claims and tables come from; or, with --impact, list what depends on one asset, here and in the catalog's other pipelines."""
     _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
 
 
@@ -10422,7 +10469,7 @@ def claims_audit(
     "impact_ref",
     default=None,
     metavar="ASSET_REF",
-    help="List what depends on ASSET_REF, directly or through another asset (depends_on, cb: links, \\cbcheck)",
+    help="List what depends on ASSET_REF, directly or through another asset (depends_on, cb: links, \\cbcheck): here, and in the catalog's other pipelines",
 )
 @click.option(
     "--run-verifiers",
@@ -10462,7 +10509,11 @@ def audit_cmd(
     """Audit one asset's pedigree (claim/x, table/y, dataframe/z, ...), or every claim and table.
 
     Checks reviews, licenses, verifiers, \\cbcheck citations and policies across
-    what the asset rests on; --impact lists what rests on it instead.
+    what the asset rests on; --impact lists what rests on it instead: this
+    project's assets and its paper's citations, and then the assets of the
+    other pipelines in your catalog, by the newest snapshot of each. What a
+    pipeline changed since its snapshot, and what its paper cites, is not
+    known from here.
     """
     _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, project_dir)
 

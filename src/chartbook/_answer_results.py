@@ -156,15 +156,18 @@ class Results:
         )
 
     def impact(self, found: dict, base) -> None:
-        """``audit --impact``: what depends on an asset."""
+        """``audit --impact``: what depends on an asset, in the project and then in the other pipelines of the catalog, each with the snapshot it is known from."""
         self.give(
             id=asset_id(found["source"]),
-            assets=[{"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"]} for one in found["impacted_assets"]],
+            assets=[
+                {"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"], "snapshot": one.get("snapshot")}
+                for one in found["impacted_assets"]
+            ],
             citations=[
                 {"file": Path(base) / one["file"], "line": one["line"], "macro": one["macro"], "cited": one["written"] or None, "id": asset_id(one["claim"])}
                 for one in found["impacted_tex"]
             ],
-            depth_capped=found["depth_capped"],
+            depth_capped=found["depth_capped"], catalog=Path(found["catalog"]) if found["catalog"] else None, pipeline_count=found["pipelines_read"],
         )
 
     def audited(self, found: dict) -> None:

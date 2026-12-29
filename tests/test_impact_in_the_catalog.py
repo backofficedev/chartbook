@@ -1,0 +1,153 @@
+"""`chartbook audit --impact` says what rests on an asset in the other pipelines of the catalog too.
+
+It answered from the project it was typed in alone. In the project of a dataset or a claim that another pipeline
+is made from, it said "Nothing depends on it", while the catalog's site drew those lines: the owner who is about
+to change it is who needs to know.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from chartbook import audit, cli as cli_module, hubs
+from tests.fixtures import answer
+from tests.three_pipelines import OUTLOOK, _write_toml, cli, snapshot, three_pipelines
+
+
+@pytest.fixture
+def chain(tmp_path):
+    return three_pipelines(tmp_path.resolve())
+
+
+def _impact(folder, ref, *more):
+    ran = cli("audit", "--impact", ref, *more, folder=folder)
+    assert ran.exit_code == 0, ran.output
+    return ran
+
+
+class TestTheOwnerOfWhatOthersRestOn:
+    def test_a_claim_names_the_assets_of_the_pipeline_that_cites_it(self, chain):
+        said = _impact(chain.curve, "claim/level").stdout.splitlines()
+        assert said[0] == "Nothing in this project depends on acme/curve:claim/level: no asset of it, and no citation in its paper."
+        assert said[1] == "In the catalog, 3 assets of 1 other pipeline depend on it, by the newest snapshot of each:"
+        assert said[2].startswith("  acme/outlook at ") and ", made 20" in said[2] and said[2].endswith(" UTC")
+        assert all(line.startswith("    acme/") for line in said[3:6])
+        assert [[word.strip() for word in line.split("   ") if word.strip()] for line in said[3:6]] == [
+            ["acme/outlook:claim/band"], ["acme/outlook:note/outlook", "by a link"], ["acme/outlook:claim/headline", "2 steps away"],
+        ]
+        assert said[6] == "What a pipeline changed since its snapshot is not known here, nor what its paper cites." and len(said) == 7
+
+    def test_data_is_followed_through_one_pipeline_into_the_next(self, chain):
+        said = _impact(chain.curve, "dataframe/yields").stdout
+        assert said.startswith("1 asset depends on acme/curve:dataframe/yields:\n  acme/curve:claim/level\nIn the catalog, 4 assets of 2 other pipelines depend on it")
+        assert "\n  acme/forecasts at " in said and "\n    acme/forecasts:table/errors\n" in said
+        assert "\n    acme/outlook:claim/band       2 steps away\n" in said and "acme/outlook:claim/headline   3 steps away" in said
+
+    def test_json_says_the_pipeline_and_the_snapshot_each_is_known_from(self, chain):
+        found = answer(_impact(chain.curve, "dataframe/yields", "--json"))
+        assert found["catalog"] == str(Path(os.environ["HOME"]) / ".chartbook" / "catalog.toml") and found["pipeline_count"] == 2
+        own, *others = found["assets"]
+        assert own == {"id": "acme/curve:claim/level", "kind": "claim", "via": "depends_on", "depth": 1, "snapshot": None}
+        assert [one["id"] for one in others] == ["acme/forecasts:table/errors", "acme/outlook:claim/band", "acme/outlook:note/outlook", "acme/outlook:claim/headline"]
+        for one in others:
+            assert one["snapshot"]["pipeline"] == one["id"].partition(":")[0] and len(one["snapshot"]["commit"]) == 40 and one["snapshot"]["made_at"].endswith("Z")
+        assert others[0]["kind"] == "table" and others[2]["via"] == "cb_link"
+
+    def test_the_answer_is_as_old_as_the_newest_snapshot_and_says_so(self, chain):
+        """What the downstream project changed is known once it has a snapshot of it, and not before."""
+        claims = {**OUTLOOK["claims"], "band": {**OUTLOOK["claims"]["band"], "depends_on": ["acme/forecasts:table/errors"]}}
+        _write_toml(chain.outlook / "chartbook.toml", {**OUTLOOK, "claims": claims})
+        before = _impact(chain.curve, "claim/level").stdout
+        assert "acme/outlook:claim/band" in before and "What a pipeline changed since its snapshot is not known here" in before
+        snapshot(chain.outlook, "The band no longer rests on the level")
+        after = _impact(chain.curve, "claim/level").stdout
+        assert "acme/outlook:claim/band" not in after and "In the catalog, 1 asset of 1 other pipeline depends on it" in after
+        assert "acme/outlook:note/outlook   by a link" in after
+
+    def test_what_is_made_from_it_and_links_to_it_is_said_as_made_from_it(self, chain):
+        (chain.outlook / "notes" / "band.md").write_text("The band rests on [the level](cb:acme/curve:claim/level).\n", encoding="utf-8", newline="\n")
+        claims = {**OUTLOOK["claims"], "band": {**OUTLOOK["claims"]["band"], "docs_path": "notes/band.md"}}
+        _write_toml(chain.outlook / "chartbook.toml", {**OUTLOOK, "claims": claims})
+        snapshot(chain.outlook, "A write-up that links to the level")
+        assert "\n    acme/outlook:claim/band\n" in _impact(chain.curve, "claim/level").stdout
+
+
+class TestWhatIsNotKnownIsNotClaimed:
+    def test_with_no_catalog_the_answer_is_of_the_project_and_says_so(self, chain):
+        catalog = Path(os.environ["HOME"]) / ".chartbook" / "catalog.toml"
+        catalog.unlink()
+        said = _impact(chain.curve, "claim/level").stdout.splitlines()
+        assert said == [
+            "Nothing in this project depends on acme/curve:claim/level: no asset of it, and no citation in its paper.",
+            "Other pipelines were not looked at: there is no catalog on this computer yet.",
+        ]
+        assert not catalog.exists(), "a question made a catalog"
+        ran = _impact(chain.curve, "claim/level", "--json")
+        assert answer(ran)["catalog"] is None and "Other pipelines were not looked at" in ran.stdout
+
+    def test_a_catalog_that_cannot_be_read_does_not_stop_the_projects_answer(self, chain):
+        (Path(os.environ["HOME"]) / ".chartbook" / "catalog.toml").write_text("[stores\n", encoding="utf-8")
+        said = _impact(chain.forecasts, "acme/curve:dataframe/yields").stdout.splitlines()
+        assert said[0] == "2 assets depend on acme/curve:dataframe/yields:" and said[3].startswith("Other pipelines were not looked at: the catalog ")
+
+    def test_a_catalog_with_no_other_pipeline(self, tmp_path):
+        from tests.three_pipelines import CURVE, _git, _text
+
+        folder = tmp_path.resolve() / "curve"
+        _write_toml(folder / "chartbook.toml", CURVE)
+        _text(folder / "yields.csv", "day,ten_year\n2026-03-31,4.37\n")
+        _git(folder, "init", "--quiet", "-b", "main")
+        snapshot(folder, "First")
+        assert _impact(folder, "claim/level").stdout.splitlines()[1:] == ["The catalog has no other pipeline."]
+
+    def test_the_projects_own_pipeline_is_read_from_its_folder_and_listed_once(self, chain):
+        said = _impact(chain.outlook, "acme/curve:claim/level").stdout
+        assert said.startswith("3 assets and 1 citation in the paper depend on acme/curve:claim/level:\n  acme/outlook:claim/band\n")
+        assert "acme/outlook at " not in said and said.count("acme/outlook:claim/band") == 1
+        assert "In the catalog, nothing of the 2 other pipelines depends on it, by the newest snapshot of each." in said
+
+    def test_what_another_pipeline_does_not_publish_is_not_named(self, chain):
+        claims = {**OUTLOOK["claims"], "headline": {**OUTLOOK["claims"]["headline"], "publish": False}}
+        _write_toml(chain.outlook / "chartbook.toml", {**OUTLOOK, "claims": claims})
+        snapshot(chain.outlook, "The headline is kept private")
+        said = _impact(chain.curve, "claim/level").stdout
+        assert "claim/headline" not in said and "acme/outlook:claim/band" in said
+
+
+class TestTheCost:
+    def test_a_plain_audit_reads_no_catalog(self, chain, monkeypatch):
+        def read(*_):
+            raise AssertionError("`chartbook audit` read the catalog")
+
+        monkeypatch.setattr(cli_module, "_others_in_the_catalog", read)
+        ran = cli("audit", folder=chain.outlook)
+        assert ran.exit_code == 0 and ran.stdout.startswith("Audit of acme/outlook: OK"), ran.output
+        with pytest.raises(AssertionError, match="read the catalog"):
+            cli("audit", "--impact", "claim/band", folder=chain.outlook)
+
+
+class TestTheSameLinesAsTheCatalogsSite:
+    def test_an_input_named_by_its_key_in_dependencies_is_named_by_the_id(self):
+        named = hubs.named_in_a_catalog([{"key": "up", "id": "acme/curve"}, {"id": "acme/forecasts"}, "nonsense", {"key": 3, "id": "x"}])
+        assert named("up:claim/level") == "acme/curve:claim/level"
+        assert named("acme/forecasts:table/errors") == "acme/forecasts:table/errors" and named("claim/own") == "claim/own"
+
+    def test_a_snapshots_index_is_read_through_it(self, chain):
+        other = audit.Elsewhere("acme/reader", "c" * 40, "2026-01-02T03:04:05Z", "default", [
+            {"kind": "Pipeline", "id": "acme/reader", "dependencies": [{"key": "up", "id": "acme/curve"}]},
+            {"kind": "Chart", "id": "acme/reader:chart/level", "pipeline": "acme/reader", "inputs": ["up:claim/level"]},
+            {"kind": "Chart", "id": "acme/other:chart/level", "pipeline": "acme/other", "inputs": ["acme/curve:claim/level"]},  # not its own to say
+        ])
+        report = audit.impact_analysis(chain.curve, "claim/level", elsewhere=[other])
+        assert report.impacted_assets == [{
+            "id": "acme/reader:chart/level", "kind": "Chart", "via": "depends_on", "depth": 1,
+            "snapshot": {"pipeline": "acme/reader", "commit": "c" * 40, "made_at": "2026-01-02T03:04:05Z", "store": "default"},
+        }]
+        assert report.pipelines_read == 1
+
+    def test_the_site_and_the_audit_name_inputs_with_one_function(self):
+        source = Path(hubs.__file__).read_text(encoding="utf-8") + Path(audit.__file__).read_text(encoding="utf-8")
+        assert source.count("named_in_a_catalog(") == 3, "the catalog's records and `audit --impact` each call it once, and it is defined once"

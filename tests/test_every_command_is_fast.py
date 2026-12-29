@@ -294,6 +294,8 @@ BUDGETS = [
     Budget("audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
     Budget("audit claim/slope", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
     Budget("claims audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    # What rests on it: the project, as `audit` reads it, and then the catalog, as `ls` reads it. Plain `audit` reads no catalog
+    Budget("audit --impact claim/slope", opens=99, each=7, stats=(660, 50), git=(4, 0), imports=READS, seconds=4),
     Budget("claims show claim/slope", opens=6, stats=(20, 0)),
     Budget("claims get claim/slope#slope", opens=6, stats=(20, 0)),
     Budget("claims check-tex paper.tex", opens=12, stats=(85, 0), git=(1, 0)),

@@ -71,7 +71,7 @@ class Line(NamedTuple):
 #: Every command, by its path in the tree of commands. ``{here}`` is the folder that everything is in
 COMMANDS: dict[str, tuple[Line, ...]] = {
     "add": (Line("add acme/lone", "project default team"),),
-    "audit": (Line("audit"), Line("audit claim/slope"), Line("audit --json")),
+    "audit": (Line("audit"), Line("audit claim/slope"), Line("audit --json"), Line("audit --impact claim/slope")),
     "catalog build": (Line("catalog build", "home"),),
     "catalog disable": (Line("catalog disable acme/lone", "home"),),
     "catalog enable": (Line("catalog enable acme/off", "home"),),
