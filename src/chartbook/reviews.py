@@ -147,10 +147,13 @@ _OBJECTS = (
 )
 
 
-#: What a verdict may say with a ``no`` and still approve: that it asks for nothing. Read before the two below
+#: What a verdict may say with a ``no`` or an ``error`` and still approve: that it asks for nothing and found nothing,
+#: and the errors that are no mistakes (``within rounding error``, ``standard errors``). Read before the two below
 _ASKS_NOTHING = (
     r"(^| )(with no|without|no)( any| further| more| other)?"
-    r" (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?)(?= |$)"
+    r" (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?"
+    r"|discrepanc(y|ies)|differences?|mismatch(es)?|bugs?)(?= |$)"
+    r"|(^| )(within (the |a )?(rounding|margin of)|standard) errors?(?= |$)"
 )
 #: After a word of approval, a word that negates it, wherever it stands: in the verdict or in a comment behind a
 #: colon, a dash or a comma, or in brackets. A site reads a verdict by the same (web/src/snapshotWords.ts), and
