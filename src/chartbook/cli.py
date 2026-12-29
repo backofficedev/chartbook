@@ -6251,6 +6251,8 @@ def _in_its_folder(folder) -> str:
 
 def _as_a_run_says(said: str = "") -> None:
     """A line of a run as it goes on: a warning or a note goes to standard error, and looks as every other does."""
+    if _answer and isinstance(said, _say.AsOne):
+        return _answer.warn(said.each)
     for word, say in (("Warning: ", _say.warning), ("Note: ", _say.note)):
         if said.startswith(word):
             return say(_plain(said.removeprefix(word)))

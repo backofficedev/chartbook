@@ -2990,6 +2990,7 @@ def check_claims(
     allow_untracked: bool = False,
     tex_warnings: bool = True,
     tex: bool = True,
+    built: bool = False,
 ) -> list[Problem]:
     """Validate claims: git-tracked invariant, TOML/CSV payloads & bounds, inline/cross-linked prose values, and ``tex_files``.
 
@@ -2997,6 +2998,8 @@ def check_claims(
         that holds (stars past p = 0.10) is warned; ``chartbook audit``,
         which reports those itself, says no, so each is said once.
     :param tex: Whether the LaTeX files are read; a site has none of their text.
+    :param built: Whether a run's build has just ended: a file that the paper reads in and that is not there
+        was not written by it, and the run is no line to type for it.
     """
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
@@ -3502,14 +3505,15 @@ def check_claims(
             tex_notes: list = []
             tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes, read=tex_read)
             tex_cited.update(claims_mod.cbcheck_key(res.hit) for res in tex_results if res.hit.written or res.hit.raw_ref)
-            if any(note.unwritten for note in tex_notes):
-                # A file that the paper reads in is not written yet, as the sections a build puts together are in a fresh
-                # clone: what is read is not known whole, so no file is said to be outside it. The note above stands
+            if any(note.unwritten for note in tex_notes) or any(res.hit.no_such_input for res in tex_results):
+                # A file that the paper reads in is not there: not written yet, as the sections a build puts together are
+                # in a fresh clone, or by a name misspelled. What is read is not known whole, so no file is said to be
+                # outside it: what is said of that \input stands
                 tex_read = None
             # An \input not read (an export not written yet, a file outside the project) is no failure: said, and the
             # files that a build has not written yet in one warning, with the one line that builds
             builds = bool((pm.get("scripts") or {}).get("build"))
-            for said, each in claims_mod.notes_said(tex_notes, pipeline_dir, builds=builds, at=": line {}: ") if tex_warnings else ():
+            for said, each in claims_mod.notes_said(tex_notes, pipeline_dir, builds=builds, built=built) if tex_warnings else ():
                 warnings.warn(UnreadInputs(said, each), stacklevel=2)
             for res in tex_results:
                 # What is worth saying of a citation that holds (stars past p = 0.10) is a warning

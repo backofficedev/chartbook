@@ -1704,6 +1704,8 @@ class TexCheckHit:
     problem: Optional[str] = None
     #: Whether the problem is that the file is no LaTeX source: a Word file, a PDF, a file that is not text
     not_latex: bool = False
+    #: Whether the problem is an ``\\input`` of a file of the project that is not there
+    no_such_input: bool = False
 
 
 #: Files a paper is written in that are no LaTeX source, by their ending: no number in them is read
@@ -2302,6 +2304,8 @@ class TexNote:
     cause: str = ""
     #: The file as it is shown, by its path from the project
     shown: str = ""
+    #: The ``\\input`` as the paper has it
+    written: str = ""
 
     @property
     def unwritten(self) -> bool:
@@ -2332,7 +2336,18 @@ def _from_here(folder: Path) -> str:
     return " --project-dir " + _quoted(folder)
 
 
-def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: bool, at: str = ":{}: ") -> list[tuple[str, list[str]]]:
+#: Why a file that a paper reads in is not there (:attr:`TexNote.cause`): of one file, and of several; and the same once the build has run
+_NOT_WRITTEN = {
+    "ignored": ("git ignores and the build has not written yet",) * 2,
+    "absent": ("is not there yet", "are not there yet"),
+}
+_NOT_WRITTEN_BY_IT = {
+    "ignored": ("git ignores and the build did not write",) * 2,
+    "absent": ("is not there after the build", "are not there after the build"),
+}
+
+
+def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: bool, built: bool = False) -> list[tuple[str, list[str]]]:
     """What a person is told of the notes of a paper, and with each text one text for every note it is of, as ``--json`` lists them.
 
     A paper in a clone that is not built yet reads in a file for each table
@@ -2340,15 +2355,19 @@ def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: 
     advice. Those of files not written yet are one text: the cause once,
     the files (a few, then how many more), and one line to type. Where the
     pipeline has a build script that line is ``chartbook run``, which
-    writes what a build writes, and each note's own text names it too. One
-    such file in a pipeline with no build script keeps the commands that
-    write it, with its path. Every other note (a path made of a macro, a
+    writes what a build writes, and each note's own text names it too; in
+    a run, whose build has just ended without writing them, it is the build
+    script or the path that has to change, and no line is given. One such
+    file in a pipeline with no build script keeps the commands that write
+    it, with its path. Every other note (a path made of a macro, a
     file outside the project, a macro round ``\\cbcheck``) is said as it
     is, after its file and line.
 
     :param builds: Whether the pipeline has a ``[scripts] build``.
-    :param at: How the line follows the file in a note said alone: ``paper.tex:3: ``.
+    :param built: Whether the build has just run.
     """
+    from chartbook import _say
+
     base = Path(base_dir).resolve()
 
     def shown(path: Path) -> str:
@@ -2357,15 +2376,14 @@ def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: 
         except ValueError:
             return str(path)
 
-    def a_few(names: list) -> str:
-        return ", ".join(names[:4]) + (f" and {len(names) - 4:,} more" if len(names) > 4 else "")
+    whys = _NOT_WRITTEN_BY_IT if built else _NOT_WRITTEN
 
     def alone(note: TexNote) -> str:
-        """A note after its file and line; of a file that the build writes, its first sentence, which says what is not there."""
+        """A note after its file and line; of a file that the build writes, what is not there, and no command."""
         said = note.message
         if builds and note.unwritten:
-            said = said[: said.index("unchecked.") + len("unchecked.")]
-        return f"{shown(note.file)}{at.format(note.line)}{said}"
+            said = f"{note.written} names {note.shown}, which {whys[note.cause][0]}, so its citations are unchecked."
+        return f"{shown(note.file)}:{note.line}: {said}"
 
     run = f"chartbook run{_from_here(base)}"
     said: list[tuple[str, list[str]]] = []
@@ -2382,7 +2400,10 @@ def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: 
         one_file = len(files) == 1
         # Git says what a build writes, by what it ignores; with no git, a name that is not there may be misspelled
         correct = "" if note.cause == "ignored" else f"correct the {'path' if one_file else 'paths'}"
-        if builds:
+        if built:
+            lead = f"Have the build script write {'it' if one_file else 'them'}, or correct the {'path' if one_file else 'paths'}."
+            each = [f"{alone(one)} Have the build script write it, or correct the path." for one in alike]
+        elif builds:
             lead = f"To build, where the build writes {'it' if one_file else 'them'} (else {correct}):" if correct else "To build:"
             each = [f"{alone(one)} {lead} `{run}`" for one in alike]
         else:
@@ -2393,17 +2414,19 @@ def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: 
         if one_file:
             what = alone(note)
         else:
+            why = whys[note.cause][1] if builds else f"{'git ignores and ' if note.cause == 'ignored' else ''}are not there yet"
             papers = list(dict.fromkeys(shown(one.file) for one in alike))
-            which = "git ignores and the build has not written yet" if note.cause == "ignored" else "are not there yet"
             what = (
-                f"{a_few(papers)} {'reads' if len(papers) == 1 else 'read'} in {len(files):,} files that {which}, so their citations "
-                f"are unchecked: {a_few(files)}."
+                f"{_say.a_few(papers)} {'reads' if len(papers) == 1 else 'read'} in {len(files):,} files that {why}, so their citations "
+                f"are unchecked: {_say.a_few(files)}."
             )
-        if builds:
+        if built:
+            said.append((f"{what} {lead}", each))
+        elif builds:
             said.append((f"{what}\n{lead}\n  {run}", each))
         else:
             said.append((
-                f"{what}\nNo build writes them, since chartbook.toml has no [scripts] build. The export of this pipeline's values is "
+                f"{what}\nchartbook.toml has no [scripts] build that would write them. The export of this pipeline's values is "
                 f"written by `chartbook export tex` and the fact-checker's appendix by `chartbook claims check-tex --appendix`, each with "
                 f"the file's path; either goes in a build script, so `chartbook run` makes it.{f' Else {correct}.' if correct else ''}",
                 each,
@@ -2479,16 +2502,16 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
             # No git to say what the build writes: a file not there yet is noted, as an export before its build
             return TexNote(
                 including, line,
-                f"\\input{{{target}}} names {shown}, which is not there yet, so its citations are unchecked. "
+                f"\\input{{{target}}} names {shown}, which {_NOT_WRITTEN['absent'][0]}, so its citations are unchecked. "
                 f"{_who_writes_it(shown)} Else correct the path.",
-                written.resolve(), "absent", shown,
+                written.resolve(), "absent", shown, f"\\input{{{target}}}",
             )
         if ignored is not None:
             return TexNote(
                 including, line,
-                f"\\input{{{target}}} names {shown}, which git ignores and the build has not written yet, so its "
-                f"citations are unchecked. {_who_writes_it(shown)}",
-                written.resolve(), "ignored", shown,
+                f"\\input{{{target}}} names {shown}, which {_NOT_WRITTEN['ignored'][0]}, so its citations are unchecked. "
+                f"{_who_writes_it(shown)}",
+                written.resolve(), "ignored", shown, f"\\input{{{target}}}",
             )
         return (
             f"\\input{{{target}}} names {shown}, which is not in the project, so its citations were not checked. "
@@ -2555,7 +2578,7 @@ def scan_tex_cbchecks(
                         # or a file outside the project. Any other project file not there is one
                         note = _unread_input_note(target, resolved, at, folders, root)
                         if isinstance(note, str) and not payload.may_be_absent:
-                            hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="", problem=note))
+                            hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="", problem=note, no_such_input=True))
                         elif isinstance(note, TexNote) and notes is not None:
                             notes.append(note)
                     elif child not in active_stack:

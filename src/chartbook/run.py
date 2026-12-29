@@ -674,7 +674,8 @@ def _said_of_checks(recorded: list) -> list[str]:
         except (OSError, ValueError, TypeError):
             from_here = False
         if issubclass(one.category, UserWarning) and from_here:
-            ours.append(str(one.message))
+            each = getattr(one.message, "each", None)  # one warning of many things (check.UnreadInputs)
+            ours.append(str(one.message) if each is None else _say.AsOne(str(one.message), each))
         else:
             # A library's DeprecationWarning, ResourceWarning...: not the run's to say, and not swallowed
             warnings.warn_explicit(one.message, one.category, one.filename, one.lineno, source=one.source)
@@ -2585,12 +2586,13 @@ def run(
                                 *_check.check_csv_columns(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
-                                *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
+                                *_check.check_claims(_step_manifest, step.directory, allow_untracked=True, built=True),
                             ])
                     finally:
                         # Said whether or not a check raised after them
                         for _one in _said_of_checks(_said):
-                            echo(f"Warning: {step.id}: {_one}")
+                            _told = f"Warning: {step.id}: {_one}"
+                            echo(_say.AsOne(_told, [f"{step.id}: {text}" for text in _one.each]) if isinstance(_one, _say.AsOne) else _told)
                 except Exception as error:  # noqa: BLE001 - said, never passed over: a check that could not run vouches for nothing
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
