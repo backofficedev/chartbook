@@ -1678,12 +1678,12 @@ def prose_of(manifest: dict, folder: Path) -> Iterator[Prose]:
         table, publish = f"{section}.{name}", entry.get("publish") is not False
         owner = name if section == "claims" else None
         toml = Path(sources.get((section, name)) or folder / "chartbook.toml")
-        for text, path in (("body", "body_path"), ("docs", "docs_path")):
+        for text, path in (("description", ""), ("body", "body_path"), ("docs", "docs_path")):
             if text == "body" and section != "claims":
                 continue
             if isinstance(entry.get(text), str) and entry[text]:
                 yield Prose(toml, table, text, entry[text], None, owner, publish)
-            elif (file := named(entry, path)) is not None:
+            elif path and (file := named(entry, path)) is not None:
                 yield from read(file, table, path, owner, publish)
         if section in ("notes", "notebooks") and (file := named(entry, "path")) is not None and file.is_file():
             if section == "notebooks" or file.suffix.lower() == ".ipynb":

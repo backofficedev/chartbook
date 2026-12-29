@@ -93,6 +93,7 @@ OUTLOOK = """\
 id = "acme/outlook"
 name = "Outlook"
 tex_files = ["paper/main.tex"]
+includes = ["./described.toml"]
 [dependencies]
 DECLARED
 [notes.outlook]
@@ -112,10 +113,17 @@ docs = '''
 INLINE
 '''
 """
-#: Each place where text may stand, by its file; the last is the manifest's own
+DESCRIBED = """\
+[files.described]
+path = "./curve.html"
+description = '''
+INLINE
+'''
+"""
+#: Each place where text may stand, by its file; the last two are the write-up and the description of a manifest
 PLACES = (
     "README.md", "notes/the outlook, été.md", "notes/drawn.ipynb", "work.ipynb", "own.md", "curve.md", "docs_src/site/page.md",
-    "docs_src/site/html.md", "paper/part.tex", "chartbook.toml",
+    "docs_src/site/html.md", "paper/part.tex", "chartbook.toml", "described.toml",
 )
 DECLARED = {
     "by its folder": '"acme/rates" = { path = "../rates" }',
@@ -157,6 +165,8 @@ def _outlook(folder: Path, declared: str, values: dict) -> None:
             text = "\n\n".join(checks)
         elif place == "chartbook.toml":
             text = OUTLOOK.replace("DECLARED", declared).replace("INLINE", text)
+        elif place == "described.toml":
+            text = DESCRIBED.replace("INLINE", text)
         _put(folder / place, text if place.endswith((".ipynb", ".toml", ".tex")) or place == "own.md" else f"# Text\n\n{text}\n")
     _put(folder / "paper" / "main.tex", "\\documentclass{article}\n\\begin{document}\n\\input{part}\n\\end{document}\n")
     _put(folder / "curve.html", "<p>x</p>\n")
