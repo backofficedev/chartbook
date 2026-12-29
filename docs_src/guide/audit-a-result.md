@@ -18,7 +18,7 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
 A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
 
-The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. To leave them out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
+The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says which it is: `Reviewed · current`, `Review out of date` where every review is of an earlier version, or `Not reviewed`. The lists of claims and tables have the badge on each row. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
 
 ## 2. Run `chartbook audit`
 
@@ -72,6 +72,8 @@ $ chartbook audit --impact table/rmse_by_horizon
   paper/main.tex:183   \cbtable{rmse_by_horizon}
   paper/main.tex:215   \cbchart[width=0.82\linewidth]{rmse_by_horizon}
 ```
+
+On the site, the page of a claim, table, model, chart or dataframe has the same in two lists: **Used by**, what names it in `depends_on`, and **Cited by**, the notes, write-ups and tables whose text links to it.
 
 ## 4. Trace upstream pins with `chartbook lineage`
 
