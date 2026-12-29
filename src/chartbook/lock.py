@@ -2483,6 +2483,65 @@ def _with_the_other_side(project_dir: Path, now: Lock, dependencies: dict) -> tu
     ), events
 
 
+def of_a_merge(project_dir: Union[str, Path], locked: Lock, dependencies: dict) -> tuple[dict, dict]:
+    """What a merge leaves out of a lockfile, for a check to say: a dict of what fails it and one of what is only said, each by the dependency.
+
+    The first: in a merge that is not finished, with one side's file taken
+    whole, the pins that the other side alone moved. ``chartbook lock
+    inputs`` adds them, and until then every check said OK.
+
+    The second: the file was added or committed so, and git has forgotten
+    the sides. The merge's two parents still tell that it kept the older pin
+    where only one of them had moved it, which git never does by itself. It may
+    have been chosen, so it fails nothing, and it is said while that merge
+    is the last commit.
+    """
+    project_dir = Path(project_dir).resolve()
+    waiting, said = {}, {}
+    for event in _with_the_other_side(project_dir, locked, dependencies)[1]:
+        if event.status == "other_side":
+            waiting[event.dependency] = f"the other side of the merge alone changed its pin, to {event.detail[:7]}, and that is not in this lockfile yet."
+        else:
+            kept, _, other = event.detail.removeprefix("kept at ").partition("; ")
+            said[event.dependency] = f"both sides of the merge changed its pin. It is at {kept[:7]} here, and at {other.rpartition(' ')[2][:7]} on the other side"
+    if waiting or said:
+        return waiting, said
+    here = {entry["id"]: (entry.get("location") or {}).get("commit") for entry in locked.dependencies}
+    base, *sides = _pins_of_the_parents(project_dir)
+    for key in sorted(set(here) & set(dependencies)):
+        was = base.get(key)
+        moved = {side.get(key) for side in sides} - {was, None}
+        if was and here[key] == was and len(moved) == 1 and any(side.get(key) == was for side in sides):
+            said[key] = (
+                f"the merge kept its pin at {was[:7]}, and the branch that alone had moved it has {moved.pop()[:7]}. "
+                f"If that was not meant, `chartbook lock inputs --update {key}` moves it forward"
+            )
+    return waiting, said
+
+
+def _pins_of_the_parents(project_dir: Path) -> list[dict]:
+    """The commit each dependency was pinned to where the two sides of a merge parted, and on each side; empty dicts where the last commit is no merge, or git cannot tell."""
+    none: list = [{}, {}, {}]
+    try:
+        merging = snapshot._git(project_dir, "rev-parse", "--verify", "-q", "MERGE_HEAD").split() if _git_is_joining(project_dir) else []
+    except snapshot.SnapshotError:
+        merging = []  # another kind of join: a rebase, a cherry-pick
+    try:
+        parents = ["HEAD", *merging] if merging else snapshot._git(project_dir, "rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
+        if len(parents) != 2:
+            return none
+        parted = snapshot._git(project_dir, "merge-base", "--all", *parents).split()
+        if len(parted) != 1:
+            return none  # two branches that were merged both ways: no one commit they parted at
+        found = []
+        for commit in (parted[0], *parents):
+            locked = _lock_from_text(snapshot._git(project_dir, "show", f"{commit}:./{LOCK_FILE}"))
+            found.append({entry["id"]: (entry.get("location") or {}).get("commit") for entry in locked.dependencies})
+        return found
+    except (snapshot.SnapshotError, LockError, ValueError, KeyError):
+        return none  # a shallow clone, or a side with no lockfile
+
+
 def other_side_lines(project_dir: Union[str, Path], flag: str) -> list[str]:
     """The commands that take one side of a merge's lockfile, ``--ours`` or ``--theirs``, and then what the other side alone moved."""
     git, there = _git_and_folder(project_dir)
@@ -3154,7 +3213,10 @@ class FrozenProblem:
             meet. ``"display"`` for a table's display file or preview that
             the store cannot give, while it has the table's data: a check
             fails for it, and no build does (:attr:`FrozenReport.stops`).
-            Empty otherwise.
+            ``"other_side"`` for a dependency whose pin only the other side
+            of an unfinished merge moved, and which the side taken does not
+            have; ``"merge"`` for the warning that a merge kept the older pin,
+            or that both sides moved it (:func:`of_a_merge`). Empty otherwise.
         companions: The hashes of those display files and previews.
         is_a_warning: Whether a check says it and does not fail for it
             (:attr:`FrozenReport.warnings`).
@@ -3198,7 +3260,8 @@ class FrozenReport:
             to compare: what to say of it once, in lines
             (:func:`not_in_store_said`). Each such pin is a problem of
             kind ``"not_in_store"`` as well.
-        warnings: What is said and stops nothing, each of kind
+        warnings: What is said and stops nothing: of kind ``"merge"``, what
+            a merge left of the pins (:func:`of_a_merge`), and of kind
             ``"display"``: a pinned table's display file or preview that
             no snapshot in the store holds, which only a read of that
             file needs (:func:`_displays_no_snapshot_holds`), or that only
@@ -3234,8 +3297,13 @@ class FrozenReport:
 
     @property
     def without_displays(self) -> list[FrozenProblem]:
-        """What a build and a snapshot say, and go on from: every warning, and each such display file."""
-        return [problem for problem in self.problems if problem.kind == "display"] + self.warnings
+        """What a build and a snapshot say, and go on from: each such display file, whether a check fails for it or warns of it."""
+        return [problem for problem in [*self.problems, *self.warnings] if problem.kind == "display"]
+
+    @property
+    def of_a_merge(self) -> list[FrozenProblem]:
+        """The warnings of what a merge left of the pins (:func:`of_a_merge`)."""
+        return [problem for problem in self.warnings if problem.kind == "merge"]
 
     @property
     def by_your_build(self) -> int:
@@ -4085,8 +4153,13 @@ def verify(
         return read[0]
 
     under_new_names = _under_new_names(locked, dependencies)[1]
+    waiting, said_of_the_merge = of_a_merge(project_dir, locked, dependencies)
+    report.warnings += [FrozenProblem(key, None, said, "merge") for key, said in said_of_the_merge.items()]
     for key in sorted(dependencies):
         entry = entries.get(key)
+        if key in waiting:
+            report.problems.append(FrozenProblem(key, None, f"{waiting[key]} Run `chartbook lock inputs{there}`.", "other_side"))
+            continue
         if entry is not None and key in under_new_names:
             report.problems.append(
                 FrozenProblem(

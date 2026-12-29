@@ -4481,9 +4481,11 @@ def _echo_frozen_report(step, report):
             click.echo(f"  {line}")
     # A pinned table's display file that the store cannot give: a build says it and goes on, and a check
     # fails for one that a command would give (lock.FrozenReport.stops)
-    warned = report.warnings if step is None else report.without_displays
+    warned = [one for one in report.warnings if one.kind == "display"] if step is None else report.without_displays
     for line in lock.displays_said(((one.asset or one.dependency, one.message) for one in warned), step.id if step is not None else ""):
         click.echo(line, err=True)
+    for one in report.of_a_merge:
+        _say.warning(f"{who}{one.dependency}: {one.message}.")
     problems = report.problems if step is None else report.stops
     if not problems:
         by_build = getattr(report, "by_your_build", 0)
@@ -5812,6 +5814,13 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     return lines
 
 
+def _to_move_forward(keys, project_dir) -> str:
+    """The line that moves these dependencies' pins."""
+    from chartbook.missing import _quoted
+
+    return f"chartbook lock inputs --update {' '.join(_quoted(key) for key in keys)}{_in_its_folder(project_dir)}"
+
+
 # What follows the options is kept, so that `chartbook lineage claim/peak` is answered with the line that draws one asset's chain
 @main.command("lineage", short_help="Show where this pipeline's data comes from", context_settings={"allow_extra_args": True})
 @click.option("--project-dir", type=_Path(), help="Path to the pipeline")
@@ -5860,7 +5869,7 @@ def lineage_command(ctx, project_dir, check, rehash):
         raise SystemExit(2)
     gaps = found.gaps()
     if _answer:
-        _answer.lineage(found, rehash)
+        _answer.lineage(found, rehash, lambda keys: _to_move_forward(keys, project_dir))
     else:
         for line in _lineage_lines(found.root):
             click.echo(line)
@@ -5873,6 +5882,10 @@ def lineage_command(ctx, project_dir, check, rehash):
             click.echo(f"{_say.good('No gaps')}{f': {walked}' if walked else ''}{rehashed}.")
         else:
             click.echo("It reads from no other pipeline.")
+        for one in found.apart():
+            first, keys = one.way()
+            _say.line(one.said())
+            _say.to_type(first, *([_to_move_forward(keys, project_dir)] if keys else []))
         if found.root.gaps:
             _say.to_type("To see what to do about this pipeline's own pins:", f"chartbook lock inputs --check{_in_its_folder(project_dir)}")
     if check and gaps:

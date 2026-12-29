@@ -247,10 +247,20 @@ class Results:
             verdicts_not_counted=found["verdicts_not_counted"],
         )
 
-    def lineage(self, found, rehashed: bool) -> None:
+    def lineage(self, found, rehashed: bool, moved_by) -> None:
+        def apart(one) -> dict:
+            first, keys = one.way()
+            return {
+                "pipeline": one.pipeline, "message": one.said(), "hint": f"{first}\n{moved_by(keys)}" if keys else first,
+                "read_by": [
+                    {"reader": node.pipeline or node.label, "commit": child.commit or None, "made_at": child.made_at or None}
+                    for same in one.versions for node, _, child in same
+                ],
+            }
+
         self.give(
             snapshot_count=found.snapshots, rehashed_count=found.rehashed if rehashed else None, gap_count=len(found.gaps()),
-            root=lineage_node(found.root.to_dict()),
+            versions_apart=[apart(one) for one in found.apart()], root=lineage_node(found.root.to_dict()),
         )
 
     # --- The lockfile, a snapshot, a run ---

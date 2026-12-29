@@ -254,6 +254,8 @@ KEYS = {
     "range": ("any", "The range the value lies in"),
     "reachable": ("flag", "Whether the store can be read now"),
     "read_files": ("paths", "The files that were read, in the order their numbers are listed"),
+    "read_by": ("list", "Who reads which version, from the earliest made to the latest"),
+    "reader": ("id", "The pipeline that reads it"),
     "read_only": ("flag", "Whether the catalog only reads from the store"),
     "ref": ("text", "What the citation names, as `PIPELINE:claim/NAME#KEY`"),
     "refused": ("list", "Snapshots that were not copied"),
@@ -365,6 +367,7 @@ KEYS = {
     "verifiers": ("list", "What each verifier said"),
     "version": ("text", "The version of ChartBook"),
     "version_before": ("text", "The version that it was of before; null where it is new, or names none"),
+    "versions_apart": ("list", "Each pipeline that this lineage reads at two versions or more, whose data differ. It is no gap"),
     "version_name": ("text", "What the new version is called, as a reference has it after `@`"),
     "via": ("text", "What leads to it"),
     "violations": ("list", "The rules in `[audit]` that are broken"),
@@ -462,6 +465,8 @@ OBJECTS = {
     "verifier": "tool target? status message? exit_code? stdout? stderr? note?",
     "license": "id expiration? expired message",
     "lineage": "label? pipeline? commit? made_at? checked? status seen stands_in tags gaps children[lineage]",
+    "versions_apart": "pipeline message hint read_by[read_by]",
+    "read_by": "reader commit? made_at?",
     # This machine
     "trusted_folder": "path level id? repository? since?",
     "trusted_repository": "repository level since?",
@@ -517,7 +522,7 @@ RESULTS = {
     "init": "path pipeline trusted git repository? template_commit?",
     "install agents": "skill{skill}? agents{installed}?",
     "install claude-skill": "+skill",
-    "lineage": "snapshot_count rehashed_count? gap_count root{lineage}",
+    "lineage": "snapshot_count rehashed_count? gap_count versions_apart[versions_apart] root{lineage}",
     "link": "pipeline path folder",
     "lock": "help",
     "lock --check": _LOCK_CHECK,
@@ -584,7 +589,7 @@ CODES = {
 #: The words of ``status`` in each object that has one. More may come
 STATUSES = {
     "lineage": "working snapshot git results nothing no_snapshot missing mismatch unreadable",
-    "lock_problem": "cycle differs display not_built not_in_store nothing_pinned",
+    "lock_problem": "cycle differs display not_built not_in_store nothing_pinned other_side",
     "old_note": "elsewhere gone unreadable",
     "output": "locked updated unchanged removed skipped_lfs skipped_source skipped_unbuilt",
     "output_check": "exact match appended mismatch unbuilt unverifiable",

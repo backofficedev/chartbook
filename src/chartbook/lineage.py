@@ -37,7 +37,7 @@ from pathlib import Path
 import os
 from typing import Iterable, Optional, Union
 
-from chartbook import lock, snapshot, tomlfile
+from chartbook import _say, lock, snapshot, tomlfile
 from chartbook.refs import AssetRef
 from chartbook.store import (
     Store, StoreError, StoreNotAvailableError, default_store, record_companions, what_is_wrong,
@@ -150,6 +150,34 @@ class Lineage:
         visit(self.root)
         return found
 
+    def apart(self) -> list["Apart"]:
+        """Each pipeline that this lineage reads at two versions or more, whose data are not the same.
+
+        A report may read one pipeline at one commit while another of its
+        dependencies was built on an earlier one. Each pin holds, so it is
+        no gap; what the report compares may still not be of one state of
+        the data.
+        """
+        read: dict[str, list[tuple[Node, str, Node]]] = {}
+
+        def visit(node: Node, through: str) -> None:
+            for child in node.children:
+                top = through or child.label
+                if child.pipeline and child.commit:
+                    read.setdefault(child.pipeline, []).append((node, top, child))
+                visit(child, top)
+
+        visit(self.root, "")
+        found = []
+        for pipeline, edges in sorted(read.items()):
+            versions: dict[object, list] = {}
+            for edge in edges:
+                versions.setdefault(_data_of(edge[2]), []).append(edge)
+            if len(versions) > 1:
+                in_order = sorted(versions.values(), key=lambda same: max((child.made_at, child.commit) for _, _, child in same))
+                found.append(Apart(pipeline, in_order, self.root))
+        return found
+
     def to_dict(self) -> dict:
         return {
             "snapshots": self.snapshots,
@@ -157,6 +185,54 @@ class Lineage:
             "gaps": len(self.gaps()),
             "root": self.root.to_dict(),
         }
+
+
+def _data_of(node: Node) -> object:
+    """What tells one version of a pipeline from another, as what reads it: the dataframes and models of its snapshot; where there is none to look in, its commit and time."""
+    if node.taken is None:
+        return node.commit, node.made_at
+    assets = getattr(node.taken, "assets", None)
+    return frozenset(
+        (name, record["content_hash"]) for name, record in (assets if isinstance(assets, dict) else {}).items()
+        if isinstance(record, dict) and record.get("content_hash") and lock.in_lockfile(record)
+    )
+
+
+@dataclass
+class Apart:
+    """One pipeline that a lineage reads at several versions (:meth:`Lineage.apart`).
+
+    Attributes:
+        pipeline: Its ID.
+        versions: For each version, from the earliest made to the latest,
+            who reads it: the node that does, the dependency of the pipeline
+            asked about that leads there, and the node that is read.
+        root: The pipeline asked about.
+    """
+
+    pipeline: str
+    versions: list
+    root: Node
+
+    def said(self) -> str:
+        """That it is so, naming who reads which: one sentence."""
+        commits = [same[0][2].commit[:7] for same in self.versions]
+        parts = []
+        for same, commit in zip(self.versions, commits):
+            at = commit if commits.count(commit) == 1 else f"{commit}, made {same[0][2].made_at[:16].replace('T', ' ')},"
+            by = dict.fromkeys("this pipeline" if node is self.root else node.pipeline or node.label for node, _, _ in same)
+            parts.append(f"{at} by {_say.a_few(by)}")
+        return f"{self.pipeline} is read at {_say.count(len(parts), 'version')}: {', and '.join(parts)}. What uses both may rest on data that differ."
+
+    def way(self) -> tuple[str, list[str]]:
+        """What brings the versions together: words, and the dependencies to move here once that is done."""
+        behind = [edge for same in self.versions[:-1] for edge in same]
+        if any(not child.made_at for same in self.versions for _, _, child in same):
+            return "They are one again once each is built on the same commit.", []  # pinned from git: nothing says which is the later
+        latest = self.versions[-1][0][2]
+        others = dict.fromkeys(node.pipeline or node.label for node, _, _ in behind if node is not self.root)
+        first = f"{_say.a_few(others)} first {'needs' if len(others) == 1 else 'need'} a new snapshot, built on {latest.commit[:7]} or later. Then, here:" if others else "To read the later one here too:"
+        return first, list(dict.fromkeys(top for _, top, _ in behind))
 
 
 def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, rehash: bool = False) -> Lineage:

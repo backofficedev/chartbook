@@ -213,7 +213,7 @@ answer["result"]["path"]
 | `chartbook init` | `path`, `pipeline`, `trusted`, `git`, `repository`?, `template_commit`? |
 | `chartbook install agents` | `skill`? {skill}, `agents`? {installed} |
 | `chartbook install claude-skill` | `path`, `version`?, `changed`, `version_before`?, `paths`? |
-| `chartbook lineage` | `snapshot_count`, `rehashed_count`?, `gap_count`, `root` {lineage} |
+| `chartbook lineage` | `snapshot_count`, `rehashed_count`?, `gap_count`, `versions_apart` [versions_apart], `root` {lineage} |
 | `chartbook link` | `pipeline`, `path`, `folder` |
 | `chartbook lock` | `help` |
 | `chartbook lock --check` | `lockfile`, `passed`, `inputs_check`? {inputs_check}, `outputs_check`? {outputs_check} |
@@ -318,6 +318,7 @@ answer["result"]["path"]
 | pin | `dependency`, `id`?, `status`, `old`?, `new`?, `detail`?, `what_changed` |
 | pins | `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
 | pipeline_pins | `pipeline`, `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
+| read_by | `reader`, `commit`?, `made_at`? |
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |
 | review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `scores_hash`?, `scores`?, `fields` |
@@ -344,6 +345,7 @@ answer["result"]["path"]
 | verdict_not_counted | `verdict`, `taken_back_by`, `review_count` |
 | verified_store | `store`, `url`, `passed`, `message`?, `object_count`?, `problems` [store_problem] |
 | verifier | `tool`, `target`?, `status`, `message`?, `exit_code`?, `stdout`?, `stderr`?, `note`? |
+| versions_apart | `pipeline`, `message`, `hint`, `read_by` [read_by] |
 | violation | `id`?, `rule`, `severity`, `message` |
 
 ### The words of `status`
@@ -353,7 +355,7 @@ answer["result"]["path"]
 | Object | `status` |
 |---|---|
 | lineage | `working`, `snapshot`, `git`, `results`, `nothing`, `no_snapshot`, `missing`, `mismatch`, `unreadable` |
-| lock_problem | `cycle`, `differs`, `display`, `not_built`, `not_in_store`, `nothing_pinned` |
+| lock_problem | `cycle`, `differs`, `display`, `not_built`, `not_in_store`, `nothing_pinned`, `other_side` |
 | old_note | `elsewhere`, `gone`, `unreadable` |
 | output | `locked`, `updated`, `unchanged`, `removed`, `skipped_lfs`, `skipped_source`, `skipped_unbuilt` |
 | output_check | `exact`, `match`, `appended`, `mismatch`, `unbuilt`, `unverifiable` |
@@ -569,6 +571,8 @@ answer["result"]["path"]
 | `range` | any JSON | The range the value lies in |
 | `reachable` | true or false | Whether the store can be read now |
 | `read_files` | a list of paths | The files that were read, in the order their numbers are listed |
+| `read_by` | a list of objects | Who reads which version, from the earliest made to the latest |
+| `reader` | an ID | The pipeline that reads it |
 | `read_only` | true or false | Whether the catalog only reads from the store |
 | `ref` | text | What the citation names, as `PIPELINE:claim/NAME#KEY` |
 | `refused` | a list of objects | Snapshots that were not copied |
@@ -680,6 +684,7 @@ answer["result"]["path"]
 | `verifiers` | a list of objects | What each verifier said |
 | `version` | text | The version of ChartBook |
 | `version_before` | text | The version that it was of before; null where it is new, or names none |
+| `versions_apart` | a list of objects | Each pipeline that this lineage reads at two versions or more, whose data differ. It is no gap |
 | `version_name` | text | What the new version is called, as a reference has it after `@` |
 | `via` | text | What leads to it |
 | `violations` | a list of objects | The rules in `[audit]` that are broken |

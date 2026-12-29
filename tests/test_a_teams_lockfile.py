@@ -166,6 +166,63 @@ class TestEachSideMovedAnotherPin:
         events = json.loads(CliRunner().invoke(main, ["lock", "inputs", "--json"]).stdout)["result"]["events"]
         assert [(one["dependency"], one["detail"]) for one in events if one["status"] == "other_side"] == [("acme/b", new["b"])]
 
+    @pytest.mark.parametrize("how", ["merge", "rebase"])
+    @pytest.mark.parametrize("typed", ["lock --check", "lock inputs --check", "run --check", "run --frozen"])
+    def test_a_check_before_it_is_joined_fails_and_names_the_line(self, merged, monkeypatch, how, typed):
+        """Each of them said OK, with the colleague's pin back at the old one."""
+        folder, new = merged
+        _conflict(folder, "theirs", how)
+        _git(folder, "checkout", "--ours", lock.LOCK_FILE)
+        had = _pinned(folder)
+        monkeypatch.chdir(folder)
+        done = CliRunner().invoke(main, typed.split())
+        back = next(name for name in new if had[name] != new[name])
+        said = " ".join(done.output.split())
+        assert done.exit_code == 1 and f"the other side of the merge alone changed its pin, to {new[back][:7]}" in said, done.output
+        assert f"acme/{back}" in said and "chartbook lock inputs" in _typed(done.output), done.output
+        _say_in(folder, monkeypatch, "lock inputs")
+        assert _pinned(folder) == new
+        assert "the merge" not in _say_in(folder, monkeypatch, "lock inputs --check")
+
+    def test_json_of_that_check_names_the_dependency(self, merged, monkeypatch):
+        import json
+
+        folder, new = merged
+        _conflict(folder, "theirs")
+        _git(folder, "checkout", "--ours", lock.LOCK_FILE)
+        monkeypatch.chdir(folder)
+        found = json.loads(CliRunner().invoke(main, ["lock", "--check", "--json"]).stdout)["result"]["inputs_check"]
+        assert not found["passed"]
+        assert [(one["status"], one["dependency"]) for one in found["problems"]] == [("other_side", "acme/b")] and "chartbook lock inputs" in found["problems"][0]["message"]
+
+    @pytest.mark.parametrize("committed", [False, True])
+    def test_once_git_has_forgotten_the_sides_the_older_pin_is_said_and_fails_nothing(self, merged, monkeypatch, committed):
+        """It may have been chosen, so it is no failure; and it is no news once there is a later commit."""
+        folder, new = merged
+        old = _pinned(folder)["b"]
+        _conflict(folder, "theirs")
+        _git(folder, "checkout", "--ours", lock.LOCK_FILE)
+        _git(folder, "add", "-A")
+        (folder / "_o" / "out.parquet").unlink()  # what it built itself is the other branch's, and not what is asked here
+        if committed:
+            _git(folder, "commit", "-q", "-m", "merged")
+        for typed in ("lock inputs --check", "run --check"):
+            said = " ".join(_say_in(folder, monkeypatch, typed).split())
+            assert f"the merge kept its pin at {old[:7]}, and the branch that alone had moved it has {new['b'][:7]}" in said, said
+        _git(folder, "commit", "-q", "--allow-empty", "-m", "later")
+        if committed:
+            assert "the merge" not in _say_in(folder, monkeypatch, "lock inputs --check")
+
+    def test_a_merge_that_git_or_chartbook_joined_is_not_mentioned(self, merged, monkeypatch):
+        folder, new = merged
+        _conflict(folder, "theirs")
+        _git(folder, "checkout", "--ours", lock.LOCK_FILE)
+        _say_in(folder, monkeypatch, "lock inputs")
+        _git(folder, "add", "-A")
+        assert "the merge" not in _say_in(folder, monkeypatch, "lock inputs --check")
+        _git(folder, "commit", "-q", "-m", "merged")
+        assert "the merge" not in _say_in(folder, monkeypatch, "lock inputs --check")
+
     def test_with_the_merge_done_nothing_is_taken(self, merged, monkeypatch):
         folder, _ = merged
         _conflict(folder, "theirs")
@@ -212,6 +269,8 @@ def test_a_pin_that_both_sides_moved_is_kept_and_the_other_is_named(work, monkey
         assert f"kept at {here[:7]}, and the other side has {there[:7]}" in said and _pinned(folder) == {"a": here}
         other = "--theirs" if side == "--ours" else "--ours"
         assert f"    git checkout {other} chartbook.lock\n    chartbook lock inputs\n" in said
+        said = " ".join(_say_in(folder, monkeypatch, "lock inputs --check").split())
+        assert f"acme/a: both sides of the merge changed its pin. It is at {here[:7]} here, and at {there[:7]} on the other side." in said, "a choice, and no failure"
 
 
 def test_what_to_do_about_several_problems_of_one_cause_is_said_once():

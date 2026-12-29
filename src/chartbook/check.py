@@ -1441,6 +1441,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
         too_little = _asks_for_too_little(pipeline_dir, toml_file)
         if too_little is not None:
             problems.append(too_little)
+        problems += _left_by_a_merge(pipeline_dir, dependencies)
         for key, entry in dependencies.items():
             table = _dependency_table(key)
             location = locate_pipeline(key, dependencies={key: entry})
@@ -1557,6 +1558,25 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 if missing is not None:
                     warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}", UserWarning, stacklevel=2)
     return problems
+
+
+def _left_by_a_merge(pipeline_dir: Path, dependencies: dict) -> list[Problem]:
+    """The pins that only the other side of an unfinished merge moved, and that the lockfile does not have yet; what else a merge left of the pins is a warning (:func:`chartbook.lock.of_a_merge`)."""
+    from chartbook import lock
+    from chartbook.run import in_its_folder
+
+    try:
+        locked = lock.read_lock(pipeline_dir) if dependencies else None
+    except lock.LockError:
+        return []  # said by the check of the outputs
+    if locked is None:
+        return []
+    waiting, said = lock.of_a_merge(pipeline_dir, locked, dependencies)
+    lockfile = pipeline_dir / lock.LOCK_FILE
+    for key, message in said.items():
+        warnings.warn(f"{lockfile}: [{_dependency_table(key)}] {message}.", UserWarning, stacklevel=3)
+    then = f"chartbook lock inputs{in_its_folder(pipeline_dir)}"
+    return [Problem(lockfile, _dependency_table(key), "", _say.then(f"{message}\nTo take it:", then)) for key, message in waiting.items()]
 
 
 def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path, dependencies: Optional[dict] = None) -> Optional[str]:
