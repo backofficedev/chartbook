@@ -165,8 +165,8 @@ def test_c6_an_adopted_review_from_before_070_names_its_owner():
     reader = reviews._ReviewReader("acme/rates", {}, {"acme/rates:claim/peak": record}, commits={}, adopted=True)
     old = {"asset": "claim/peak", "target_hash": "sha256:" + "a" * 64, "scope": "value", "definition_hash": "sha256:" + "b" * 64}
     (entry,) = reader.entries({"review": [old]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
-    assert "its owner, acme/rates, records it again" in entry.why
-    assert "`chartbook review add claim/peak`" not in entry.why
+    assert "its owner, acme/rates, records it again (`chartbook review add claim/peak` there)" in entry.why
+    assert "record it again, `chartbook" not in entry.why, "the line is its owner's to type, in the owner's folder"
 
 
 # C7 --------------------------------------------------------------------------------------------
