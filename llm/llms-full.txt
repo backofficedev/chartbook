@@ -159,7 +159,7 @@ chartbook path REF [--kind KIND] [--files] [--project-dir PATH]
 chartbook publish [--publish-dir DIR] [--allow-unpublished-links] [-v, --verbose] [--project-dir PATH]
 chartbook restore [NAMES] [--project-dir PATH]
 chartbook run [SCRIPT] [--check [--within DAYS] [--policy PATH] [--allow-untracked]] [--frozen] [--remake] [--upstream] [--force] [--no-output-lock] [--snapshot [--complete] [--no-gc-reminder]] [--project-dir PATH]
-chartbook search [QUERY] [-t, --type KIND] [-p, --pipeline ID] [--tag TAG] [--sort relevance|name] [-n, --limit N] [--catalog PATH] [--project-dir PATH]    # 25 results unless --limit; 0 for all
+chartbook search [QUERY] [-t, --type KIND] [-p, --pipeline ID] [--tag TAG] [--sort relevance|name] [-n, --limit N] [--catalog PATH] [--project-dir PATH]    # 25 results unless --limit; 0 for all. Finds names, claims, tags, columns, a table's rows, sources, series codes (DGS10), maintainers, write-ups
 chartbook snapshot [--store NAME] [--complete] [--as-is] [--deep] [--no-gc-reminder] [--project-dir PATH]
 chartbook store add NAME FOLDER [--pipelines ID] [--read-only] [--catalog PATH]    # --pipelines: the pipelines whose snapshots go there, once for each
 chartbook store export ID --to DIR [--latest | --snapshot COMMIT[@MADE_AT]] [--store NAME]

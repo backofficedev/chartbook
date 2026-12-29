@@ -3014,8 +3014,9 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir)
 
     Finds what the site's search finds, in its order: names first, then what
     a claim says (its body, and the keys of its values), then tags,
-    descriptions, IDs, a dataset's columns and the words of write-ups, with
-    filters by asset type, pipeline and tag. Several words are found in any
+    descriptions, IDs, a dataset's columns, a table's rows and columns, the
+    sources (`H.15`, or a series code such as `DGS10`), the maintainer and
+    the words of write-ups, with filters by asset type, pipeline and tag. Several words are found in any
     order, with quotes around them or without, each where it starts a word,
     and a word typed with a hyphen is
     found written with an underscore or a space: `ten-year` finds the key

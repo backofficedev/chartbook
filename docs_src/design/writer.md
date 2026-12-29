@@ -343,7 +343,7 @@ hashes, so a diff cannot say *which* page changed. *Proposed:* give each the sam
 `content_hash` shape as a write-up when a reader needs it.
 
 *2026-10-15, slice 5: the catalog's own pages.* `SphinxWriter.catalog_page(path)` for
-`index.md`, `cb/dataframes.md`, `cb/models.md` (when some pipeline declares a model),
+`index.md`, `cb/dataframes.md`, `cb/tables.md`, `cb/claims.md`, `cb/models.md` and `cb/files.md` (each of the four when some pipeline has one),
 `cb/pipelines.md` and `cb/diagnostics.md`; `catalog_page_paths()` says which. The landing page and
 the lists are renderings of the records, as the inventory said; `pipelines.md` reuses the pipeline
 manifest table made from each `Pipeline` record. The diagnostics page is the comparison the
