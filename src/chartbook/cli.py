@@ -11205,7 +11205,10 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             f"Added a review of all of {entry.asset}, at commit {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
-        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else "numbers"
+        from chartbook.refs import parse_asset_ref
+        from chartbook.reviewed import numbers_or_file
+
+        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else numbers_or_file(parse_asset_ref(entry.asset).kind)
         click.echo(
             f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
         )

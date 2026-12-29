@@ -71,7 +71,8 @@ def _write(file: Path, text: str) -> None:
 
 
 def _review(folder: Path, ref: str) -> None:
-    _run(folder, "review", "add", ref, "--verdict", "approved", "--set", "reviewer=Ann")
+    word = "file" if ref.startswith("chart/") else "numbers"
+    assert f"Added a review of the {word} of " in _run(folder, "review", "add", ref, "--verdict", "approved", "--set", "reviewer=Ann")
     assert list((folder / "reviews").glob("*.toml"))
 
 

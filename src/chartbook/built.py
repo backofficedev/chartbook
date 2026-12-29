@@ -1375,7 +1375,7 @@ def would_hold(directory: Union[str, Path], pipeline: str) -> bool:
 
 
 def not_to_be_shown_as_built(directory: Union[str, Path]) -> str:
-    """What ``chartbook snapshot`` would say of the last build here, in a sentence, for a command that shows what it left: where it did not end well, or left an output older than its data. Empty otherwise.
+    """What ``chartbook snapshot`` would say of the last build here, in a sentence, for a command that shows what it left: where it did not end well, or left an output older than its data. Or that the pins moved after it, as ``chartbook audit`` says. Empty otherwise.
 
     Nothing is said in a build, whose last step the command may be, nor of
     source or files that changed since, as they do while a page is
@@ -1393,9 +1393,24 @@ def not_to_be_shown_as_built(directory: Union[str, Path]) -> str:
     else:
         left = older.found(directory, note)
         if not left:
-            return ""
+            return _made_before_the_pins(directory, note)
         refusal = NotHeld("older", older=tuple(left))
     return said_why(refusal, pipeline_of(directory, str(note.get("pipeline") or "")))[0]
+
+
+def _made_before_the_pins(directory: Path, note: dict) -> str:
+    """That the numbers the last build here left are of the data before the pins moved (:func:`chartbook.audit.made_before_the_pins`), in a sentence; empty where they are not."""
+    was = note.get("pins")
+    if not isinstance(was, dict) or not was or not any(name in was and was[name] != now for name, now in _pins_of(directory).items()):
+        return ""  # nothing moved, which is nearly always so: no manifest is read for it
+    from chartbook import audit
+    from chartbook.manifest import load_manifest
+
+    try:
+        older = audit.made_before_the_pins(load_manifest(directory), directory)
+    except (OSError, ValueError):
+        return ""
+    return f"{pipeline_of(directory, str(note.get('pipeline') or ''))}: {audit.made_before_said(older)}" if older else ""
 
 
 def note_manifest_written(directory: Union[str, Path], before_text: str) -> None:

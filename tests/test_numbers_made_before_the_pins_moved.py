@@ -18,6 +18,7 @@ from click.testing import CliRunner
 from chartbook import snapshot
 from chartbook.cli import main
 from chartbook.store import FolderStore
+from tests.fixtures import use_site
 
 UP = """\
 [project]
@@ -129,6 +130,17 @@ def test_numbers_of_the_pins_before_fail_the_check_and_the_audit_until_the_build
     _put(work / "paper" / "chartbook.toml", (work / "paper" / "chartbook.toml").read_text(encoding="utf-8").replace("[14]", "[15]"))
     assert _typed("run").exit_code == 0
     assert _typed("run", "--check").exit_code == 0 and _typed("audit").exit_code == 0
+
+
+def test_a_site_of_those_numbers_is_built_with_the_audits_words(work):
+    """`chartbook docs build` said only `Built the site`, of a site whose numbers the audit fails."""
+    use_site(writer="react")
+    said = "Warning: acme/paper: the pins moved after the last build here (acme/up:dataframe/series), and the numbers of 1 claim are still the ones made before that: claim/level."
+    _upstream(work, 15)
+    assert "Warning" not in _text(_typed("docs", "build"))  # the pin has not moved
+    assert _typed("lock", "inputs", "--update").exit_code == 0
+    built = _typed("docs", "build")
+    assert built.exit_code == 0 and said in _text(built), built.output
 
 
 def test_a_colleagues_build_that_was_pulled_is_not_taken_for_ones_own_old_numbers(work):
