@@ -2492,7 +2492,7 @@ class ReactWriter(SphinxWriter):
         }
 
     def _document(self, record: dict, view: dict, html_dir: Path) -> None:
-        """A files asset that is one document (the paper as a PDF, a Word or Excel file), copied into the site for its page to offer.
+        """A files asset that is one document (the paper as a PDF, a Word or PowerPoint file), copied into the site for its page to offer.
 
         ``document`` is where the copy is, the file's own name and its size.
         A site built from a folder, and each snapshot's own site, copies the

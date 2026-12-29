@@ -99,7 +99,7 @@ pipeline. For Sphinx and MkDocs there is one page per record:
 site pages never collide with it. The build also copies the files the pages need: a chart's HTML
 into `_static/`, a notebook into `cb/notebooks/`, a dataframe's file for download when
 `enable_data_download = true`. A React site also copies a files asset that is one document (a PDF,
-a Word, Excel or PowerPoint file, up to 40 MB) into `_static/{pipeline}/files/`, and its page opens
+a Word or PowerPoint file, up to 40 MB) into `_static/{pipeline}/files/`, and its page opens
 or downloads it; a catalog links the copy in the newest snapshot's own site under `versions/`, which
 is laid out from the store with the snapshot's documents and without its data. The link is relative,
 so it works in a site opened from the disk and in one that is served.

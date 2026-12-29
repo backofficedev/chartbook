@@ -28,7 +28,7 @@ build = "echo built"
 name = "The outlook as published"
 path = "./paper/outlook.pdf"
 [files.sheet]
-path = "./paper/backup.xlsx"
+path = "./paper/backup.docx"
 [files.raw]
 path = "./filings"
 [files.log]
@@ -60,7 +60,7 @@ def outlook(tmp_path) -> Path:
     folder = tmp_path / "outlook"
     for name, content in {
         "chartbook.toml": MANIFEST.encode(), "README.md": b"# Outlook\n", ".gitignore": b"docs/\n_docs*/\n",
-        "paper/outlook.pdf": b"%PDF-1.4 the paper", "paper/backup.xlsx": b"PK\x03\x04 a workbook", "paper/run.txt": b"a log\n",
+        "paper/outlook.pdf": b"%PDF-1.4 the paper", "paper/backup.docx": b"PK\x03\x04 a document", "paper/run.txt": b"a log\n",
         "filings/a.pdf": b"%PDF-1.4 a filing", "filings/b.txt": b"two\n",
     }.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -77,10 +77,10 @@ def test_a_site_copies_a_document_for_its_page_and_no_data(outlook, tmp_path):
     paper = pages["acme/outlook:file/paper"]["document"]
     assert paper == {"href": "_static/acme--outlook/files/paper.pdf", "name": "outlook.pdf", "size_bytes": 18}
     assert (site / paper["href"]).read_bytes() == b"%PDF-1.4 the paper"
-    assert pages["acme/outlook:file/sheet"]["document"]["name"] == "backup.xlsx"
+    assert pages["acme/outlook:file/sheet"]["document"]["name"] == "backup.docx"
     # A folder of files, though a PDF is among them, and a file that is no document: listed, and not copied
     assert "document" not in pages["acme/outlook:file/raw"] and "document" not in pages["acme/outlook:file/log"]
-    assert sorted(file.name for file in (site / "_static" / "acme--outlook" / "files").iterdir()) == ["paper.pdf", "sheet.xlsx"]
+    assert sorted(file.name for file in (site / "_static" / "acme--outlook" / "files").iterdir()) == ["paper.pdf", "sheet.docx"]
     # A second build keeps the copy: it is one of the site's files
     _run(outlook, f"docs build -f {site}")
     assert (site / paper["href"]).is_file()
@@ -111,7 +111,7 @@ def test_a_snapshot_laid_out_without_its_data_has_its_documents(outlook, tmp_pat
     (taken,) = [one for one in snapshots.all_snapshots(store) if one.pipeline == "acme/outlook"]
     laid = snapshots.materialize(taken, tmp_path / "laid", store, data=False, published_only=True)
     assert (tmp_path / "laid" / "paper" / "outlook.pdf").read_bytes() == b"%PDF-1.4 the paper"
-    assert (tmp_path / "laid" / "paper" / "backup.xlsx").is_file()
+    assert (tmp_path / "laid" / "paper" / "backup.docx").is_file()
     assert not (tmp_path / "laid" / "filings").exists() and not (tmp_path / "laid" / "paper" / "run.txt").exists()
     assert sorted(laid.from_index) == ["acme/outlook:file/log", "acme/outlook:file/raw"]
 
@@ -141,12 +141,13 @@ def test_a_document_that_the_store_does_not_have_is_shown_from_the_index(outlook
         ({"path": "./filings"}, False),
         ({"path": "./papers/*.pdf"}, False),
         ({"path": "./data/rows.csv"}, False),
+        ({"path": "./data/workbook.xlsx"}, False),
         ({"path": "./page.html"}, False),
         ({"path": "./paper/outlook.pdf", "size_bytes": snapshots.MAX_DOCUMENT_BYTES + 1}, False),
         ({"path": "./outlook.pdf", "files": [{"path": "a", "size_bytes": 1}, {"path": "b", "size_bytes": 1}]}, False),
         ({"path": "./paper/outlook.pdf", "kind": "Dataframe"}, False),
     ],
-    ids=["a PDF", "an ending in capitals", "as a site's record lists it", "a folder", "a glob", "a data file", "a page that runs scripts", "too large", "a folder named as a file", "not a files asset"],
+    ids=["a PDF", "an ending in capitals", "as a site's record lists it", "a folder", "a glob", "a data file", "a spreadsheet", "a page that runs scripts", "too large", "a folder named as a file", "not a files asset"],
 )
 def test_what_a_document_is(record, is_one):
     said = {"kind": record.get("kind", "File"), "size_bytes": record.get("size_bytes", 5), "location": {"kind": "file", "path": record["path"]}}

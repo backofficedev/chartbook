@@ -906,7 +906,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
 // ---- files ------------------------------------------------------------------------
 
 /**
- * The document itself, where a files asset is one (the paper as a PDF, a Word or Excel file): a PDF opens in a new
+ * The document itself, where a files asset is one (the paper as a PDF, a Word or PowerPoint file): a PDF opens in a new
  * tab, any other is downloaded under its own name. The link is to the site's copy, beside the page, so it works where
  * the site is read from a disk as where it is served. A catalog's copy is the newest snapshot's, and says so.
  */

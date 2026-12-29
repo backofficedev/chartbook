@@ -577,7 +577,7 @@ name = "The outlook as published"
 path = "./paper/outlook.pdf"
 [files.backup]
 name = "Backup workbook"
-path = "./paper/backup.xlsx"
+path = "./paper/backup.docx"
 [files.filings]
 name = "Filings"
 path = "./filings"
@@ -641,7 +641,7 @@ def desk(tmp_path_factory):
             "claims/headline.toml": 'rate = { value = 4.2, unit = "pct" }\n', "claims/band.toml": 'low = { value = 3.6, unit = "pct" }\nhigh = { value = 4.8, unit = "pct" }\n',
             "claims/slope.toml": 'slope = { value = 0.5, unit = "pct" }\n', "claims/growth.toml": 'growth = { value = 2.1, unit = "pct" }\n',
             "tables/errors.csv": "horizon,rmse\n3,0.12\n12,0.31\n", "tables/unchecked.csv": "horizon,mae\n3,0.10\n12,0.25\n",
-            "paper/outlook.pdf": _pdf(), "paper/backup.xlsx": b"PK\x03\x04 a workbook", "filings/a.txt": "one\n", "filings/b.txt": "two\n",
+            "paper/outlook.pdf": _pdf(), "paper/backup.docx": b"PK\x03\x04 a document", "filings/a.txt": "one\n", "filings/b.txt": "two\n",
         })
         frame(outlook / "rates.parquet", "rate")
         subprocess.run(["git", "init", "-q"], cwd=outlook, check=True)
@@ -895,10 +895,10 @@ def test_a_document_under_files_is_opened_from_its_page(desk, browser, which):
         # Any other document is downloaded, under its own name
         reader.open(site, "/p/acme--outlook/file/backup")
         offer = page.locator("main a[data-document]")
-        assert (offer.get_attribute("data-document"), offer.get_attribute("download")) == ("download", "backup.xlsx")
+        assert (offer.get_attribute("data-document"), offer.get_attribute("download")) == ("download", "backup.docx")
         with page.expect_download() as got:
             offer.click()
-        assert got.value.suggested_filename == "backup.xlsx"
+        assert got.value.suggested_filename == "backup.docx"
         # A folder of files is data: listed, and not copied
         reader.open(site, "/p/acme--outlook/file/filings")
         assert "a.txt" in page.locator("main").inner_text() and not page.locator("main a[data-document]").count()

@@ -6865,8 +6865,9 @@ class Materialized:
 
 #: The kinds of asset whose files are data, which a version rendered for a catalog does without.
 DATA_KINDS = frozenset({"Dataframe", "File", "Model"})
-#: A document that the page of a files asset offers, by its ending: the paper as a PDF, a Word or Excel file
-DOCUMENT_ENDINGS = (".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt", ".odt", ".ods", ".odp")
+#: A document that the page of a files asset offers, by its ending: the paper as a PDF, a Word or PowerPoint file
+#: A spreadsheet is not one: it is data, which a site copies only where the project says so (enable_data_download)
+DOCUMENT_ENDINGS = (".pdf", ".docx", ".pptx", ".doc", ".ppt", ".odt", ".odp")
 #: The largest document a site copies for its page to offer
 MAX_DOCUMENT_BYTES = 40 * 1024 * 1024
 
