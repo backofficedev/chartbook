@@ -24,7 +24,7 @@ from chartbook.manifest import load_manifest
 from chartbook.store import default_store
 from tests.test_model_versions import _commit, _git
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the build scripts here are POSIX shell")
+posix = pytest.mark.posix
 
 #: Appends the pipeline's folder name to one shared file, so a test can see what was built
 LOG = 'echo "$(basename "$PWD")" >> ../order.log'

@@ -311,6 +311,7 @@ filterwarnings = ["ignore::Warning"]
 tmp_path_retention_policy = "failed"
 markers = [
     "integration: needs tools that may not be installed (LaTeX); each such test skips itself when they are missing",
+    "posix: its build line is read by a POSIX shell alone, so it is skipped on Windows (tests/conftest.py)",
     "a_dead_link(*texts): the project of this test has a link that leads nowhere, on purpose (tests/conftest.py)",
 ]
 addopts = "--doctest-modules"

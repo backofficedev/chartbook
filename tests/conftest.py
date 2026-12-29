@@ -4,6 +4,7 @@ Shared pytest fixtures for integration testing.
 
 import json
 import os
+import re
 from datetime import date
 from pathlib import Path
 
@@ -49,6 +50,11 @@ def pytest_collection_modifyitems(config, items):
     collects the same tests. Unset, every test runs.
     """
     import zlib
+
+    if os.name == "nt":
+        for item in items:
+            if item.get_closest_marker("posix"):
+                item.add_marker(pytest.mark.skip(reason="its build line is read by a POSIX shell alone"))
 
     said = os.environ.get("CHARTBOOK_TEST_SHARD", "").strip()
     if not said:
@@ -146,8 +152,44 @@ def _a_page_names_only_files_its_site_has():
 _dead_on_purpose: list = []
 
 
+#: Whether the running test says that its build line is for a POSIX shell alone (``@pytest.mark.posix``)
+_for_posix: list = []
+
+
 def pytest_runtest_setup(item):
     _dead_on_purpose[:] = [text for mark in item.iter_markers("a_dead_link") for text in mark.args]
+    _for_posix[:] = [True] if item.get_closest_marker("posix") else []
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _a_build_line_is_one_that_windows_reads_too():
+    """A build line that cmd.exe reads another way, in a test with no ``@pytest.mark.posix``, fails it on every system.
+
+    It passed here and failed on Windows alone, half an hour into CI: a
+    line with ``$(basename "$PWD")`` in it, of another test's, which had
+    the mark.
+    """
+    from chartbook import run
+
+    ran = run._to_its_end
+
+    def looked_at(command, **how):
+        if isinstance(command, list) and "-c" in command and not _for_posix:
+            why = _read_by_sh_alone(command[-1])
+            if why:
+                pytest.fail(f"cmd.exe reads {why} of the build line {command[-1]!r} another way: write one that both read, or mark the test @pytest.mark.posix")
+        return ran(command, **how)
+
+    run._to_its_end = looked_at
+    yield
+    run._to_its_end = ran
+
+
+def _read_by_sh_alone(line: str) -> str:
+    """What of a build line cmd.exe reads another way; "" where nothing is."""
+    bare = re.sub(r'"[^"]*"', '""', line)  # what is in double quotes is one word to both, but for a $
+    found = re.search(r"\$[\w({?]|`", line) or re.search(r"'|;|\\$|\{\w*,|/dev/null|\bmkdir -p\b|^\s*(?:export|set -\w)\b", bare, re.M)
+    return repr(found.group(0)) if found else ""
 
 
 @pytest.fixture(scope="session", autouse=True)

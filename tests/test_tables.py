@@ -1010,7 +1010,7 @@ class TestTheDisplayOfAPinnedCommit:
         assert checked.problems == [] and checked.warnings == []
 
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="the build script is a POSIX shell line")
+    @pytest.mark.posix
     @pytest.mark.parametrize("before", [False, True], ids=["named", "a lockfile of 0.8.0"])
     def test_run_frozen_gets_it_from_git_or_goes_on_with_a_warning(self, work, shown, store, monkeypatch, before):
         from chartbook import run

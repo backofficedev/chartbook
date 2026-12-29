@@ -36,7 +36,7 @@ FIRST, SECOND, THIRD = "2026-11-16T09:15:00.000000Z", "2026-11-19T14:02:00.00000
 #: What the store.json of a store made here says: this layout, and who made it
 MARKER = {"schema": "chartbook/store/v3", "owner": PERSON}
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
+posix = pytest.mark.posix
 
 
 def refusal(store, named: str = "") -> str:

@@ -41,7 +41,7 @@ IGNORED = "/out.csv\n/build.log\n"
 #: Each test names the form it expects, complete for a pipeline's first snapshot (tests/snapshot_lines.py;
 #: tests/test_snapshot_decides.py holds each form to the byte)
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
+posix = pytest.mark.posix
 
 
 def _closing(pipeline: str = "acme/demo", where: str = "", committed: bool = False) -> list:

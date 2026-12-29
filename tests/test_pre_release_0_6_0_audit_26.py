@@ -129,7 +129,7 @@ class TestASnapshotDatedALittleAheadUnderKeepDaysZero:
         assert any(record.made_at == new.made_at for record in store.records())
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the builds are written for a POSIX shell")
+@pytest.mark.posix
 class TestASnapshotTypedIntoTheBuildThatRunRuns:
     """A Makefile or a dodo.py whose last step is `chartbook snapshot`, built by `chartbook run`: said plainly what to change."""
 

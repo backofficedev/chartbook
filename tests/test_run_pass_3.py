@@ -27,7 +27,7 @@ from tests.test_run_builds_and_snapshot_is_typed import (  # noqa: F401 - fixtur
     work,
 )
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the build scripts here are POSIX shell")
+posix = pytest.mark.posix
 
 
 def _reads(source: str) -> dict:

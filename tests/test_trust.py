@@ -28,7 +28,7 @@ from chartbook.manifest import catalog_member_dirs
 from chartbook.run import RunError
 from tests.fixtures import create_catalog_project, create_pipeline_project
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the scripts here are POSIX shell")
+posix = pytest.mark.posix
 
 #: Appends the pipeline's folder name to one shared file, so a test sees what ran
 LOG = 'echo "$(basename "$PWD")" >> ../order.log'

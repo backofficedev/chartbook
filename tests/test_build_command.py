@@ -14,7 +14,7 @@ from click.testing import CliRunner
 from chartbook import run
 from chartbook.cli import main
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the scripts here are POSIX shell")
+posix = pytest.mark.posix
 CHARTBOOK = Path(sys.executable).with_name("chartbook")
 
 

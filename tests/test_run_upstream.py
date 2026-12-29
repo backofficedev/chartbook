@@ -18,7 +18,7 @@ from chartbook.run import RunError
 from chartbook.store import default_store
 from tests.test_run import LOG, _commit, _order, _pipeline, _with_data, work  # noqa: F401
 
-posix = pytest.mark.skipif(os.name == "nt", reason="the scripts here are POSIX shell")
+posix = pytest.mark.posix
 
 
 def _snapshots_of(pipeline: str) -> list:
