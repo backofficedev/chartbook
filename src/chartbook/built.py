@@ -1412,6 +1412,8 @@ def not_to_be_shown_as_built(directory: Union[str, Path]) -> str:
         if not left:
             return ""
         refusal = NotHeld("older", older=tuple(left))
+    if note.get("machine") != _machine():  # asked last: it starts a program, and most often there is nothing to say
+        return ""
     return said_why(refusal, pipeline_of(directory, str(note.get("pipeline") or "")))[0]
 
 
