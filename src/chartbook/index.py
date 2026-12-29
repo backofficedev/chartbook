@@ -1909,16 +1909,13 @@ def build_index(
         if isinstance(rec, dict) and rec.get("kind") == "Review" and rec.get("scope") != reviews_mod.PIPELINE_SCOPE:
             target = all_by_id.get(rec.get("asset", ""))
             if target is not None:
-                now = reviews_mod.judged(rec, target)
+                now = reviews_mod.judged_again(rec, target)
                 rec["current"], rec["status"] = now["current"], now["status"]
-                if now["current"]:
-                    rec.pop("why", None)
-                    rec.pop("hashed_before", None)
-                elif now["why"] and not rec.get("hashed_before"):
-                    # Why, where who read its file did not say (a catalog reads records): one that did also said what to type
-                    rec["why"] = now["why"]
-                    if now["hashed_before"]:
-                        rec["hashed_before"] = now["hashed_before"]
+                for key in ("why", "hashed_before"):
+                    if now[key]:
+                        rec[key] = now[key]
+                    else:
+                        rec.pop(key, None)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)

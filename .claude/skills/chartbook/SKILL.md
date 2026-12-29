@@ -161,6 +161,7 @@ chartbook review ls                          # Each asset with how its reviews s
                                              # An approval begins with an approving word and has nothing that negates or qualifies it: `Approved: all good` is one, `approved in principle` and `checked and wrong` are none, and both commands say so once
                                              # value: stale when a number moves; definition: stands through a data refresh, stale when a word, a link's key or depends_on changes
                                              # a value review of a model is of its scores too (metrics_path): scored again, it is out of date and the audit says which score
+                                             # one out of date says what was what (`ten_year was 4.31 pct and is 4.26 pct`), here and on the sites: `review add` keeps what the reviewer saw in the review
 chartbook get-docs <pipeline>                # A pipeline's README
 chartbook get-docs <pipeline>:<dataframe>    # A dataframe's page: sources, license, rows, dates, write-up, columns and types
 chartbook get-docs <pipeline>:chart/<name>   # Any other asset's page: name, ID, snapshot, write-up (a claim's values; a notebook's file), by the id `chartbook ls` prints

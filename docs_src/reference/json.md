@@ -681,7 +681,7 @@ answer["result"]["path"]
 | `violations` | a list of objects | The rules in `[audit]` that are broken |
 | `warnings` | a list of texts | What is worth a look and is not wrong |
 | `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do |
-| `why` | text | Why the review is not current, where there is more to say than that it was changed |
+| `why` | text | Why the review is not current: what changed since, and what was what where the review or the store says |
 | `without_snapshot` | a list of objects | Pipelines of the old catalog with no snapshot in a store |
 | `written` | true or false | Whether the file was written |
 | `yours` | true or false | Whether the store is yours |

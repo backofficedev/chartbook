@@ -2696,28 +2696,30 @@ def _reviews_said(of: AssetReviewSummary) -> str:
     if of.current_definition:
         said.append(f"definition reviewed by {_format_review_tags(of.current_definition)}")
     if of.stale_value and not of.current_value:
-        # A value review holds its definition too (its unit, its text), and that alone may have changed
-        same = any(r.get("target_hash") == of.content_hash for r in of.stale_value)
-        said.append("the review of its numbers is out of date" + _what_changed(of.stale_value, "its definition" if same else "they"))
+        said.append("the review of its numbers is out of date" + _what_changed(of.stale_value, "its numbers", "they"))
     if of.stale_definition and not of.current_definition:
-        said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "it"))
+        said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "its definition", "it"))
     if not said and of.unbuilt:
         return f"the review by {_format_review_tags(of.unbuilt)} cannot be checked until this is built or pinned"
     return "; ".join(said) or "not reviewed"
 
 
-def _what_changed(stale: Sequence[Mapping[str, Any]], what: str) -> str:
+def _what_changed(stale: Sequence[Mapping[str, Any]], what: str, it: str) -> str:
     """What changed since reviews that are out of date; nothing where it was ChartBook's hashing, which the review says for itself.
 
     One review from before 0.9.0 is enough: it names what is there now, so nothing has changed since it, whatever
-    older reviews beside it saw. Of a model scored again, what changed is which scores.
+    older reviews beside it saw. Otherwise it is what the last review says of itself (:func:`chartbook.reviewed.what_changed`):
+    which number was what, which words were others.
+
+    :param what: What the sentence before this has named, ``its numbers``, which is then *it*, ``they``.
     """
-    if _scored_again(stale):
-        # Of a model, the last review says which of its scores are others now: its file may be the one reviewed
-        return f": {reviews_mod.newest_first(stale)[0]['why']}"
-    if any(_from_before_0_9(r) for r in stale):
+    if any(_from_before_0_9(r) for r in stale) and not _scored_again(stale):
         return ""
-    return f": {what} changed since"
+    last = reviews_mod.newest_first(stale)[0]
+    why = last.get("why")
+    if not isinstance(why, str) or not why or reviews_mod.recorded_before(last) is not None:
+        return f": {it} changed since"
+    return f": {it} changed{why[len(what) + len(' changed'):]}" if why.startswith(f"{what} changed") else f": {why}"
 
 
 def _scored_again(stale: Sequence[Mapping[str, Any]]) -> bool:

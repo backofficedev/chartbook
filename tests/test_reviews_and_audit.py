@@ -1410,7 +1410,7 @@ class TestReleaseGateBenchmarks:
         claim_md = sphinx_w.claim_page("finm/quarterly_report:claim/executive_summary")
         assert "## Values" in claim_md
         assert "## Reviews" in claim_md
-        assert "## Fingerprint" in claim_md
+        assert "| Checksum | `sha256:" in claim_md and "Fingerprint" not in claim_md
 
         # 4. Simulate data refresh on local executive_summary claim (36.0 -> 41.5 bps):
         # - LaTeX \cbcheck MUST now fail (stale prose caught!)

@@ -102,7 +102,8 @@ verdict = "approved"
 ### 2.2 Minimal Core contract + completely free-form user/org fields
 
 ChartBook Core validates **only three fields** that a person writes on each `[[review]]` entry
-(`review add` adds the hashes `spec_hash` and, of a model, `scores_hash`):
+(`review add` adds the hashes `spec_hash` and, of a model, `scores_hash`, and what the reviewer had before them:
+`reviewed_values`, `reviewed_data` or `reviewed_definition`, from which `chartbook.reviewed` says what changed since):
 
 | Field | Required | Meaning |
 |---|---|---|

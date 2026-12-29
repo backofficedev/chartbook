@@ -21,10 +21,10 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-from chartbook import snapshot
+from chartbook import reviewed, snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
-from chartbook.reviews import PIPELINE_SCOPE
+from chartbook.reviews import PIPELINE_SCOPE, why_in_short
 
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
@@ -431,6 +431,12 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 review["scores_hash"] = raw_rec["scores_hash"]
                 if isinstance(raw_rec.get("scores"), dict):
                     review["scores"] = kept_for_a_page({"metrics": raw_rec["scores"]}, depth=-1)["metrics"]
+            review.update({key: kept_for_a_page({"values": table}, depth=-1)["values"] for key, table in reviewed.read(raw_rec).items()})
+            why = _why_out_of_date(raw_rec, [record for _, record, _ in assets.get(resolved_asset, ())])
+            if why:
+                review["why"] = plain_line(why, 600)
+                if isinstance(raw_rec.get("hashed_before"), str):
+                    review["hashed_before"] = plain_line(raw_rec["hashed_before"], 20)
             records.append(review)
     result = []
     for entry in stores.entries:
@@ -448,6 +454,29 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                        "reachable": entry.reachable, "pipelines": counts, "routing": list(entry.pipelines),
                        "newest": held[-1].made_at if held else None, "unreadable": len(unreadable)})
     return result
+
+
+def _why_out_of_date(review: dict, history: list) -> Optional[str]:
+    """Why a stored review of a pipeline's own asset is out of date, as a page says it; None where it holds, or nothing is said.
+
+    As the snapshot's own index says it, which read the review's file and
+    the definition. A review that keeps no numbers (there were too many, or
+    ChartBook before 0.9.0 recorded it) is told from the snapshot that has
+    the version it is of, where a store still has one.
+
+    :param history: The asset's records, the newest snapshot's first; empty for another pipeline's asset.
+    """
+    if not history or review.get("status") != "stale":
+        return None
+    said = why_in_short(review)
+    if (review.get("scope") or "value") == "value" and not reviewed.read(review) and history[0].get("kind") in ("Claim", "Table", "Dataframe"):
+        then = next((record for record in history if record.get("content_hash") == review.get("target_hash")), None)
+        if then is not None:
+            given_for = {reviewed.VALUES: reviewed.values_of(then), reviewed.DATA: reviewed.data_of(then)}
+            change = reviewed.what_changed({**review, **{key: held for key, held in given_for.items() if held}}, history[0])
+            if change.named:
+                return change.why
+    return said
 
 
 def named_in_a_catalog(dependencies):
