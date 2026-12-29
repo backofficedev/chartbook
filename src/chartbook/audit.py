@@ -2637,7 +2637,7 @@ def _of_other_scores(review: Mapping[str, Any]) -> bool:
     return bool(review.get("scores_hash") and review.get("why") and not review.get("current") and not _from_before_0_9(review))
 
 
-def _reviews_said(of) -> str:
+def _reviews_said(of: AssetReviewSummary) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
     said = []
     if of.current_value:

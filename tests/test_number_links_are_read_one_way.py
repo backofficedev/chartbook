@@ -126,6 +126,18 @@ def test_a_number_linked_to_a_claim_that_is_not_there_is_one_problem(project, li
     assert _run("audit").exit_code == 1
 
 
+def test_a_number_that_two_values_or_any_value_would_fit_is_given_no_key(project):
+    """The first of the keys by the alphabet was named, as the link to write: written, it held the number to a value it was never of, and passed."""
+    folder = project("The yields were [4.3%](cb:claim/curve_slope). See [4](cb:claim/curve_slope).")
+    manifest = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(manifest.replace("[claims.curve_slope.data]\n", '[claims.curve_slope.data]\nask = { value = 4.31, unit = "pct" }\n'), encoding="utf-8", newline="\n")
+    said = _run("run", "--check").output
+    assert "Write [4.3%](cb:claim/curve_slope#KEY)." in said and "Write [4](cb:claim/curve_slope#KEY)." in said, said
+    (folder / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    said = _run("run", "--check").output
+    assert "Write [4.3%](cb:claim/curve_slope#ten_year)." in said and "Write [4](cb:claim/curve_slope#KEY)." in said, said
+
+
 def test_a_number_linked_to_its_own_whole_claim_fails_in_the_claim_s_text(project):
     project(body="The yield was [4.26%](cb:claim/curve_slope).")
     checked = _run("run", "--check")
@@ -207,6 +219,31 @@ def test_an_html_anchor_that_is_right_or_is_no_anchor_passes(project, text):
     assert _run("audit").exit_code == 0
 
 
+def test_the_place_of_a_number_in_an_html_anchor_is_where_the_number_is(project):
+    """What a refresh is corrected by: `expected` in place of `cited` at each file, line and position. The same characters in the address were taken for the number, and in a claim's text, where TOML writes \\" for each quote, there was no place."""
+    folder = project("Two <a href=\"cb:claim/fit_10#k_10\">10</a>, <a href='cb:claim/fit_10#k_10'>10</a> and [10](cb:claim/fit_10#k_10).\n")
+    with (folder / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as file:
+        file.write('\n[claims.fit_10]\nname = "Fit"\nbody = "It \\"is\\" <a href=\\"#k_10\\">10</a>, or [10](#k_10)."\n\n[claims.fit_10.data]\nk_10 = 12\n')
+    problems = _problems("run", "--check")
+    assert len(problems) == 5 and [one["cited"] for one in problems] == ["10"] * 5, problems
+    assert [one["position"] for one in problems] == sorted(one["position"] for one in problems[:2]) + sorted(one["position"] for one in problems[2:]), problems
+    for one in reversed(problems):  # from the right
+        path = Path(one["file"])
+        lines = path.read_text(encoding="utf-8").split("\n")
+        at, line = one["position"] - 1, lines[one["line"] - 1]
+        assert line[at:at + 2] == "10" and line[at - 1] in ">[", one
+        lines[one["line"] - 1] = line[:at] + one["expected"] + line[at + 2:]
+        path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    checked = _run("run", "--check")
+    assert checked.exit_code == 0, checked.output
+
+
+def test_a_link_over_two_lines_is_said_on_one(project):
+    project('The yield was <a class="value"\n  href="cb:claim/curve_slope#ten_year">4.99%</a>, a rise.\n')
+    said = _run("run", "--check").output
+    assert '<a class="value" href="cb:claim/curve_slope#ten_year">4.99%</a>: Value mismatch' in said, said
+
+
 def test_an_html_anchor_in_a_claim_s_own_text_is_checked(project):
     project(body='The ten-year yield was <a href="#ten_year">4.31%</a> and the slope <a href="#slope">57 bps</a>.')
     checked = _run("run", "--check")
@@ -226,6 +263,27 @@ def test_an_html_anchor_is_the_markdown_link_to_every_reader_of_links():
     # What a review of the definition covers leaves the checked number out, as it does of [4.26%](#ten_year)
     assert crosslinks.without_checked_text(text, owner_claim="curve_slope") == 'The yield was <a href="#ten_year"></a>, see <a href="#ten_year">the yield</a>.'
     assert crosslinks.extract_links('In code `<a href="#k">1%</a>` and <a class="x">2%</a>.', owner_claim="curve_slope") == []
+
+
+@pytest.mark.parametrize("opens", [
+    '::: {.callout-note title="Rates"}', '::: {.column width="40%"}', "::: {#fig .column-margin}", "::: warning", "::: {.callout-note}", ":::{note}",
+    ":::: {.columns}\n::: {.column width=40%}",
+])
+def test_a_link_in_a_div_is_read_whatever_its_braces_hold(project, opens):
+    """A div of Quarto's with an attribute was taken for a block of code: a stale number in a callout with a title was OK."""
+    closes = "\n".join(line.partition(" ")[0].partition("{")[0] for line in reversed(opens.splitlines()))
+    project(f"{opens}\nThe yield was [4.99%](cb:claim/curve_slope#ten_year).\n{closes}\n\nThen [57 bps](cb:claim/curve_slope#slope).")
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and "[4.99%](cb:claim/curve_slope#ten_year): Value mismatch" in checked.output, checked.output
+    assert "1 problem in" in checked.output, checked.output
+
+
+@pytest.mark.parametrize("opens", ["```{python}", "```{r}", "~~~{.python}", "```{.python .numberLines}", "```python", "```{code-block} python", ":::{code-block} python", ":::{math}"])
+def test_a_link_in_code_is_no_link(project, opens):
+    """The code of a cell that writes the link: print(f"[{x:.2f}%](cb:claim/x#k)")."""
+    project(f'{opens}\nprint(f"[{{x:.2f}}%](cb:claim/curve_slope#ten_year) [9.99%](cb:claim/curve_slope#ten_year)")\n{opens[:3]}\n')
+    checked = _run("run", "--check")
+    assert checked.exit_code == 0, checked.output
 
 
 def test_an_anchor_that_nothing_closes_does_not_hide_the_link_after_it():
@@ -353,7 +411,7 @@ def test_a_stored_float_is_shown_without_binary_noise_and_with_every_real_digit(
 
 def test_every_message_shows_a_stored_float_without_noise(project):
     noisy = 3.5746000000000007
-    assert units.check_prose_match(noisy, "3.58%", stored_unit="pct").message == "Value mismatch: prose wrote '3.58%', expected 3.57 pct (exact 3.5746 pct, stored 3.5746 pct)."
+    assert units.check_prose_match(noisy, "3.58%", stored_unit="pct").message == "Value mismatch: prose wrote '3.58%', expected 3.57 pct (exact 3.5746 pct)."  # not said again as "stored 3.5746 pct"
     assert "If 0.3 is a share, store its unit with it: { value = 0.3, unit = \"decimal\" }." in units.check_prose_match(0.1 + 0.2, "30%").message
     assert units.check_bounds(-(0.1 + 0.2), bounds="nonnegative") == "value -0.3 violates bounds = 'nonnegative' (< 0)"
     assert units.check_bounds(0.1 + 0.2, range_spec={"max": 0.2}) == "value 0.3 exceeds range.max (0.2)"
@@ -362,7 +420,7 @@ def test_every_message_shows_a_stored_float_without_noise(project):
     project("The real yield was [3.58%](cb:claim/curve_slope#real).")
     for command in (("run", "--check"), ("audit",)):
         said = _run(*command).output
-        assert "(exact 3.5746 pct, stored 3.5746 pct)" in said and "3.5746000000000007" not in said, said
+        assert "expected 3.57 pct (exact 3.5746 pct)." in said and "3.5746000000000007" not in said, said
     shown = _run("claims", "show", "curve_slope").output
     assert "real = 3.5746 pct" in shown and "3.5746000000000007" not in shown, shown
     # --json keeps the value as it is stored

@@ -41,6 +41,8 @@ _SKIP_DIRECTIVES = frozenset({
     "math",
     "raw",
 })
+#: What a fence of backquotes or tildes names in braces where it is a cell of code, as Quarto and R Markdown write one: ```{python}
+_CODE_CELLS = frozenset({"python", "r", "julia", "ojs", "bash", "sh", "sql", "stata", "mermaid", "dot"})
 
 _COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 _FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})([^\n]*)\Z")
@@ -186,7 +188,7 @@ class _FirstAtLeast:
 
 
 def _blank_fences(text: str) -> str:
-    """Blank code/math fenced blocks while preserving non-code MyST directive bodies.
+    """Blank code/math fenced blocks while preserving the bodies of non-code MyST directives and of Quarto's divs.
 
     A directive's body is read as the text around it is, nested fences in
     it included. That is done with a list of the stretches still to read,
@@ -233,8 +235,12 @@ def _blank_fences(text: str) -> str:
             j = closing(m.group(2)[0], len(m.group(2)), i + 1, stop)
             has_close = j < stop
             end_idx = j + 1 if has_close else stop
-            dir_match = re.match(r"^\{([^}\s]+)\}", info)
-            if dir_match and dir_match.group(1).lower() not in _SKIP_DIRECTIVES:
+            # A fence of colons is never code, whatever is in its braces: ::: {.callout-note title="Rates"}, ::: warning.
+            # One of backquotes is code unless it names a directive, and {.python} is a class
+            colons = m.group(2)[0] == ":"
+            dir_match = re.match(r"^\{([^}\s]+)" if colons else r"^\{(?!\.)([^}\s]+)\}", info)
+            name = dir_match.group(1).lower() if dir_match else ""
+            if (colons or dir_match) and name not in _SKIP_DIRECTIVES and (colons or name not in _CODE_CELLS):
                 # Keep opening/closing fence lines blanked (so markdown-it parses inner prose),
                 # and read the body as any text, its own code fences blanked
                 blank[i] = True
@@ -375,8 +381,8 @@ def text_of(link: Union["ProseLink", "NearLink"]) -> str:
 
 
 def as_written(link: Union["ProseLink", "NearLink"]) -> str:
-    """*link* as the text has it, for a message: ``[4.26%](#ten_year)``, or the HTML anchor."""
-    return link.written or f"[{link.label}]({link.raw_href})"
+    """*link* as the text has it, for a message, on one line: ``[4.26%](#ten_year)``, or the HTML anchor."""
+    return re.sub(r"\s*\n\s*", " ", link.written or f"[{link.label}]({link.raw_href})")
 
 
 #: A backslash before a sign of punctuation, which Markdown takes for the sign alone

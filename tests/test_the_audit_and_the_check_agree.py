@@ -173,10 +173,10 @@ def test_the_audit_and_the_check_give_one_verdict_at_one_place(project, fault):
 
 
 @pytest.mark.parametrize("name, content, why", [
-    ("work.ipynb", _notebook("[4.31%](cb:claim/curve_slope#ten_year)").encode()[:-40], "it is no whole notebook (JSON)"),
-    ("notes/outlook.md", "# Outlook\n\nLe rendement \u00e9tait [4.31%](cb:claim/curve_slope#ten_year).\n".encode("latin-1"), "it is no UTF-8 text"),
-    ("README.md", "R\u00e9sum\u00e9: [4.31%](cb:claim/curve_slope#ten_year)\n".encode("latin-1"), "it is no UTF-8 text"),
-    ("docs_src/site/more.md", "R\u00e9sum\u00e9\n".encode("latin-1"), "it is no UTF-8 text"),
+    ("work.ipynb", _notebook("[4.31%](cb:claim/curve_slope#ten_year)").encode()[:-40], "cannot be read, so its links and numbers are not checked: it is no whole notebook (JSON)."),
+    ("notes/outlook.md", "# Outlook\n\nLe rendement \u00e9tait [4.31%](cb:claim/curve_slope#ten_year).\n".encode("latin-1"), "is not UTF-8 text (invalid continuation byte at byte 24), so its links and numbers are not checked. Save it as UTF-8."),
+    ("README.md", "R\u00e9sum\u00e9: [4.31%](cb:claim/curve_slope#ten_year)\n".encode("latin-1"), "is not UTF-8 text (invalid continuation byte at byte 1), so its links and numbers are not checked. Save it as UTF-8."),
+    ("docs_src/site/more.md", "R\u00e9sum\u00e9\n".encode("latin-1"), "is not UTF-8 text (invalid continuation byte at byte 1), so its links and numbers are not checked. Save it as UTF-8."),
 ])
 def test_a_page_that_cannot_be_read_fails_both(project, name, content, why):
     """A notebook cut short, or a note in another encoding, was passed over: its stale number was checked by nothing, and both commands said OK."""
@@ -185,4 +185,18 @@ def test_a_page_that_cannot_be_read_fails_both(project, name, content, why):
     for command in (("run", "--check"), ("audit",)):
         ran = _run(folder, *command)
         flat = " ".join(ran.output.split())
-        assert ran.exit_code == 1 and f"cannot be read, so its links and numbers are not checked: {why}" in flat and name in flat, ran.output
+        assert ran.exit_code == 1 and flat.count(why) == 1 and name in flat, ran.output
+        # One fault is one problem: a note that is not UTF-8 text was counted twice, in two wordings
+        assert "1 problem " in ran.output and flat.count("are not checked") == 1, ran.output
+
+
+@pytest.mark.parametrize("name, kind", [("outlook.pdf", "a PDF"), ("outlook.docx", "a Word file")])
+def test_a_pdf_or_a_word_file_declared_as_a_note_is_told_where_it_goes(project, name, kind):
+    """It said to save the PDF as UTF-8."""
+    folder = project(RIGHT)
+    (folder / "notes" / name).write_bytes(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    manifest = folder / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + f'\n[notes.pdf]\nname = "The PDF"\npath = "notes/{name}"\n', encoding="utf-8", newline="\n")
+    ran = _run(folder, "run", "--check")
+    said = f"notes/{name}: [notes.pdf] path: is {kind}, and only Markdown and notebooks are read, so its links and numbers are not checked. Declare it under [files]."
+    assert ran.exit_code == 1 and said in " ".join(ran.output.split()) and "UTF-8" not in ran.output, ran.output

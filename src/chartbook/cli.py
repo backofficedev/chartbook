@@ -10499,6 +10499,13 @@ def claims_unlinked(paths, every, project_dir):
     here = Path.cwd()
     for one in report.unread:
         _say.warning(f"{display_path(one, here).as_posix()} cannot be read, so its numbers are not listed.")
+    if report.no_value:
+        from chartbook.run import in_its_folder
+
+        _say.warning(
+            f"{_counted(report.no_value, 'citation')} {'has' if report.no_value == 1 else 'have'} no stored value, so no number is set beside "
+            f"{'it' if report.no_value == 1 else 'them'}. To see why:\n  chartbook run --check{in_its_folder(base)}"
+        )
     if _answer:
         _answer.unlinked(report)
         return

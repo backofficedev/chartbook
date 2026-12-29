@@ -1486,7 +1486,7 @@ def _prose_match(
     exact = _display_number(expected)
     more = [f"exact {exact}{unit_hint}"] if Fraction(exact) != Fraction(rounded) else []
     try:
-        as_shown = Fraction(exact if more else rounded) == _to_fraction(stored_value)
+        as_shown = Fraction(exact if more else rounded) == _to_fraction(_without_noise(stored_value))
     except UnitError:
         as_shown = False
     if not as_shown or (src_spec.canonical if src_spec is not None else "") != disp_unit:

@@ -209,14 +209,23 @@ def placed(problems: list) -> list:
     only one of them be wrong: the line alone does not say which to change.
     The place does. Citations that are the same to the letter are the same
     value, and are taken in the order they stand.
+
+    The place is that of the number a reader sees, and not of the same
+    characters in the address of an HTML anchor, which stands before it
+    (``<a href="cb:claim/fit_10#k">10</a>``). Where the file writes the text
+    with escapes (``\\"`` in a manifest or a notebook), it is looked for as
+    it is written there.
     """
     import dataclasses
+    import json
 
     out: list = []
     lines_of: dict[Path, list[str]] = {}
     after: dict[tuple, int] = {}
     for one in problems:
-        inside = one.snippet.find(one.cited) if one.snippet and one.cited else -1
+        inside = -1
+        if one.snippet and one.cited:
+            inside = one.snippet.rfind(one.cited) if one.snippet.startswith("<") else one.snippet.find(one.cited)
         if one.line is None or inside < 0:
             out.append(one)
             continue
@@ -225,11 +234,16 @@ def placed(problems: list) -> list:
         lines = lines_of[one.file]
         text = lines[one.line - 1] if 0 < one.line <= len(lines) else ""
         key = (one.file, one.line, one.snippet)
-        start = text.find(one.snippet, after.get(key, 0))
+        snippet = one.snippet
+        start = text.find(snippet, after.get(key, 0))
+        if start < 0 and one.file.suffix.lower() in (".toml", ".ipynb"):
+            before, snippet = (json.dumps(part, ensure_ascii=False, allow_nan=True)[1:-1] for part in (snippet[:inside], snippet))  # a string of JSON or TOML
+            inside = len(before)
+            start = text.find(snippet, after.get(key, 0)) if snippet.startswith(one.cited, inside) else -1
         if start < 0:
             out.append(one)
             continue
-        after[key] = start + len(one.snippet)
+        after[key] = start + len(snippet)
         out.append(dataclasses.replace(one, position=start + inside + 1))
     return out
 
@@ -2733,6 +2747,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     link syntax, query keys, cross-pipeline ``[dependencies]`` declarations,
     and target asset/series existence.
     """
+    from chartbook import claims as claims_mod
     from chartbook import crosslinks
     from chartbook.refs import KIND_TABLES
     from chartbook.reviews import with_pinned_ids
@@ -2740,11 +2755,16 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     problems: list[Problem] = []
 
     def _text_of(path: Path, table: str, field: str) -> str:
-        """A file's text; one that is not UTF-8 is a problem said at its table, and checked as no text."""
+        """A file's text; one that is not UTF-8 is a problem said at its table, and checked as no text. Said here alone: check_claims reads the same pages."""
         try:
             return path.read_text(encoding="utf-8")
         except UnicodeDecodeError as error:
-            problems.append(Problem(path, table, field, f"is not UTF-8 text ({error.reason} at byte {error.start}): save it as UTF-8 so its links can be checked."))
+            kind = claims_mod.not_latex_source(path)  # by its ending: a PDF, a Word file
+            problems.append(Problem(path, table, field, (
+                f"is {kind}, and only Markdown and notebooks are read, so its links and numbers are not checked. Declare it under [files]."
+                if kind else
+                f"is not UTF-8 text ({error.reason} at byte {error.start}), so its links and numbers are not checked. Save it as UTF-8."
+            )))
             return ""
 
     pipeline_dirs = get_pipeline_dirs(manifest)
@@ -3295,13 +3315,13 @@ def check_claims(
     def _cannot_read(file: Path, table: str, field: str, error: Optional[Exception] = None) -> None:
         """A page that is there and cannot be read: its links and numbers are held to nothing, so it fails.
 
-        A page that is no text at all, a PDF declared as a note, has none to check.
+        One that is not UTF-8 text is a problem of check_crosslinks, which
+        reads the same pages and says at which byte: it is not said twice.
         """
         if reading is not None:
             reading.unread.append(file)
-        notebook = file.suffix.lower() == ".ipynb"
-        if notebook or file.suffix.lower() in (".md", ".markdown", ".txt"):
-            why = "it is no whole notebook (JSON)" if notebook else (getattr(error, "strerror", None) or "it is no UTF-8 text")
+        if not isinstance(error, UnicodeDecodeError):
+            why = "it is no whole notebook (JSON)" if error is None else getattr(error, "strerror", None) or str(error)
             problems.append(Problem(file, table, field, f"cannot be read, so its links and numbers are not checked: {why}."))
 
     def _notebook_cells(file: Path, table: str) -> list:
@@ -3318,7 +3338,7 @@ def check_claims(
         """
         shown = crosslinks.text_of(link)
         keys: list[str] = []
-        meant = None
+        right_for: list[str] = []
         try:
             data = _load_target_claim(str(qref.pipeline_id), qref.name, pipeline_dir, ref)
             keys = [str(key) for key in data.keys()] if data is not None and data is not _DISPLAY_ONLY else []
@@ -3329,19 +3349,20 @@ def check_claims(
                 return None
             data = None
         for key in keys:
-            try:  # the key whose value the number is, where one is: the link to write names it
+            try:  # the one key whose value the number is: the link to write names it. Of two, which is meant is not known
                 value = data.get_part(key)
                 if units_mod.check_prose_match(value.value, shown, stored_unit=value.unit, query=None, latex=False).ok:
-                    meant = key
-                    break
+                    right_for.append(key)
             except Exception:  # noqa: BLE001 - a key that holds a group of values, or a value that is no number
                 continue
+        # One digit, [1], is right for any value near it, and may be the number of a note: no key is named for it
+        meant = right_for[0] if len(right_for) == 1 and len(re.findall(r"\d", shown)) > 1 else "KEY"
         address = link.raw_href.partition("#")[0]
         label = link.label if link.style != "html" else shown
         said = "a number linked to a whole claim is checked against nothing: name the value it is, with #KEY after the claim's name."
         if keys:
             said += f" Its keys: {', '.join(keys[:10])}{', ...' if len(keys) > 10 else ''}."
-        return f"{said} Write [{label}]({address}#{meant or 'KEY'})."
+        return f"{said} Write [{label}]({address}#{meant})."
 
     def _check_prose_claim_values(
         source_file: Path,

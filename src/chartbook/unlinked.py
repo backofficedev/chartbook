@@ -123,6 +123,8 @@ class Report:
     cited: int = 0
     #: The files whose numbers could not be read
     unread: list = _listed(default_factory=list)
+    #: How many citations have no value to set a number beside: before the first build, or of a key that is not there
+    no_value: int = 0
     #: The ID of the project, where it is one: its own claims are named without it
     own: str = ""
 
@@ -242,12 +244,18 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
     reading = check.Reading()
     with reads_only(), declared_in(base_dir), warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        check.check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, reading=reading)
+        problems = check.check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, reading=reading)
         pages = {base_dir / "chartbook.toml", *(file for file, *_ in reading.pages), *reading.unread}  # a manifest may have no text
         # A LaTeX file that is named is read as `claims check-tex` reads one, whether or not the manifest names it
         papers = [one for one in asked if one not in pages]
         for one in papers:
             if one.suffix.lower() != ".tex":
+                kind = claims.not_latex_source(one)
+                if kind is not None:
+                    raise ValueError(
+                        f"{check.display_path(one, Path.cwd())} is {kind}, and what is read is Markdown, notebooks and LaTeX source (.tex): "
+                        f"no number in it was looked at."
+                    )
                 raise ValueError(
                     f"{check.display_path(one, Path.cwd())} is no file whose numbers are checked: not a chartbook.toml, not a note or another page "
                     f"that the project declares, and no LaTeX file. Declare it as a note, [notes.NAME] with its path, and its numbers are read."
@@ -310,4 +318,8 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
             report.numbers.append(Unlinked(file, table, field, *_placed(file, table, field, text, number), typed, cited, matches))
     report.numbers.sort(key=lambda one: (report.files.index(one.file), one.line or 0, one.position or 0))
     report.cited = sum(counted.values())
+    report.no_value = sum(
+        1 for one in problems
+        if one.cited is not None and one.stored_value is None and one.fault in ("load", "key") and (not wanted or one.file.resolve() in wanted)
+    )
     return report

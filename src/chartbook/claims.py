@@ -1921,6 +1921,28 @@ class _Nesting:
             elif text[after] == "{":
                 self.unsure = True
 
+    def past_iffalse(self, text: str, start: int) -> int:
+        """Past what an ``\\iffalse`` whose body begins at *start* leaves out: past its ``\\fi``, or past its ``\\else``, after which LaTeX typesets until the ``\\fi``."""
+        depth = 1
+        for found in _TEX_CONDITIONAL.finditer(text, start):
+            if _is_escaped(text, found.start()):
+                continue  # \\fi: a line break, then letters
+            opens = text.rfind("\n", 0, found.start()) + 1
+            if any(not _is_escaped(text, opens + at.start()) for at in re.finditer("%", text[opens:found.start()])):
+                continue  # in a comment, which TeX passes over here too
+            word = found.group(1)
+            if word == "else":
+                if depth == 1:
+                    self.conditionals += 1  # its \fi is still to come
+                    return found.end()
+            elif word == "fi":
+                depth -= 1
+                if depth == 0:
+                    return found.end()
+            elif word not in _NOT_CONDITIONALS:
+                depth += 1
+        return len(text)
+
     def ends_the_file(self, text: str, cmd: str, cmd_end: int) -> bool:
         """Whether LaTeX reads nothing after this command: ``\\end{document}`` or ``\\endinput``, on no condition and in no group."""
         if cmd != "endinput" and not (cmd == "end" and _END_DOCUMENT.match(text, cmd_end)):
@@ -1934,7 +1956,7 @@ class _Nesting:
         """Whether a ``\\fi`` after *start* closes a condition begun before it."""
         depth = 0
         for found in _TEX_CONDITIONAL.finditer(text, start):
-            if _is_escaped(text, found.start()):
+            if _is_escaped(text, found.start()) or found.group(1) == "else":
                 continue
             if found.group(1) == "fi":
                 if depth == 0:
@@ -2111,9 +2133,9 @@ def _scan_single_tex(tex_path: Path, raw: Optional[bytes] = None) -> list[tuple[
             i = cmd_end
             continue
 
-        # Skip \iffalse ... \fi, which LaTeX never typesets
+        # Skip \iffalse ... \fi, which LaTeX never typesets, up to its \else where it has one
         if cmd == "iffalse":
-            i = _iffalse_end(text, cmd_end)
+            i = nesting.past_iffalse(text, cmd_end)
             continue
 
         # Skip verbatim / listing / minted / comment environments
@@ -2532,6 +2554,21 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
     return None
 
 
+#: Where a file says it is a document of its own, and no part of one
+_IS_A_DOCUMENT = re.compile(rb"^[^%\r\n]*\\document(?:class|style)\b", re.M)
+
+
+def _folders_of_the_documents(tex_paths: Sequence[Path]) -> tuple[dict[Path, bool], list[Path]]:
+    """Whether each of *tex_paths* is a document of its own (it has a ``\\documentclass``), and the folders of those that are."""
+    is_one: dict[Path, bool] = {}
+    for path in tex_paths:
+        try:
+            is_one[path] = _IS_A_DOCUMENT.search(path.read_bytes()) is not None
+        except OSError:
+            is_one[path] = True  # not there, or not to be read: nothing is looked for elsewhere on its account
+    return is_one, list(dict.fromkeys(path.parent for path in tex_paths if is_one[path]))
+
+
 def scan_tex_cbchecks(
     tex_paths: Sequence[Union[str, Path]],
     *,
@@ -2541,6 +2578,11 @@ def scan_tex_cbchecks(
     read: Optional[list] = None,
 ) -> list[TexCheckHit]:
     """Scan one or more ``.tex`` files in document reading order for ``\\cbcheck{val}{ref}`` macros.
+
+    A section listed beside its paper, as one is that the paper reads in by a
+    macro of its own (``\\sect{results}``), has no ``\\documentclass``: LaTeX
+    runs in the paper's folder, so what the section reads in is looked for in
+    the folders of the listed papers too, the ones that hold it first.
 
     :param notes: A list to append a :class:`TexNote` to for each ``\\input`` that found
         no file to read and is no failure (a file not made yet, one outside the project).
@@ -2604,10 +2646,12 @@ def scan_tex_cbchecks(
         finally:
             active_stack.discard(resolved)
 
-    for raw_p in tex_paths:
-        p = Path(raw_p).resolve()
+    paths = [Path(raw_p).resolve() for raw_p in tex_paths]
+    is_a_document, documents_in = _folders_of_the_documents(paths) if len(paths) > 1 and follow_inputs else ({}, [])
+    for p in paths:
         r = Path(root_dir).resolve() if root_dir is not None else p.parent
-        _walk(p, r, set(), (p.parent,))
+        around = [] if is_a_document.get(p, True) else sorted(documents_in, key=lambda folder: not p.is_relative_to(folder))
+        _walk(p, r, set(), tuple(dict.fromkeys([*around, p.parent])))
     return hits
 
 
@@ -2720,26 +2764,10 @@ def _reads_as_a_reference(text: str) -> bool:
     except ValueError:
         return False
     return re.match(rf"(?:[^:#]*:)?{re.escape(ref.kind)}/", ref_text) is not None
-#: A conditional's start or its end, as an ``\\iffalse`` block counts them: ``\\ifx``, ``\\ifnum``, ``\\if`` … ``\\fi``
-_TEX_CONDITIONAL = re.compile(r"\\(if[A-Za-z@]*|fi)(?![A-Za-z@])")
+#: A conditional's start, its other branch or its end, as an ``\\iffalse`` block counts them: ``\\ifx``, ``\\ifnum``, ``\\if`` … ``\\else`` … ``\\fi``
+_TEX_CONDITIONAL = re.compile(r"\\(if[A-Za-z@]*|else|fi)(?![A-Za-z@])")
 #: Commands that begin with "if" and are no conditional, so take no \fi
 _NOT_CONDITIONALS = frozenset({"iff", "ifthenelse"})
-
-
-def _iffalse_end(text: str, start: int) -> int:
-    """Where the ``\\iffalse`` block whose body begins at *start* ends: past its own ``\\fi``, counting the conditionals nested in it."""
-    depth = 1
-    for found in _TEX_CONDITIONAL.finditer(text, start):
-        if _is_escaped(text, found.start()):
-            continue  # \\fi: a line break, then letters
-        word = found.group(1)
-        if word == "fi":
-            depth -= 1
-            if depth == 0:
-                return found.end()
-        elif word not in _NOT_CONDITIONALS:
-            depth += 1
-    return len(text)
 
 
 #: Environments that typeset mathematics or draw, and the list of references: no number in them is one of the prose
@@ -2850,7 +2878,7 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
             i = end
             continue
         if cmd == "iffalse":
-            end = _iffalse_end(text, cmd_end)
+            end = nesting.past_iffalse(text, cmd_end)
             blank(i, end)
             i = end
             continue
