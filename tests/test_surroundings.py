@@ -483,7 +483,7 @@ class TestAnEnvironmentLeftUnused:
     def test_another_runs_with_the_first_it_finds(self, script):
         assert not surroundings.names_its_python(script)
 
-    @pytest.mark.skipif(os.name == "nt", reason="a script of bash's")
+    @pytest.mark.posix
     def test_a_script_that_makes_the_projects_active_has_no_note(self, shared):
         assert self._notes(shared[0], "PATH=.venv/bin:$PATH python -c '1' || true") == []
 

@@ -1518,10 +1518,12 @@ def build_react_cb_embeds(
     return table
 
 
-def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None) -> list[tuple[int, str]]:
+def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None, printed: Optional[list] = None) -> list[tuple[int, str]]:
     """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``.
 
     :param unread: A list to append the notebook to where it cannot be read.
+    :param printed: A list to append ``(1-based cell index, text)`` to for each Markdown output that has a ``cb:`` link: a page
+        shows it as it does a cell's text.
     """
     from chartbook.utils import current_notebook
 
@@ -1548,25 +1550,13 @@ def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None
                 continue
             if text:
                 out.append((idx, text))
-    return out
-
-
-def _notebook_outputs(notebook_path: Path) -> list[tuple[int, str]]:
-    """``(1-based cell index, text)`` for every Markdown output of an ``.ipynb`` that has a ``cb:`` link: a page shows it as it does a cell's text."""
-    from chartbook.utils import current_notebook
-
-    try:
-        cells = current_notebook(jsonfile.loads(notebook_path.read_text(encoding="utf-8"))).get("cells") or []
-    except (OSError, ValueError, AttributeError):
-        return []  # said of its cells
-    out: list[tuple[int, str]] = []
-    for index, cell in enumerate(cells, start=1):
-        for output in (cell.get("outputs") or [] if isinstance(cell, dict) else []):
-            data = output.get("data") if isinstance(output, dict) else None
-            text = data.get("text/markdown") if isinstance(data, dict) else None
+        outputs = cell.get("outputs") if printed is not None and isinstance(cell, dict) else None
+        for output in outputs if isinstance(outputs, list) else ():
+            shown = output.get("data") if isinstance(output, dict) else None
+            text = shown.get("text/markdown") if isinstance(shown, dict) else None
             text = "".join(str(one) for one in text) if isinstance(text, list) else text
-            if isinstance(text, str) and CB_SCHEME in text:
-                out.append((index, text))
+            if printed is not None and isinstance(text, str) and CB_SCHEME in text:
+                printed.append((idx, text))
     return out
 
 
@@ -1594,11 +1584,12 @@ class NoNotebook(ValueError):
 
 def _cells_of(file: Path, table: str, publish: bool = True) -> Iterator[Prose]:
     unread: list = []
-    for index, text in extract_notebook_markdown(file, unread):
+    printed: list = []
+    for index, text in extract_notebook_markdown(file, unread, printed):
         yield Prose(file, table, f"cell[{index}]", text, publish=publish)
     if unread:
         yield Prose(file, table, "path", "", NoNotebook("it is no whole notebook (JSON)"), publish=publish)
-    for index, text in _notebook_outputs(file):
+    for index, text in printed:
         yield Prose(file, table, f"cell[{index}] output", text, publish=publish, built=True)
 
 
@@ -1706,7 +1697,8 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
                     pass
 
     def cells(notebook: Path, label: str) -> None:
-        for cell_idx, cell_text in (*extract_notebook_markdown(notebook), *_notebook_outputs(notebook)):
+        printed: list = []
+        for cell_idx, cell_text in (*extract_notebook_markdown(notebook, printed=printed), *printed):
             entries.append((f"{label}#cell-{cell_idx}", cell_text, None))
 
     # Note file (markdown or notebook, when not already read via docs), and a table that is a Markdown file

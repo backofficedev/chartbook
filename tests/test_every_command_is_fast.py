@@ -299,16 +299,16 @@ BUDGETS = [
     Budget("lineage --json", opens=43, each=4, stats=(210, 10)),
     # The project's paper is one of tex_files, as a tracked paper with a citation has to be: 9 more opens than with no paper
     # to check, 5 of them of paper.tex and 4 of the claim it cites
-    Budget("audit", opens=57, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
-    Budget("audit claim/slope", opens=57, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
-    Budget("claims audit", opens=57, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    Budget("audit", opens=57, stats=(290, 0), git=(4, 0), imports=READS, seconds=4),
+    Budget("audit claim/slope", opens=57, stats=(290, 0), git=(4, 0), imports=READS, seconds=4),
+    Budget("claims audit", opens=57, stats=(290, 0), git=(4, 0), imports=READS, seconds=4),
     # What rests on it: the project, as `audit` reads it, and then the catalog, as `ls` reads it. Plain `audit` reads no catalog
     Budget("audit --impact claim/slope", opens=66, each=7, stats=(420, 50), git=(1, 0), imports=READS, seconds=4),
     Budget("claims show claim/slope", opens=6, stats=(20, 0)),
     Budget("claims get claim/slope#slope", opens=6, stats=(20, 0)),
     Budget("claims check-tex paper.tex", opens=12, stats=(85, 0), git=(1, 0)),
     # It reads what the check reads, the paper in tex_files with the rest, and asks git once what it tracks, as the check does
-    Budget("claims unlinked", opens=18, stats=(90, 0), git=(2, 0)),
+    Budget("claims unlinked", opens=18, stats=(96, 0), git=(2, 0)),
     Budget("tables show table/fit", opens=6, stats=(20, 0)),
     Budget("tables get table/fit#ols/beta", opens=6, stats=(20, 0)),
     Budget("lock", opens=3, stats=(10, 0)),

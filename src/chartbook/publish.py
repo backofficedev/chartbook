@@ -699,7 +699,8 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
             elif suffix == ".ipynb":
                 notebook = current_notebook(jsonfile.loads(staged.read_text(encoding="utf-8")))
                 changed = False
-                for cell in notebook.get("cells") or []:
+                held = notebook.get("cells") if isinstance(notebook, dict) else None
+                for cell in held if isinstance(held, list) else ():
                     if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":
                         continue
                     source = cell.get("source")
