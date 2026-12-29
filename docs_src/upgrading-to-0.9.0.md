@@ -118,11 +118,13 @@ A column that has a code such as `01001` or `912828E4` is text now, every cell o
 
 ## If a script reads `--json`
 
-Every command has the flag now, and all of them answer in one form: what was printed before is under `result`, beside `ok` and `warnings`. `chartbook ls --json` has a list for each kind of asset, as `result.dataframes`. A few keys have another name: the {doc}`changelog` lists them, and {doc}`reference/json` has the keys of every command.
+Every command has the flag now, and all of them answer in one form: what was printed before is under `result`, beside `ok` and `warnings`. `chartbook ls --json` has a list for each kind of asset, as `result.dataframes`. `chartbook ls claims` and `chartbook ls tables` list those of every pipeline in the catalog, after the project's own. A few keys have another name: the {doc}`changelog` lists them, and {doc}`reference/json` has the keys of every command.
 
 ## If you build sites with Sphinx or MkDocs
 
 The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,databricks]"`: each install replaces the one before. Take `[sphinx]` out of the project's own line for `chartbook`: pip and uv only warn about it, and install no Sphinx.
+
+`chartbook docs build` has no `--publish-dir` any more. It did nothing: take it out of a script. `chartbook publish --publish-dir` is the one that stages files.
 
 ## If you publish a site
 
@@ -196,7 +198,11 @@ Reviews you keep of a dependency's claims go out of date in the same way, when y
 - **A number linked to a whole claim,** `[4.26%](cb:claim/curve)`. It looked checked and was held to nothing. The message lists the claim's keys and has the link to write, `[4.26%](cb:claim/curve#ten_year)`. If the number is a name and not a value, put words in the brackets.
 - **A link written in HTML,** `<a href="cb:claim/curve#ten_year">4.26%</a>`, whose number is not the stored one, or whose address cannot be read. It is checked as the Markdown link is.
 - **A link that cannot be read,** `[4.26%](cb:claims/curve#ten_year)`, in a note, a page, the README or a notebook. `chartbook run --check` failed it already; `chartbook audit` passed it.
+- **A unit after a cited number that is not the stored one,** `[341.2](cb:claim/credit#hy) percent` for a stored 341.2 bps. The line has the words to write, or the link that converts the number.
+- **An output that is older than its data.** The build changed the rows of a dataframe that the output names in `depends_on`, and did not write the output again, as when the script of a chart was renamed. `chartbook run` warns of it and `chartbook snapshot` refuses too. Delete the file if your build makes it, and type `chartbook run` ({ref}`more <older-than-its-data>`). It counts from your first build with 0.9.0.
 - **A page that cannot be read:** a notebook cut short, or a note, a write-up or a README that is no UTF-8 text. Its links and numbers were checked by nothing. The line names the file and why.
+
+`chartbook run` itself fails, and locks nothing, where the build leaves a dataframe that nobody can read: a parquet file cut short, a page of HTML saved as one, or a CSV that is empty, is not UTF-8 or is separated by semicolons. It said `Built`. The message has what the reader said of the file.
 
 `chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. The line names the file and what brings it back. A lockfile that 0.8.0 wrote may not name the file, and then only `chartbook lineage --check` says so. If you have another build of the same commit, its file is read instead, and the read says so. `chartbook run` prints a warning and goes on, since the table's data is there.
 
@@ -205,5 +211,7 @@ Reviews you keep of a dependency's claims go out of date in the same way, when y
 If your settings name a catalog on a drive or a synced folder that is not there, `chartbook ls versions`, a read outside a project and a first read of a dependency stop and name it. They answered from the store of your settings. Mount the drive, or name another catalog with `chartbook config`.
 
 `chartbook lock inputs` stops on an emptied `chartbook.toml` where `chartbook.lock` has pins. To let them go, write `[project]` in the file.
+
+If you wrote a store plugin, `Store.listing` takes one more argument, `pipeline=None`.
 
 The {doc}`changelog` has the rest.
