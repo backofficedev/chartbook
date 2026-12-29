@@ -364,3 +364,43 @@ def test_a_page_that_is_not_there_has_a_link_to_the_first(found, browser):
         reader.page.wait_for_function("location.hash === '#/' && !/Nothing is here/.test(document.body.innerText)", timeout=5_000)
     finally:
         reader.context.close()
+
+
+# --- what a reader who asks what a number rests on, and who checked it, found on 2026-12-28 --------
+
+
+def test_the_box_that_traces_finds_as_the_search_does(found, browser):
+    """``forecast band`` did not offer the claim ``forecast_band``, which the site's search finds by those words."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    try:
+        reader.open(found["own"], "/lineage")
+        box = page.locator("main input[placeholder^='Trace']")
+        for typed in ("forecast band", "band forecast", "twenty-day band", "FORECAST_BAND"):
+            box.fill(typed)
+            page.wait_for_timeout(150)
+            offered = box.locator("xpath=..").locator("button .font-medium").all_inner_texts()
+            assert BAND in offered, f"{typed}: {offered}"
+        page.keyboard.press("Enter")
+        page.wait_for_function("/trace=.*forecast_band/.test(decodeURIComponent(location.hash))", timeout=5_000)
+    finally:
+        reader.context.close()
+
+
+def test_a_box_of_the_lineage_has_two_lines_for_a_name_and_says_the_whole_of_it(found, browser):
+    """A name was cut after some fifteen letters with nothing that said the rest, and four columns scrolled at 1280."""
+    reader = _Reader(browser, 1280, "light")
+    try:
+        reader.open(found["own"], "/lineage?trace=" + quote("acme/found:claim/forecast_band", safe=""))
+        drawn = reader.page.evaluate("""() => { const all = document.querySelector('.cb-lineage');
+            return { columns: new Set([...all.querySelectorAll('[role=button]')].map((box) => Math.round(box.getBoundingClientRect().left))).size,
+                scrolls: all.scrollWidth - all.clientWidth,
+                boxes: [...all.querySelectorAll('[role=button]')].map((box) => { const name = box.querySelector('.font-medium');
+                    return { title: box.getAttribute('title'), name: name.innerText, lines: Math.round(name.clientHeight / parseFloat(getComputedStyle(name).lineHeight)) }; }) }; }""")
+        assert drawn["columns"] == 4 and drawn["scrolls"] <= 0, drawn
+        assert {"title": f"{BAND}\nacme/found:claim/forecast_band", "name": BAND, "lines": 2} in drawn["boxes"], drawn
+        assert {"title": "summary\nacme/found:table/summary", "name": "summary", "lines": 1} in drawn["boxes"], drawn
+        assert all(box["title"] and box["title"].startswith(box["name"]) for box in drawn["boxes"]), drawn
+        assert not reader.look()
+    finally:
+        reader.context.close()

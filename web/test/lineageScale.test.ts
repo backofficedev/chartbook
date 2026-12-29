@@ -1,6 +1,6 @@
 import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
-import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, hasLineage, nodeWidth } from "../src/lineageScale.ts";
+import { BOX_LEAST, boundedTraceCone, buildPipelineGraph, computeInitialLineageState, GAP_LEAST, hasLineage, lineageColumns } from "../src/lineageScale.ts";
 
 describe("computeInitialLineageState", () => {
   it("shows everything in assets view for a small catalog", () => {
@@ -183,9 +183,24 @@ describe("boundedTraceCone", () => {
 });
 
 test("the boxes of a lineage are as wide as fits, and scroll before their names are lost", () => {
-  assert.equal(nodeWidth(1040, 3, 100, 40), 250);
-  assert.equal(nodeWidth(1040, 4, 40, 20), 220);
-  assert.equal(nodeWidth(700, 5, 40, 20), 180);
+  const needs = (width: number, layers: number) => {
+    const { box, gap } = lineageColumns(width, layers, 24);
+    return 48 + layers * box + (layers - 1) * gap;
+  };
+  assert.deepEqual(lineageColumns(1040, 3, 24), { box: 250, gap: 68 });
+  assert.deepEqual(lineageColumns(1200, 4, 24), { box: 237, gap: 68 });
+  // four columns in the 874 px a 1280 px window leaves, and in the 804 px of a 1210 px one: they needed 972, and scrolled
+  assert.ok(needs(874, 4) <= 874, String(needs(874, 4)));
+  assert.ok(needs(804, 4) <= 804, String(needs(804, 4)));
+  assert.deepEqual(lineageColumns(874, 4, 24), { box: 164.5, gap: 56 });
+  // the columns close up first, the boxes narrow next, and neither past its least: then it scrolls
+  assert.deepEqual(lineageColumns(760, 5, 24), { box: BOX_LEAST, gap: GAP_LEAST });
+  assert.ok(needs(760, 5) > 760);
+  for (const width of [760, 800, 874, 1000, 1400]) for (const layers of [1, 2, 3, 4, 5, 8]) {
+    const { box, gap } = lineageColumns(width, layers, 24);
+    assert.ok(box > 0 && box <= 250 && gap >= GAP_LEAST && gap <= 68, `${width} ${layers}: ${box} ${gap}`);
+    if (layers > 3) assert.ok(box >= BOX_LEAST, `${width} ${layers}: ${box}`);
+  }
 });
 
 test("a pipeline that reads nothing and is read by nothing has no lineage to draw", () => {

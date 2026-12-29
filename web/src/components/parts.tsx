@@ -5,9 +5,9 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, byId, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
-import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, nodeWidth } from "../lineageScale";
+import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, lineageColumns } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
-import { folded } from "../search";
+import { advancedSearch } from "../search";
 import { changeWordsGrown, grownWords } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
@@ -201,26 +201,6 @@ const ASSET_KINDS = new Set(["Dataframe", "Table", "Claim", "Chart", "Model"]);
 function parseExternalRef(id: string): { label: string; sub: string } {
   const { name, from, kind } = upstreamWords(id);
   return { label: name, sub: dotted([kind, from]) };
-}
-
-function fuzzyScore(query: string, target: string): number {
-  const q = folded(query.trim());
-  if (!q) return 0;
-  const t = folded(target);
-  const idx = t.indexOf(q);
-  if (idx >= 0) return 200 - idx - (t.length - q.length) * 0.01;
-  let qi = 0;
-  let first = -1;
-  let last = -1;
-  for (let ti = 0; ti < t.length && qi < q.length; ti++) {
-    if (t[ti] === q[qi]) {
-      if (first < 0) first = ti;
-      last = ti;
-      qi++;
-    }
-  }
-  if (qi < q.length) return 0;
-  return Math.max(1, 80 - (last - first));
 }
 
 function assignLayers(nodeIds: Iterable<string>, edges: [string, string][]): Map<string, number> {
@@ -480,22 +460,11 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   const allNodes = assetGraph.allNodes;
   const traceTruncated = assetGraph.traceTruncated;
 
+  // What the box offers to trace: found as the site's search finds it (search.ts), among what the drawing has a box for
   const searchResults = useMemo(() => {
     if (!query.trim()) return [];
-    const candidates = [...allNodes.values()].filter((n) => n.rec);
-    return candidates
-      .map((n) => ({
-        node: n,
-        score: Math.max(
-          fuzzyScore(query, n.label),
-          fuzzyScore(query, n.id) * 0.9,
-          fuzzyScore(query, `${n.sub} ${pipelineOf(n.rec!)?.name ?? ""}`) * 0.7,
-        ),
-      }))
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 8)
-      .map((x) => x.node);
+    const drawn = [...allNodes.values()].flatMap((n) => (n.rec ? [n.rec] : []));
+    return advancedSearch(drawn, { query }).items.slice(0, 8).flatMap((r) => allNodes.get(r.id) ?? []);
   }, [query, allNodes]);
 
   const wrap = useRef<HTMLDivElement>(null);
@@ -508,12 +477,12 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
     return () => ro.disconnect();
   }, []);
 
-  const NODE_H = 50;
+  // a box has room for a name of two lines: cut after one, two boxes read "End-of-sample c…" alike
+  const NODE_H = 62;
   const ROW_GAP = 14;
-  const COL_GAP = 68;
   const PAD_X = 24;
   const numLayers = Math.max(1, layers.length);
-  const NODE_W = nodeWidth(w, numLayers, COL_GAP, PAD_X);
+  const { box: NODE_W, gap: COL_GAP } = lineageColumns(w, numLayers, PAD_X);
   const STEP = NODE_H + ROW_GAP;
   const canvasW = Math.max(w, PAD_X * 2 + numLayers * NODE_W + Math.max(0, numLayers - 1) * COL_GAP);
   const colX = (l: number) =>
@@ -872,6 +841,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 <div
                   role="button"
                   tabIndex={0}
+                  // the whole name and the ID, which the box may cut: for a pointer that rests, and for a reader of the page's text
+                  title={n.rec ? `${n.label}\n${n.rec.id}` : n.label}
                   // not of the whole: a pointer on its way to a button opened the card, which took the button from under it
                   onMouseEnter={() => setHover(n.id)}
                   onKeyDown={(e) => {
@@ -907,7 +878,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 >
                   <span className={cx("w-[3px] shrink-0 rounded-full", isHovered ? "mt-0.5 h-8" : "h-6")} style={{ background: n.color }} />
                   <span className="min-w-0 flex-1">
-                    <span className={cx("block text-[13px] font-medium text-ink", isHovered ? "whitespace-normal leading-snug" : "truncate")}>
+                    <span className={cx("text-[13px] font-medium leading-[1.25] text-ink [overflow-wrap:anywhere]", isHovered ? "block" : "line-clamp-2")}>
                       {n.label}
                     </span>
                     <span className={cx("block text-[11.5px] text-ink-3", isHovered ? "whitespace-normal mt-0.5" : "truncate")}>
@@ -919,7 +890,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                       </span>
                     )}
                   </span>
-                  {(n.rec || (isHovered && !focus && !isFocus)) && (
+                  {/* only under the pointer: an arrow that is not seen took a fifth of a narrow box from its name */}
+                  {isHovered && (n.rec || (!focus && !isFocus)) && (
                     <span className="flex shrink-0 items-center gap-1">
                       {isHovered && inPipelineView && (
                         <button
@@ -951,14 +923,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                           Trace
                         </button>
                       )}
-                      {n.rec && (
-                        <ArrowUpRight
-                          className={cx(
-                            "size-3.5 text-ink-3 transition",
-                            isHovered ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-                          )}
-                        />
-                      )}
+                      {n.rec && <ArrowUpRight className="size-3.5 text-ink-3" />}
                     </span>
                   )}
                 </div>

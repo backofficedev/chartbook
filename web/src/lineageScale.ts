@@ -218,10 +218,27 @@ export function boundedTraceCone(
   return { keep, truncated };
 }
 
-/** How wide a box of the lineage is: what fits the drawing's width, and never so narrow that its name is lost (it scrolls then). */
-export function nodeWidth(width: number, layers: number, gap: number, pad: number): number {
-  const fits = (width - pad * 2 - gap * (layers - 1)) / layers;
-  return layers <= 3 ? Math.min(250, fits) : Math.max(180, Math.min(250, fits));
+/** The widest a box of the lineage is, and the space between two columns of them where there is room for it. */
+const BOX_MOST = 250;
+const GAP_MOST = 68;
+/** Narrower than this a box loses its name, even over two lines; and closer than this the "+N" buttons of two columns meet. */
+export const BOX_LEAST = 144;
+export const GAP_LEAST = 56;
+/** The width from which a box's name is on one line more often than not: the columns close up before a box is narrower. */
+const BOX_ROOMY = 180;
+
+/**
+ * How wide the boxes of a lineage are, and how far apart its columns: what fits the drawing's width. Where the room
+ * is short the columns come closer before the boxes narrow, and the boxes narrow before the drawing scrolls: four
+ * columns need 792 px and not 972. It scrolls only where the least of both is still too wide.
+ */
+export function lineageColumns(width: number, layers: number, pad: number): { box: number; gap: number } {
+  const gaps = Math.max(0, layers - 1);
+  const fits = (gap: number) => (width - pad * 2 - gap * gaps) / layers;
+  if (layers <= 3 || fits(GAP_MOST) >= BOX_ROOMY) return { box: Math.min(BOX_MOST, fits(GAP_MOST)), gap: GAP_MOST };
+  // the columns as far apart as leaves each box its roomy width, down to the least
+  const gap = Math.max(GAP_LEAST, Math.min(GAP_MOST, Math.floor((width - pad * 2 - BOX_ROOMY * layers) / gaps)));
+  return { box: Math.max(BOX_LEAST, Math.min(BOX_MOST, fits(gap))), gap };
 }
 
 const DRAWN = new Set(["Dataframe", "Table", "Claim", "Chart", "Model"]);
