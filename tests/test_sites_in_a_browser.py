@@ -480,3 +480,35 @@ def test_a_badge_of_reviews_goes_to_them_and_is_not_there_where_none_are_shown(f
                 assert not reader.look()
     finally:
         reader.context.close()
+
+
+def test_a_catalog_says_what_was_reviewed_and_what_was_not(found, browser, tmp_path):
+    """Which claims, tables and models have a current review was on no page of a catalog."""
+    import shutil
+
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    part = "main [data-reviews-of-the-catalog]"
+    try:
+        reader.open(found["catalog"], "/diagnostics")
+        said = page.locator(part).inner_text()
+        for counted in (r"Claims with a current review\s+1 of 1", r"Tables with a current review\s+0 of 2", r"Models with a current review\s+0 of 1"):
+            assert re.search(counted, said), said
+        rows = page.locator(f"{part} li")
+        assert sorted(row.locator("a").get_attribute("href").rpartition("/p/")[2] for row in rows.all()) == ["acme--found/model/fit", "acme--found/table/picture", "acme--found/table/summary"]
+        assert rows.locator("[data-review=none]").count() == 3  # and not the claim, whose review is current
+        assert not reader.look()
+        rows.locator("a", has_text="summary").click()
+        page.wait_for_function("location.hash.endsWith('/table/summary')", timeout=5_000)
+        # A catalog that shows no reviews does not say that nothing was reviewed
+        site = tmp_path / "site"
+        shutil.copytree(found["catalog"], site)
+        said = (site / "site.js").read_text(encoding="utf-8")
+        told = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+        told["reviews_shown"] = False
+        (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(told) + ";", encoding="utf-8")
+        reader.open(site, "/diagnostics")
+        assert "Missing a field" in page.locator("main").inner_text() and not page.locator(part).count()
+        assert not reader.look()
+    finally:
+        reader.context.close()

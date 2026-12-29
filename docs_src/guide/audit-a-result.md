@@ -18,7 +18,7 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
 A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
 
-The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says which it is: `Reviewed · current`, `Review out of date` where every review is of an earlier version, or `Not reviewed`. The lists of claims and tables have the badge on each row. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
+The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says which it is: `Reviewed · current`, `Review out of date` where every review is of an earlier version, or `Not reviewed`. The lists of claims and tables have the badge on each row, and a catalog's Diagnostics page counts the claims, tables and models that have a current review and lists those that have none. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
 
 ## 2. Run `chartbook audit`
 

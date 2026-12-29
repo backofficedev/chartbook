@@ -161,6 +161,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - The page of a dataframe with no name has no `-` left at the end of its title, on a Sphinx or an MkDocs site.
 - **On a React site, a page says whether its asset was reviewed, and what is made from it.** A claim, a table, a model, a chart and a dataframe have a small badge under the title, `Reviewed · current`, `Review out of date` or `Not reviewed`, which goes to the reviews below. The Claims and Tables lists have it on each row. There is none where `show_reviews = false`. The page of a claim, a table, a model and a chart lists under "Used by" what names it in `depends_on`, as a dataframe's does. "Cited by" is still what links to it in a text, and each of its rows says its kind.
 - **On the Lineage page of a React site,** a box has two lines for its name, and shows the whole name and the ID when the pointer rests on it. Four columns fit a window of 1280 pixels. The Trace box finds what the search finds: `forecast band` offers the claim `forecast_band`. In the search too, `_` and `-` in what you type separate words.
+- **A catalog's Diagnostics page has a "Reviews" section:** how many claims, tables and models have a current review, and a list of those with none or with a review of an earlier version only, each a link to its page. It is not there where the catalog shows no reviews, and a pipeline with `show_reviews = false` is not counted.
 
 ### Fixed
 

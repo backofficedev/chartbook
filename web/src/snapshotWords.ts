@@ -139,3 +139,16 @@ export function reviewStateTitle(s: { state: ReviewState; current: number; total
   if (s.state === "unbuilt") return `Reviewed, and this has no hash to compare the review with${asOf}`;
   return `Its review names something that is not here${asOf}`;
 }
+
+/**
+ * Of *recs*, for each of *kinds*: how many there are and how many have a current review (reviewState), and then
+ * those with none: not reviewed, or reviewed only as an earlier version. What a catalog's Diagnostics page says.
+ */
+export function reviewCoverage<T extends { kind: string; reviews?: Stated[] }>(recs: T[], kinds: string[]): { counts: { kind: string; total: number; current: number }[]; without: T[] } {
+  const reviewed = (r: T) => reviewState(r.reviews).state === "current";
+  const counts = kinds.map((kind) => {
+    const of = recs.filter((r) => r.kind === kind);
+    return { kind, total: of.length, current: of.filter(reviewed).length };
+  });
+  return { counts, without: kinds.flatMap((kind) => recs.filter((r) => r.kind === kind && !reviewed(r))) };
+}
