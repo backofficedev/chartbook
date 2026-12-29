@@ -115,7 +115,10 @@ ChartBook Core validates **only three fields** that a person writes on each `[[r
 
 - ChartBook Core never prescribes fixed enums for `role`, `verdict`, or `reviewer_type`. It warns of a
   name that is nearly one it reads (`verdit`), and of a verdict under another name with none given
-  (`status = "approved"`), and refuses neither.
+  (`status = "approved"`), and refuses neither. A `reviewed_at` that is no ISO date, nor a date and time,
+  is refused where a review is written and where a project's own files are read (0.9.0): it decides which
+  of a person's reviews is the last. In a dependency's files, which its reader cannot mend, it is read as a
+  time that is not known.
 - Every key is preserved verbatim in `index.json` (`Review` records) and displayed in the asset's
   review timeline on the site.
 - Organizations and catalogs define their own review schema and clearance rules via `[policy]`
@@ -206,7 +209,7 @@ $ chartbook review add claim/credit_spreads \
 
 Computes the current `spec_hash` (`scope = "definition"`) or `content_hash` (`scope = "value"`)
 automatically, normalizes `asset` to canonical ID form, fills `reviewed_at` as UTC RFC 3339 with
-`Z` suffix unless supplied, refuses reserved keys (`asset`, `target_hash`, `scope`) in `--set`
+`Z` suffix unless supplied (and refuses one that is no date), refuses reserved keys (`asset`, `target_hash`, `scope`) in `--set`
 (parsing `--set k=v` as plain strings unless `--set-toml k=v` is used), and appends one `[[review]]`
 table via `tomlkit` without reformatting existing entries or comments.
 

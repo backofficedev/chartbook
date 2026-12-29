@@ -134,7 +134,7 @@ def _normalize_datetime(value: _dt.datetime) -> str:
 
 _LONG_AGO, _NOT_YET = (moment.replace(tzinfo=_dt.timezone.utc) for moment in (_dt.datetime.min, _dt.datetime.max))
 _TIME_RE = re.compile(
-    r"(\d{4})-(\d\d)-(\d\d)(?:[Tt ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?(?:\s*([Zz])|([+-])(\d\d):?(\d\d))?)?", re.ASCII,
+    r"(\d{4})-(\d\d)-(\d\d)(?:[Tt ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?(?:\s*([Zz])|([+-])([01]\d|2[0-3]):?([0-5]\d))?)?", re.ASCII,
 )
 #: What an approval is said as, by the first words of a verdict. A site colours a verdict by the same (web/src/snapshotWords.ts)
 _APPROVES = r"^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm)( |$)"
@@ -238,6 +238,21 @@ def _time_said(review: Mapping[str, Any]) -> tuple[_dt.datetime, _dt.datetime]:
         return first - _dt.timedelta(hours=14), last + _dt.timedelta(hours=12)
     except (OverflowError, ValueError):
         return _LONG_AGO, _NOT_YET
+
+
+def no_date_said(reviewed_at: Any) -> Optional[str]:
+    """What to say of a review's ``reviewed_at`` that is no date; None where it is one, a day or a day and a time, or there is none.
+
+    TOML's own dates and times, or a text in their form (``2026-12-01``,
+    ``2026-12-01T10:00:00Z``). ``yesterday`` told nobody when, and left which
+    of a person's reviews is the last to a guess.
+    """
+    if reviewed_at is None or isinstance(reviewed_at, _dt.date):  # a datetime is a date too
+        return None
+    if isinstance(reviewed_at, str) and _time_said({"fields": {"reviewed_at": reviewed_at}}) != (_LONG_AGO, _NOT_YET):
+        return None
+    shown = jsonfile.dumps(normalize_review_value(reviewed_at), ensure_ascii=False)
+    return f"reviewed_at = {shown} is no date. Write the day, 2026-12-01, or a time with its zone, 2026-12-01T10:00:00Z."
 
 
 def when_said(revs: Sequence[Mapping[str, Any]]) -> list[_dt.datetime]:
@@ -1054,6 +1069,8 @@ class _ReviewReader:
                 f"{shown}: 'review' must be an array of tables ([[review]]), "
                 f"got {type(raw_list).__name__}."
             )
+        from chartbook.config import stored_version_build
+
         found: list[ReviewEntry] = []
         seen_fingerprints: dict[str, int] = {}
         for idx, item in enumerate(raw_list):
@@ -1073,6 +1090,10 @@ class _ReviewReader:
                         f"{where}: '{seen_key}' goes on a value review only, as an algorithm-prefixed hash; got {definition_hash!r}."
                     )
                 definition_hash = definition_hash.strip()
+            # Its owner mends it; who reads a dependency's reviews, or builds a site of a snapshot, can change nothing
+            undated = None if self.adopted or stored_version_build() else no_date_said(item.get("reviewed_at"))
+            if undated:
+                raise ValueError(f"{where}: {undated}")
             scored = item.get("scores_hash")
             if scored is not None and (scope != "value" or not isinstance(scored, str) or not _HASH_RE.match(scored.strip())):
                 raise ValueError(f"{where}: 'scores_hash' goes on a value review of a model, as an algorithm-prefixed hash; got {scored!r}.")
@@ -1582,13 +1603,20 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_g
     return head, default_name
 
 
-def check_target(project_dir: Union[str, Path], asset_ref: str, scope: Optional[str] = None) -> None:
-    """Refuse *asset_ref* where :func:`add_review` would, for its name or its scope: said before anything else is asked of a review.
+def check_target(project_dir: Union[str, Path], asset_ref: str, scope: Optional[str] = None, reviewed_at: Any = None) -> None:
+    """Refuse *asset_ref* where :func:`add_review` would, for its name, its scope or its date: said before anything else is asked of a review.
 
     A line that says how to give a verdict names the asset again, and one
     that is misspelled would be typed twice.
     """
     _what_is_reviewed(Path(project_dir).resolve(), asset_ref, scope)
+    _refuse_no_date(reviewed_at)
+
+
+def _refuse_no_date(reviewed_at: Any) -> None:
+    undated = no_date_said(reviewed_at)
+    if undated:
+        raise ValueError(f"{undated} Left out, it is the time now.")
 
 
 def add_review(
@@ -1621,6 +1649,7 @@ def add_review(
 
     head, default_name = _what_is_reviewed(base, asset_ref, scope, "scores" in fields_in)
 
+    _refuse_no_date(fields_in.get("reviewed_at"))
     if "reviewed_at" not in fields_in:
         fields_in["reviewed_at"] = utc_now_iso()
     normalized_fields = normalize_review_fields(fields_in, where="review add")

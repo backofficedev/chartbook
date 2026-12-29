@@ -10796,9 +10796,9 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         return "  " + " ".join(_quoted(word) for word in [*words, *more])
 
     def asked_for(what: str) -> click.ClickException:
-        """What the review lacks, unless its asset is no asset: that is said first, since the line to type names it again."""
+        """What the review lacks, unless its asset is no asset or its date no date: that is said first, since the line to type has them again."""
         try:
-            reviews_mod.check_target(base, asset_ref, scope)
+            reviews_mod.check_target(base, asset_ref, scope, extra.get("reviewed_at"))
         except Exception as error:  # noqa: BLE001
             return click.ClickException(_said(error))
         return click.ClickException(what)
