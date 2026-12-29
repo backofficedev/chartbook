@@ -1924,7 +1924,8 @@ class ReactWriter(SphinxWriter):
         series_meta = {}
         reviews_by_asset: dict[str, list[dict]] = {}
         from chartbook.hubs import kept_for_a_page
-        from chartbook.reviews import PIPELINE_SCOPE, newest_first
+        from chartbook.identity import plain_line
+        from chartbook.reviews import PIPELINE_SCOPE, newest_first, why_in_short
 
         records = self.index.get("records", [])
         for r in [*(r for r in records if r.get("kind") != "Review"), *newest_first([r for r in records if r.get("kind") == "Review"])]:
@@ -1950,6 +1951,8 @@ class ReactWriter(SphinxWriter):
                         "current": bool(r.get("current", False)),
                         "status": r.get("status") if r.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else ("fresh" if r.get("current") else "stale"),
                         "source_path": str(r.get("source_path") or "")[:500],
+                        # Why it is out of date, without the line that records it again: a reader of the page types nothing
+                        **({"why": plain_line(why_in_short(r), 600)} if not r.get("current") and why_in_short(r) else {}),
                         "fields": sanitized_fields,
                     }
                 )

@@ -101,7 +101,8 @@ verdict = "approved"
 
 ### 2.2 Minimal Core contract + completely free-form user/org fields
 
-ChartBook Core validates **only three fields** on each `[[review]]` entry:
+ChartBook Core validates **only three fields** that a person writes on each `[[review]]` entry
+(`review add` adds the hashes `spec_hash` and, of a model, `scores_hash`):
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -112,7 +113,9 @@ ChartBook Core validates **only three fields** on each `[[review]]` entry:
 **Every other key** (`reviewer`, `reviewer_type`, `role`, `verdict`, `reviewed_at`, `ticket`,
 `agent_model`, `notes`, …) is **100% free-form TOML**:
 
-- ChartBook Core never prescribes fixed enums for `role`, `verdict`, or `reviewer_type`.
+- ChartBook Core never prescribes fixed enums for `role`, `verdict`, or `reviewer_type`. It warns of a
+  name that is nearly one it reads (`verdit`), and of a verdict under another name with none given
+  (`status = "approved"`), and refuses neither.
 - Every key is preserved verbatim in `index.json` (`Review` records) and displayed in the asset's
   review timeline on the site.
 - Organizations and catalogs define their own review schema and clearance rules via `[policy]`
@@ -124,10 +127,23 @@ For every `[[review]]`, Core normalizes `asset` (resolving any local dependency 
 canonical `<pipeline_id>:<kind>/<name>` ID so catalog and cross-pipeline reviews stay stable) and
 compares `target_hash` against the asset's current hash:
 
-- **`scope = "value"` (default):** matches iff `target_hash == asset.content_hash`. Any change to
+- **`scope = "value"` (default):** matches iff `target_hash == asset.content_hash`, the definition is the one it saw (`spec_hash`), and, of a model, its scores are the ones it saw (`scores_hash`, below). Any change to
   the asset's data bytes or specification marks this review as **superseded (historical)**, never
   deleted. If the target asset is unbuilt (`content_hash` absent), `current` is `false` (reported as
   `"unbuilt"`, never passing silently).
+- **A model's scores** *(added 2026-12-28)*. A model's `content_hash` is of its file. Its scores are in
+  another (`metrics_path`) and change with that file as it was: newer test data, a mistake in the
+  scoring mended. An approval matched by the file alone went on counting for numbers nobody approved.
+  So a value review of a model has `scores_hash`, and `scores` beside it where they are at most 50 in
+  2,000 characters, so that a reader is told what changed. The hash is of names and values: `0.50` and
+  `0.5` are one, `NaN` equals `NaN`, order and white space are nothing, and a score added or taken away
+  is a change. Nothing is rounded: a last digit that differs is another score, as another byte is
+  another dataframe. With no `scores_hash` (0.8.0 wrote none) a review of a model that has scores is out
+  of date: nothing says which scores it was given for. While the model's file is the one reviewed, it
+  says so as a definition's review hashed before 0.9.0 does (`hashed_before = "0.9.0"`), with the line
+  that records it again. A model with no scores keeps such a review. A pin has the scores in its record in `chartbook.lock`, from
+  the snapshot, and a catalog has them from the snapshot's index: the same comparison is made there.
+  A `definition` review is not concerned: `spec_hash` leaves out what a build makes.
 - **`scope = "definition"`:** matches iff `target_hash == asset.spec_hash` (falling back to legacy
   `definition_hash` on 0.6 table/query `Dataframe` records that predate `spec_hash`).
   - **Why `spec_hash` (not `definition_hash`):** ChartBook v1 already uses `definition_hash` on

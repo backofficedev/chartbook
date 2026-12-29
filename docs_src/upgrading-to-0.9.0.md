@@ -162,6 +162,13 @@ The line is printed while the words and numbers are the ones that were reviewed.
 
 - **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
 - **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
+- **A review of a model is of its scores too, and those you have are out of date.** A review recorded with 0.8.0 names the model's file and says nothing of its scores (`metrics_path`), so nothing says which scores it approved. Of a model that has scores it no longer counts: a `[[policy.reviews]]` rule that asks for it fails, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` say why and print the line that records it again, with its verdict and its other fields:
+
+  ```text
+  ! the review by maya (approved) is out of date: it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none. The model's file has not changed; if its scores are the ones reviewed, record it again, `chartbook review add model/forecaster --verdict approved --set reviewer=maya`.
+  ```
+
+  Look at the scores first: the review you record is of the ones there now. The line is printed while the model's file is the one that was reviewed; a model with no scores keeps its reviews. From then on, a model scored again has a review out of date, and the audit says which score changed: `rmse was 0.214 and is 0.198`.
 - **A site made from `chartbook publish` shows its reviews,** with the reviewer's name and notes, as other sites do. To leave them out, write `show_reviews = false` under `[project]`.
 
 ## If you audit in CI, or record reviews

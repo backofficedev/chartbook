@@ -236,7 +236,7 @@ answer["result"]["path"]
 | `chartbook publish` | `pipeline`, `path`, `file_count`, `asset_ids`, `not_staged`, `reviews_not_staged`, `dead_links` [dead_link] |
 | `chartbook push` | always an `error` |
 | `chartbook restore` | `restored` [restored_asset], `not_restored` [about_asset], `arriving` |
-| `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `path`, `changed` |
+| `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `scores_hash`?, `path`, `changed` |
 | `chartbook review ls` | `pipeline`, `assets` [review_state], `problems` [message] |
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
@@ -318,7 +318,7 @@ answer["result"]["path"]
 | pipeline_pins | `pipeline`, `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |
-| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `fields` |
+| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `scores_hash`?, `scores`?, `fields` |
 | review_state | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `value_review`, `definition_review` |
 | reviews | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced` |
 | shared_source | `id`, `shared_by` |
@@ -460,7 +460,7 @@ answer["result"]["path"]
 | `gc` | an object | The answer of `chartbook store gc`, where `--gc` ran it |
 | `git` | true or false | Whether it is a git repository with one commit |
 | `going` | a list of objects | The snapshots that go to the trash, or would |
-| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version, and nothing it reviewed has changed; else null |
+| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null |
 | `help` | text | The help, as a person reads it |
 | `hint` | text | What to do about it, a command to type on a line of its own; null where the message says it |
 | `holds` | a list of objects | The pipelines with a snapshot in the store |
@@ -584,6 +584,8 @@ answer["result"]["path"]
 | `said` | a list of texts | What changed, as a person is told it |
 | `same` | true or false | Whether the two are the same |
 | `scope` | text | What was reviewed: `definition`, `value` or `pipeline` |
+| `scores` | any JSON | A model's scores when it was reviewed, by name; null where the review does not list them |
+| `scores_hash` | text | The hash of a model's scores when it was reviewed; null for a review that has no record of them |
 | `script` | text | The name of the script, as `build` |
 | `se` | any JSON | The standard error |
 | `section` | text | The table in the manifest, as `dataframes.returns`; `tex` for a LaTeX file |
@@ -660,7 +662,7 @@ answer["result"]["path"]
 | `via` | text | What leads to it |
 | `violations` | a list of objects | The rules in `[audit]` that are broken |
 | `warnings` | a list of texts | What is worth a look and is not wrong |
-| `why` | text | Why the review is not current |
+| `why` | text | Why the review is not current, where there is more to say than that it was changed |
 | `without_snapshot` | a list of objects | Pipelines of the old catalog with no snapshot in a store |
 | `written` | true or false | Whether the file was written |
 | `yours` | true or false | Whether the store is yours |

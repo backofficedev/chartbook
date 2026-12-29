@@ -1158,6 +1158,13 @@ def evaluate_review_policies(
                     if not r.get("current") and _from_before_0_9(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
+                # Or of a model, were its scores the ones it was given for: said, with which changed
+                rescored = [
+                    r for r in reviews_mod.newest_first(reviews_by_asset.get(aid, ()))
+                    if _of_other_scores(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
+                ]
+                if rescored and reviews_mod.newest_first([*before_0_9, *rescored])[0] is rescored[0]:
+                    before_0_9 = []  # reviewed again since, with its scores: the later review is the one to say
                 to_review = ["chartbook", "review", "add", _shown(aid), *(["--scope", "definition"] if scope == "definition" else []), "--verdict", "approved"]
                 # Reviews the rule would count but for their verdict: said, with how a rule counts a word of one's own
                 no_approval = [
@@ -1183,6 +1190,7 @@ def evaluate_review_policies(
                             )
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
                             + "".join(f" The review by {_format_review_tags([r])} is out of date: {r['why']}" for r in before_0_9[-1:])
+                            + "".join(f" The review by {_format_review_tags([r])} is out of date: {r['why']}." for r in rescored[:1])
                             + (
                                 # Another pipeline's asset is reviewed here, and nothing else said how
                                 f" To review it here:\n  {' '.join(_quoted(word) for word in to_review)}{there}"
@@ -2477,6 +2485,11 @@ def _stale_pipeline_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
     return said
 
 
+def _of_other_scores(review: Mapping[str, Any]) -> bool:
+    """Whether a review of a model is out of date for its scores, which are others than the ones it was given for: its ``why`` says which."""
+    return bool(review.get("scores_hash") and review.get("why") and not review.get("current") and not _from_before_0_9(review))
+
+
 def _reviews_said(of) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
     said = []
@@ -2497,9 +2510,20 @@ def _what_changed(stale: Sequence[Mapping[str, Any]], what: str) -> str:
     """What changed since reviews that are out of date; nothing where it was ChartBook's hashing, which the review says for itself.
 
     One review from before 0.9.0 is enough: it names what is there now, so nothing has changed since it, whatever
-    older reviews beside it saw.
+    older reviews beside it saw. Of a model scored again, what changed is which scores.
     """
-    return "" if any(_from_before_0_9(r) for r in stale) else f": {what} changed since"
+    if _scored_again(stale):
+        # Of a model, the last review says which of its scores are others now: its file may be the one reviewed
+        return f": {reviews_mod.newest_first(stale)[0]['why']}"
+    if any(_from_before_0_9(r) for r in stale):
+        return ""
+    return f": {what} changed since"
+
+
+def _scored_again(stale: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether the last of the reviews that are out of date is of a model's other scores: it says which, and an older one beside it adds nothing."""
+    last = reviews_mod.newest_first(stale)[:1]
+    return bool(last and _of_other_scores(last[0]))
 
 
 def _recorded_before(own) -> list[str]:
@@ -2507,18 +2531,20 @@ def _recorded_before(own) -> list[str]:
 
     Said under the asset's line by ``chartbook audit`` and by ``chartbook review ls``.
     """
+    # A model scored again since its last review: the asset's line says which scores, and no older review has more to say
+    stale_value = [] if _scored_again(own.stale_value) else own.stale_value
     # A review recorded before 0.7.0 is out of date for that alone
-    old = [r for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why")]
+    old = [r for r in [*stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why") and not _of_other_scores(r)]
     # And one recorded before 0.9.0, of its numbers and of its definition: each has its own line to type
     old += [
-        r for stale, current in ((own.stale_value, own.current_value), (own.stale_definition, own.current_definition))
+        r for stale, current in ((stale_value, own.current_value), (own.stale_definition, own.current_definition))
         for r in [r for r in stale if _from_before_0_9(r)][-1:] if not current and r not in old
     ]
     return [f"the review by {_format_review_tags([r])} is out of date: {r['why']}" for r in old]
 
 
 def _from_before_0_9(review: Mapping[str, Any]) -> bool:
-    """Whether a review is out of date for how 0.9.0 hashes a definition alone (:func:`chartbook.reviews.hashed_before_0_9`)."""
+    """Whether a review is out of date for what 0.9.0 changed alone: how a definition is hashed, or that a model's scores are kept (:func:`chartbook.reviews.why_out_of_date`)."""
     return review.get("hashed_before") == reviews_mod.BEFORE_0_9
 
 
@@ -2687,9 +2713,9 @@ def format_audit_report(report: AuditReport, there: str = "") -> str:
     if report.reviews_out_of_date:
         many = len(report.reviews_out_of_date)
         lines.append(f"{_say.count(many, 'other asset')} {'has' if many == 1 else 'have'} a review that is out of date:")
-        lines += [
-            f"  ! {_shown(of.asset_id).removeprefix(f'{report.root}:')}   {_reviews_said(of)}" for of in report.reviews_out_of_date
-        ]
+        for of in report.reviews_out_of_date:
+            lines.append(f"  ! {_shown(of.asset_id).removeprefix(f'{report.root}:')}   {_reviews_said(of)}")
+            lines += [f"      ! {said}" for said in _recorded_before(of)]  # a model's, recorded before its scores were kept
     if report.output_locks is not None:
         lines += _output_locks_said(report.output_locks)
     if report.problems:

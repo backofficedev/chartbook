@@ -207,6 +207,7 @@ class Change:
                 else:
                     said.append("review became historical")
                 handled |= {"current", "status"}
+            handled |= {"why", "hashed_before"}  # what `status` says, in words
         rest = sorted(name for name in self.fields if name not in handled)
         if rest:
             said.append("declared differently: " + ", ".join(rest))

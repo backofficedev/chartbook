@@ -423,6 +423,11 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             seen_definition = raw_rec.get("spec_hash") or raw_rec.get("definition_hash")
             if scope == "value" and isinstance(seen_definition, str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", seen_definition):
                 review["spec_hash"] = seen_definition
+            # The scores a review of a model was given for: judged anew with the hub's own, below
+            if scope == "value" and isinstance(raw_rec.get("scores_hash"), str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", raw_rec["scores_hash"]):
+                review["scores_hash"] = raw_rec["scores_hash"]
+                if isinstance(raw_rec.get("scores"), dict):
+                    review["scores"] = kept_for_a_page({"metrics": raw_rec["scores"]}, depth=-1)["metrics"]
             records.append(review)
     result = []
     for entry in stores.entries:
