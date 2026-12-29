@@ -75,8 +75,15 @@ is at `index.html#/p/{pipeline}/{kind}/{name}`, with the kind as a reference wri
 `dataframe`, `table`, `claim`, `model`, `note`, `notebook`, `file`); the site's own links say `data`
 for a dataframe. The page lists what the asset names in `depends_on`, what names it ("Used by"), and
 the notes, write-ups and tables whose text links to it or checks a number against it ("Cited by").
-Under the title of a claim, table, model, chart or dataframe a badge says whether it was reviewed,
-unless `show_reviews = false`. For Sphinx and MkDocs there is one page per record:
+Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
+`Reviewed`, `Review out of date`, `Not approved` or `Not reviewed`. The writer decides which, by the
+rule that marks a line of `chartbook audit` (`✓`, `!`, `!`, `·`), and writes it into the page's data
+as `review`; the shell only shows it. A review that a later one by the same reviewer replaced is
+listed under "Earlier" and is not counted. A note's page counts the numbers it cites by how the
+reviews of their claims and tables stand, in one line under its title that leads to the list of
+them, and a pipeline's page counts its claims and tables the same way. There is no badge where `show_reviews = false`, nor on
+the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
+pipeline. For Sphinx and MkDocs there is one page per record:
 
 | Record | Page |
 |---|---|
@@ -91,7 +98,11 @@ unless `show_reviews = false`. For Sphinx and MkDocs there is one page per recor
 `{pipeline}` is the ID with `/` written `--`. Everything generated lives under `cb/`, so your own
 site pages never collide with it. The build also copies the files the pages need: a chart's HTML
 into `_static/`, a notebook into `cb/notebooks/`, a dataframe's file for download when
-`enable_data_download = true`.
+`enable_data_download = true`. A React site also copies a files asset that is one document (a PDF,
+a Word, Excel or PowerPoint file, up to 40 MB) into `_static/{pipeline}/files/`, and its page opens
+or downloads it; a catalog links the copy in the newest snapshot's own site under `versions/`, which
+is laid out from the store with the snapshot's documents and without its data. The link is relative,
+so it works in a site opened from the disk and in one that is served.
 
 With Sphinx and MkDocs, each page is rendered from Jinja2 templates. To change one, put a file of the same name in the
 pipeline's root: `freshness.md` (the "Data updated …" line), `chart_entry_top.md` and
@@ -125,6 +136,13 @@ whose files have not changed is not rewritten, a page whose content did not chan
 and Sphinx re-renders only what changed. Deleting `_docs/` is always safe, and a clean build is
 never wrong. `--watch` is the incremental build in a loop; open the site with `chartbook docs open`
 and refresh.
+
+A page of a React site that is open when the site is built again takes the new build by itself: as
+you move to another page it reads `stamp.js`, one line beside `site.js` that says when the site was
+made, and loads again where that time is no longer its own. This holds for `chartbook docs build`
+and `chartbook catalog build`, on a site opened from a disk and on one that is served. A build that
+changed nothing keeps the time, and no page loads again. The page you are looking at is not
+redrawn until you move; refresh it to see it at once.
 
 ## Debugging
 

@@ -6865,6 +6865,30 @@ class Materialized:
 
 #: The kinds of asset whose files are data, which a version rendered for a catalog does without.
 DATA_KINDS = frozenset({"Dataframe", "File", "Model"})
+#: A document that the page of a files asset offers, by its ending: the paper as a PDF, a Word or Excel file
+DOCUMENT_ENDINGS = (".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt", ".odt", ".ods", ".odp")
+#: The largest document a site copies for its page to offer
+MAX_DOCUMENT_BYTES = 40 * 1024 * 1024
+
+
+def is_document(record: Mapping) -> bool:
+    """Whether a files asset is one document a reader opens, which a site copies for its page to offer.
+
+    One file, declared by its own path, with an ending of
+    :data:`DOCUMENT_ENDINGS`, no larger than :data:`MAX_DOCUMENT_BYTES`. A
+    folder of files, a glob and a file of any other kind are data: a site
+    lists them and copies none. A version rendered for a catalog is laid
+    out without its data and with its documents (:func:`materialize`).
+    """
+    location = record.get("location") or {}
+    declared = location.get("path")
+    size = record.get("size_bytes")
+    return (
+        record.get("kind") == "File" and location.get("kind") in ("file", "store") and isinstance(declared, str)
+        and not is_glob_pattern(declared) and Path(declared).suffix.lower() in DOCUMENT_ENDINGS
+        and isinstance(size, int) and not isinstance(size, bool) and size <= MAX_DOCUMENT_BYTES
+        and len(record.get("files") or [None]) == 1
+    )
 
 
 def _not_told_private(name: str, error: Exception) -> str:
@@ -7014,7 +7038,10 @@ def materialize(
         their columns, rows, dates and glimpse when it had the files
         (``chartbook.index``), so no data is copied or read, and the data
         need not be in the store for the pages to be built. They are listed
-        in :attr:`Materialized.from_index`.
+        in :attr:`Materialized.from_index`. A files asset that is one
+        document (:func:`is_document`: the paper as a PDF) is no data: it
+        is laid out where the store has it whole, for its page to offer,
+        and is shown from the index like the rest where the store has not.
     :raises StoreNotReadyError: If an object it names is not in the store,
         or not whole: a sync that has not finished, perhaps.
     :raises SnapshotError: If the snapshot carries no documents (it was made
@@ -7068,13 +7095,26 @@ def materialize(
             return True
         return local_name(rec) in unpublished_names
 
+    def has_whole(record: dict) -> bool:
+        try:
+            return store.has(record["content_hash"], taken.pipeline) and not not_whole(store, record, taken.pipeline)
+        except (StoreNotAvailableError, StoreUnreachableError):
+            raise  # a store that is away holds every document it held: nothing is laid out as if it had none
+        except (StoreError, ValueError, OSError):
+            return False
+
+    # The documents among the files assets: laid out with no data, where the store has them
+    documents = set() if data else {
+        k for k, r in taken.assets.items()
+        if not _is_unpublished_asset(k, r) and isinstance(r.get("content_hash"), str) and is_document(r) and has_whole(r)
+    }
     named = [docs_hash]
     named += [
         r["content_hash"] for k, r in taken.assets.items()
         if not _is_unpublished_asset(k, r)
         and r.get("content_hash")
         and (
-            ((r.get("location") or {}).get("kind") == "file" and (data or r.get("kind") not in DATA_KINDS))
+            ((r.get("location") or {}).get("kind") == "file" and (data or r.get("kind") not in DATA_KINDS or k in documents))
             or (
                 data
                 and r.get("kind") == "Dataframe"
@@ -7164,7 +7204,7 @@ def materialize(
         record = taken.assets[name]
         if _is_unpublished_asset(name, record):
             continue
-        if not data and record.get("kind") in DATA_KINDS:
+        if not data and record.get("kind") in DATA_KINDS and name not in documents:
             if (record.get("location") or {}).get("kind") == "file":
                 report.from_index.append(record["id"])
             continue  # shown from the index; a table or query is dealt with below

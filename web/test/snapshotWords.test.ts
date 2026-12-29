@@ -1,7 +1,8 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewState, reviewStateTitle, reviewStatusLabel, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -33,12 +34,12 @@ test("the catalog's Activity names the assets that changed, and says a later sna
   assert.equal(activityWords({}, [], false), "Not compared with the snapshot before.");
 });
 
-test("a review's badge says what `chartbook audit` says: stale, never historical", () => {
+test("a review's badge says what `chartbook audit` says: out of date, never historical", () => {
   assert.equal(reviewStatusLabel({ current: true, status: "fresh" }), "current");
-  assert.equal(reviewStatusLabel({ current: false, status: "stale" }), "stale");
+  assert.equal(reviewStatusLabel({ current: false, status: "stale" }), "out of date");
   assert.equal(reviewStatusLabel({ current: false, status: "unmatched" }), "unmatched");
   assert.equal(reviewStatusLabel({ current: false, status: "unbuilt" }), "unbuilt");
-  assert.equal(reviewStatusLabel({ current: false }), "stale");
+  assert.equal(reviewStatusLabel({ current: false }), "out of date");
 });
 
 test("a snapshot in which only the pipeline's own record changed says that, and counts no asset", () => {
@@ -94,42 +95,52 @@ test("the count takes the place of the words that say only that the data changed
   assert.equal(changeWordsGrown({ changes: "Nothing changed." }, false, ""), "Nothing changed.");
 });
 
-test("the state of a record's reviews is the best of them, in the words a review has", () => {
-  const rev = (status: string, verdict = "approved", over: Record<string, unknown> = {}) => ({ scope: "value", current: status === "fresh", status, fields: { verdict }, ...over });
-  assert.deepEqual(reviewState(undefined), { state: "none", words: "Not reviewed", tone: "neutral", current: 0, total: 0 });
-  // a review of a whole other pipeline is on the pipeline's page, and is not of this record
-  assert.equal(reviewState([rev("fresh", "approved", { scope: "pipeline" })]).state, "none");
-  assert.deepEqual(reviewState([rev("fresh"), rev("stale")]), { state: "current", words: "Reviewed · current", tone: "good", current: 1, total: 2 });
-  assert.deepEqual(reviewState([rev("stale"), rev("stale")]), { state: "stale", words: "Review out of date", tone: "warn", current: 0, total: 2 });
-  assert.equal(reviewState([rev("unbuilt"), rev("stale")]).state, "stale");
-  assert.equal(reviewState([rev("unbuilt")]).words, "Review · unbuilt");
-  assert.equal(reviewState([rev("unmatched")]).words, "Review · unmatched");
-  // green is an approval's alone: "Rejected" once had a green "current" beside it
-  assert.equal(reviewState([rev("fresh", "rejected")]).tone, "neutral");
-  assert.equal(reviewState([rev("fresh", "rejected"), rev("fresh", "approved")]).tone, "neutral");
-  assert.equal(reviewState([{ scope: "value", current: true, status: "fresh", fields: { reviewer: "ann" } }]).tone, "neutral");
+test("a review badge says the writer's word, the same beside a title and in a list, and judges nothing", () => {
+  assert.deepEqual(reviewWords({ state: "reviewed" }), { state: "reviewed", words: "Reviewed", tone: "good" });
+  assert.deepEqual(reviewWords({ state: "out_of_date" }), { state: "out_of_date", words: "Review out of date", tone: "warn" });
+  assert.deepEqual(reviewWords({ state: "not_approved" }), { state: "not_approved", words: "Not approved", tone: "warn" });
+  assert.deepEqual(reviewWords({ state: "none" }), { state: "none", words: "Not reviewed", tone: "neutral" });
+  // nothing where the writer said nothing (the pipeline records no review, or the site shows none), nor for a word this does not know
+  assert.equal(reviewWords(undefined), undefined);
+  assert.equal(reviewWords({ state: "constructor" }), undefined);
+  // it once judged for itself, by the best of the reviews: one current review of the definition was green "Reviewed · current"
+  // beside a review of the numbers that was out of date. Nothing in this file reads a review's `current` to say how an asset stands.
+  const source = readFileSync(new URL("../src/snapshotWords.ts", import.meta.url), "utf8");
+  assert.ok(!/export function reviewState\b/.test(source));
 });
 
-test("a review badge's tooltip claims no more than the page knows", () => {
-  assert.equal(reviewStateTitle(reviewState(undefined), false), "No review of this is recorded");
-  assert.equal(reviewStateTitle(reviewState(undefined), true), "The snapshot shown here records no review of this");
-  const two = reviewState([{ current: true, status: "fresh", fields: {} }, { current: false, status: "stale", fields: {} }]);
-  assert.equal(reviewStateTitle(two, false), "1 of 2 reviews is of this version");
-  assert.equal(reviewStateTitle(two, true), "1 of 2 reviews is of this version, as of the snapshot shown here");
-  assert.equal(reviewStateTitle(reviewState([{ current: false, status: "stale", fields: {} }]), true), "Its review is of an earlier version, as of the snapshot shown here");
+test("a review badge's tooltip says each of the numbers and the definition, and claims no more than the page knows", () => {
+  assert.equal(reviewTitle({ state: "none" }, false), "No review of this is recorded");
+  assert.equal(reviewTitle({ state: "none" }, true), "The snapshot shown here records no review of this");
+  assert.equal(reviewTitle({ state: "out_of_date", value: "out of date", definition: "current" }, false), "The review of its numbers is out of date; its definition was reviewed as it is here");
+  assert.equal(reviewTitle({ state: "reviewed", value: "current", definition: "none" }, true), "Its numbers were reviewed as they are here, as of the snapshot shown here");
+  assert.equal(reviewTitle({ state: "not_approved", value: "current", definition: "none" }, false), "A reviewer's last word on it is no approval; its numbers were reviewed as they are here");
 });
 
-test("a catalog counts, by kind, what has a current review, and lists what has none", () => {
-  const rev = (status: string) => ({ scope: "value", current: status === "fresh", status, fields: { verdict: "approved" } });
+test("a review that a later one replaced is earlier, and one of another version is out of date", () => {
+  assert.equal(reviewStatusLabel({ current: false, status: "stale", in_force: false }), "earlier");
+  assert.equal(reviewStatusLabel({ current: true, status: "fresh", in_force: false }), "earlier");
+  assert.equal(reviewStatusLabel({ current: false, status: "stale", in_force: true }), "out of date");
+  assert.equal(reviewStatusLabel({ current: true, status: "fresh" }), "current");
+});
+
+test("a catalog counts, by kind, what is reviewed, and lists what is not, by the writer's word", () => {
   const recs = [
-    { id: "c1", kind: "Claim", reviews: [rev("fresh"), rev("stale")] },
-    { id: "m1", kind: "Model" },
-    { id: "c2", kind: "Claim", reviews: [rev("stale")] },
-    { id: "t1", kind: "Table", reviews: [] },
-    { id: "ch", kind: "Chart" }, // not a kind that is counted
+    { id: "c1", kind: "Claim", review: { state: "reviewed" } },
+    { id: "m1", kind: "Model", review: { state: "none" } },
+    { id: "c2", kind: "Claim", review: { state: "out_of_date" } },
+    { id: "c3", kind: "Claim", review: { state: "not_approved" } },
+    { id: "t1", kind: "Table", review: { state: "none" } },
+    { id: "t2", kind: "Table" }, // of a pipeline that records no review, or shows none: not counted
+    { id: "ch", kind: "Chart", review: { state: "reviewed" } }, // not a kind that is counted
   ];
   const { counts, without } = reviewCoverage(recs, ["Claim", "Table", "Model"]);
-  assert.deepEqual(counts, [{ kind: "Claim", total: 2, current: 1 }, { kind: "Table", total: 1, current: 0 }, { kind: "Model", total: 1, current: 0 }]);
-  assert.deepEqual(without.map((r) => r.id), ["c2", "t1", "m1"]);
-  assert.deepEqual(reviewCoverage([], ["Claim"]), { counts: [{ kind: "Claim", total: 0, current: 0 }], without: [] });
+  assert.deepEqual(counts, [{ kind: "Claim", total: 3, reviewed: 1 }, { kind: "Table", total: 1, reviewed: 0 }, { kind: "Model", total: 1, reviewed: 0 }]);
+  assert.deepEqual(without.map((r) => r.id), ["c2", "c3", "t1", "m1"]);
+  assert.deepEqual(reviewCoverage([], ["Claim"]), { counts: [{ kind: "Claim", total: 0, reviewed: 0 }], without: [] });
+  assert.deepEqual(standingCounts(["none", "reviewed", undefined, "reviewed", "out_of_date"]), [
+    { state: "reviewed", said: "reviewed", count: 2 },
+    { state: "out_of_date", said: "with a review out of date", count: 1 },
+    { state: "none", said: "not reviewed", count: 1 },
+  ]);
 });

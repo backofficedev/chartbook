@@ -1,9 +1,9 @@
 import { own } from "../own";
 import { isGone } from "../gone";
 import { firstRows } from "../glimpse";
-import { counted, kindsWords, paramText, publicationOf, shortDtype, yearOf, withoutTitle } from "../text";
+import { counted, dotted, kindsWords, paramText, publicationOf, shortDtype, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, FileText, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
@@ -17,7 +17,7 @@ import { decodeReferences } from "../search";
 import { hasSourceTab, titleOf, withheldWords } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
-import { LatestVerdict, ReviewBadge, ReviewTimeline } from "../components/Reviews";
+import { LatestVerdict, ReviewBadge, ReviewTimeline, StandingLine } from "../components/Reviews";
 import { Spark } from "../components/Thumb";
 import { Badge, Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, PipelineChip, RecLink, SectionTitle, Stat, Tabs, TagLink } from "../components/ui";
 
@@ -905,6 +905,40 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
 
 // ---- files ------------------------------------------------------------------------
 
+/**
+ * The document itself, where a files asset is one (the paper as a PDF, a Word or Excel file): a PDF opens in a new
+ * tab, any other is downloaded under its own name. The link is to the site's copy, beside the page, so it works where
+ * the site is read from a disk as where it is served. A catalog's copy is the newest snapshot's, and says so.
+ */
+function DocumentOffer({ r }: { r: Rec }) {
+  const d = r.document;
+  if (!d?.href) return null;
+  const opens = /\.pdf$/i.test(d.name);
+  const newest = r.snapshots?.find((s) => s.present !== false);
+  return (
+    <a
+      href={d.href}
+      data-document={opens ? "open" : "download"}
+      {...(opens ? { target: "_blank", rel: "noopener" } : { download: d.name })}
+      className="group mb-6 flex items-center gap-3.5 rounded-xl border border-line bg-surface px-4 py-3.5 shadow-card transition hover:border-line-strong"
+    >
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+        <FileText className="size-4 text-ink-2" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-mono text-[13px] text-ink">{d.name}</span>
+        <span className="block text-[12px] text-ink-3">
+          {dotted([fmtBytes(d.size_bytes), r.from_store && newest ? `as in the snapshot of ${fmtDate(newest.made_at)} (${newest.commit.slice(0, 7)})` : undefined])}
+        </span>
+      </span>
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[13px] font-medium text-bg">
+        {opens ? <ExternalLink aria-hidden className="size-3.5" /> : <Download aria-hidden className="size-3.5" />}
+        {opens ? "Open" : "Download"}
+      </span>
+    </a>
+  );
+}
+
 export function FilePage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "File");
   if (!r) return <Empty>No file set is called “{name}”.</Empty>;
@@ -917,6 +951,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
         <HeadTags r={r} />
       </PageHeader>
+      <DocumentOffer r={r} />
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
         <Stat label="Files" value={fmtInt(r.file_count ?? files.length)} />
         <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} />
@@ -1144,6 +1179,50 @@ export function NoteCollectionSide({ r }: { r: Rec }) {
   );
 }
 
+/**
+ * The claims and tables a text cites a number of, with how many numbers of each: its links with a part
+ * (`claim/band#low`, `table/errors#12/rmse`), as the writer lists them in `links_out`, each number once.
+ */
+function numbersCited(r: Rec): { rec: Rec; numbers: number }[] {
+  const of = new Map<string, number>();
+  for (const link of r.links_out ?? []) {
+    const at = link.indexOf("#");
+    if (at > 0 && at < link.length - 1) of.set(link.slice(0, at), (of.get(link.slice(0, at)) ?? 0) + 1);
+  }
+  return [...of].flatMap(([id, numbers]) => {
+    const rec = byId.get(id);
+    return rec && (rec.kind === "Claim" || rec.kind === "Table") ? [{ rec, numbers }] : [];
+  });
+}
+
+/** Under a note's text: each claim and table it cites a number of, with how its reviews stand. Where the line under the title leads. */
+function NumbersCited({ cited }: { cited: { rec: Rec; numbers: number }[] }) {
+  if (!cited.some((c) => c.rec.review)) return null;
+  return (
+    <section id="numbers-cited" className="scroll-mt-20">
+      <SectionTitle aside={`${cited.length}`} title="The claims and tables whose numbers this text cites, each with how its reviews stand">
+        Where its numbers come from
+      </SectionTitle>
+      <Card className="divide-y divide-line overflow-hidden">
+        {cited.map(({ rec, numbers }) => (
+          <RecLink key={rec.id} r={rec} className="group flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(rec)}</span>
+                <ReviewBadge r={rec} row />
+              </span>
+              <span className="block truncate font-mono text-[11.5px] text-ink-3">
+                {rec.kind} · {rec.id}
+              </span>
+            </span>
+            <span className="tnum shrink-0 text-[12.5px] text-ink-3">{counted(numbers, "number")}</span>
+          </RecLink>
+        ))}
+      </Card>
+    </section>
+  );
+}
+
 export function NotePage({ pipe, name }: { pipe: string; name: string }) {
   const [tab, setTab] = useState<"note" | "markdown">("note");
   const r = recordAt(pipe, name, "Note");
@@ -1157,11 +1236,19 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
           .replace(/<code>([^<\n]+)<\/code>/g, "`$1`")
       : r.docs_text
     : "";
+  const cited = numbersCited(r);
+  const toCited = (state: string) =>
+    (document.querySelector(`#numbers-cited [data-review="${state}"]`) ?? document.getElementById("numbers-cited"))?.scrollIntoView({ block: "center" });
   return (
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
         <HeadTags r={r} />
+        <StandingLine
+          states={cited.flatMap((c) => Array<string | undefined>(c.numbers).fill(c.rec.review?.state))}
+          lead={(n) => (n === 1 ? "The one number it cites from a claim or table:" : `Of the ${n} numbers it cites from claims and tables:`)}
+          to={toCited}
+        />
       </PageHeader>
       {r.docs_text && (
         <Tabs
@@ -1185,6 +1272,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
                 <NoteCollectionPager r={r} />
               </>
             ))}
+          <NumbersCited cited={cited} />
           <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className={SIDE}>
