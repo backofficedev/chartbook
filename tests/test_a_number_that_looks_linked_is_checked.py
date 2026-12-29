@@ -117,6 +117,7 @@ def test_what_is_like_a_near_miss_and_right_passes(project):
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[9.9%](claim/growth#latest)", "notes/outlook.md:6: [9.9%](claim/growth#latest): this reads as a reference, and without cb: it is no link to one: nothing is checked. Write [9.9%](cb:claim/growth#latest)."),
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[9.99%](rates:claim/curve_at_end#ten_year)", "Write [9.99%](cb:rates:claim/curve_at_end#ten_year)."),
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[the claim](claim/growth)", "Write [the claim](cb:claim/growth)."),
+        ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[9.9%](CB:claim/growth#latest)", "Write [9.9%](cb:claim/growth#latest)."),
         # In a note: #key, which is a key only in a claim's own body
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[8.8%](#latest)", "notes/outlook.md:6: [8.8%](#latest): #latest names a key only in a claim's own body. Here it is an anchor of the page, which has no such heading: nothing is checked. Name the claim: [8.8%](cb:claim/growth#latest)."),
         ("notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[8.8%](#latset)", "Name the claim: [8.8%](cb:claim/NAME#latset)."),

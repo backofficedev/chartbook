@@ -2904,9 +2904,10 @@ def _search_records_from_manifest(manifest, base_dir=None):
                     if kind in ("claim", "table"):
                         # The keys of its values, which it is found by: written in the manifest, or in its file of values
                         values = entry.get("data") if isinstance(entry.get("data"), dict) else entry.get("values")
-                        if not isinstance(values, dict) and folder is not None and isinstance(entry.get("data_path"), str) and entry["data_path"].lower().endswith(".toml"):
+                        if not isinstance(values, dict) and folder is not None and isinstance(entry.get("data_path"), str) and entry["data_path"].lower().endswith((".toml", ".json")):
                             with contextlib.suppress(ValueError):
-                                values = tomlfile.loads(_write_up_in(folder, entry["data_path"]))
+                                text = _write_up_in(folder, entry["data_path"])
+                                values = jsonfile.loads(text) if entry["data_path"].lower().endswith(".json") else tomlfile.loads(text)
                         if isinstance(values, dict) and values:
                             rec["values"] = values
                     if not rec.get("tags"):
@@ -5610,12 +5611,13 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
     from chartbook.manifest import load_manifest
 
     unlisted: list = []
+    uncompared: list = []
     try:
         folder = Path(project_dir or ".").resolve()
-        wrong = wrong_numbers(load_manifest(folder), folder, tex=True, unlisted=unlisted)
+        wrong = wrong_numbers(load_manifest(folder), folder, tex=True, unlisted=unlisted, uncompared=uncompared)
     except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; the snapshot is made
         return
-    if not wrong and not unlisted:
+    if not wrong and not unlisted and not uncompared:
         return
     said = []
     one = len(wrong) == 1
@@ -5632,7 +5634,13 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
             f"Citations in {_say.a_few(papers)} are not checked, since {'it is' if len(papers) == 1 else 'they are'} "
             f"not in tex_files, and the snapshot has their numbers as written."
         )
-    _say.warning(_say.then("\n".join([*said, f"To see {'it' if one and not unlisted else 'each'}:"]), f"chartbook run --check{here}"))
+    if uncompared:
+        pages = list(dict.fromkeys(shown_file(file, folder) for file in uncompared))
+        said.append(
+            f"{_say.count(len(uncompared), 'number')} cited in {_say.a_few(pages)} {'has' if len(uncompared) == 1 else 'have'} no stored value here to be compared with, "
+            f"and the snapshot has {'it' if len(uncompared) == 1 else 'them'} as written."
+        )
+    _say.warning(_say.then("\n".join([*said, f"To see {'it' if len(wrong) + len(uncompared) == 1 and not unlisted else 'each'}:"]), f"chartbook run --check{here}"))
 
 
 def _refuse_inside_its_own_build(project_dir, here: str) -> None:

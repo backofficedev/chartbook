@@ -75,3 +75,10 @@ def test_a_file_that_is_neither_is_named(rates):
     (rates / "now.json").write_text("{", encoding="utf-8", newline="\n")
     said = " ".join(_typed(rates, "claims", "show", "now").output.split())
     assert "now.json is not valid JSON" in said, said
+
+
+def test_a_search_of_the_project_finds_its_keys(rates):
+    """It found a claim by the keys of a ``.toml`` file, and by none of a ``.json`` one."""
+    (rates / "chartbook.toml").write_text((rates / "chartbook.toml").read_text(encoding="utf-8").replace("The ten-year yield is {ten_year}.", "It is so."), encoding="utf-8", newline="\n")
+    found = CliRunner().invoke(main, ["search", "ten_year", "--catalog", str(rates / "chartbook.toml")])
+    assert "acme/rates:claim/now" in found.output, found.output
