@@ -2664,6 +2664,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     """
     from chartbook import crosslinks
     from chartbook.refs import KIND_TABLES
+    from chartbook.reviews import with_pinned_ids
 
     problems: list[Problem] = []
 
@@ -2683,9 +2684,12 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     unpublished_by_pipe: dict[str, set[tuple[str, str]]] = {}
     declared_series_by_pipe: dict[str, dict[str, set[str]]] = {}
     deps_by_pipe: dict[str, dict] = {}
+    #: The same with each dependency's pipeline ID, which a link may name it by as well as by its key
+    named_by_pipe: dict[str, dict] = {}
     for pid, pdir in pipeline_dirs.items():
         pm = get_pipeline_manifest(manifest, pid)
         deps_by_pipe[pid] = pm.get("dependencies") or {}
+        named_by_pipe[pid] = with_pinned_ids(deps_by_pipe[pid], pdir)
         by_kind: dict[str, set[str]] = {}
         unpub: set[tuple[str, str]] = set()
         for kind, table in KIND_TABLES.items():
@@ -2714,7 +2718,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     ) -> None:
         def _validate_target(ref, raw_href: str, line: int, *, is_embed: bool) -> None:
             qref, qerr = crosslinks.qualify_ref(
-                ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids
+                ref, pipeline_id, named_by_pipe.get(pipeline_id), known_pipeline_ids
             )
             if qerr or qref is None:
                 problems.append(_at(Problem, source_file, table, field, (line, raw_href), str(qerr)))
@@ -2835,7 +2839,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                         except Exception:  # noqa: BLE001 - what cannot be read of a dependency says nothing of the link
                             pass
 
-        for link in crosslinks.extract_links(text, owner_claim=owner_claim, require_kind=True, html_anchors=True):
+        for link in crosslinks.extract_links(text, owner_claim=owner_claim, require_kind=True):
             if link.error or link.ref is None:
                 problems.append(_at(Problem, source_file, table, field, link, str(link.error)))
                 continue
@@ -3010,6 +3014,7 @@ def check_claims(
     from chartbook.refs import AssetRef
     from chartbook.identity import GitFileStatus
     from chartbook.resolve import ClaimLocation, resolve
+    from chartbook.reviews import with_pinned_ids
 
     problems: list[Problem] = []
     pipeline_dirs = get_pipeline_dirs(manifest)
@@ -3021,7 +3026,7 @@ def check_claims(
 
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
         pm = get_pipeline_manifest(manifest, pipeline_id)
-        deps_by_pipe[pipeline_id] = pm.get("dependencies") or {}
+        deps_by_pipe[pipeline_id] = with_pinned_ids(pm.get("dependencies") or {}, pipeline_dir)  # for naming alone
         claims_table = pm.get("claims") or {}
         toml_file = pipeline_dir / "chartbook.toml"
         in_git = not allow_untracked and _is_git_repo(pipeline_dir)
@@ -3243,7 +3248,7 @@ def check_claims(
         *,
         owner_claim: Optional[str] = None,
     ) -> None:
-        for link in crosslinks.extract_links(text, owner_claim=owner_claim, html_anchors=True):
+        for link in crosslinks.extract_links(text, owner_claim=owner_claim):
             if link.error or link.ref is None:
                 continue
             # A dependency is named by its key in [dependencies] or by its pipeline ID: read as the key, which the lockfile has
@@ -3346,9 +3351,9 @@ def check_claims(
         for near in crosslinks.near_links(text, owner_claim=owner_claim):
             said = _meant_as_a_link(near, source_file, text, pipeline_id, pipeline_dir, owner_claim)
             if said is not None:
-                is_a_number = units_mod.parse_prose_value(crosslinks.text_shown(near.label)).kind in ("numeric", "date")
+                is_a_number = units_mod.parse_prose_value(crosslinks.text_of(near)).kind in ("numeric", "date")
                 problems.append(
-                    _at(WrongNumber if is_a_number else Problem, source_file, table, field, near, f"[{near.label}]({near.raw_href}): {said}",
+                    _at(WrongNumber if is_a_number else Problem, source_file, table, field, near, f"{crosslinks.as_written(near)}: {said}",
                         cited=near.label, fault="link")
                 )
 
@@ -3378,8 +3383,8 @@ def check_claims(
 
         href = near.raw_href
         address, _, query = href.partition("?")
-        written = f"[{near.label}]"
-        label = units_mod.parse_prose_value(crosslinks.text_shown(near.label))
+        written = f"[{near.label if near.style != 'html' else crosslinks.text_of(near)}]"
+        label = units_mod.parse_prose_value(crosslinks.text_of(near))
         if near.shape in ("ref", "word"):
             path = unquote(address.partition("#")[0])
             # os.path.exists answers False for a name no folder could hold; Path.exists raises for one before Python 3.12

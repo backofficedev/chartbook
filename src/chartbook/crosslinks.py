@@ -15,7 +15,7 @@ import re
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional, Union
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
@@ -359,7 +359,7 @@ def text_shown(label: str) -> str:
     return "".join(" " if tok.type.endswith("break") else tok.content for tok in tokens)
 
 
-def text_of(link: "ProseLink") -> str:
+def text_of(link: Union["ProseLink", "NearLink"]) -> str:
     """The text of *link* as its reader sees it: :func:`text_shown` of a Markdown link's label, and of an HTML anchor its text without the marks.
 
     ``<a href="#k"><b>4.26%</b></a>`` and ``<a href="#k">4.26&#37;</a>`` show
@@ -368,10 +368,11 @@ def text_of(link: "ProseLink") -> str:
     """
     if link.style != "html":
         return text_shown(link.label)
-    return " ".join(html.unescape(_HTML_MARKS_RE.sub("", link.label)).split())
+    # Markdown is read within an anchor too: <a href="#k">**4.26%**</a>
+    return " ".join(html.unescape(text_shown(_HTML_MARKS_RE.sub("", link.label))).split())
 
 
-def as_written(link: "ProseLink") -> str:
+def as_written(link: Union["ProseLink", "NearLink"]) -> str:
     """*link* as the text has it, for a message: ``[4.26%](#ten_year)``, or the HTML anchor."""
     return link.written or f"[{link.label}]({link.raw_href})"
 
@@ -425,7 +426,9 @@ class NearLink:
     raw_href: str
     line: int
     shape: str
-    style: str = "inline"
+    style: str = "inline"  # "inline" | "html"
+    #: An HTML anchor as the text has it ("" for a Markdown link)
+    written: str = ""
 
 
 def _shape_of_near_link(href: str, owner_claim: Optional[str]) -> Optional[str]:
@@ -449,30 +452,33 @@ def _shape_of_near_link(href: str, owner_claim: Optional[str]) -> Optional[str]:
 
 
 def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[NearLink]:
-    """The inline links of *markdown* that are no ``cb:`` links and read as if one was meant (:class:`NearLink`).
+    """The links of *markdown*, inline ones and HTML anchors, that are no ``cb:`` links and read as if one was meant (:class:`NearLink`).
 
     Read as :func:`extract_links` reads: nothing in a comment, in code or in
     math, and only what a Markdown parser takes for a link.
     """
-    if not markdown or "](" not in markdown:
+    if not markdown or ("](" not in markdown and "<a" not in markdown.lower()):
         return []
     blanked = blank_non_prose(markdown)
+    links = [
+        (at.start(), NearLink(label=markdown[at.start("label") : at.end("label")], raw_href=raw_href, line=_line_number(markdown, at.start()),
+                              shape=shape, style="html", written=markdown[at.start() : at.end()]))
+        for at, raw_href, _span in _html_anchors(markdown, blanked)
+        if (shape := _shape_of_near_link(raw_href, owner_claim)) is not None
+    ]
     found = []
     for m in _INLINE_LINK_RE.finditer(blanked):
         raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
         shape = _shape_of_near_link(raw_href, owner_claim)
         if shape is not None:
             found.append((m, raw_href, shape))
-    if not found:
-        return []
-    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT))
-    links = []
+    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT)) if found else set()
     for m, raw_href, shape in found:
         if html.unescape(raw_href).strip() not in ast_hrefs and raw_href not in ast_hrefs:
             continue
         label = re.sub(r"\\([\[\]\\])", r"\1", markdown[m.start("label") : m.end("label")])
-        links.append(NearLink(label=label, raw_href=raw_href, line=_line_number(markdown, m.start()), shape=shape))
-    return links
+        links.append((m.start(), NearLink(label=label, raw_href=raw_href, line=_line_number(markdown, m.start()), shape=shape)))
+    return [link for _at, link in sorted(links, key=lambda one: one[0])]
 
 
 _HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(?P<text>.*?)[ \t#]*$", re.M)
@@ -535,28 +541,38 @@ def _ast_html(as_text: str) -> list[tuple[int, int, str]]:
     return found
 
 
-def _html_anchors(markdown: str, blanked: str, as_text: str, owner_claim: Optional[str], require_kind: bool) -> list[ProseLink]:
-    """The HTML anchors of *markdown* whose address is a ``cb:`` link (or ``#key`` in a claim's own text), each as the Markdown link of that address and text."""
+def _html_anchors(markdown: str, blanked: str) -> Iterator[tuple["re.Match[str]", str, tuple[int, int]]]:
+    """Each HTML anchor of *markdown* that a reader can follow: its match in *blanked*, its address, and where that is written.
+
+    None in code, in a comment or behind a backslash, where it is text.
+    """
     if "<a" not in blanked.lower():
-        return []
-    anchors = [m for m in _HTML_ANCHOR_RE.finditer(blanked) if _HREF_ATTR_RE.search(m.group("attrs"))]
-    if not anchors:
-        return []
-    in_html = _ast_html(as_text)
-    links = []
-    for m in anchors:
+        return
+    as_text = blank_non_prose(markdown, fill=_AS_TEXT)
+    in_html = None
+    for m in _HTML_ANCHOR_RE.finditer(blanked):
         attr = _HREF_ATTR_RE.search(m.group("attrs"))
-        assert attr is not None
-        group = "double" if attr.group("double") is not None else "single" if attr.group("single") is not None else "bare"
-        raw_href = html.unescape(attr.group(group)).strip()
-        if not _is_cb_or_local(raw_href, owner_claim):
+        if attr is None:
             continue
+        if in_html is None:
+            in_html = _ast_html(as_text)
         tag, at = as_text[m.start() : m.start("label")], as_text.count("\n", 0, m.start())
         if not any(first <= at < after and tag in piece for first, after, piece in in_html):
-            continue  # in code, or text: no anchor that a reader could follow
+            continue
+        group = str(attr.lastgroup)
+        begin = m.start("attrs")
+        yield m, html.unescape(attr.group(group)).strip(), (begin + attr.start(group), begin + attr.end(group))
+
+
+def _html_links(markdown: str, blanked: str, owner_claim: Optional[str], require_kind: bool) -> list[ProseLink]:
+    """The HTML anchors whose address is a ``cb:`` link (or ``#key`` in a claim's own text), each as the Markdown link of that address and text."""
+    links = []
+    for m, raw_href, (href_start, href_end) in _html_anchors(markdown, blanked):
+        if not _is_cb_or_local(raw_href, owner_claim):
+            continue
         common: dict[str, Any] = dict(
             label=markdown[m.start("label") : m.end("label")], raw_href=raw_href, line=_line_number(markdown, m.start()),
-            start=m.start(), end=m.end(), href_start=m.start("attrs") + attr.start(group), href_end=m.start("attrs") + attr.end(group),
+            start=m.start(), end=m.end(), href_start=href_start, href_end=href_end,
             style="html", written=markdown[m.start() : m.end()], label_start=m.start("label"), label_end=m.end("label"),
         )
         try:
@@ -570,7 +586,7 @@ def _html_anchors(markdown: str, blanked: str, as_text: str, owner_claim: Option
 
 
 def extract_links(
-    markdown: str, *, owner_claim: Optional[str] = None, require_kind: bool = True, html_anchors: bool = False
+    markdown: str, *, owner_claim: Optional[str] = None, require_kind: bool = True
 ) -> list[ProseLink]:
     """Extract all ``cb:`` links (and local ``#key`` links inside a claim body) from *markdown*.
 
@@ -578,10 +594,8 @@ def extract_links(
     and ``{math}`` blocks, while descending into non-code MyST directive fences
     such as ``{note}``, ``{admonition}``, and ``{tip}``.
 
-    :param html_anchors: Whether an HTML anchor, ``<a href="cb:claim/x#k">4.26%</a>``,
-        is read too, as the Markdown link of the same address and text (its
-        ``style`` is ``"html"``). The checks ask for them; what rewrites a
-        page's Markdown links does not.
+    An HTML anchor, ``<a href="cb:claim/x#k">4.26%</a>``, is read as the
+    Markdown link of the same address and text (its ``style`` is ``"html"``).
     """
     if not markdown:
         return []
@@ -590,10 +604,9 @@ def extract_links(
     if CB_SCHEME not in blanked and (owner_claim is None or "#" not in blanked):
         return []
 
-    as_text = blank_non_prose(markdown, fill=_AS_TEXT)
-    ast_hrefs = _ast_verified_hrefs(as_text)
-    links: list[ProseLink] = _html_anchors(markdown, blanked, as_text, owner_claim, require_kind) if html_anchors else []
-    #: A Markdown link inside an HTML anchor's text is read as a link of its own, and so is one beside it
+    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT))
+    # A Markdown link in an HTML anchor's text is read as a link of its own
+    links: list[ProseLink] = _html_links(markdown, blanked, owner_claim, require_kind)
 
     # 1. Inline links: [label](href)
     for m in _INLINE_LINK_RE.finditer(blanked):
@@ -653,7 +666,7 @@ def extract_links(
 
     # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above, nor a
     # reference definition's, [id]: <cb:...>, which step 3 reads
-    inline_spans = [(link.start, link.end) for link in links]
+    inline_spans = [(link.start, link.end) for link in links if link.style != "html"]
     inline_spans += [
         (m.start("angle") - 1, m.end("angle") + 1) for m in _REF_DEF_RE.finditer(blanked) if m.group("angle") is not None
     ]
@@ -804,7 +817,7 @@ def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) ->
     that is no link.
     """
     cuts: set[tuple[int, int]] = set()
-    for link in extract_links(markdown, owner_claim=owner_claim, html_anchors=True) if markdown else ():
+    for link in extract_links(markdown, owner_claim=owner_claim) if markdown else ():
         if label_is_checked(link) and link.label_start >= 0:
             cuts.add((link.label_start, link.label_end))
             if link.id_start >= 0:
@@ -1103,10 +1116,12 @@ def qualify_ref(
         except (KeyError, ValueError) as err:
             return None, str(err)
         if matched is not None:
-            # If the catalog knows this pipeline under a scoped ID, prefer it
-            if known_pipeline_ids:
+            # If the catalog knows this pipeline, by its key or by its ID, prefer the name it has there
+            from chartbook.reviews import ids_of_a_dependency
+
+            for name in (matched, *ids_of_a_dependency((dependencies or {}).get(matched))) if known_pipeline_ids else ():
                 try:
-                    cat_match = match_pipeline_ref(known_pipeline_ids, matched)
+                    cat_match = match_pipeline_ref(known_pipeline_ids or (), name)
                     if cat_match is not None:
                         return ref.in_pipeline(cat_match), None
                 except (KeyError, ValueError):
@@ -1161,7 +1176,15 @@ def rewrite_sphinx_links(
             continue
         target, as_raw_html = resolved[0], resolved[1]
         title = resolved[2] if len(resolved) > 2 and isinstance(resolved[2], str) and resolved[2] else None
-        if target is None:
+        if link.style == "html":
+            if target is None:
+                # Its text alone; what is within it is left as it is, a Markdown link of its own among it
+                edits[(link.start, link.label_start)] = edits[(link.label_end, link.end)] = ""
+            else:
+                # In HTML an address leads to a built page, where a Markdown link names the page's source
+                page = target if as_raw_html else re.sub(r"\.(?:md|ipynb)(?=#|\Z)", ".html", target)
+                edits[(link.href_start, link.href_end)] = html.escape(page, quote=True)
+        elif target is None:
             # Degrade to plain text (no dead link)
             plain_label = link.ref_text if link.style == "autolink" else link.label
             edits[(link.start, link.end)] = plain_label
