@@ -53,9 +53,13 @@ def test_they_are_read_from_a_snapshot_and_are_in_its_index(rates, tmp_path):
     assert _typed(note, "lock", "inputs").exit_code == 0
     checked = _typed(note, "run", "--check")
     assert checked.exit_code == 0 and "Until then" not in checked.output, checked.output
+    # The audit compared the number, and said "Nothing to audit", with the wrong one below it
+    assert _typed(note, "audit").output.startswith("Audit of acme/note: OK (1 number linked in its text, and no claim or table of its own)")
     (note / "now.md").write_text("# Now\n\nIt is [4.31%](cb:acme/rates:claim/now#ten_year).\n", encoding="utf-8", newline="\n")
     checked = _typed(note, "run", "--check")
     assert checked.exit_code == 1 and "4.26" in checked.output, checked.output
+    audited = _typed(note, "audit")
+    assert audited.exit_code == 1 and audited.output.startswith("Audit of acme/note: FAILED (1 number linked in its text,"), audited.output
 
     records = {record["id"]: record for record in index.build_index(load_manifest(rates))["records"]}
     assert records["acme/rates:claim/now"]["values"]["ten_year"]["value"] == 4.26

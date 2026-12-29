@@ -707,6 +707,8 @@ class AuditReport:
     # For what a person reads; ``--json`` has none of these:
     #: Those of ``problems`` that are a value written in the text that is not the stored one, in the order they are listed
     not_as_stored: list[str] = field(default_factory=list)
+    #: How many numbers of the text (a note, a page, a notebook) are linked to a stored value and were compared with it
+    linked_in_text: int = 0
     #: Whether there is no chartbook.lock while the manifest declares dependencies, and how many it declares
     no_lockfile: int = 0
     #: Which numbers were written before the pins moved (:func:`made_before_said`); each such claim is marked
@@ -1908,9 +1910,12 @@ def _audit(
     order_of: dict[str, tuple] = {}
     #: Each number cited in the text that is not the stored one, as `chartbook run --check` gives it
     numbers: list[check_mod.Problem] = []
+    linked_in_text = 0
     if is_pipeline:
         # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
-        of_claims = check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False)
+        read = check_mod.Reading()
+        of_claims = check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False, reading=read)
+        linked_in_text = len(read.cited)
         for prob in _as_the_check_finds(manifest, base, of_claims):
             # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
             section, _, cname = prob.table.partition(".")
@@ -2373,6 +2378,7 @@ def _audit(
         warnings_said=warnings_said,
         numbers=sorted(check_mod.placed(numbers), key=check_mod.Problem.in_order),
         tex_checks_of_dependencies=tex_of_dependencies,
+        linked_in_text=linked_in_text,
         root=root_id,
         claims=claim_reports,
         policy_violations=policy_violations,
@@ -3392,10 +3398,12 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             )
             if bare:
                 lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed{' here' if all(bare.values()) else ''} either: {_say.a_few(list(bare), 6)}", 2))
-    elif report.tex_checks:
+    elif report.tex_checks or report.linked_in_text or not report.ok:
         # A report whose numbers are all its dependencies': each of them was checked, and "Nothing to audit" said the opposite
-        cited = _say.count(report.tex_checks, f"{chr(92)}cbcheck citation")
-        lines.append((f"Audit of {root}: {_say.good('OK') if report.ok else _say.bad('FAILED')} ({cited}, and no claim or table of its own)", None))
+        cited = [_say.count(report.tex_checks, f"{chr(92)}cbcheck citation")] if report.tex_checks else []
+        cited += [_say.count(report.linked_in_text, "number linked in its text", "numbers linked in its text")] if report.linked_in_text else []
+        has = ", ".join([*cited, f"{'and ' if cited else ''}no claim or table of its own"])
+        lines.append((f"Audit of {root}: {_say.good('OK') if report.ok else _say.bad('FAILED')} ({has})", None))
     else:
         lines.append((f"Nothing to audit: {root} declares no claim and no table.", 0))
 
