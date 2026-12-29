@@ -5315,7 +5315,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             put_from[str(local)] = (absolute, reading, _as_they_are(found.files))  # before a byte of them is hashed
         try:
             stored = pending.put(absolute, links=LINKS)
-        except FileNotFoundError as error:
+        except OSError as error:
             # The store is handed each file where it really is, so its error names where a link leads, and no link
             for file in found.files:
                 named = hashing.not_there(file, error)

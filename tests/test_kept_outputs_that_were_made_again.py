@@ -271,7 +271,7 @@ class TestAStoreThatOnlyTheVariableNamesIsAway:
         assert told.exit_code == 1 and not (on_a_drive / "_o" / "m.bin").exists(), told.output
         assert told.output.splitlines() == [
             "Error: acme/p: model/m is kept, and is not on disk.",
-            f"Whether a snapshot holds it cannot be told. The store at `{work / 'store'}` has nothing in it, and a snapshot of this folder went there before: its drive may not be mounted.",
+            f"Whether a snapshot holds it cannot be told. The store at `{os.environ[config.STORE_ENV_VAR]}` has nothing in it, and a snapshot of this folder went there before: its drive may not be mounted.",
             "Nothing was built. To build without the store's answer:",
             f"  chartbook run --remake --project-dir {missing._quoted(on_a_drive)}",
         ], told.output
@@ -283,7 +283,7 @@ class TestAStoreThatOnlyTheVariableNamesIsAway:
         told = _chartbook(on_a_drive, "restore")
         assert told.exit_code == 1, told.output
         assert told.output.splitlines() == [
-            f"model/m was not put back: whether a snapshot holds it cannot be told. The store at `{work / 'store'}` has nothing in it, and a snapshot of this folder went there before: its drive may not be mounted",
+            f"model/m was not put back: whether a snapshot holds it cannot be told. The store at `{os.environ[config.STORE_ENV_VAR]}` has nothing in it, and a snapshot of this folder went there before: its drive may not be mounted",
             "To build without the store's answer:",
             f"  chartbook run --remake --project-dir {missing._quoted(on_a_drive)}",
         ], told.output
