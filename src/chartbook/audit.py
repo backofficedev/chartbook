@@ -681,6 +681,8 @@ class AuditReport:
     not_as_stored: list[str] = field(default_factory=list)
     #: Whether there is no chartbook.lock while the manifest declares dependencies, and how many it declares
     no_lockfile: int = 0
+    #: Where git ignores the lockfile that is not there, why nobody is told to commit it (:func:`chartbook.lock.kept_here_only`)
+    pins_kept_here_only: str = ""
     #: The dependencies that nothing pins yet, by their ID: what is said of their assets follows from that
     not_pinned: frozenset = frozenset()
     #: Why no review was counted, where a review file cannot be read; it is among ``problems`` too
@@ -2231,6 +2233,7 @@ def _audit(
         reviews_out_of_date=lapsed,
         not_as_stored=not_as_stored if target is None else [],
         no_lockfile=no_lockfile,
+        pins_kept_here_only=lock.kept_here_only(base) if no_lockfile else "",
         not_pinned=not_pinned,
         reviews_not_read=next((said for whole, said in review_problems if whole), ""),
     )
@@ -3100,7 +3103,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         if pins and report.no_lockfile:
             lines += [
                 (f"chartbook.lock does not exist, and chartbook.toml declares {_say.count(report.no_lockfile, 'dependency')}, so nothing is pinned.", 0),
-                ("What rests on them or cites them is not checked. To pin them, and then commit chartbook.lock:", 0),
+                ("What rests on them or cites them is not checked. "
+                 + (f"To pin them ({report.pins_kept_here_only}):" if report.pins_kept_here_only else "To pin them, and then commit chartbook.lock:"), 0),
                 (f"  chartbook lock inputs{there}", None),
             ]
         elif pins:

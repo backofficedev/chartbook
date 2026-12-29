@@ -905,6 +905,20 @@ def still_pinned(
     return kept
 
 
+def kept_here_only(project_dir: Union[str, Path], what: str = "pins") -> str:
+    """Why nobody is told to commit a project's lockfile, in words to follow a clause or stand in brackets; empty where git takes the file, or nothing can tell.
+
+    Each sentence that ends in "commit chartbook.lock" asks this: a file
+    that git ignores is not one to commit, and what it holds is then no
+    record for anyone else.
+
+    :param what: What the lockfile was to hold: ``pins``, or ``locks`` of outputs.
+    """
+    if snapshot.ignored_by_git(Path(project_dir) / LOCK_FILE) is not True:
+        return ""
+    return f".gitignore leaves {LOCK_FILE} out, so the {what} hold on this computer only"
+
+
 def written_again_said(shown: str, left_out: dict, kept: int = 0) -> str:
     """What to say, once, when a lockfile of an earlier version is written again in this one.
 
@@ -1161,7 +1175,7 @@ def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str =
     """
     why = f"since a ChartBook from before {SINCE} cannot read this {lockfile}"
     if floor.written:
-        return f'{shown} now has requires_chartbook = "{floor.now}" (it was "{floor.was}"), {why}. Commit both files.'
+        return f'{shown} now has requires_chartbook = "{floor.now}" (it was "{floor.was}"), {why}.{"" if kept_here_only(floor.manifest.parent) else " Commit both files."}'
     if floor.asked or not floor.by_pin:
         return (
             f'{shown}: write requires_chartbook = "{floor.now}" under [project], in place of "{floor.was}", {why}. '
@@ -1298,13 +1312,13 @@ def folders_shortened_now(after: Lock, before: Lock) -> list[str]:
     )
 
 
-def folders_now_said(now: list) -> str:
+def folders_now_said(now: list, project_dir: Union[str, Path]) -> str:
     """What to say, when a lockfile is written, of the folders whose files it no longer lists (:func:`folders_shortened_now`)."""
     one = len(now) == 1
     return (
         f"{len(now)} folder{' has one hash' if one else 's have one hash each'} in the lockfile now, in place of a list of "
-        f"{'its files. The store keeps the list, and the pin is' if one else 'their files. The store keeps the lists, and their pins are'} the same. "
-        f"git shows a list as deleted lines: commit the lockfile."
+        f"{'its files. The store keeps the list, and the pin is' if one else 'their files. The store keeps the lists, and their pins are'} the same."
+        + ("" if kept_here_only(project_dir) else " git shows a list as deleted lines: commit the lockfile.")
     )
 
 
@@ -3884,13 +3898,14 @@ def verify(
     store = with_dependencies(project_dir, store)
     if locked is None:
         if dependencies:
+            here_only = kept_here_only(project_dir)
             report.problems.append(
                 FrozenProblem(
                     "",
                     None,
                     f"{lock_path} does not exist, and {MANIFEST_NAME} declares "
                     f"{len(dependencies)} dependenc{'y' if len(dependencies) == 1 else 'ies'}. "
-                    f"Run `chartbook lock inputs{there}` and commit the lockfile.",
+                    + (f"{here_only}. Run `chartbook lock inputs{there}`." if here_only else f"Run `chartbook lock inputs{there}` and commit the lockfile."),
                 )
             )
         return report

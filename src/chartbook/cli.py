@@ -4250,7 +4250,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
     if getattr(report, "companions_now", None):
         _say.line(lock.companions_now_said(report.companions_now))
     if getattr(report, "folders_now", None):
-        _say.line(lock.folders_now_said(report.folders_now))
+        _say.line(lock.folders_now_said(report.folders_now, report.lockfile.parent))
     for asset, why in getattr(report, "not_hashed_now", ()):
         # The other outcome of a snapshot made again: a table that cannot be hashed says why, and the lockfile with it
         click.echo(f"{asset}: its rows are not hashed ({why}): it stays pinned by its file alone.")
