@@ -2761,6 +2761,7 @@ def _load_pipeline_manifest(raw_manifest):
     if working:
         _refuse_an_unportable_id(raw_manifest, manifest["project"]["id"], base_dir)
     manifest["_site_keys_said"] = _site_keys_said(raw_manifest, base_dir)
+    manifest["_policy_declared"] = "policy" in raw_manifest  # where there is none, the default one is in its place below
     _resolve_site_dir(manifest["project"], base_dir)
     if "policy" in raw_manifest:
         # A pipeline's own policy: what it holds itself to when it is
@@ -4491,7 +4492,7 @@ def _load_catalog_manifest(raw_manifest):
     return manifest
 
 
-def load_manifest(base_dir=BASE_DIR):
+def load_manifest(base_dir=BASE_DIR, raw_manifest: Optional[dict] = None):
     """Load and process a chartbook.toml manifest (pipeline or catalog).
 
     For catalogs, each registered pipeline's manifest is loaded recursively.
@@ -4500,12 +4501,15 @@ def load_manifest(base_dir=BASE_DIR):
 
     :param base_dir: The directory where the chartbook.toml file is located.
     :type base_dir: Union[str, Path]
+    :param raw_manifest: The file as :func:`_read_manifest_file` has just read it, for a caller that looked at it
+        first; it is changed. Read here where none is given.
     :returns: The processed manifest dictionary.
     :rtype: dict
     """
     base_dir = Path(base_dir)
     manifest_name = "catalog.toml" if (base_dir / "catalog.toml").is_file() else "chartbook.toml"
-    raw_manifest = _read_manifest_file(base_dir)
+    if raw_manifest is None:
+        raw_manifest = _read_manifest_file(base_dir)
     project_type = resolve_project_type(
         raw_manifest, source=str(base_dir / manifest_name)
     )

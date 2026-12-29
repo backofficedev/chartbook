@@ -464,7 +464,9 @@ class TestFrozen:
         monkeypatch.chdir(reader)
         result = CliRunner().invoke(main, ["run", "--frozen"])
         assert result.exit_code == 1, result.output
-        assert "chartbook.lock does not exist" in result.output and "To put it right, and then commit the lockfile:\n  chartbook lock inputs\n" in result.output
+        # The .gitignore here leaves the lockfile out: nobody is told to commit it
+        assert "chartbook.lock does not exist" in result.output and "To put it right:\n  chartbook lock inputs\n" in result.output
+        assert "so the pins hold on this computer only" in result.output
         lock.pin(reader)
         result = CliRunner().invoke(main, ["run", "--frozen"])
         assert result.exit_code == 0, result.output

@@ -10,6 +10,7 @@ inversion (``docs_src/design/cross-links.md``).
 
 from __future__ import annotations
 
+import functools
 import html
 import re
 from bisect import bisect_right
@@ -504,8 +505,14 @@ def is_anchor(fragment: str, anchors: set[str]) -> bool:
     return _as_anchor(name) in anchors or _as_anchor(re.sub(r"-\d+\Z", "", name)) in anchors
 
 
-def _ast_verified_hrefs(blanked: str) -> set[str]:
-    """Use ``markdown-it-py`` (CommonMark + tables) to confirm genuine Markdown link hrefs."""
+@functools.lru_cache(maxsize=2048)
+def _ast_verified_hrefs(blanked: str) -> frozenset[str]:
+    """Use ``markdown-it-py`` (CommonMark + tables) to confirm genuine Markdown link hrefs.
+
+    One command reads the same text several times (the check after a build,
+    the hash of a claim, the audit), and parsing it is most of the time
+    each takes: the answer for a text is kept.
+    """
     md = MarkdownIt("commonmark").enable("table")
     tokens = md.parse(blanked)
     found: set[str] = set()
@@ -522,7 +529,7 @@ def _ast_verified_hrefs(blanked: str) -> set[str]:
                 walk(tok.children)
 
     walk(tokens)
-    return found
+    return frozenset(found)
 
 
 def _ast_html(as_text: str) -> list[tuple[int, int, Optional[set[str]]]]:

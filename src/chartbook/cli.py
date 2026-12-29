@@ -6,7 +6,7 @@ import math
 import sys
 import warnings
 from pathlib import Path
-from typing import NoReturn
+from typing import NamedTuple, NoReturn
 
 import click
 
@@ -1687,13 +1687,12 @@ def _resolve_active_policy(manifest: dict, project_dir: Path, policy_path=None):
     """
     from chartbook.check import read_policy
     from chartbook.config import get_default_catalog_path
-    from chartbook.manifest import _read_manifest_file
 
     if policy_path is not None:
         return read_policy(policy_path)[0], f"the policy in {policy_path}"
     if manifest["project"]["type"] == "catalog":
         return manifest.get("policy"), "the catalog policy"
-    if "policy" in _read_manifest_file(project_dir):
+    if manifest["_policy_declared"]:
         return manifest.get("policy"), "the pipeline's policy"
     machine_catalog = get_default_catalog_path()
     if machine_catalog is not None:
@@ -4250,7 +4249,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
     if getattr(report, "companions_now", None):
         _say.line(lock.companions_now_said(report.companions_now))
     if getattr(report, "folders_now", None):
-        _say.line(lock.folders_now_said(report.folders_now))
+        _say.line(lock.folders_now_said(report.folders_now, report.lockfile.parent))
     for asset, why in getattr(report, "not_hashed_now", ()):
         # The other outcome of a snapshot made again: a table that cannot be hashed says why, and the lockfile with it
         click.echo(f"{asset}: its rows are not hashed ({why}): it stays pinned by its file alone.")
@@ -5885,6 +5884,11 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     and what the catalog shows: its last lines name the command that
     does, `chartbook snapshot`, typed once the work is committed.
 
+    Where the build leaves reviews out of date, or a review rule of the
+    policy is not met, one line after `Built` says how many, as
+    `chartbook audit` counts them, and names that command. The run
+    still exits 0: a run builds, and the audit judges.
+
     SCRIPT is a name from [scripts] in chartbook.toml, `build` unless you
     name another. Another script is only run: nothing is pinned for it or
     looked for after it.
@@ -6349,13 +6353,20 @@ def _run_script(
             )
         )
         raise SystemExit(report.exit_code or 1)
+    # How the reviews of what was built stand, as `chartbook audit` would say it now: a run builds, and the audit judges
+    to_see = {step.id: _reviews_to_see(step.directory, report.manifests[step.id]) for step in report.ran if step.id in report.manifests}
+    to_see = {pipeline: stand for pipeline, stand in to_see.items() if stand is not None}
     if _answer:
-        _answer.ran(report, pinned)
+        _answer.ran(report, pinned, to_see)
     for step in report.to_snapshot:
         click.echo(f"{_say.good('Built')} {step.id}.")
     others = [step.id for step in report.ran if step not in report.to_snapshot]
     if others:
         click.echo(f"{_say.good('Ran')} {script} in {_say.a_few(others)}.")
+    for step in report.ran:
+        said = _reviews_said(to_see.get(step.id, _ReviewsStand()))
+        if said:
+            _say.to_type(f"{step.id}: {said}" if len(to_see) > 1 else said, f"chartbook audit{_in_its_folder(step.directory)}")
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
         _say_where_a_snapshot_shows()
@@ -6400,6 +6411,60 @@ def _run_script(
             _say.to_type("For other pipelines to read it:", f"chartbook snapshot{there}")
         else:
             _say.to_type("For other pipelines to read it, commit, then:", f"chartbook snapshot{there}")
+
+
+class _ReviewsStand(NamedTuple):
+    """How the reviews of a pipeline stand after its build, as `chartbook audit` would say it."""
+
+    out_of_date: "int | None" = 0
+    rules_not_met: "int | None" = 0
+    problem: str = ""  # why neither is known
+    unreadable: bool = False  # whether that is a review file that cannot be read
+
+
+def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
+    """After a build: how many reviews `chartbook audit` would say are out of date, and how many review rules it would say are not met; None where it has nothing to ask.
+
+    The audit itself is asked (:func:`chartbook.audit.reviews_to_see`),
+    with the policy it would be held to, so the run's line and the audit
+    cannot differ. Not where the pipeline records no review and its policy
+    asks for none: there is nothing to say, and nothing is read for it but
+    the policy. Where no review can be counted, a review file with the marks
+    of a merge in it or a policy that cannot be read, that is what is said:
+    the build succeeded all the same, and `chartbook audit` says what is
+    wrong.
+
+    :param manifest: The pipeline's manifest, as the check after the build loaded it.
+    """
+    import warnings
+
+    from chartbook import audit as audit_mod
+
+    try:
+        policy, _ = _resolve_active_policy(manifest, Path(folder), None)
+        if not audit_mod.may_say_of_reviews(manifest, folder, policy):
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # the audit's own warnings are the audit's to say
+            # The outputs were held against chartbook.lock a moment ago, and an auditor of one's own is run by the audit
+            found = audit_mod.audit_assets(folder, policy=policy, allow_auto_auditors=False, outputs=False)
+    except Exception as error:  # noqa: BLE001 - it never fails a build that succeeded, and is said
+        return _ReviewsStand(None, None, _said(error) or type(error).__name__)
+    if found.reviews_not_read:
+        return _ReviewsStand(None, None, found.reviews_not_read, unreadable=True)
+    return _ReviewsStand(*audit_mod.reviews_to_see(found))
+
+
+def _reviews_said(stand: _ReviewsStand) -> str:
+    """The one line a run says of reviews after a build: ``2 reviews are out of date, and 1 review rule is not met. To see which:``; empty where all is well."""
+    if stand.problem:
+        return f"The reviews could not be {'read' if stand.unreadable else 'checked'}. To see why:"
+    parts = [
+        f"{_counted(stand.out_of_date, 'review is', 'reviews are')} out of date" if stand.out_of_date else "",
+        f"{_counted(stand.rules_not_met, 'review rule is', 'review rules are')} not met" if stand.rules_not_met else "",
+    ]
+    said = ", and ".join(filter(None, parts))
+    return f"{said}. To see which:" if said else ""
 
 
 def _all_committed(directory) -> bool:

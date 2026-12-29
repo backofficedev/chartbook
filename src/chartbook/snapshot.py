@@ -4066,16 +4066,17 @@ def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[
         dependency's key: what the snapshot records it was made from.
     :raises SnapshotError: Listing each gap and what to run.
     """
-    from chartbook.lock import LockError
+    from chartbook.lock import LockError, kept_here_only
 
     try:
         gaps, stood_in = _lineage_of_pins(directory, store, displays)
     except (LockError, ValueError) as error:
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}") from None
     if gaps:
+        said, here_only = gaps_said(gaps, directory), kept_here_only(directory)
+        again = "commit chartbook.lock, and snapshot again" if not here_only else "snapshot again" if here_only in said else f"snapshot again ({here_only})"
         raise SnapshotError(
-            f"{pipeline} cannot have a snapshot: its pins do not account for every dependency.\n"
-            f"{gaps_said(gaps, directory)}\nThen commit chartbook.lock, and snapshot again."
+            f"{pipeline} cannot have a snapshot: its pins do not account for every dependency.\n{said}\nThen {again}."
         )
     return stood_in
 
@@ -5005,9 +5006,11 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict, store: Opt
         back = ""
         with contextlib.suppress(SnapshotError, lock.LockError, StoreError, OSError, ValueError):
             back = put_back_said(kept_otherwise(directory, store, lock.differing(report)), directory)
+        here_only = lock.kept_here_only(directory, "locks")
         raise SnapshotError(
             f"Output lock check failed, so no snapshot was made:\n  {summary}{more}\n"
-            f"If the change is meant, run `chartbook lock outputs --update`, commit chartbook.lock, and snapshot again."
+            f"If the change is meant, run `chartbook lock outputs --update`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
+            f"{f' ({here_only})' if here_only else ''}."
             + (f"\n{back[0]}\n  {back[1]}" if back else "")
         )
 

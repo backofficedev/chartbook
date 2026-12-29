@@ -58,7 +58,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 chartbook init            # Scaffold a new pipeline project
 chartbook init --github   # ...then git init, commit, create a private GitHub repo with gh, and push
 chartbook docs build      # Render the HTML documentation website
-chartbook run             # Build: lock what is not locked yet, run [scripts] build, fail if a declared output was not written. Makes no snapshot
+chartbook run             # Build: lock what is not locked yet, run [scripts] build, fail if a declared output was not written. Makes no snapshot. After `Built`, one line where reviews are out of date or a review rule is not met (`2 reviews are out of date, and 1 review rule is not met. To see which:`, then `chartbook audit`); it still exits 0
 chartbook docs build --watch  # Rebuild on every file change
 chartbook docs open          # Open the generated site
 chartbook run --check              # CI gate: missing metadata, broken paths, dependencies that cannot be found, expiring licenses

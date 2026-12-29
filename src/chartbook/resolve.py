@@ -3256,7 +3256,7 @@ def _pinned_now(report, key: str) -> None:
         if getattr(report, "without_rows", None):
             sys.stderr.write(lock.without_rows_said(report.without_rows) + "\n")
         if getattr(report, "folders_now", None):
-            sys.stderr.write(lock.folders_now_said(report.folders_now) + "\n")
+            sys.stderr.write(lock.folders_now_said(report.folders_now, report.lockfile.parent) + "\n")
     if getattr(report, "floor", None) is not None:
         # And the ChartBook the manifest asks for, where it admits one that cannot read this lockfile:
         # a read writes no manifest, and says which command does

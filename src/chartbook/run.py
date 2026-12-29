@@ -590,6 +590,9 @@ class RunReport:
     reason: str = ""
     output_locks: list = field(default_factory=list)
     output_verify: list = field(default_factory=list)
+    #: By ID, the manifest of each pipeline asked for as the check after its build loaded it: `chartbook run` asks it
+    #: whether the pipeline records a review or has a policy, and reads no file again for that
+    manifests: dict = field(default_factory=dict)
     #: How many pipelines it was to run in: with one, nothing was to come after it
     steps: int = 1
 
@@ -2287,9 +2290,10 @@ def run(
                         remedies = [f"chartbook run{there}"] + (
                             [f"chartbook lock outputs --update{there}"] if out_pre.orphans or out_pre.date_col_drift else []
                         )
+                        here_only = lock.kept_here_only(step.directory, "locks")
                         report.reason = (
                             f"{'; '.join(parts)}. --frozen locks nothing.\n"
-                            + _say.then("To put it right, and then commit chartbook.lock:", *remedies)
+                            + _say.then(f"To put it right ({here_only}):" if here_only else "To put it right, and then commit chartbook.lock:", *remedies)
                         )
                         break
             elif building and step.has_dependencies:
@@ -2609,6 +2613,8 @@ def run(
                             f"\n  chartbook run --check{in_its_folder(step.directory)}"
                         )
                     break
+                if _step_manifest is not None and step.source == "asked":
+                    report.manifests[step.id] = _step_manifest
 
             left = None
             not_kept = None
@@ -2724,9 +2730,11 @@ def run(
                             break
                         if (snapshot or step.snapshot_first) and step.source != "git":
                             report.failed, report.exit_code = step, 1
+                            here_only = lock.kept_here_only(step.directory, "locks")
                             report.reason = (
                                 f"what it built is not what {lock.LOCK_FILE} has, so no snapshot was made.\n"
-                                f"If the change is meant, lock it, commit {lock.LOCK_FILE}, and snapshot again:\n"
+                                f"If the change is meant, lock it{'' if here_only else f', commit {lock.LOCK_FILE},'} and snapshot again"
+                                f"{f' ({here_only})' if here_only else ''}:\n"
                                 f"  {lock_command} --update"
                             )
                             break

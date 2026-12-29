@@ -683,8 +683,12 @@ class AuditReport:
     not_as_stored: list[str] = field(default_factory=list)
     #: Whether there is no chartbook.lock while the manifest declares dependencies, and how many it declares
     no_lockfile: int = 0
+    #: Where git ignores the lockfile that is not there, why nobody is told to commit it (:func:`chartbook.lock.kept_here_only`)
+    pins_kept_here_only: str = ""
     #: The dependencies that nothing pins yet, by their ID: what is said of their assets follows from that
     not_pinned: frozenset = frozenset()
+    #: Why no review was counted, where a review file cannot be read; it is among ``problems`` too
+    reviews_not_read: str = ""
 
     @property
     def ok(self) -> bool:
@@ -1589,16 +1593,21 @@ def audit_assets(
     within_days: int = check_mod.DEFAULT_WITHIN_DAYS,
     today: Optional[_dt.date] = None,
     allow_untracked: bool = True,
+    outputs: bool = True,
 ) -> AuditReport:
     """Run the Layer 1 audit over one asset of any kind, or every claim and table of a pipeline/catalog.
 
     A target names its kind: ``claim/headline``, ``table/returns``,
     ``dataframe/rates``, ``acme/rates:claim/spread``.
+
+    :param outputs: Whether the outputs are held against ``chartbook.lock``,
+        which hashes each of them. A run has just done so, and asks only
+        how the reviews stand (:func:`reviews_to_see`).
     """
     return _audit(
         project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
         auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
-        within_days=within_days, today=today, allow_untracked=allow_untracked,
+        within_days=within_days, today=today, allow_untracked=allow_untracked, outputs=outputs,
     )
 
 
@@ -1650,6 +1659,7 @@ def _audit(
     within_days: int,
     today: Optional[_dt.date],
     allow_untracked: bool,
+    outputs: bool = True,
 ) -> AuditReport:
     base = Path(project_dir).resolve()
 
@@ -2122,7 +2132,7 @@ def _audit(
         plugin_results.append(res)
 
     output_locks_data: Optional[dict[str, Any]] = None
-    if is_pipeline:
+    if is_pipeline and outputs:
         req_outputs = bool((active_policy.get("locks") or {}).get("require_outputs", False))
         try:
             over = lock.verify_outputs(base, manifest=manifest, require_outputs=req_outputs)
@@ -2236,7 +2246,9 @@ def _audit(
         reviewed_besides=besides,
         not_as_stored=sorted(dict.fromkeys(not_as_stored), key=order_of.__getitem__) if target is None else [],
         no_lockfile=no_lockfile,
+        pins_kept_here_only=lock.kept_here_only(base) if no_lockfile else "",
         not_pinned=not_pinned,
+        reviews_not_read=next((said for whole, said in review_problems if whole), ""),
     )
 
 
@@ -2886,6 +2898,34 @@ def _out_of_date(report: "AuditReport") -> int:
     return len({one for of in (*of_each, *report.reviews_out_of_date) for one in _lapsed(of)})
 
 
+def reviews_to_see(report: "AuditReport") -> tuple[int, int]:
+    """How many reviews a report says are out of date, and how many review rules of the policy are not met.
+
+    What ``chartbook run`` says in one line after a build, counted here
+    from the audit's own report so that the two cannot differ: the reviews
+    as the audit's first line counts them (:func:`_out_of_date`), and the
+    ``[[policy.reviews]]`` rules with a finding that fails the audit, each
+    rule once, however many assets it is not met for.
+    """
+    rules = {v.rule for v in report.policy_violations if v.severity == "error" and not v.rule.startswith(("policy.units", "locks."))}
+    return _out_of_date(report), len(rules)
+
+
+def may_say_of_reviews(manifest: Mapping[str, Any], project_dir: Union[str, Path], policy: Optional[Mapping[str, Any]]) -> bool:
+    """Whether an audit of a pipeline could say anything of reviews: it records one, or its policy asks for one or adopts those of what it depends on.
+
+    Where none of that is so, no review is out of date and no review rule
+    is unmet, and a run asks the audit nothing.
+    """
+    policy = policy or {}
+    if policy.get("reviews") or (policy.get("dependencies") or {}).get("reviews") == "adopt":
+        return True
+    try:
+        return bool(reviews_mod.discover_review_files(manifest, project_dir))
+    except (ValueError, OSError):
+        return True  # review files that cannot be found as they are declared: the audit says what is wrong
+
+
 def _here(asset_id: str, root: str) -> str:
     """An asset as the report names it: one of the audited pipeline's own without the pipeline (``claim/peak``)."""
     shown = _shown(asset_id)
@@ -3124,7 +3164,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         if pins and report.no_lockfile:
             lines += [
                 (f"chartbook.lock does not exist, and chartbook.toml declares {_say.count(report.no_lockfile, 'dependency')}, so nothing is pinned.", 0),
-                ("What rests on them or cites them is not checked. To pin them, and then commit chartbook.lock:", 0),
+                ("What rests on them or cites them is not checked. "
+                 + (f"To pin them ({report.pins_kept_here_only}):" if report.pins_kept_here_only else "To pin them, and then commit chartbook.lock:"), 0),
                 (f"  chartbook lock inputs{there}", None),
             ]
         elif pins:

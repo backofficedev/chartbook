@@ -164,6 +164,16 @@ When a paper cites results from another pipeline whose underlying data you do no
 
 `chartbook lock inputs` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
 
+A pin stays where it is until you move it. Where a store of yours has a snapshot of that pipeline which is newer than the commit pinned, `chartbook run` and `chartbook lock inputs` say what changed and the line that moves the pin:
+
+```text
+backofficedev/us_treasury_curve: 3 already pinned, 1 changed upstream (claim/curve_at_end)
+To move the pins to what is newest:
+  chartbook lock inputs --update
+```
+
+Only the store is asked, never the network. A commit pushed upstream that is in no store of yours is not known of until you type `chartbook lock inputs --update`. A snapshot whose commit its owner has not pushed cannot be moved to yet, and the update says so. A dependency with a `rev` that is a tag or a commit is told nothing, since that version was chosen.
+
 A number of that pipeline is linked with `cb:`, the pipeline's name and the claim, in a note, a notebook's Markdown and a claim's body alike:
 
 ```markdown
