@@ -2786,7 +2786,7 @@ def _with_the_sites_words(index: dict, site_file) -> "list | None":
 
 def _of_plain_types(record: dict) -> dict:
     """A stored record without the fields ``search`` reads that are not of the type an index has: others can write to a store."""
-    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list}
+    types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list, "values": dict}
     kept = {k: v for k, v in record.items() if k not in types or isinstance(v, types[k])}
     if "columns" in kept:
         kept["columns"] = [column for column in kept["columns"] if isinstance(column, dict)]
@@ -2798,6 +2798,8 @@ def _of_plain_types(record: dict) -> dict:
 def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
     from pathlib import Path
+
+    from chartbook import tomlfile
     from chartbook.refs import KIND_TABLES
 
     records = _ls_records(manifest)
@@ -2816,6 +2818,14 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec[field] = entry[key]
                     if folder is not None and not rec.get("docs_text") and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                         rec["docs_text"] = _write_up_in(folder, entry["docs_path"])
+                    if kind == "claim":
+                        # The keys of its values, which a claim is found by: written in the manifest, or in its file of values
+                        values = entry.get("data") if isinstance(entry.get("data"), dict) else entry.get("values")
+                        if not isinstance(values, dict) and folder is not None and isinstance(entry.get("data_path"), str) and entry["data_path"].lower().endswith(".toml"):
+                            with contextlib.suppress(ValueError):
+                                values = tomlfile.loads(_write_up_in(folder, entry["data_path"]))
+                        if isinstance(values, dict) and values:
+                            rec["values"] = values
                     if not rec.get("tags"):
                         tags = list(entry.get("tags") or entry.get("topic_tags") or [])
                         if tags:
@@ -2862,7 +2872,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec = None
                     if rec is None:
                         continue
-                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns"):
+                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values"):
                         if entry.get(field) and not rec.get(field):
                             rec[field] = entry[field]
                     docs_obj = entry.get("docs")
@@ -2916,10 +2926,14 @@ def _search_records_from_manifest(manifest, base_dir=None):
 def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir):
     """Fuzzy and full-text search across catalog or pipeline assets.
 
-    Finds what the site's Search page finds: names, descriptions, tags, IDs, a
-    dataset's columns and the words of write-ups, with filters by asset type,
-    pipeline and tag. The words are those of the site as it was last built,
-    and, for a pipeline snapshotted since, those of its newest snapshot.
+    Finds what the site's search finds, in its order: names first, then what
+    a claim says (its body, and the keys of its values), then tags,
+    descriptions, IDs, a dataset's columns and the words of write-ups, with
+    filters by asset type, pipeline and tag. Several words are found in any
+    order, each where it starts a word, and a word typed with a hyphen is
+    found written with an underscore or a space: `ten-year` finds the key
+    `ten_year`. The words are those of the site as it was last built, and,
+    for a pipeline snapshotted since, those of its newest snapshot.
 
     \b
     Examples:

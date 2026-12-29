@@ -603,7 +603,7 @@ answer["result"]["path"]
 | `snapshot` | an object | The snapshot that is read, or that it is known from; null where the working folder is, or there is none |
 | `snapshot_count` | a whole number | How many snapshots there are |
 | `snapshots` | a list of objects | The snapshots |
-| `snippet` | text | The words around the match |
+| `snippet` | text | The words around the match; or `column NAME`, `value KEY`, where it is the name of a dataset's column or the key of a claim's value |
 | `source` | text | The file the review is written in |
 | `source_unit` | text | The unit in the file with the values |
 | `source_value` | any JSON | The value in the file with the values, in `source_unit` |
