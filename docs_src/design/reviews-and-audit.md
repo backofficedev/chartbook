@@ -137,7 +137,8 @@ compares `target_hash` against the asset's current hash:
   So a value review of a model has `scores_hash`, and `scores` beside it where they are at most 50 in
   2,000 characters, so that a reader is told what changed. The hash is of names and values: `0.50` and
   `0.5` are one, `NaN` equals `NaN`, order and white space are nothing, and a score added or taken away
-  is a change. With no `scores_hash` (0.8.0 wrote none) a review is judged by the file, and the audit
+  is a change. Nothing is rounded: a last digit that differs is another score, as another byte is
+  another dataframe. With no `scores_hash` (0.8.0 wrote none) a review is judged by the file, and the audit
   says that it has no record of the scores; it is not counted where its writer has since reviewed
   scores that are no longer the ones there. A pin has the scores in its record in `chartbook.lock`, from
   the snapshot, and a catalog has them from the snapshot's index: the same comparison is made there.

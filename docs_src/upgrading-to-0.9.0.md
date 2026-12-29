@@ -146,7 +146,7 @@ Without uv: `pipx install cruft`.
 
 - **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
 - **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
-- **A new review of a model is of its scores too.** Those you have stay as they are, and `chartbook audit model/NAME` says `no record of its scores`. Type `chartbook review add` again for a model whose scores you want covered.
+- **A new review of a model is of its scores too.** Those you have stay as they are, and `chartbook audit model/NAME` says `no record of its scores`. For a model whose scores you want covered, record the review again, with your name and your verdict: `chartbook review add model/NAME --set reviewer=YOU --set verdict=approved`.
 - **A site made from `chartbook publish` shows its reviews,** with the reviewer's name and notes, as other sites do. To leave them out, write `show_reviews = false` under `[project]`.
 
 ## If a check now fails
