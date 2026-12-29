@@ -168,6 +168,7 @@ class Results:
                 for one in found["impacted_tex"]
             ],
             depth_capped=found["depth_capped"], catalog=Path(found["catalog"]) if found["catalog"] else None, pipeline_count=found["pipelines_read"],
+            pipeline=found["pipeline"] or None,
         )
 
     def reviews(self, pipeline: str, assets: list, problems: list) -> None:

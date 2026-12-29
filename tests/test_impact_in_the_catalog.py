@@ -31,7 +31,7 @@ def _impact(folder, ref, *more):
 class TestTheOwnerOfWhatOthersRestOn:
     def test_a_claim_names_the_assets_of_the_pipeline_that_cites_it(self, chain):
         said = _impact(chain.curve, "claim/level").stdout.splitlines()
-        assert said[0] == "Nothing in this project depends on acme/curve:claim/level: no asset, no citation."
+        assert said[0] == "Nothing in this project depends on claim/level: no asset, no citation."
         assert said[1] == "In the catalog, 3 assets of 1 other pipeline depend on it, by the newest snapshot of each:"
         assert said[2].startswith("  acme/outlook at ") and ", made 20" in said[2] and said[2].endswith(" UTC")
         assert all(line.startswith("    acme/") for line in said[3:6])
@@ -42,7 +42,7 @@ class TestTheOwnerOfWhatOthersRestOn:
 
     def test_data_is_followed_through_one_pipeline_into_the_next(self, chain):
         said = _impact(chain.curve, "dataframe/yields").stdout
-        assert said.startswith("1 asset depends on acme/curve:dataframe/yields:\n  acme/curve:claim/level\nIn the catalog, 4 assets of 2 other pipelines depend on it")
+        assert said.startswith("1 asset depends on dataframe/yields:\n  claim/level\nIn the catalog, 4 assets of 2 other pipelines depend on it"), "its own are named as the audit names them, without the pipeline"
         assert "\n  acme/forecasts at " in said and "\n    acme/forecasts:table/errors\n" in said
         assert "\n    acme/outlook:claim/band       2 steps away\n" in said and "acme/outlook:claim/headline   3 steps away" in said
 
@@ -81,7 +81,7 @@ class TestWhatIsNotKnownIsNotClaimed:
         catalog.unlink()
         said = _impact(chain.curve, "claim/level").stdout.splitlines()
         assert said == [
-            "Nothing in this project depends on acme/curve:claim/level: no asset, no citation.",
+            "Nothing in this project depends on claim/level: no asset, no citation.",
             "Other pipelines were not looked at: there is no catalog on this computer yet.",
         ]
         assert not catalog.exists(), "a question made a catalog"
@@ -126,8 +126,8 @@ class TestWhatIsNotKnownIsNotClaimed:
 
     def test_the_projects_own_pipeline_is_read_from_its_folder_and_listed_once(self, chain):
         said = _impact(chain.outlook, "acme/curve:claim/level").stdout
-        assert said.startswith("3 assets and 1 citation in the paper depend on acme/curve:claim/level:\n  acme/outlook:claim/band\n")
-        assert "acme/outlook at " not in said and said.count("acme/outlook:claim/band") == 1
+        assert said.startswith("3 assets and 1 citation in the paper depend on acme/curve:claim/level:\n  claim/band\n")
+        assert "acme/outlook" not in said and said.count("claim/band\n") == 1
         assert "In the catalog, nothing of the 2 other pipelines depends on it, by the newest snapshot of each." in said
 
     def test_what_another_pipeline_does_not_publish_is_not_named(self, chain):
@@ -136,6 +136,49 @@ class TestWhatIsNotKnownIsNotClaimed:
         snapshot(chain.outlook, "The headline is kept private")
         said = _impact(chain.curve, "claim/level").stdout
         assert "claim/headline" not in said and "acme/outlook:claim/band" in said
+
+
+class TestOutsideAnyProject:
+    """The owner of an upstream asks from another computer, where the catalog is all there is."""
+
+    def test_a_full_id_is_answered_by_the_catalog_alone_and_says_no_project_was_looked_at(self, chain):
+        said = _impact(chain.outside, "acme/curve:claim/level").stdout.splitlines()
+        assert said[0] == "No project was looked at: there is no chartbook.toml in this folder."
+        assert said[1] == "In the catalog, 3 assets of 1 pipeline depend on acme/curve:claim/level, by the newest snapshot of each:"
+        # The same lines as the catalog's part of the answer in the project that makes it
+        assert said[2:] == _impact(chain.curve, "claim/level").stdout.splitlines()[2:]
+
+    def test_the_assets_own_pipeline_is_read_from_its_snapshot_too(self, chain):
+        said = _impact(chain.outside, "curve:dataframe/yields").stdout  # by the name its ID ends in
+        assert "depend on acme/curve:dataframe/yields, by the newest snapshot of each:" in said
+        assert "\n  acme/curve at " in said and "\n    acme/curve:claim/level\n" in said and "\n    acme/forecasts:table/errors\n" in said
+
+    def test_json_names_no_project_and_the_snapshot_of_each(self, chain):
+        ran = _impact(chain.outside, "acme/curve:claim/level", "--json")
+        found = answer(ran)
+        assert found["pipeline"] is None and found["catalog"] and found["citations"] == [] and found["pipeline_count"] == 3
+        assert all(one["snapshot"]["pipeline"] == "acme/outlook" for one in found["assets"]) and len(found["assets"]) == 3
+        assert "No project was looked at: there is no chartbook.toml in this folder." in ran.stdout
+        assert answer(_impact(chain.curve, "claim/level", "--json"))["pipeline"] == "acme/curve"
+
+    def test_a_name_with_no_pipeline_is_refused_with_the_line_to_type(self, chain):
+        ran = cli("audit", "--impact", "claim/level", folder=chain.outside)
+        assert ran.exit_code == 1 and "No chartbook.toml in this folder." in ran.output
+        assert ran.output.rstrip().endswith("the catalog answers from any folder:\n  chartbook audit --impact acme/curve:claim/level"), ran.output
+        nowhere = cli("audit", "--impact", "claim/nowhere", folder=chain.outside)
+        assert nowhere.output.rstrip().endswith("\n  chartbook audit --impact PIPELINE:claim/nowhere"), nowhere.output
+
+    def test_what_no_snapshot_has_is_never_told_as_safe_to_change(self, chain):
+        typo = cli("audit", "--impact", "acme/curve:claim/levle", folder=chain.outside)
+        assert typo.exit_code == 1 and "is not an asset in the newest snapshot of acme/curve (" in typo.output and "did you mean 'acme/curve:claim/level'?" in typo.output
+        nobody = cli("audit", "--impact", "nobody:claim/level", folder=chain.outside)
+        assert nobody.exit_code == 1 and "the catalog has no pipeline 'nobody'." in nobody.output and "It has: acme/curve, acme/forecasts, acme/outlook." in nobody.output
+
+    def test_with_no_catalog_there_is_nothing_to_answer_from(self, chain):
+        (Path(os.environ["HOME"]) / ".chartbook" / "catalog.toml").unlink()
+        ran = cli("audit", "--impact", "acme/curve:claim/level", folder=chain.outside)
+        assert ran.exit_code == 1, ran.output
+        assert "No chartbook.toml in this folder, and the catalog's pipelines cannot be looked at: there is no catalog on this computer yet." in ran.output
 
 
 class TestTheCost:

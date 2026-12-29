@@ -2568,6 +2568,24 @@ def ls_pipelines(ctx):
 THIS_FOLDER = "this folder"
 
 
+def _in_no_project() -> bool:
+    """Whether the current folder is in no project: none above it either, or a catalog's own folder, which has no assets.
+
+    A ``chartbook.toml`` that is a folder is a project's, damaged: it is
+    said, and its assets are not left out without a word.
+    """
+    from chartbook.errors import ManifestNoFileError, ManifestNotFoundError
+    from chartbook.resolve import find_manifest_dir
+
+    try:
+        found = find_manifest_dir()
+    except ManifestNoFileError as error:
+        raise click.ClickException(_said(error)) from None
+    except (ManifestNotFoundError, OSError):
+        return True
+    return not (found / "chartbook.toml").is_file()
+
+
 def _this_folders(kind, project_dir=None):
     """The assets of a kind that the project here declares now, built or not, in a snapshot or not; None where there is no project.
 
@@ -2579,23 +2597,13 @@ def _this_folders(kind, project_dir=None):
     :returns: The pipeline's ID and its records, or None.
     """
     from chartbook import hashing
-    from chartbook.errors import ManifestNoFileError, ManifestNotFoundError
     from chartbook.identity import plain_line
     from chartbook.manifest import load_manifest
     from chartbook.refs import KIND_TABLES
-    from chartbook.resolve import find_manifest_dir
 
-    if project_dir is None:
-        try:
-            find_manifest_dir()
-        except ManifestNoFileError as error:
-            # A project's folder with its chartbook.toml damaged: its own are not left out without a word
-            raise click.ClickException(_said(error)) from None
-        except (ManifestNotFoundError, OSError):
-            return None
+    if project_dir is None and _in_no_project():
+        return None
     base = _enclosing_project(project_dir, say=False)
-    if project_dir is None and not (base / "chartbook.toml").is_file():
-        return None  # a catalog's folder, which has no assets of its own
     try:
         manifest = load_manifest(base_dir=base)
     except (FileNotFoundError, ValueError, OSError) as error:
@@ -2640,7 +2648,8 @@ def _list_assets(ctx, kind, project_dir=None) -> None:
         return
     listed = _listed(manifest, (kind,)) if manifest is not None else {}
     listed.pop(own_id, None)
-    assets = [(record["id"], record["name"], ", ".join(word for word in (THIS_FOLDER, record["state"]) if word)) for record in own]
+    # As the audit names them: this folder's own by KIND/NAME, which its commands take, and another pipeline's by its full ID
+    assets = [(record["id"].partition(":")[2], record["name"], ", ".join(word for word in (THIS_FOLDER, record["state"]) if word)) for record in own]
     assets += [(asset, title) for _, others, _ in listed.values() for asset, title in others]
     if not assets:
         if here is None:
@@ -2666,8 +2675,9 @@ def _ls_of(kind: str) -> None:
 
         Each pipeline's are those of its newest snapshot. In a project, its
         own come first, as its chartbook.toml declares them now, whether or
-        not a snapshot has them yet, each marked `{THIS_FOLDER}`; they
-        stand for that pipeline in the list.
+        not a snapshot has them yet, each by its {kind.upper()}/NAME, as the
+        project's commands take it, and marked `{THIS_FOLDER}`; they stand
+        for that pipeline in the list.
 
         With --json, `pipeline` is the project's pipeline, and each of its
         own has the `folder` it is declared in, where one read from a
@@ -10340,6 +10350,31 @@ def _others_in_the_catalog() -> tuple:
     return path, "", found
 
 
+def _impact_from_anywhere(ref: str, elsewhere, command: str) -> str:
+    """What ends the error of `audit --impact KIND/NAME` typed outside a project: the line to type with a full ID, which the catalog answers.
+
+    The pipelines whose newest snapshot has an asset of that kind and name
+    are named, three at most; else the line is written with ``PIPELINE``.
+    """
+    from chartbook.missing import _quoted
+    from chartbook.refs import parse_asset_ref
+
+    local = ref if "/" in ref and ":" not in ref else "KIND/NAME"
+    found = []
+    for other in elsewhere:
+        for record in other.records:
+            if not isinstance(record, dict) or record.get("pipeline") != other.pipeline or record.get("publish") is False:
+                continue
+            try:
+                shown = parse_asset_ref(record["id"]).explicit_str()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if shown == f"{other.pipeline}:{local}":
+                found.append(shown)
+    lines = [f"  {command} {_quoted(one)}" for one in sorted(found)[:3]] or [f"  {command} PIPELINE:{local}"]
+    return "\n".join(["\nOf an asset named with its pipeline, the catalog answers from any folder:", *lines])
+
+
 def _audit_command_body(
     every_kind,
     ref,
@@ -10359,16 +10394,30 @@ def _audit_command_body(
     base = _enclosing_project(project_dir)
 
     if impact_ref is not None:
-        catalog, not_read, elsewhere = _others_in_the_catalog()
+        from chartbook.refs import parse_asset_ref
+
+        command = "chartbook audit --impact" if every_kind else "chartbook claims audit --impact"
+        # Outside any project the catalog answers alone, for an asset named with its pipeline: its owner on another computer asks this
+        outside = project_dir is None and _in_no_project()
         try:
-            imp = audit_mod.impact_analysis(
-                base, impact_ref, command="chartbook audit --impact" if every_kind else "chartbook claims audit --impact", elsewhere=elsewhere
-            )
+            full = outside and not parse_asset_ref(impact_ref).is_local
+        except ValueError:
+            full = False
+        catalog, not_read, elsewhere = _others_in_the_catalog()
+        if full and catalog is None:
+            raise click.ClickException(f"No chartbook.toml in this folder, and the catalog's pipelines cannot be looked at: {not_read}.")
+        try:
+            imp = audit_mod.impact_analysis(None if full else base, impact_ref, command=command, elsewhere=elsewhere)
         except Exception as error:  # noqa: BLE001
-            raise click.ClickException(_said(error)) from None
+            raise click.ClickException(_said(error) + (_impact_from_anywhere(impact_ref, elsewhere, command) if outside and not full else "")) from None
         imp.catalog, imp.catalog_not_read = str(catalog) if catalog is not None else None, not_read
+        if full:
+            imp.no_project = "there is no chartbook.toml in this folder"
         if _answer:
-            _answer.warn([f"Other pipelines were not looked at: {not_read}."] if catalog is None else imp.not_looked_at)
+            _answer.warn([
+                *([f"No project was looked at: {imp.no_project}."] if full else ()),
+                *([f"Other pipelines were not looked at: {not_read}."] if catalog is None else imp.not_looked_at),
+            ])
             _answer.impact(imp.to_dict(), base)
         else:
             click.echo(audit_mod.format_impact_report(imp))
@@ -10552,7 +10601,8 @@ def audit_cmd(
     project's assets and its paper's citations, and then the assets of the
     other pipelines in your catalog, by the newest snapshot of each. What a
     pipeline changed since its snapshot, and what its paper cites, is not
-    known from here.
+    known from here. Outside any project, --impact PIPELINE:KIND/NAME
+    answers from the catalog alone.
 
     Exits 1 where a check, a pin, a locked output or a rule of the policy
     fails, which the first line of the report says. An asset that nobody

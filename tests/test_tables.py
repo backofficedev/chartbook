@@ -277,8 +277,8 @@ class TestTheCommandLine:
         assert rows["acme/paper:table/display"]["content_hash"] is None and rows["acme/paper:table/display"]["folder"] == str(paper)
         assert rows["acme/paper:table/t2"]["content_hash"].startswith("sha256:")
         listed = self._run("ls", "tables", "--project-dir", str(paper)).stdout.splitlines()
-        assert [line.endswith("this folder, no data") for line in listed if line.startswith("acme/paper:table/display ")] == [True], listed
-        assert [line.endswith("this folder") for line in listed if line.startswith("acme/paper:table/t2 ")] == [True], listed
+        assert [line.endswith("this folder, no data") for line in listed if line.startswith("table/display ")] == [True], listed
+        assert [line.endswith("this folder") for line in listed if line.startswith("table/t2 ")] == [True], listed
         shown = lambda name: answer(self._run("tables", "show", name, "--project-dir", str(paper), "--json"))  # noqa: E731
         assert shown("table/returns")["key_cols"] == ["size", "bm"]
 

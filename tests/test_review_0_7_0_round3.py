@@ -190,7 +190,7 @@ def test_impact_says_depends_on_and_suggests_a_kinded_reference(tmp_path):
     assert [(a["id"], a["via"]) for a in found.impacted_assets] == [("acme/rates:claim/peak", "depends_on")]
     # Asked of the project alone, it says so: a catalog is read by the command, not by this function
     assert audit.format_impact_report(found).splitlines() == [
-        "1 asset depends on acme/rates:dataframe/yields:", "  acme/rates:claim/peak", "Other pipelines were not looked at: no catalog was read.",
+        "1 asset depends on dataframe/yields:", "  claim/peak", "Other pipelines were not looked at: no catalog was read.",
     ]
 
     typo = CliRunner().invoke(main, ["audit", "--impact", "dataframe/yeilds", "--project-dir", str(folder)])

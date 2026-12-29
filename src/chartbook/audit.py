@@ -697,10 +697,16 @@ class ImpactReport:
     pipelines_read: int = 0
     #: The pipelines of the catalog that could not be looked at, a sentence each that says why
     not_looked_at: list[str] = field(default_factory=list)
+    #: The pipeline of the project that was looked at, whose own assets the text names without it; empty where none was
+    pipeline: str = ""
+    #: Why no project was looked at, in words that end a sentence: the answer is then the catalog's alone
+    no_project: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "source": self.source,
+            "pipeline": self.pipeline,
+            "no_project": self.no_project,
             "impacted_assets": list(self.impacted_assets),
             "impacted_claims": list(self.impacted_claims),
             "impacted_tex": list(self.impacted_tex),
@@ -2182,7 +2188,7 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
 
 
 def impact_analysis(
-    project_dir: Union[str, Path],
+    project_dir: Union[str, Path, None],
     asset_ref: str,
     *,
     command: str = "chartbook audit --impact",
@@ -2199,30 +2205,40 @@ def impact_analysis(
     project's own. A paper of another pipeline is in no snapshot, so its
     citations are not found.
 
+    With no project (*project_dir* None) the answer is the catalog's alone:
+    every pipeline of *elsewhere*, the asset's own among them, and the
+    reference has to name its pipeline.
+
+    :param project_dir: The project's folder, or None where none is looked at.
     :param command: The command as typed, which an error names
         (``chartbook audit --impact`` or ``chartbook claims audit --impact``).
     :param elsewhere: The other pipelines of a catalog, each by its newest snapshot's index.
     """
-    base = Path(project_dir).resolve()
-    manifest = load_manifest(base)
-    project = manifest["project"]
-    root_id = project["id"]
-    is_pipeline = project.get("type") == "pipeline"
-
-    built_index = index.build_index(manifest)
-    all_records = built_index.get("records", [])
+    elsewhere = list(elsewhere)
+    base = Path(project_dir).resolve() if project_dir is not None else None
+    manifest: Mapping[str, Any] = {}
+    root_id, is_pipeline, all_records = None, False, []
+    if base is not None:
+        manifest = load_manifest(base)
+        project = manifest["project"]
+        root_id = project["id"]
+        is_pipeline = project.get("type") == "pipeline"
+        all_records = index.build_index(manifest).get("records", [])
     records_by_id = {
         r["id"]: r for r in all_records if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
     }
 
     # A cross-kind command: the reference names its kind (design §2.1)
-    parse_asset_ref(asset_ref, require_kind=True)
-    canon_source = reviews_mod.canonical_asset_id(
-        asset_ref,
-        root_id,
-        manifest.get("dependencies") if is_pipeline else None,
-        where=command,
-    )
+    typed = parse_asset_ref(asset_ref, require_kind=True)
+    if root_id is None:
+        canon_source = _named_in_the_catalog(asset_ref, typed, elsewhere, command)
+    else:
+        canon_source = reviews_mod.canonical_asset_id(
+            asset_ref,
+            root_id,
+            manifest.get("dependencies") if is_pipeline else None,
+            where=command,
+        )
 
     # Build reverse edges: parent_id -> list[(child_id, relation)]
     rev_edges: dict[str, list[tuple[str, str]]] = {}
@@ -2288,6 +2304,18 @@ def impact_analysis(
                 known_from[rec["id"]] = other
                 if isinstance(rec.get("kind"), str):
                     kind_elsewhere[rec["id"]] = rec["kind"]
+
+    if root_id is None and canon_source not in known_from and canon_source not in rev_edges:
+        # By the same rule as in a project: an asset that no snapshot has is never told as safe to change
+        import difflib
+
+        whose = canon_source.rpartition(":")[0]
+        its = next(other for other in elsewhere if other.pipeline == whose)
+        close = difflib.get_close_matches(canon_source, [one for one, other in known_from.items() if other is its], n=1)
+        raise ValueError(
+            f"{command}: {asset_ref!r} is not an asset in the newest snapshot of {_say.printable(whose)} ({its.commit[:7]})"
+            + (f"; did you mean {_shown(close[0])!r}?" if close else ".")
+        )
 
     # BFS reverse traversal with visited set and DEEPEST cap
     visited: set[str] = {canon_source}
@@ -2370,7 +2398,26 @@ def impact_analysis(
         depth_capped=depth_capped,
         pipelines_read=pipelines_read,
         not_looked_at=not_looked_at,
+        pipeline=root_id or "",
+        no_project="" if root_id is not None else "none was named",
     )
+
+
+def _named_in_the_catalog(asset_ref: str, typed: AssetRef, elsewhere: Sequence[Elsewhere], command: str) -> str:
+    """The ID of an asset asked about with no project: its pipeline is one the catalog has, by its ID or by the name its ID ends in."""
+    if typed.is_local:
+        raise ValueError(f"{command}: {asset_ref!r} names no pipeline, and no project was looked at. Name its pipeline too: PIPELINE:{asset_ref}")
+    named = reviews_mod.canonical_asset_id(asset_ref, str(typed.pipeline_id), None, where=command)
+    pipeline, _, asset = named.rpartition(":")
+    known = [other.pipeline for other in elsewhere]
+    found = [one for one in known if one == pipeline] or [one for one in known if one.rpartition("/")[2] == pipeline]
+    if len(found) != 1:
+        has = f" It has: {', '.join(_say.printable(one) for one in sorted(found or known)[:8])}." if known else ""
+        raise ValueError(f"{command}: {'more than one pipeline of the catalog is named' if found else 'the catalog has no pipeline'} {pipeline!r}.{has}")
+    its = next(other for other in elsewhere if other.pipeline == found[0])
+    if its.not_read:
+        raise ValueError(f"{command}: the index of the newest snapshot of {_say.printable(its.pipeline)} ({its.commit[:7]}) {its.not_read}.")
+    return f"{found[0]}:{asset}"
 
 
 # ---------------------------------------------------------------------------
@@ -2656,38 +2703,47 @@ def format_impact_report(report: ImpactReport) -> str:
     def rows(items, indent=2):
         # A pipeline's ID is no asset's: read as one, `rates_paper` would show as dataframe/rates_paper
         return _say.rows(
-            ((item["id"] if item["kind"] == "Pipeline" else _shown(item["id"]), _HOW_IT_IS_REACHED.get(item["via"], item["via"]) if item["depth"] == 1 else f"{item['depth']} steps away")
+            ((item["id"] if item["kind"] == "Pipeline" else named(item["id"]), _HOW_IT_IS_REACHED.get(item["via"], item["via"]) if item["depth"] == 1 else f"{item['depth']} steps away")
              for item in items),
             indent,
         )
 
+    def named(asset_id):
+        # As the audit names them: the project's own without its pipeline, another pipeline's with it
+        return _here(asset_id, report.pipeline)
+
     here = [item for item in report.impacted_assets if "snapshot" not in item]
     elsewhere = [item for item in report.impacted_assets if "snapshot" in item]
-    if not here and not report.impacted_tex:
-        lines = [f"Nothing in this project depends on {_shown(report.source)}: no asset, no citation."]
+    # With no project the asset is named in the catalog's line, and no pipeline there is "another"
+    it, other = ("it", "other ") if not report.no_project else (_shown(report.source), "")
+    if report.no_project:
+        lines = [f"No project was looked at: {report.no_project}."]
+    elif not here and not report.impacted_tex:
+        lines = [f"Nothing in this project depends on {named(report.source)}: no asset, no citation."]
     else:
         reached = [_say.count(len(here), "asset")] if here else []
         if report.impacted_tex:
             reached.append(_say.count(len(report.impacted_tex), "citation in the paper", "citations in the paper"))
         alone = len(here) + len(report.impacted_tex) == 1
-        lines = [f"{' and '.join(reached)} {'depends' if alone else 'depend'} on {_shown(report.source)}:"]
+        lines = [f"{' and '.join(reached)} {'depends' if alone else 'depend'} on {named(report.source)}:"]
         lines += rows(here)
         lines += _say.rows((f"{hit['file']}:{hit['line']}", hit["macro"]) for hit in report.impacted_tex)
     # Other pipelines: what the catalog's newest snapshots say, and no more than that
     if report.catalog is None:
-        lines.append(f"Other pipelines were not looked at: {report.catalog_not_read or 'no catalog was read'}.")
+        whose = "Other pipelines" if other else "The catalog's pipelines"
+        lines.append(f"{whose} were not looked at: {report.catalog_not_read or 'no catalog was read'}.")
     elif not report.pipelines_read:
-        lines += report.not_looked_at or ["The catalog has no other pipeline."]
+        lines += report.not_looked_at or [f"The catalog has no {other}pipeline."]
     else:
         limits = "What a pipeline changed since its snapshot is not known here, nor what its paper cites."
         if not elsewhere:
-            others = "the other pipeline" if report.pipelines_read == 1 else f"the {report.pipelines_read:,} other pipelines"
-            lines.append(f"In the catalog, nothing of {others} depends on it, by the newest snapshot{'' if report.pipelines_read == 1 else ' of each'}.")
+            others = f"the {other}pipeline" if report.pipelines_read == 1 else f"the {report.pipelines_read:,} {other}pipelines"
+            lines.append(f"In the catalog, nothing of {others} depends on {it}, by the newest snapshot{'' if report.pipelines_read == 1 else ' of each'}.")
         else:
             snapshots = {(item["snapshot"]["pipeline"], item["snapshot"]["commit"], item["snapshot"]["made_at"]) for item in elsewhere}
             lines.append(
-                f"In the catalog, {_say.count(len(elsewhere), 'asset')} of {_say.count(len(snapshots), 'other pipeline')} "
-                f"{'depends' if len(elsewhere) == 1 else 'depend'} on it, by the newest snapshot of each:"
+                f"In the catalog, {_say.count(len(elsewhere), 'asset')} of {_say.count(len(snapshots), f'{other}pipeline')} "
+                f"{'depends' if len(elsewhere) == 1 else 'depend'} on {it}, by the newest snapshot of each:"
             )
             for pipeline, commit, made_at in sorted(snapshots):
                 lines.append(f"  {pipeline} at {commit[:7]}, made {_say.when(made_at)}")

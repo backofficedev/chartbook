@@ -64,7 +64,7 @@ class TestOutsideAProject:
 class TestInAProject:
     def test_its_own_come_first_marked_and_stand_for_its_snapshot(self, chain):
         listed = cli("ls", "claims", folder=chain.outlook).stdout.splitlines()
-        assert [line.split()[0] for line in listed] == ["acme/outlook:claim/band", "acme/outlook:claim/headline", "acme/curve:claim/level"]
+        assert [line.split()[0] for line in listed] == ["claim/band", "claim/headline", "acme/curve:claim/level"], "its own as the audit names them"
         assert listed[0].endswith("   this folder") and listed[1].endswith("   this folder") and "this folder" not in listed[2]
 
     def test_one_that_no_snapshot_has_yet_is_listed_and_one_taken_out_is_not(self, chain):
@@ -72,7 +72,7 @@ class TestInAProject:
         claims["fresh"] = {"name": "Fresh", "body": "It is [1](#one).", "data_path": "claims/fresh.toml"}
         _write_toml(chain.outlook / "chartbook.toml", {**OUTLOOK, "claims": claims})
         listed = cli("ls", "claims", folder=chain.outlook).stdout
-        assert "acme/outlook:claim/fresh   Fresh       this folder\n" in listed
+        assert "claim/fresh              Fresh       this folder\n" in listed
         assert "claim/headline" not in listed, "the snapshot's claim is listed beside the folder's own"
         # Elsewhere the snapshot is all there is to go by
         assert "claim/headline" in cli("ls", "claims", folder=chain.outside).stdout
@@ -80,12 +80,12 @@ class TestInAProject:
     @pytest.mark.parametrize("kind", ["dataframe", "claim"])
     def test_every_kind_does_the_same(self, chain, kind):
         listed = cli("ls", f"{kind}s", folder=chain.curve).stdout.splitlines()
-        assert listed[0].startswith(f"acme/curve:{kind}/") and listed[0].endswith("   this folder"), listed
+        assert listed[0].startswith(f"{kind}/") and listed[0].endswith("   this folder"), listed
 
     def test_a_table_with_no_value_to_cite_says_so(self, chain):
         _write_toml(chain.curve / "chartbook.toml", {**CURVE, "tables": {"shown": {"name": "Shown", "path": "shown.tex"}}})
         first = cli("ls", "tables", folder=chain.curve).stdout.splitlines()[0]
-        assert first.split("   ")[0] == "acme/curve:table/shown" and first.endswith("   this folder, no data"), first
+        assert first.split("   ")[0] == "table/shown" and first.endswith("   this folder, no data"), first
 
     def test_a_project_with_none_says_so_for_both_places(self, chain):
         assert cli("ls", "files", folder=chain.curve).stdout == "No files in acme/curve (this folder) or in the catalog.\n"
