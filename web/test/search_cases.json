@@ -64,6 +64,8 @@
     {"typed": "twenty day band", "found": ["acme/outlook:claim/forecast_band"]},
     {"typed": "forecast-band", "why": "an ID typed with a hyphen", "found": ["acme/outlook:claim/forecast_band"]},
     {"typed": "cyc", "why": "letters in order, in a name", "found": ["acme/curve:chart/yield_curve_current"]},
+    {"typed": "acme/curve:fed_yield_curve", "why": "a dataset's ID as a site's page writes it, without its kind", "found": ["acme/curve:dataframe/fed_yield_curve"]},
+    {"typed": "acme/curve:dataframe/fed_yield_curve", "why": "and as `chartbook search` prints it", "found": ["acme/curve:dataframe/fed_yield_curve"]},
     {"typed": "housing bubble", "found": []}
   ]
 }

@@ -149,7 +149,7 @@ Several words are one search, with quotes around them or without. The results co
 
 1. Names first: a name that says what you typed, then a name that has each of its words. An asset whose entry gives no `name` goes by its key, as a site shows it.
 2. Then claims. A claim's body is what it says, so `10-year yield` brings up the claim whose body states the 10-year yield, before any description or write-up that mentions it. A claim is also found by the keys of its values: `ten-year`, `ten year` and `ten_year` all find the claim with the key `ten_year`.
-3. Then tags, descriptions, IDs, a dataset's columns, and the words of write-ups, a pipeline's pages and notebooks.
+3. Then tags, descriptions, IDs, a dataset's columns, and the words of write-ups, a pipeline's pages and notebooks. A dataset's ID is found written with its kind or without, `acme/rates:dataframe/yields` or `acme/rates:yields`.
 
 Several words are found in any order, each where it starts a word: `yield` finds `yields`, and `ten` does not find `often`. The words `a`, `an`, `and`, `at`, `in`, `of`, `the` and `to` are not looked for, unless they are all you typed. A digit and its word are two things: `ten-year` does not find `10-year`. In the browser, the words of your search are marked in each result where they start a word.
 

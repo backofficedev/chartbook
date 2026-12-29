@@ -113,7 +113,26 @@ export function columnHit(r: Rec, q: string): { name: string; more: number } | u
 /** A link's address, which a page does not show: `[4.26%](#ten_year)` says 4.26%. At most 300 characters, so that a `(` never closed costs little. */
 const AN_ADDRESS = /\]\([^)\n]{0,300}\)/g;
 
-type Fields = { name: string; tags: string[]; tagged: string; description: string; id: string; body: string; keys: string[]; keyed: string };
+/**
+ * A record's ID, folded, each way it is written on a line of its own; and its last part (`_ids_of` in src/chartbook/search.py).
+ * A dataset's ID is written with its kind, `acme/rates:dataframe/yields` as `chartbook search` prints it, and without,
+ * `acme/rates:yields` as its page writes it in `data.load`: a search finds it by either. The last part is what follows
+ * the last `/` or `:`, so that letters typed are never found across a pipeline's name and an asset's.
+ */
+function idsOf(r: Rec): { id: string; local: string } {
+  const written = folded(String(r.id ?? ""));
+  const colon = written.lastIndexOf(":");
+  const owner = written.slice(0, Math.max(colon, 0));
+  const local = written.slice(colon + 1);
+  const forms = [written];
+  if (colon >= 0 && r.kind === "Dataframe") {
+    if (local.startsWith("dataframe/")) forms.push(`${owner}:${local.slice("dataframe/".length)}`);
+    else if (!local.includes("/")) forms.push(`${owner}:dataframe/${local}`);
+  }
+  return { id: forms.join("\n"), local: local.split("/").pop() ?? local };
+}
+
+type Fields = { name: string; tags: string[]; tagged: string; description: string; id: string; local: string; body: string; keys: string[]; keyed: string };
 const fields = new WeakMap<Rec, Fields>();
 /** A record's own words, folded once: its name, tags, description and ID; and a claim's body as its page shows it, and the keys of its values. */
 function fieldsOf(r: Rec): Fields {
@@ -127,7 +146,7 @@ function fieldsOf(r: Rec): Fields {
       tags,
       tagged: tags.map((t) => `#${t}`).join("\n"),
       description: folded(String(r.description ?? "")),
-      id: folded(String(r.id ?? "")),
+      ...idsOf(r),
       body: claim && typeof r.body === "string" ? folded(decodeReferences(r.body.replace(AN_ADDRESS, "]"))) : "",
       keys,
       keyed: keys.join("\n"),
@@ -179,7 +198,7 @@ export function score(r: Rec, q: string, query: Query = queryOf(q)): number {
   if (words.includes(q)) return RANKS.text;
   if (each(f.name, f.tagged, f.description, f.id, columns, f.keyed, words)) return RANKS.words;
   const compact = q.replace(/\s+/g, "");
-  if (compact.length >= 3 && (isSubsequence(compact, f.name) || isSubsequence(compact, f.id.split("/").pop() ?? f.id))) return RANKS.letters;
+  if (compact.length >= 3 && (isSubsequence(compact, f.name) || isSubsequence(compact, f.local))) return RANKS.letters;
   return -1;
 }
 

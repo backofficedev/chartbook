@@ -480,3 +480,29 @@ def test_records_with_no_name_rank_by_the_last_part_of_their_id():
         {"kind": "pipeline", "id": "b/repo", "description": "a pipeline is not named by its ID"},
     ]
     assert [one["id"] for one in search_records(records, query="repo")["items"]] == ["a:dataframe/repo", "a:chart/repo.daily", "a:claim/said", "b/repo"]
+
+
+def test_a_dataset_is_found_by_its_id_with_its_kind_or_without(tmp_path):
+    """A site's page writes ``data.load("demo/pipe:gdp")`` and ``chartbook search`` prints ``demo/pipe:dataframe/gdp``: either is the dataset's ID.
+
+    ``chartbook search demo/pipe:gdp`` said that nothing matches.
+    """
+    proj = tmp_path / "demo_pipe"
+    proj.mkdir()
+    (proj / "chartbook.toml").write_text(
+        '[project]\nid = "demo/pipe"\nname = "Demo"\n[dataframes.gdp]\nname = "Real GDP"\npath = "gdp.parquet"\n'
+        '[charts.gdp]\nname = "A chart"\npath = "gdp.html"\n',
+        encoding="utf-8", newline="\n",
+    )
+    for typed in ("demo/pipe:gdp", "demo/pipe:dataframe/gdp", "Demo/Pipe:GDP"):
+        found = CliRunner().invoke(main, ["search", typed, "--project-dir", str(proj), "--json"])
+        assert found.exit_code == 0, found.output
+        assert [one["id"] for one in answer(found)["results"]] == ["demo/pipe:dataframe/gdp"], typed
+    # Records as a site has them, the dataset's ID without its kind: found alike, and letters never across the pipeline's name
+    as_a_site = [
+        {"kind": "Dataframe", "id": "acme/funding:other", "pipeline": "acme/funding", "name": "Other series"},
+        {"kind": "Chart", "id": "acme/funding:chart/other", "pipeline": "acme/funding", "name": "A chart"},
+    ]
+    assert [one["id"] for one in search_records(as_a_site, query="acme/funding:dataframe/other")["items"]] == ["acme/funding:other"]
+    assert [one["id"] for one in search_records(as_a_site, query="acme/funding:other")["items"]] == ["acme/funding:other"]
+    assert search_records(as_a_site, query="unit")["items"] == []

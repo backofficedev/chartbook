@@ -261,3 +261,18 @@ test("the lines of the dialog and of the search page are drawn from the same pie
     assert.doesNotMatch(source, /_snippet\.(before|match|after)/, file);
   }
 });
+
+test("a dataset is found by its ID written with its kind or without, and letters are never found across a pipeline's name", () => {
+  // A site's page writes `data.load("acme/rates:yields")`, and `chartbook search` prints acme/rates:dataframe/yields: each found nothing in the other
+  const yields = rec({ id: "acme/rates:yields", name: "Treasury yields" });
+  const chart = rec({ kind: "Chart", id: "acme/rates:chart/curve", name: "Curve" });
+  for (const typed of ["acme/rates:yields", "acme/rates:dataframe/yields", "ACME/Rates:Dataframe/Yields", "dataframe/yields"])
+    assert.deepEqual(advancedSearch([chart, yields], { query: typed }).items.map((r) => r.id), [yields.id], typed);
+  const asPrinted = rec({ id: "acme/rates:dataframe/yields", name: "Treasury yields" });
+  for (const typed of ["acme/rates:yields", "acme/rates:dataframe/yields"]) assert.equal(score(asPrinted, typed), RANKS.id, typed);
+  assert.equal(score(chart, "acme/rates:curve"), -1, "only a dataset's kind may be left out");
+  // "unit" found the dataset `other` of the pipeline `funding`: f-U-N-d-I-ng:o-T-her
+  assert.equal(score(rec({ id: "acme/funding:other", name: "Other series" }), "unit"), -1);
+  assert.equal(score(rec({ id: "acme/funding:other", name: "Other series" }), "oth"), RANKS.name_starts);
+  assert.equal(score(rec({ id: "acme/funding:monthly_other", name: "Series" }), "mto"), RANKS.letters);
+});
