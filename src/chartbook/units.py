@@ -419,15 +419,22 @@ def as_stored(value: Any) -> str:
     changes it by less than one part in ten million million. Real digits
     are never dropped: a float that fifteen digits or fewer write exactly
     (``1.00000000000001``) is shown whole, and so is one whose digits
-    past the twelfth are no noise (``0.3333333333333333``).
+    past the twelfth are no noise (``0.3333333333333333``). Each number of
+    a vector is shown so.
     """
-    if isinstance(value, bool) or not isinstance(value, float) or not math.isfinite(value) or value == 0:
-        return str(value)
+    return str(_without_noise(value))
+
+
+def _without_noise(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _without_noise(one) for key, one in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_without_noise(one) for one in value]
+    if not isinstance(value, float) or not math.isfinite(value):
+        return value
     digits = repr(abs(value)).partition("e")[0].replace(".", "").lstrip("0")
     short = float(f"{value:.12g}")
-    if len(digits) > 15 and abs(value - short) <= abs(value) * 1e-13:
-        return repr(short)
-    return repr(value)
+    return short if len(digits) > 15 and abs(value - short) <= abs(value) * 1e-13 else value
 
 
 def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:

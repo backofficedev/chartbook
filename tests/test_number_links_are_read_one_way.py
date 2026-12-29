@@ -16,12 +16,14 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 
-from chartbook import config, crosslinks, units
+from chartbook import claims, config, crosslinks, units
 from chartbook.cli import main
 from chartbook.refs import parse_asset_ref
 
@@ -112,7 +114,7 @@ def test_a_number_linked_to_a_whole_claim_fails_with_its_keys_and_the_link_to_wr
     audited = _run("audit")
     assert audited.exit_code == 1 and said in audited.output, audited.output
     (problem,) = _problems("run", "--check")
-    assert (problem["line"], problem["fault"], problem["cited"]) == (3, "link", link[1:link.index("]")]), problem
+    assert (problem["line"], problem["fault"], problem["cited"], problem["ref"]) == (3, "link", link[1:link.index("]")], "ann/paper:claim/curve_slope"), problem
 
 
 def test_a_number_linked_to_its_own_whole_claim_fails_in_the_claim_s_text(project):
@@ -154,6 +156,12 @@ def test_a_number_checked_against_a_whole_claim_in_the_paper_fails(project):
     ('<a href="cb:claim/curve_slop#ten_year">4.26%</a>', "claim 'curve_slop' is not declared"),
     ('<a href="cb:claim/curve_slope">4.26%</a>', "is checked against nothing: name the value it is, with #KEY after the claim's name. Its keys: ten_year, slope, real, fit. Write [4.26%](cb:claim/curve_slope#ten_year)."),
     ('<div>\n<a href="cb:claim/curve_slope#ten_year">4.31%</a>\n</div>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
+    ('<a href="cb:claim/curve_slope#ten_year">**4.31%**</a>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
+    ('- a list\n\n  > <a href="cb:claim/curve_slope#ten_year">4.31%</a>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
+    ('\n\n| a | b |\n|---|---|\n| 1 | <a href="cb:claim/curve_slope#ten_year">4.31%</a> |\n', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
+    # One mark short of a cb: link, as [4.26%](claim/curve_slope#ten_year) and [4.26%](#ten_year) are
+    ('<a href="claim/curve_slope#ten_year">4.26%</a>', "without cb: it is no link to one: nothing is checked. Write [4.26%](cb:claim/curve_slope#ten_year)."),
+    ('<a href="#ten_year">4.26%</a>', "Name the claim: [4.26%](cb:claim/curve_slope#ten_year)."),
 ])
 def test_an_html_anchor_in_a_note_fails_where_the_markdown_link_would(project, anchor, said):
     project(f"The yield was {anchor}.")
@@ -181,6 +189,7 @@ def test_a_stale_html_anchor_is_said_as_it_is_written_with_what_to_write(project
     'As text: \\<a href="cb:claim/curve_slope#ten_year">9.99%\\</a>.',
     'A block of code:\n\n    <a href="cb:claim/curve_slope#ten_year">9.99%</a>\n\nand a fence:\n\n```html\n<a href="cb:claim/curve_slope#ten_year">9.99%</a>\n```',
     '<!-- <a href="cb:claim/curve_slope#ten_year">9.99%</a> -->',
+    '## Yields\n\nSee <a href="#yields">9.99%</a>, <a href="../README.md">9.99%</a> and <a id="here">9.99%</a>.',
 ])
 def test_an_html_anchor_that_is_right_or_is_no_anchor_passes(project, text):
     project(text)
@@ -201,14 +210,26 @@ def test_an_html_anchor_in_a_claim_s_own_text_is_checked(project):
 
 def test_an_html_anchor_is_the_markdown_link_to_every_reader_of_links():
     text = 'The yield was <a href="#ten_year">4.26%</a>, see <a href="#ten_year">the yield</a>.'
-    first, second = crosslinks.extract_links(text, owner_claim="curve_slope", html_anchors=True)
+    first, second = crosslinks.extract_links(text, owner_claim="curve_slope")
     assert (first.style, first.raw_href, first.label, first.written, str(first.ref)) == ("html", "#ten_year", "4.26%", '<a href="#ten_year">4.26%</a>', "claim/curve_slope#ten_year")
     assert crosslinks.label_is_checked(first) and not crosslinks.label_is_checked(second)
     assert crosslinks.as_written(first) == '<a href="#ten_year">4.26%</a>'
     # What a review of the definition covers leaves the checked number out, as it does of [4.26%](#ten_year)
     assert crosslinks.without_checked_text(text, owner_claim="curve_slope") == 'The yield was <a href="#ten_year"></a>, see <a href="#ten_year">the yield</a>.'
-    # What rewrites a page's Markdown links is given none of them
-    assert crosslinks.extract_links(text, owner_claim="curve_slope") == []
+    assert crosslinks.extract_links('In code `<a href="#k">1%</a>` and <a class="x">2%</a>.', owner_claim="curve_slope") == []
+
+
+def test_an_html_anchor_leads_where_the_markdown_link_does_on_a_page():
+    """The site's pages link it too: its address was left as ``cb:...``, which leads nowhere."""
+    text = 'See <a href="cb:claim/x#k"><b>4.26%</b></a>, <a class="n" href="cb:claim/x">the claim</a>, <a href="cb:claim/hidden">that [one](cb:claim/x)</a>.'
+
+    def at(link):
+        return (None, False) if link.ref.name == "hidden" else ("../claims/x.html#k", True) if link.ref.part else ("../claims/x.md", False)
+
+    assert crosslinks.rewrite_sphinx_links(text, at) == (
+        'See <a href="../claims/x.html#k"><b>4.26%</b></a>, <a class="n" href="../claims/x.html">the claim</a>, that [one](../claims/x.md).'
+    )
+    assert set(crosslinks.build_react_cb_links(text, lambda link: {"to": link.ref.name})) == {"cb:claim/x#k", "cb:claim/x", "cb:claim/hidden"}
 
 
 # A dependency by its key or by its pipeline ID
@@ -221,13 +242,22 @@ def test_a_reference_by_a_dependency_s_id_is_read_as_one_by_its_key():
     for ref in (by_id, by_key):
         qualified, error = crosslinks.qualify_ref(ref, "ann/paper", dependencies)
         assert error is None and str(qualified) == "rates:claim/x#k", (qualified, error)
+    # The dependencies of an index record are by their id, the key, with the pipeline ID beside it
+    recorded = {"rates": {"id": "rates", "location": {"kind": "store", "pipeline": "ann/rates"}, "pinned_from": "ann/rates"}}
+    assert crosslinks.by_its_key(by_id, recorded) == by_key
+    # Where the catalog has the pipeline, a link by either name leads to it
+    known = {"ann/paper", "ann/rates"}
+    for deps, ref in ((dependencies, by_id), (dependencies, by_key), ({"fx": {"id": "ann/rates"}}, by_id), ({"fx": {"id": "ann/rates"}}, parse_asset_ref("fx:claim/x#k"))):
+        assert str(crosslinks.qualify_ref(ref, "ann/paper", deps, known)[0]) == "ann/rates:claim/x#k", (deps, ref)
     # Any other reference is as it was: one of this pipeline, a dependency with one name, a pipeline that is none
     for other in ("claim/x#k", "ann/fred:claim/x#k"):
         assert crosslinks.by_its_key(parse_asset_ref(other), dependencies) == parse_asset_ref(other)
     assert "is not declared in [dependencies]" in str(crosslinks.qualify_ref(parse_asset_ref("ann/other:claim/x#k"), "ann/paper", dependencies)[1])
 
 
-def test_a_link_names_a_dependency_by_its_key_or_by_its_id(tmp_path, monkeypatch):
+@pytest.mark.parametrize("key", ["rates", "fx"])
+@pytest.mark.parametrize("by_path", [False, True], ids=["id", "path"])
+def test_a_link_names_a_dependency_by_its_key_or_by_its_id(tmp_path, monkeypatch, key, by_path):
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
     monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "cache"))
     up, down = tmp_path / "rates", tmp_path / "paper"
@@ -235,7 +265,7 @@ def test_a_link_names_a_dependency_by_its_key_or_by_its_id(tmp_path, monkeypatch
         (up, '[project]\nid = "ann/rates"\nname = "Rates"\ndescription = "Rates."\nreadme = "README.md"\n\n[claims.x]\nname = "X"\nbody = "The level was [4.26%](#k)."\n\n'
              '[claims.x.data]\nk = { value = 4.26, unit = "pct" }\n', None),
         (down, '[project]\nid = "ann/paper"\nname = "Paper"\ndescription = "Paper."\nreadme = "README.md"\n\n[notes.outlook]\nname = "Outlook"\npath = "outlook.md"\n',
-         "# Outlook\n\nBy its ID [4.26%](cb:ann/rates:claim/x#k) and by its key [4.26%](cb:rates:claim/x#k).\n"),
+         f"# Outlook\n\nBy its ID [4.26%](cb:ann/rates:claim/x#k) and by its key [4.26%](cb:{key}:claim/x#k).\n"),
     ):
         folder.mkdir()
         (folder / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
@@ -249,21 +279,26 @@ def test_a_link_names_a_dependency_by_its_key_or_by_its_id(tmp_path, monkeypatch
     snapshot = _run("snapshot", "--as-is")
     assert snapshot.exit_code == 0, snapshot.output
     monkeypatch.chdir(down)
-    added = _run("add", "ann/rates", "--as", "rates")
-    assert added.exit_code == 0 and '"rates" = { id = "ann/rates" }' in added.output, added.output
+    if by_path:  # its folder, whose own chartbook.toml says its ID
+        with (down / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as file:
+            file.write(f'\n[dependencies]\n{key} = {{ path = "../rates" }}\n')
+        assert _run("lock", "inputs").exit_code == 0
+    else:
+        added = _run("add", "ann/rates", "--as", key)
+        assert added.exit_code == 0 and f'"{key}" = {{ id = "ann/rates" }}' in added.output, added.output
     checked = _run("run", "--check")
     assert checked.exit_code == 0, checked.output
     assert _run("audit").exit_code == 0
     # Held to the stored value by either name
-    (down / "outlook.md").write_text("# Outlook\n\nBy its ID [4.99%](cb:ann/rates:claim/x#k) and by its key [4.98%](cb:rates:claim/x#k).\n", encoding="utf-8", newline="\n")
+    (down / "outlook.md").write_text(f"# Outlook\n\nBy its ID [4.99%](cb:ann/rates:claim/x#k) and by its key [4.98%](cb:{key}:claim/x#k).\n", encoding="utf-8", newline="\n")
     checked = _run("run", "--check")
     assert checked.exit_code == 1, checked.output
     for wrong in ("outlook.md:3: [4.99%](cb:ann/rates:claim/x#k): Value mismatch: prose wrote '4.99%', expected 4.26 pct.",
-                  "outlook.md:3: [4.98%](cb:rates:claim/x#k): Value mismatch: prose wrote '4.98%', expected 4.26 pct."):
+                  f"outlook.md:3: [4.98%](cb:{key}:claim/x#k): Value mismatch: prose wrote '4.98%', expected 4.26 pct."):
         assert wrong in checked.output, checked.output
     audited = _run("audit")
     assert audited.exit_code == 1 and "cb:ann/rates:claim/x#k): Value mismatch" in audited.output, audited.output
-    assert {problem["ref"] for problem in _problems("run", "--check")} == {"rates:claim/x#k"}
+    assert {problem["ref"] for problem in _problems("run", "--check")} == {f"{key}:claim/x#k"}
 
 
 # A stored float, in its shortest honest form
@@ -275,8 +310,8 @@ def test_a_link_names_a_dependency_by_its_key_or_by_its_id(tmp_path, monkeypatch
     # Real digits are never dropped
     (4.26, "4.26"), (1.00000000000001, "1.00000000000001"), (1 / 3, "0.3333333333333333"), (123456789.12345679, "123456789.12345679"),
     (1.2345678901234567, "1.2345678901234567"), (1e22, "1e+22"), (0.0, "0.0"),
-    # What is no float is as it is
-    (5, "5"), ("n/a", "n/a"), (True, "True"),
+    # What is no float is as it is, and a vector has each of its numbers so
+    (5, "5"), ("n/a", "n/a"), (True, "True"), ([0.1 + 0.2, 1, None], "[0.3, 1, None]"), ({"a": 0.1 + 0.2}, "{'a': 0.3}"),
 ])
 def test_a_stored_float_is_shown_without_binary_noise_and_with_every_real_digit(stored, shown):
     assert units.as_stored(stored) == shown
@@ -300,6 +335,38 @@ def test_every_message_shows_a_stored_float_without_noise(project):
     assert "real = 3.5746 pct" in shown and "3.5746000000000007" not in shown, shown
     # --json keeps the value as it is stored
     assert _problems("run", "--check")[0]["stored_value"] == noisy
+
+
+def test_what_shows_a_claim_or_a_table_shows_its_numbers_without_noise(project):
+    folder = project(paper=PAPER.replace("curve_slope\\#ten_year", "noisy\\#fit"))
+    with (folder / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as file:
+        file.write(
+            '\n[claims.noisy]\nname = "Noisy"\nbody = "Noisy."\n\n[claims.noisy.data]\n'
+            'fit = { value = 0.30000000000000004, se = 0.10000000000000002, ci = [0.10000000000000003, 0.5000000000000001], p_value = 0.12000000000000001 }\n'
+            'path = { values = [0.30000000000000004, 0.7] }\n\n[tables.noisy]\nname = "Noisy"\npath = "noisy.csv"\nkey_col = "k"\n'
+        )
+    (folder / "noisy.csv").write_text("k,v\na,0.30000000000000004\n", encoding="utf-8", newline="\n")
+    shown = _run("claims", "show", "noisy").output
+    assert "fit = 0.3 (se=0.1, ci=[0.1, 0.5], p=0.12)" in shown and "path = [0.3, 0.7]" in shown, shown
+    shown = _run("tables", "show", "noisy").output
+    assert "0.3" in shown and "0000000" not in shown, shown
+    hits = claims.check_tex_files(["paper/main.tex"], folder)
+    assert "| `0.3` |" in claims.render_tex_appendix(hits, base_dir=folder), claims.render_tex_appendix(hits, base_dir=folder)
+    assert "0000000" not in claims.render_tex_appendix_latex(hits, base_dir=folder)
+    # A script is given the number as it is stored, with every digit
+    assert _run("claims", "get", "claim/noisy#fit").output == "0.30000000000000004\n"
+
+
+def test_no_message_is_given_a_stored_number_as_python_writes_it():
+    """`f"stored {cv.value}"` prints 0.30000000000000004: a message is given `units.as_stored(...)`."""
+    source = Path(units.__file__).parent
+    raw = re.compile(r"""\{(?:\w+\.)*(?:stored_value|cv\.value|item\.value|item\.values|p_value|item\['values?'\])\}""")
+    found = [
+        f"{path.name}:{number}: {line.strip()}"
+        for path in sorted(source.rglob("*.py")) if path.name != "indexdiff.py"  # a diff shows what changed, to the last digit
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1) if raw.search(line)
+    ]
+    assert not found, "\n".join(found)
 
 
 # One order

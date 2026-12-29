@@ -196,14 +196,14 @@ class ClaimValue:
             _check_finite_if_number(lo, "ci[0]")
             _check_finite_if_number(hi, "ci[1]")
             if lo > hi:
-                raise ValueError(f"ci lower bound {lo} exceeds upper bound {hi}.")
+                raise ValueError(f"ci lower bound {units.as_stored(lo)} exceeds upper bound {units.as_stored(hi)}.")
             object.__setattr__(self, "ci", (self.ci[0], self.ci[1]))
         if self.p_value is not None:
             if not _is_number(self.p_value):
                 raise ValueError(f"p_value must be numeric, got {self.p_value!r}.")
             _check_finite_if_number(self.p_value, "p_value")
             if not (0.0 <= float(self.p_value) <= 1.0):
-                raise ValueError(f"p_value must be in [0, 1], got {self.p_value!r}.")
+                raise ValueError(f"p_value must be in [0, 1], got {units.as_stored(self.p_value)}.")
         if self.n is not None:
             if not isinstance(self.n, int) or isinstance(self.n, bool) or self.n < 0:
                 raise ValueError(f"n must be a non-negative integer, got {self.n!r}.")
@@ -3053,7 +3053,7 @@ def check_tex_files(
         warned = list(match.warnings)
         if starred and cv.p_value is not None and float(cv.p_value) > 0.10:
             warned.append(
-                f"{hit.raw_ref!r} is written with significance stars, and its p-value is {cv.p_value}: "
+                f"{hit.raw_ref!r} is written with significance stars, and its p-value is {units.as_stored(cv.p_value)}: "
                 f"past 0.10, where a table puts none."
             )
         results.append(
@@ -3158,7 +3158,7 @@ def _appendix_rows(results: Sequence[TexCheckResult], base_dir: Optional[Path]) 
                 # On one line, as the paper prints it: a blank line in it would end the appendix's paragraph
                 "written": " ".join(res.hit.written.split()),
                 "ref": res.resolved_ref or res.hit.raw_ref,
-                "stored": "" if res.stored_value is None else str(res.stored_value),
+                "stored": "" if res.stored_value is None else units.as_stored(res.stored_value),
                 "unit": res.stored_unit or "",
                 "hash": (res.content_hash or "")[:19],
             }
@@ -3234,7 +3234,7 @@ def render_tex_appendix(results: Sequence[TexCheckResult], *, base_dir: Optional
             continue
         short_hash = (res.content_hash or "")[:19]
         unit_str = res.stored_unit or ""
-        stored_str = "" if res.stored_value is None else str(res.stored_value)
+        stored_str = "" if res.stored_value is None else units.as_stored(res.stored_value)
         written = " ".join(res.hit.written.split()).replace("|", "\\|")
         ref_disp = (res.resolved_ref or res.hit.raw_ref).replace("|", "\\|")
         if res.unchecked and not stored_str:

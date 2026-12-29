@@ -9873,9 +9873,11 @@ def _echo_valued(data, facts) -> None:
         click.echo(line)
 
 
-def _cell_said(value) -> str:
-    """A value for a person or a script: an empty cell of a CSV is empty, as in the file."""
-    return "" if value is None else str(value)
+def _cell_said(value, exact: bool = True) -> str:
+    """A value for a script (*exact*, every digit it is stored with) or for a person: an empty cell of a CSV is empty, as in the file."""
+    from chartbook import units
+
+    return "" if value is None else str(value) if exact else units.as_stored(value)
 
 
 def _echo_values(data, most: int = 25) -> None:
@@ -9886,7 +9888,7 @@ def _echo_values(data, most: int = 25) -> None:
     elif data.table is not None:
         click.echo("")
         keys = data.table.keys()
-        rows = [[_cell_said(data.table.rows_by_key[key].get(column)) for column in data.table.columns] for key in keys[:most]]
+        rows = [[_cell_said(data.table.rows_by_key[key].get(column), exact=False) for column in data.table.columns] for key in keys[:most]]
         for line in _table([data.table.columns, *rows]):
             click.echo(line)
         if len(keys) > most:
@@ -10135,7 +10137,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
             click.echo(f"{indent}{k} = {units_mod.as_stored(item.value)}{u}{precision_said(vars(item))}")
         else:
             u = f" [{item.unit}]" if item.unit else ""
-            click.echo(f"{indent}{k}{u} = {item.values}")
+            click.echo(f"{indent}{k}{u} = {units_mod.as_stored(item.values)}")
 
 
 @tables_group.command("show", short_help="Show a table's files, hashes and values")

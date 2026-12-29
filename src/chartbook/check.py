@@ -3212,13 +3212,12 @@ def check_claims(
             return cdata
         return None
 
-    def _no_key_said(link, ref: AssetRef, pipeline_id: str, pipeline_dir: Path) -> str:
-        """What to say of a number linked to a whole claim, with no key: the claim's keys, and the link to write."""
+    def _no_key_said(link, ref: AssetRef, qref: Optional[AssetRef], pipeline_dir: Path) -> str:
+        """What to say of a number linked to a whole claim (*qref*, where it is known), with no key: the claim's keys, and the link to write."""
         shown = crosslinks.text_of(link)
         keys: list[str] = []
         meant = None
         try:
-            qref, _ = crosslinks.qualify_ref(ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids)
             data = _load_target_claim(qref.pipeline_id, qref.name, pipeline_dir, ref) if qref is not None and qref.pipeline_id else None
             keys = [str(key) for key in data.keys()] if data is not None and data is not _DISPLAY_ONLY else []
         except Exception:  # noqa: BLE001 - the keys are a help in the message; a claim that cannot be read is said where it is declared, or by its link
@@ -3259,9 +3258,10 @@ def check_claims(
                     units_mod.parse_prose_value(crosslinks.text_of(link)).kind == "numeric"
                 ):
                     # A number linked to a whole claim looks checked, and is held to nothing
+                    whole, _ = crosslinks.qualify_ref(ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids)
                     problems.append(
-                        _at(WrongNumber, source_file, table, field, link, f"{written}: {_no_key_said(link, ref, pipeline_id, pipeline_dir)}",
-                            cited=link.label, fault="link")
+                        _at(WrongNumber, source_file, table, field, link, f"{written}: {_no_key_said(link, ref, whole, pipeline_dir)}",
+                            ref=str(whole) if whole is not None else None, cited=link.label, fault="link")
                     )
                 if link.query:
                     given = ", ".join(f"?{key}" for key in link.query)
