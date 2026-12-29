@@ -130,6 +130,8 @@ def history(root: Path) -> dict:
     _text(root / "prices" / "chartbook.toml", PRICES.format(inflation=3.4))
     _text(root / "prices" / "cpi.csv", _rows("month", ["2025-12-01", "2026-01-01", "2026-02-01", "2026-03-01"]))
     taken("prices", "March")
+    _text(root / "outlook" / "summary.md", NOTE + "\nNothing else moved.\n")
+    taken("outlook", "A line more")
     return commits
 
 
@@ -242,6 +244,13 @@ class TestASphinxOrMkDocsCatalog:
         """The React page showed it, and these left it out without a word."""
         page = html.unescape(_writer(kind, told["index"]).page(told["records"]["acme/model:model/forecaster"]))
         assert "| kind | autoregression |" in page and "| rmse | 0.31 |" in page
+
+    @pytest.mark.parametrize("kind", ["Sphinx", "MkDocs"])
+    def test_a_note_that_changed_is_linked_in_the_snapshots_own_site(self, told, kind):
+        """Such a catalog has no page of a note: the link led to a file that is not there."""
+        writer = _writer(kind, told["index"])
+        for page, up in ((writer.catalog_page("cb/versions.md"), "../"), (writer.pipeline_page("acme/outlook"), "../../")):
+            assert f'<a href="{up}versions/acme--outlook/{told["commits"]["acme/outlook"][-1]}-' in page.partition("Changed: ")[2].partition("The summary</a>")[0]
 
     @pytest.mark.parametrize("kind", ["Sphinx", "MkDocs"])
     def test_a_snapshot_names_what_it_changed(self, told, kind):

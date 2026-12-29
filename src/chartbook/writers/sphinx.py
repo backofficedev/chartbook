@@ -2088,8 +2088,14 @@ class SphinxWriter:
                         self._changed.setdefault((record.get("pipeline"), now.get("name")), []).append((record, words))
         named = []
         for record, words in self._changed.get((pipeline["id"], entry.get("name")), []):
-            page = posixpath.relpath(self.page_path(record), posixpath.dirname(from_path) or ".").removesuffix(".md") + ".html"
-            named.append(f'<a href="{page}">{_as_text(record.get("name")) or _as_text(_local_name(record))}</a> ({words})')
+            page = self.page_path(record).removesuffix(".md").removesuffix(".ipynb") + ".html"
+            if self.has_page(record):
+                link = posixpath.relpath(page, posixpath.dirname(from_path) or ".")
+            else:  # a note or a notebook: on the snapshot's own site, where it has one
+                up = "../" * from_path.count("/")
+                link = self._site_of(pipeline["id"], entry, up, page, _react_route(record))
+            name = _as_text(record.get("name")) or _as_text(_local_name(record))
+            named.append(f'<a href="{link}">{name}</a> ({words})' if link else f"{name} ({words})")
         more = entry["changes"] - len(named)
         shown, folded = named[:HISTORY_NAMED], named[HISTORY_NAMED:]
         line = "Changed: " + ", ".join(shown) if shown else f"{entry['changes']} changed"
