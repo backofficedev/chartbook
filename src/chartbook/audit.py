@@ -704,6 +704,7 @@ class AuditReport:
             "problems": list(self.problems),
             "numbers": list(self.numbers),
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
+            "verdicts_not_counted": verdicts_not_counted(_every_summary(self)),
         }
         if self.output_locks is not None:
             out["output_locks"] = self.output_locks
@@ -2284,6 +2285,7 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Se
     listed = [r for of in assets for r in _recorded_before(of)]
     lines += _to_look_at(assets, root, listed)
     lines += _to_record_again(listed, there)
+    lines += _not_counted_said(assets)
     if problems:
         lines.append((f"{_say.count(len(problems), 'review')} of nothing {root} declares:", 0))
         lines += [(f"  ! {said}", 4) for said in problems]
@@ -2781,6 +2783,57 @@ def _to_look_at(summaries: Sequence, root: str, listed: Sequence[Mapping[str, An
     return lines
 
 
+def verdicts_not_counted(summaries: Iterable[Any]) -> list[dict[str, Any]]:
+    """The verdicts that begin with a word of approval and are no approval, each once, of the current reviews of *summaries*.
+
+    ``verdict`` as its reviewer wrote it, ``taken_back_by`` the words that
+    take the approval back (:func:`chartbook.reviews.taken_back_by`), and
+    ``review_count`` how many reviews say it. Said once for each such
+    verdict, not for each asset: a rule of the policy counts none of them,
+    and the reader of ``approved in principle`` beside a name is told so.
+    """
+    found: dict[str, dict[str, Any]] = {}
+    seen: set = set()
+    for of in summaries:
+        for r in _by_reviewer([*of.current_value, *of.current_definition]):
+            verdict = (r.get("fields") or {}).get("verdict")
+            back = reviews_mod.taken_back_by(verdict)
+            if back is None or (r.get("id") or id(r)) in seen:
+                continue
+            seen.add(r.get("id") or id(r))
+            written = " ".join(verdict.split())
+            one = found.setdefault(written.casefold(), {"verdict": written, "taken_back_by": back, "review_count": 0})
+            # Written in other capitals it is one verdict, said as one of them whichever asset is read first
+            one.update(verdict=max(one["verdict"], written), review_count=one["review_count"] + 1)
+    return [found[said] for said in sorted(found)]  # in one order, whichever asset is read first
+
+
+def _not_counted_said(summaries: Iterable[Any]) -> list:
+    """The lines for :func:`verdicts_not_counted`: how many, what counts, and each verdict with the words that take it back."""
+    found = verdicts_not_counted(summaries)
+    if not found:
+        return []
+    many = len(found)
+    lines: list = [(
+        f"{_say.count(many, 'verdict')} {'begins' if many == 1 else 'begin'} as an approval and {'is' if many == 1 else 'are'} not counted as one. "
+        "A plain approval counts: `--verdict approved`.", 0,
+    )]
+    for one in found:
+        why = "its question mark" if one["taken_back_by"] == "?" else f'"{one["taken_back_by"]}"'
+        lines.append((f'  ! "{_say.printable(one["verdict"])}": {why} takes it back ({_say.count(one["review_count"], "review")})', 4))
+    return lines
+
+
+def _every_summary(report: Any) -> list:
+    """Each asset's reviews once, of an :class:`AuditReport`: those audited, what they rest on, and what no claim or table rests on."""
+    summaries: dict = {}
+    unread_ids = {aid for c in report.claims for aid in c.unresolved_ids}  # nothing is known of what could not be read
+    for of in (*(c.own_reviews for c in report.claims), *(a for c in report.claims for a in c.cone_assets), *report.reviews_out_of_date):
+        if of is not None and of.asset_id not in unread_ids:
+            summaries.setdefault(of.asset_id, of)
+    return list(summaries.values())
+
+
 def _from_before_0_9(review: Mapping[str, Any]) -> bool:
     """Whether a review is out of date for what 0.9.0 changed alone: how a definition is hashed, or that a model's scores are kept (:func:`chartbook.reviews.why_out_of_date`)."""
     return review.get("hashed_before") == reviews_mod.BEFORE_0_9
@@ -3027,11 +3080,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     rows = {c.claim_id for c in report.claims}
     drawn = any(any(c.rests_on.values()) for c in report.claims)
     # Each asset's reviews once: those audited, what they rest on, and what no claim or table rests on
-    summaries: dict = {}
     unread_ids = {aid for c in report.claims for aid in c.unresolved_ids}  # nothing is known of what could not be read
-    for of in (*(c.own_reviews for c in report.claims), *(a for c in report.claims for a in c.cone_assets), *report.reviews_out_of_date):
-        if of is not None and of.asset_id not in unread_ids:
-            summaries.setdefault(of.asset_id, of)
+    summaries: dict = {of.asset_id: of for of in _every_summary(report)}
     # The reviews recorded before a version, each once: an asset's own, and the one a rule of the policy would count
     again: dict = {}
     for r in (*(r for of in summaries.values() for r in _recorded_before(of)), *(v.recorded_before for v in report.policy_violations if v.recorded_before)):
@@ -3137,6 +3187,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     # Reviews: those to look at, since what they reviewed changed; then those to record again as they are
     lines += _to_look_at(list(summaries.values()), root, listed)
     lines += _to_record_again(listed, there)
+    lines += _not_counted_said(summaries.values())
     # What the policy asks beyond that; and what it asks that is met once those reviews are recorded again, counted
     findings = [v for v in report.policy_violations if v not in settled]
     if findings:

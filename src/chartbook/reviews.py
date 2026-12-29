@@ -147,35 +147,68 @@ _OBJECTS = (
 )
 
 
-#: After a word of approval, what takes it back: the changes, conditions or reservations it comes with, in any
-#: of the words for them. A site reads a verdict by the same (web/src/snapshotWords.ts)
-_QUALIFIED = (
-    _APPROVES[: -len("( |$)")]
-    + r" (with (?!no )(\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)"
-    r"|but|pending|subject to|conditional(ly)?|if|unless|provided|except)( |$)"
+#: What a verdict may say with a ``no`` and still approve: that it asks for nothing. Read before the two below
+_ASKS_NOTHING = (
+    r"(^| )(with no|without|no)( any| further| more| other)?"
+    r" (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?)(?= |$)"
+)
+#: After a word of approval, a word that negates it, wherever it stands: in the verdict or in a comment behind a
+#: colon, a dash or a comma, or in brackets. A site reads a verdict by the same (web/src/snapshotWords.ts), and
+#: web/test/verdict_cases.json holds both to one table of cases
+_NEGATES = (
+    r"(^| )(not|no|never|none|nothing|nor|neither|without|wrong(ly)?|incorrect(ly)?|false|untrue|invalid|inaccurate|mistaken|mistakes?"
+    r"|fail(ed|s|ing|ure)?|reject(ed|s|ion)?|refus(e|ed|al)|denied|disapproved?|refuted|errors?|bugs?|broken|flawed|bad|doubt(s|ful)?"
+    r"|unsure|unclear|unverified|cannot|\S+n't|cant|dont|doesnt|didnt|isnt|wasnt|wont|arent|couldnt|shouldnt|wouldnt)( |$)"
+)
+#: And what qualifies it: the changes, conditions or reservations it comes with, in any of the words for them
+_QUALIFIES = (
+    r"(^| )(with (\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)"
+    r"|but|pending|subject to|conditional(ly)?|provisional(ly)?|tentative(ly)?|preliminar(y|ily)|in principle|in part|partly|partially|mostly|largely"
+    r"|if|once|until|unless|when|provided|providing|assuming|as long as|except|apart from|other than|however|though|although|for now|so far"
+    r"|needs?|must|should|please|fix|todo)( |$)"
 )
 
 
 def _words(verdict: Any) -> str:
-    """A verdict as its words are read: small letters, one space for ``_``, ``-`` and blanks, and no full stop at its end."""
-    return re.sub(r"[.!]+$", "", re.sub(r"[_\s-]+", " ", verdict.lower()).strip()).strip() if isinstance(verdict, str) else ""
+    """A verdict as its words are read: small letters, and one space for ``_``, blanks and the marks that set a comment off (``: - , . ! ( )``); a question mark is a word of its own."""
+    if not isinstance(verdict, str):
+        return ""
+    return re.sub(r"[_\s\-–—:;,.!()\[\]{}\"“”/]+", " ", verdict.lower().replace("’", "'").replace("?", " ? ")).strip()
+
+
+def taken_back_by(verdict: Any) -> Optional[str]:
+    """The words of *verdict* that take back the approval it begins with; None where it begins with none, or nothing does.
+
+    ``in principle`` of ``approved in principle``, ``wrong`` of ``checked and
+    wrong``, ``not`` of ``approved - not the footnote``, and ``?`` of
+    ``approved?``. What says that nothing is asked (``with no changes``,
+    ``no comments``) takes nothing back.
+    """
+    said = _words(verdict)
+    if re.match(_APPROVES, said) is None:
+        return None
+    if "?" in said:
+        return "?"
+    rest = re.sub(_ASKS_NOTHING, "", said)
+    found = [m for m in (re.search(_NEGATES, rest), re.search(_QUALIFIES, rest)) if m]
+    return min(found, key=lambda m: m.start()).group(2) if found else None
 
 
 def objects(verdict: Any) -> bool:
     """Whether *verdict* is a word known for a refusal or for changes asked for: read where a verdict stands under another name (:func:`misspelled`)."""
-    said = _words(verdict)
-    return re.match(_OBJECTS, said) is not None or re.match(_QUALIFIED, said) is not None
+    return re.match(_OBJECTS, _words(verdict)) is not None or taken_back_by(verdict) is not None
 
 
 def approves(verdict: Any) -> bool:
     """Whether *verdict*, the reviewer's own word, is one that is known for an approval.
 
-    One that comes with changes or conditions is none, whichever word it
-    starts with: ``accepted with changes``, ``passed with minor revisions``,
-    ``approved pending the fix``, ``ok but ...`` (:data:`_QUALIFIED`).
+    It begins with a word of approval, and nothing in it negates or
+    qualifies that (:func:`taken_back_by`): ``approved``, ``Approved: all
+    good``, ``approved (second pass)``. ``approved in principle``, ``checked
+    and wrong``, ``accepted with changes`` and ``Approved: but fix the unit``
+    are none. In doubt, it is none.
     """
-    said = _words(verdict)
-    return re.match(_APPROVES, said) is not None and re.match(_QUALIFIED, said) is None
+    return re.match(_APPROVES, _words(verdict)) is not None and taken_back_by(verdict) is None
 
 
 def _time_said(review: Mapping[str, Any]) -> tuple[_dt.datetime, _dt.datetime]:

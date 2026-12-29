@@ -11,6 +11,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Changed
 
+- **Which verdicts are approvals is read from the whole verdict (breaking).** `approved in principle`, `checked and wrong` and `verified incorrect` met a `[[policy.reviews]]` rule, and `Approved: all good` did not. A verdict approves when it begins with a word of approval and nothing in it negates it (`not`, `wrong`, `failed`, ...) or qualifies it (`in principle`, `pending`, `but`, `except`, `if`, ...); what follows a colon, a dash or a comma, or stands in brackets, is read by the same rule, and in doubt it is no approval. `chartbook audit` and `chartbook review ls` name each verdict that begins as an approval and is not counted, once, with the words that take it back (`verdicts_not_counted` in `--json`). A site colours a verdict by the same rule.
 - **`chartbook audit` exits 1 where it prints `FAILED` (breaking).** It exited 0 whatever it found, and `--check` made it fail. `--check` is gone from `audit` and `claims audit`, and is refused with the line to type; `--json` says `"ok": false` beside `"passed": false`.
   - A review file that cannot be read fails the audit, and is named: after a merge left its marks in one, every asset read `not reviewed` and the audit passed. A review of an asset the pipeline no longer declares is said, as `chartbook run --check` says it.
   - A review that lapsed on a chart, a model, a file or a note that no claim rests on is listed below the claims, and in `reviews_out_of_date` in JSON.

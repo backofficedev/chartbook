@@ -342,6 +342,21 @@ label = "Human legal clearance on current value"
   a word of the team's own met such a rule before, and a rejected claim passed its gate. A team that
   says `validated` names it in the rule, `match = { verdict = "validated" }`. So `verdict` is the one
   free-form key Core reads a meaning from, and `chartbook review add` asks for it with `--verdict`.
+- **Which verdicts approve (0.9.0).** A verdict approves when it begins with a word of approval and
+  nothing in it negates it (`not`, `no`, `never`, `wrong`, `incorrect`, `false`, `failed`, `rejected`,
+  `errors`, `cannot`, a word ending in `n't`) or qualifies it (`in principle`, `provisionally`,
+  `conditionally`, `subject to`, `pending`, `with changes`, `but`, `except`, `partly`, `if`, `once`,
+  `until`, `unless`, a question mark). What follows a colon, a dash or a comma, or stands in brackets,
+  is a comment and is read by the same rule: `Approved: all good` and `approved (second pass)` count,
+  `Approved: but fix the unit` and `approved - not the footnote` do not. What says that nothing is
+  asked (`with no changes`, `no comments`) takes nothing back. In doubt, it is no approval. Before,
+  only the words right after the approving word were read, so `approved in principle`, `checked and
+  wrong` and `verified incorrect` met a rule, and `Approved: all good` did not. The audit and
+  `chartbook review ls` say each verdict that begins as an approval and is not counted as one, once
+  for each verdict and not for each asset, with the words that take it back. The rule is
+  `chartbook.reviews.approves`; a site colours a verdict by the same patterns
+  (`web/src/snapshotWords.ts`), and `web/test/verdict_cases.json` is one table of cases that the
+  Python tests and the site's tests both read.
 - Policy precedence reuses `cli.py`'s existing chain (`--policy` > pipeline `[policy]` > default
   catalog `[policy]`), and `manifest._resolve_policy()` + `Catalog.json` + `hubs.py` preserve
   `reviews` and `units` rules across both pipeline checks and store-only catalog builds.

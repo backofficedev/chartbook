@@ -240,7 +240,10 @@ label = "Human sign-off on the current numbers"
 `match` compares the free-form fields of current reviews: equal values, or any entry of a list. A
 rule counts approvals: a review that rejects, or has no verdict, or approves with changes or conditions
 (`accepted with changes`, `approved pending ...`), meets no rule, and the finding names
-it as not counted. A rule whose `match` has a `verdict` counts the verdicts it names, a word of your
+it as not counted. An approval begins with a word of approval and says nothing that negates or
+qualifies it, in a comment behind a colon, a dash or a comma too: `Approved: all good` is one, and
+`approved in principle`, `checked and wrong` and `Approved: but fix the unit` are none
+(see {doc}`claims-and-tables`). A rule whose `match` has a `verdict` counts the verdicts it names, a word of your
 own included. A
 rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.
 

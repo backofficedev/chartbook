@@ -45,8 +45,9 @@ def test_an_approval_in_other_words_is_one(verdict):
 
 def test_the_site_reads_a_verdict_as_python_does():
     words = (Path(__file__).parents[1] / "web" / "src" / "snapshotWords.ts").read_text(encoding="utf-8")
-    assert f"const QUALIFIED = /{reviews._QUALIFIED}/;" in words
-    assert 'replace(/[_\\s-]+/g, " ").trim().replace(/[.!]+$/, "").trim()' in words  # the full stop at its end, as _words
+    assert f"const QUALIFIES = /{reviews._QUALIFIES}/;" in words
+    # the marks that set a comment off, the full stop at its end among them, as _words
+    assert '.replace(/[_\\s\\-–—:;,.!()\\[\\]{}"“”\\/]+/g, " ").trim()' in words
 
 
 @pytest.fixture

@@ -202,7 +202,7 @@ class Results:
 
     def reviews(self, pipeline: str, assets: list, problems: list) -> None:
         """``review ls``: each asset a pipeline declares, with how the reviews of its numbers and of its definition stand."""
-        from chartbook.audit import review_state
+        from chartbook.audit import review_state, verdicts_not_counted
 
         self.give(
             pipeline=pipeline,
@@ -211,6 +211,7 @@ class Results:
                 for of in assets
             ],
             problems=[{"message": said} for said in problems],
+            verdicts_not_counted=verdicts_not_counted(assets),
         )
 
     def audited(self, found: dict) -> None:
@@ -227,6 +228,7 @@ class Results:
             problems=[{"message": one} for one in found["problems"]], numbers=[problem(one) for one in found["numbers"]],
             outputs_check=output_locks(root, found.get("output_locks")),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
+            verdicts_not_counted=found["verdicts_not_counted"],
         )
 
     def lineage(self, found, rehashed: bool) -> None:

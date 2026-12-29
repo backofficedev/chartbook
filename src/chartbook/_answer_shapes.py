@@ -261,6 +261,7 @@ KEYS = {
     "restored": ("list", "What was put back"),
     "results": ("list", "The matches, the best first"),
     "review": ("text", "The review's ID"),
+    "review_count": ("count", "How many current reviews say it"),
     "reviews_not_staged": ("ids", "What has reviews that are not in the folder"),
     "reviews_out_of_date": ("list", "Assets no audited claim or table rests on that have a review out of date and none current"),
     "root": ("object", "The project, at the top of the lineage"),
@@ -313,6 +314,7 @@ KEYS = {
     "tables": ("list", "The tables"),
     "tags": ("texts", "The tags"),
     "target": ("text", "What it points at"),
+    "taken_back_by": ("text", "The words of the verdict that take its approval back; `?` for a question mark"),
     "target_hash": ("text", "The hash of what was reviewed"),
     "template_commit": ("text", "The commit of the project template; null where it is not known"),
     "tex_check_count": ("count", "How many times LaTeX files cite it"),
@@ -342,6 +344,8 @@ KEYS = {
     "value_refreshed_since_review": ("flag", "Whether its definition is reviewed and its value has changed since"),
     "value_review": ("text", "How the reviews of its numbers stand: `current`, `out of date` or `none`"),
     "values": ("any", "The values, by their keys"),
+    "verdict": ("text", "A review's verdict, as its reviewer wrote it"),
+    "verdicts_not_counted": ("list", "Verdicts of current reviews that begin with a word of approval and are not counted as one, each once"),
     "verified_by": ("any", "The verifiers the manifest names"),
     "verifiers": ("list", "What each verifier said"),
     "version": ("text", "The version of ChartBook"),
@@ -434,6 +438,7 @@ OBJECTS = {
     ),
     "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? fields",
     "review_state": "+reviews value_review definition_review",
+    "verdict_not_counted": "verdict taken_back_by review_count",
     "shared_source": "id shared_by",
     "verifier": "tool target? status message? exit_code? stdout? stderr? note?",
     "license": "id expiration? expired message",
@@ -451,7 +456,7 @@ _VALUE = "id value? unit? se? ci? p_value? n? bounds? range? note? source_value?
 _WROTE = "id path changed"
 _AUDIT = (
     "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] numbers[manifest_problem] "
-    "outputs_check{outputs_check}? reviews_out_of_date[reviews]"
+    "outputs_check{outputs_check}? reviews_out_of_date[reviews] verdicts_not_counted[verdict_not_counted]"
 )
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
@@ -511,7 +516,7 @@ RESULTS = {
     "push": None,  # it was removed, and says so: always an error
     "restore": "restored[restored_asset] not_restored[about_asset] arriving",
     "review add": "id review scope target_hash scores_hash? path changed",
-    "review ls": "pipeline assets[review_state] problems[message]",
+    "review ls": "pipeline assets[review_state] problems[message] verdicts_not_counted[verdict_not_counted]",
     "run": "script ran[step] skipped[skipped_step] inputs[pipeline_pins] outputs[output] snapshots[made_snapshot]",
     "run --check": "path passed problems[manifest_problem] not_built[manifest_problem]",
     "search": "query match_count results[match] by_kind by_pipeline",
