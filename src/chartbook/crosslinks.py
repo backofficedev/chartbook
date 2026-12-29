@@ -67,6 +67,11 @@ _REF_DEF_RE = re.compile(
 _REF_USE_RE = re.compile(
     r"(?<!!)\[(?P<label>" + _LABEL + r")\]\[(?P<id>[^\]\n]*)\]"
 )
+#: An HTML anchor, <a href="...">text</a>: its attributes (a quoted one may hold >), and its text up to the next </a>
+_HTML_ANCHOR_RE = re.compile(r"(?<!\\)<a(?=[\s>])(?P<attrs>(?:[^<>\"']|\"[^\"]*\"|'[^']*')*)>(?P<label>.*?)</a\s*>", re.S | re.I)
+_HREF_ATTR_RE = re.compile(r"""(?:^|\s)href\s*=\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\s"'=<>`]+))""", re.I)
+#: The tags that change how a number looks and not what it says: <b>4.26%</b> is read as 4.26%
+_HTML_MARKS_RE = re.compile(r"</?(?:b|strong|i|em|u|code|span|mark|small|tt|font)(?:\s[^<>]*)?>", re.I)
 #: A shortcut reference, [id] alone, whose definition [id]: ... is elsewhere
 _REF_SHORTCUT_RE = re.compile(r"(?<![!\]\\])\[(?P<label>(?:\\.|[^\[\]\\\n])+)\](?![\[(:])")
 
@@ -90,8 +95,10 @@ class ProseLink:
     href_start: int
     href_end: int
     is_local_shorthand: bool = False
-    style: str = "inline"  # "inline" | "reference" | "autolink"
+    style: str = "inline"  # "inline" | "reference" | "autolink" | "html"
     error: Optional[str] = None
+    #: An HTML anchor as the text has it, ``<a href="#ten_year">4.26%</a>`` ("" for every other link)
+    written: str = ""
     #: Where the label is in the Markdown it was read from (-1 for ``<cb:...>``, whose label is its address)
     label_start: int = -1
     label_end: int = -1
@@ -352,6 +359,23 @@ def text_shown(label: str) -> str:
     return "".join(" " if tok.type.endswith("break") else tok.content for tok in tokens)
 
 
+def text_of(link: "ProseLink") -> str:
+    """The text of *link* as its reader sees it: :func:`text_shown` of a Markdown link's label, and of an HTML anchor its text without the marks.
+
+    ``<a href="#k"><b>4.26%</b></a>`` and ``<a href="#k">4.26&#37;</a>`` show
+    ``4.26%``. One with any other HTML in it is given as it is written, as
+    a Markdown link's is.
+    """
+    if link.style != "html":
+        return text_shown(link.label)
+    return " ".join(html.unescape(_HTML_MARKS_RE.sub("", link.label)).split())
+
+
+def as_written(link: "ProseLink") -> str:
+    """*link* as the text has it, for a message: ``[4.26%](#ten_year)``, or the HTML anchor."""
+    return link.written or f"[{link.label}]({link.raw_href})"
+
+
 #: A backslash before a sign of punctuation, which Markdown takes for the sign alone
 _ESCAPED_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
 
@@ -494,14 +518,65 @@ def _ast_verified_hrefs(blanked: str) -> set[str]:
     return found
 
 
+def _ast_html(as_text: str) -> str:
+    """The HTML a Markdown parser finds in a text (tags in a sentence, and blocks of HTML), end to end; no code, and no tag that a backslash makes text."""
+    found: list[str] = []
+
+    def walk(toks: list) -> None:
+        for tok in toks:
+            if tok.type in ("html_inline", "html_block"):
+                found.append(tok.content)
+            if tok.children:
+                walk(tok.children)
+
+    walk(MarkdownIt("commonmark").enable("table").parse(as_text))
+    return "\n".join(found)
+
+
+def _html_anchors(markdown: str, blanked: str, as_text: str, owner_claim: Optional[str], require_kind: bool) -> list[ProseLink]:
+    """The HTML anchors of *markdown* whose address is a ``cb:`` link (or ``#key`` in a claim's own text), each as the Markdown link of that address and text."""
+    if "<a" not in blanked.lower():
+        return []
+    anchors = [m for m in _HTML_ANCHOR_RE.finditer(blanked) if _HREF_ATTR_RE.search(m.group("attrs"))]
+    if not anchors:
+        return []
+    in_html = _ast_html(as_text)
+    links = []
+    for m in anchors:
+        attr = _HREF_ATTR_RE.search(m.group("attrs"))
+        assert attr is not None
+        group = "double" if attr.group("double") is not None else "single" if attr.group("single") is not None else "bare"
+        raw_href = html.unescape(attr.group(group)).strip()
+        if not _is_cb_or_local(raw_href, owner_claim) or as_text[m.start() : m.start("label")] not in in_html:
+            continue
+        common: dict[str, Any] = dict(
+            label=markdown[m.start("label") : m.end("label")], raw_href=raw_href, line=_line_number(markdown, m.start()),
+            start=m.start(), end=m.end(), href_start=m.start("attrs") + attr.start(group), href_end=m.start("attrs") + attr.end(group),
+            style="html", written=markdown[m.start() : m.end()], label_start=m.start("label"), label_end=m.end("label"),
+        )
+        try:
+            parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
+            assert parsed is not None
+            ref, query, ref_text, is_local = parsed
+            links.append(ProseLink(ref_text=ref_text, ref=ref, query=query, is_local_shorthand=is_local, **common))
+        except CrosslinkError as err:
+            links.append(ProseLink(ref_text="", ref=None, query={}, is_local_shorthand=raw_href.startswith("#"), error=str(err), **common))
+    return links
+
+
 def extract_links(
-    markdown: str, *, owner_claim: Optional[str] = None, require_kind: bool = True
+    markdown: str, *, owner_claim: Optional[str] = None, require_kind: bool = True, html_anchors: bool = False
 ) -> list[ProseLink]:
     """Extract all ``cb:`` links (and local ``#key`` links inside a claim body) from *markdown*.
 
     Skips HTML comments, code spans, code fences, ``$...$`` / ``$$...$$`` math,
     and ``{math}`` blocks, while descending into non-code MyST directive fences
     such as ``{note}``, ``{admonition}``, and ``{tip}``.
+
+    :param html_anchors: Whether an HTML anchor, ``<a href="cb:claim/x#k">4.26%</a>``,
+        is read too, as the Markdown link of the same address and text (its
+        ``style`` is ``"html"``). The checks ask for them; what rewrites a
+        page's Markdown links does not.
     """
     if not markdown:
         return []
@@ -510,8 +585,10 @@ def extract_links(
     if CB_SCHEME not in blanked and (owner_claim is None or "#" not in blanked):
         return []
 
-    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT))
-    links: list[ProseLink] = []
+    as_text = blank_non_prose(markdown, fill=_AS_TEXT)
+    ast_hrefs = _ast_verified_hrefs(as_text)
+    links: list[ProseLink] = _html_anchors(markdown, blanked, as_text, owner_claim, require_kind) if html_anchors else []
+    #: A Markdown link inside an HTML anchor's text is read as a link of its own, and so is one beside it
 
     # 1. Inline links: [label](href)
     for m in _INLINE_LINK_RE.finditer(blanked):
@@ -708,7 +785,7 @@ def label_is_checked(link: ProseLink) -> bool:
     typed; the check refuses it when the stored value is another. Words
     alone (``[the slope](#slope)``) are held to nothing.
     """
-    return names_a_value(link) and not is_its_own_label(link) and units.held_to_the_value(units.parse_prose_value(text_shown(link.label)))
+    return names_a_value(link) and not is_its_own_label(link) and units.held_to_the_value(units.parse_prose_value(text_of(link)))
 
 
 def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) -> str:
@@ -722,7 +799,7 @@ def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) ->
     that is no link.
     """
     cuts: set[tuple[int, int]] = set()
-    for link in extract_links(markdown, owner_claim=owner_claim) if markdown else ():
+    for link in extract_links(markdown, owner_claim=owner_claim, html_anchors=True) if markdown else ():
         if label_is_checked(link) and link.label_start >= 0:
             cuts.add((link.label_start, link.label_end))
             if link.id_start >= 0:
@@ -975,6 +1052,23 @@ def extract_embeds(
     return embeds
 
 
+def by_its_key(ref: AssetRef, dependencies: Optional[dict[str, Any]]) -> AssetRef:
+    """*ref* with a dependency's pipeline ID put back as the key ``[dependencies]`` gives it; any other reference as it is.
+
+    ``chartbook add ann/rates --as rates`` writes ``"rates" = { id =
+    "ann/rates" }``. A link names that dependency by either,
+    ``cb:rates:claim/x#k`` or ``cb:ann/rates:claim/x#k``: the lockfile and
+    the store know it by its key, so a reference by its ID is read as one
+    by its key (the rule of :func:`chartbook.reviews.as_the_lock_names_it`).
+    """
+    if ref.is_local or not dependencies or ref.pipeline_id in dependencies:
+        return ref
+    from chartbook.reviews import as_the_lock_names_it
+
+    key = as_the_lock_names_it(str(ref.pipeline_id), dependencies)
+    return ref if key == ref.pipeline_id else ref.in_pipeline(key)
+
+
 def qualify_ref(
     ref: AssetRef,
     pipeline_id: str,
@@ -992,6 +1086,7 @@ def qualify_ref(
     if ref.is_local:
         return ref.in_pipeline(pipeline_id), None
 
+    ref = by_its_key(ref, dependencies)
     dep_keys = list((dependencies or {}).keys())
     target_pipe = ref.pipeline_id
     assert target_pipe is not None

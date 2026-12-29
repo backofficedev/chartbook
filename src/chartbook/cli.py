@@ -10122,6 +10122,7 @@ def tables_group():
 
 def _echo_claim_items(items, indent: str = "  ") -> None:
     from chartbook import claims as claims_mod
+    from chartbook import units as units_mod
     from chartbook.assets import precision_said
 
     for k in sorted(items):
@@ -10131,7 +10132,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
             _echo_claim_items(item, indent + "  ")
         elif isinstance(item, claims_mod.ClaimValue):
             u = f" {item.unit}" if item.unit else ""
-            click.echo(f"{indent}{k} = {item.value}{u}{precision_said(vars(item))}")
+            click.echo(f"{indent}{k} = {units_mod.as_stored(item.value)}{u}{precision_said(vars(item))}")
         else:
             u = f" [{item.unit}]" if item.unit else ""
             click.echo(f"{indent}{k}{u} = {item.values}")
