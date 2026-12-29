@@ -154,7 +154,17 @@ DOES_THE_REST = {
 }
 
 
-def _names(name: str) -> list[str]:
+#: What does all it can and ends 1, where the message has these words: it says what it wrote, and what it could not
+SAYS_WHAT_IT_WROTE = {
+    "lock inputs": "chartbook.lock was written, and the store's note of it",
+}
+#: What a command says of a folder with a change that is not committed, as a file of it that is broken is one
+NOT_COMMITTED = {"For other pipelines to read it, commit, then:": "For other pipelines to read it:"}
+#: A pipeline's own script, which stops for a file it writes that is no file: what it prints goes to the terminal, and not through the command
+ITS_SCRIPT_STOPPED = "script exited with"
+
+
+def _names(name: str, fault: str = "") -> list[str]:
     """What a message may name a broken file by: its name; what is declared there; and of a store's own file, the store or its folder."""
     file = Path(name)
     names = [file.name, f"/{file.stem}", f".{file.stem}]"]
@@ -163,6 +173,12 @@ def _names(name: str) -> list[str]:
     if file.name == "catalog.toml":
         # An empty one is a catalog too, that lists no stores; and the check says of a pin no store has to add another
         names += ["chartbook store add", "[stores.", "chartbook lock inputs --check"]
+        if fault == "is empty":
+            names += ["the store at", "in your stores"]  # the one store there is then, which the message says it looked in
+    if file.name == "trust.toml" and fault in ("is empty", "is cut short"):
+        # An empty one is a trust record too, that trusts no folder, and so is one cut short in the comment it
+        # begins with: what it lacks is said by the command that trusts this one
+        names.append("chartbook trust")
     if _kind(name).startswith("team/"):
         names += ["team", "default"]
     if "+" in name:
@@ -182,14 +198,23 @@ def _wrong(computer: Computer, name: str, line: Line, fault: str, silent: bool =
     computer.put_back()
     if ended.crash:
         return [f"{said}: {ended.crash}"]
+    names = _names(name, fault)
     if ended.code and ended.code != line.code:
-        if not any(word in ended.said for word in _names(name)):
+        its_script = line.args.startswith("run") and "/_output/" in name and ITS_SCRIPT_STOPPED in ended.said
+        if not any(word in ended.said for word in names) and not its_script:
             return [f"{said}: exit {ended.code}, and does not name the file: {ended.said[-300:]!r}"]
-        if changed and not line.args.startswith(tuple(DOES_THE_REST)):
+        says_so = any(line.args.startswith(command) and words in ended.said for command, words in SAYS_WHAT_IT_WROTE.items())
+        if changed and not line.args.startswith(tuple(DOES_THE_REST)) and not says_so:
             return [f"{said}: exit {ended.code}, and changed {changed[:4]}: {ended.said[-200:]!r}"]
-    elif silent and without_times(ended.said) != WHOLE[line] and not any(word in ended.said for word in _names(name)):
+    elif silent and _as_committed(without_times(ended.said)) != _as_committed(WHOLE[line]) and not any(word in ended.said for word in names):
         return [f"{said}: exit {ended.code}, says something else than with it whole, and not why: {ended.said[-300:]!r}"]
     return []
+
+
+def _as_committed(said: str) -> str:
+    for now, whole in NOT_COMMITTED.items():
+        said = said.replace(now, whole)
+    return said
 
 
 @pytest.mark.parametrize("fault", MADE)
@@ -215,7 +240,9 @@ def test_one_that_an_editor_saved_its_own_way_says_what_it_said(computer, opened
         for line in _some(lines, number, 2):
             SAME[fault](computer.here / name)
             ended = computer.run(line)
-            if ended.crash or ended.code != line.code:
+            # A snapshot is of a commit: a file that an editor saved again is a change that is not committed, which it names
+            not_committed = line.args.startswith("snapshot") and ended.code == 1 and any(word in ended.said for word in _names(name))
+            if ended.crash or (ended.code != line.code and not not_committed):
                 wrong.append(f"chartbook {line.args}, in {line.where}, {name} with {fault}: exit {ended.code}: {ended.crash or ended.said[-300:]!r}")
             computer.put_back()
     assert not wrong, "\n".join(wrong)
