@@ -79,14 +79,16 @@ export function verdictWords(verdict: string | undefined): string {
 const APPROVES = /^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm)( |$)/;
 const REFUSES = /^(reject(ed)?|refus(e|ed)|fail(ed)?|disapproved?|denied|refuted|wrong|incorrect|not (approved|accepted|verified|cleared))( |$)/;
 const ASKS = /^((minor |major |more |some )?(changes?|revisions?|corrections?|work)( (requested|required|needed))?|request(ed|s)? changes|needs .*|revise( .*)?|approved with (changes|conditions|comments).*|conditional(ly)?.*|questioned|disputed|on hold)$/;
+/** After a word of approval, what takes it back: the changes or conditions it comes with (`_QUALIFIED` in reviews.py). */
+const QUALIFIED = /^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm) (with (?!no )(\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)|but|pending|subject to|conditional(ly)?|if|unless|provided|except)( |$)/;
 
 /**
  * What a verdict amounts to, by its words: an approval (good), changes asked for (warn), a refusal (bad), or none of
  * these. A verdict is the reviewer's own word: one this does not know has no colour, never the approval's.
  */
 export function verdictTone(verdict: string | undefined): "good" | "warn" | "bad" | "neutral" {
-  const said = (verdict ?? "").toLowerCase().replace(/[_\s-]+/g, " ").trim();
-  if (ASKS.test(said)) return "warn";
+  const said = (verdict ?? "").toLowerCase().replace(/[_\s-]+/g, " ").trim().replace(/[.!]+$/, "").trim();
+  if (ASKS.test(said) || QUALIFIED.test(said)) return "warn";
   if (REFUSES.test(said)) return "bad";
   return APPROVES.test(said) ? "good" : "neutral";
 }
