@@ -310,13 +310,11 @@ def test_a_page_that_cannot_be_read_is_named(project):
     (project / "nb.ipynb").write_text('{"cells": [', encoding="utf-8", newline="\n")
     (project / "old.md").write_bytes(b"A slope of 95.2 bps, \xe9.\n")
     (project / "paper.tex").write_bytes(b"%PDF-1.7\x00\x01")
-    with pytest.warns(UserWarning, match="cannot be read") as warned:
-        assert _run().exit_code == 0
-    said = [str(one.message) for one in warned]
+    said = _run()
+    assert said.exit_code == 0
     for name in ("nb.ipynb", "old.md", "paper.tex"):
-        assert f"{name} cannot be read, so its numbers are not listed." in said
-    with pytest.warns(UserWarning, match="nb.ipynb"):
-        assert _run("nb.ipynb").exit_code == 0
+        assert f"Warning: {name} cannot be read, so its numbers are not listed.\n" in said.output
+    assert "nb.ipynb cannot be read" in _run("nb.ipynb").output and "old.md" not in _run("nb.ipynb").output
 
 
 def test_in_json_each_number_has_its_place_and_the_citation_it_is_beside(project):

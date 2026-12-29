@@ -10411,7 +10411,7 @@ def claims_unlinked(paths, every, project_dir):
         raise click.ClickException(_said(error)) from None
     here = Path.cwd()
     for one in report.unread:
-        warnings.warn(f"{display_path(one, here).as_posix()} cannot be read, so its numbers are not listed.", UserWarning, stacklevel=2)
+        _say.warning(f"{display_path(one, here).as_posix()} cannot be read, so its numbers are not listed.")
     if _answer:
         _answer.unlinked(report)
         return
