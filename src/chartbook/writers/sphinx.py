@@ -1132,6 +1132,7 @@ class SphinxWriter:
         ]
         if not matched:
             return ""
+        from chartbook.reviewed import numbers_or_file
         from chartbook.reviews import newest_first, why_in_short
 
         lines = ["", "## Reviews", ""]
@@ -1153,7 +1154,7 @@ class SphinxWriter:
             elif scope == "definition":
                 of = "of its definition"
             else:
-                of = "of its numbers" if record.get("kind") in ("Claim", "Table", "Model", "Dataframe") else "of its file"
+                of = f"of its {numbers_or_file(record.get('kind'))}"
             # Why it is out of date, as a model scored again, without the line that records it again
             about = None if rev.get("current") else why_in_short(rev)
             line = f"- **{verdict[:1].upper()}{verdict[1:]}** by {by}{f' ({who})' if who else ''}{f' on {given}' if given else ''}, {of}: {stands}"

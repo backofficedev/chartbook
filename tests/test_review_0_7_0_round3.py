@@ -156,7 +156,7 @@ def test_audit_check_fails_on_an_upstream_asset_that_does_not_exist(isolated_env
     assert said.startswith("rates:dataframe/nope (in the depends_on of acme/report:claim/cited): rates declares no dataframe 'nope'")
     shown = audit.format_audit_report(found)
     assert "✗ rates:dataframe/nope" in shown and "✓ rates:dataframe/nope" not in shown
-    assert "1 asset upstream is not reviewed either: rates:claim/peak" in shown  # found, and unreviewed: no error
+    assert "1 asset upstream is not reviewed here either: rates:claim/peak" in shown  # found, and unreviewed: no error
 
 
 def test_a_path_dependency_is_reviewed_by_its_id(isolated_env):

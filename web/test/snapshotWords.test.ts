@@ -125,6 +125,8 @@ test("a review badge's tooltip says each of the numbers and the definition, and 
   assert.equal(reviewTitle({ state: "none" }, true), "The snapshot shown here records no review of this");
   assert.equal(reviewTitle({ state: "out_of_date", value: "out of date", definition: "current" }, false), "The review of its numbers is out of date; its definition was reviewed as it is here");
   assert.equal(reviewTitle({ state: "reviewed", value: "current", definition: "none" }, true), "Its numbers were reviewed as they are here, as of the snapshot shown here");
+  // A chart has no numbers of its own: the page says "of its file" of the same review, and so does `chartbook audit`
+  assert.equal(reviewTitle({ state: "out_of_date", value: "out of date", definition: "none" }, false, "Chart"), "The review of its file is out of date");
   assert.equal(reviewTitle({ state: "not_approved", value: "current", definition: "none" }, false), "A reviewer's last word on it is no approval; its numbers were reviewed as they are here");
 });
 

@@ -43,7 +43,7 @@ export function Badge({ tone = "neutral", icon, title, children }: { tone?: Tone
     accent: "bg-accent-soft text-accent-ink border-transparent",
   };
   return (
-    <span title={title} className={cx("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11.5px] font-medium", tones[tone])}>
+    <span title={title} className={cx("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-left text-[11.5px] font-medium [&>svg]:shrink-0", tones[tone])}>
       {icon}
       {children}
     </span>

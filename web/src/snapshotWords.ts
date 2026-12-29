@@ -183,17 +183,25 @@ export function reviewWords(s: ReviewStanding | undefined): { state: string; wor
   return said && { state: s.state, ...said };
 }
 
+const HAS_NUMBERS = new Set(["Claim", "Table", "Model", "Dataframe"]);
+
+/** What a review that is not of the definition is of: the numbers, or, of what has none, the file; the words of chartbook.reviewed.numbers_or_file. */
+export function numbersOrFile(kind = "Claim"): "numbers" | "file" {
+  return HAS_NUMBERS.has(kind) ? "numbers" : "file";
+}
+
 const OF_EACH: Record<string, Record<string, string>> = {
-  value: { current: "its numbers were reviewed as they are here", "out of date": "the review of its numbers is out of date" },
+  numbers: { current: "its numbers were reviewed as they are here", "out of date": "the review of its numbers is out of date" },
+  file: { current: "its file was reviewed as it is here", "out of date": "the review of its file is out of date" },
   definition: { current: "its definition was reviewed as it is here", "out of date": "the review of its definition is out of date" },
 };
 
-/** What a review badge's tooltip says: of its numbers and of its definition, as the writer said each; on a page made from a snapshot, as that snapshot has them. */
-export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean): string {
+/** What a review badge's tooltip says of an asset of *kind*: of its numbers (or its file) and of its definition, as the writer said each; on a page made from a snapshot, as that snapshot has them. */
+export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean, kind?: string): string {
   if (s.state === "none") return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
   const said = [
     s.state === "not_approved" && "a reviewer's last word on it is no approval",
-    own(OF_EACH.value, s.value ?? ""),
+    own(numbersOrFile(kind) === "file" ? OF_EACH.file : OF_EACH.numbers, s.value ?? ""),
     own(OF_EACH.definition, s.definition ?? ""),
   ].filter(Boolean).join("; ");
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}${fromSnapshot ? ", as of the snapshot shown here" : ""}`;

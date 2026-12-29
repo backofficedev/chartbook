@@ -166,7 +166,8 @@ def _state(current, stale) -> str:
 
 
 def _of_words(said: str) -> tuple[str, str]:
-    """What a line of the audit, or a cell of the workbook, says of an asset's reviews: its numbers', its definition's."""
+    """What a line of the audit, or a cell of the workbook, says of an asset's reviews: its numbers' (or its file's), its definition's."""
+    said = said.replace("file reviewed by", "numbers reviewed by").replace("the review of its file", "the review of its numbers")
     return (
         _state("numbers reviewed by" in said, "the review of its numbers is out of date" in said),
         _state("definition reviewed by" in said, "the review of its definition is out of date" in said),
@@ -479,7 +480,7 @@ def test_an_audit_of_all_says_a_lapsed_review_of_what_no_claim_rests_on(paper):
     _write(paper / "_data/filing.txt", "another line\n")
     ran = _run(paper, "audit")
     assert "1 other asset has a review that is out of date:" in ran.output, ran.output
-    assert "  ! file/filing   definition reviewed by maya (approved); the review of its numbers is out of date: its file changed since" in ran.output
+    assert "  ! file/filing   definition reviewed by maya (approved); the review of its file is out of date: it changed since" in ran.output
     (lapsed,) = _result(_run(paper, "audit", "--json"))["reviews_out_of_date"]
     assert lapsed["id"] == f"{PIPELINE}:file/filing" and len(lapsed["stale_value"]) == 1
     # A sign-off that lapsed is reported, and fails nothing without a policy that asks for it
@@ -826,7 +827,8 @@ def test_an_audit_of_one_asset_draws_what_it_rests_on(paper):
         "          └── dataframe/rates",
     ]
     said = "✓ numbers reviewed by maya (approved); definition reviewed by maya (approved)"
-    assert [line.rsplit("   ", 1)[1] for line in tree] == [said, said, "above", said, said, "above"]
+    of_a_file = said.replace("numbers", "file")  # a chart has no numbers of its own
+    assert [line.rsplit("   ", 1)[1] for line in tree] == [said, of_a_file, "above", said, said, "above"]
     # How a review upstream stands is in the tree
     (paper / "_output" / "ar1.bin").write_bytes(b"weights v2")
     assert "      └── model/ar1             ! definition reviewed by maya (approved); the review of its numbers is out of date" in _run(paper, "audit", "claim/headline").output
