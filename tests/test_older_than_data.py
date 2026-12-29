@@ -214,6 +214,48 @@ def test_a_chart_made_again_by_hand_is_of_the_data_that_is_there(work):
     assert work.is_right()
 
 
+def test_to_look_at_the_chart_makes_it_no_newer(work):
+    """macOS notes on a file that it was opened, and a sync that it was sent: its attributes change, and the time that says so."""
+    def opened():
+        for file in (work.home / "_output").iterdir():
+            os.chmod(file, file.stat().st_mode)
+
+    opened()
+    left = work.builds(["raw", "cleaned", "fit", "level"], raw=[10, 90])
+    assert SAID in _text(left), left.output
+    opened()
+    for words in (("run", "--check"), ("audit",)):
+        result = _typed(*words)
+        assert result.exit_code == 1 and SAID in _text(result), (words, result.output)
+    assert SAID in _text(work.builds([]))
+    # ... and one that a build copied, with the time it had, is written
+    shutil.copy2(work.home / "_output" / "prices.html", work.home / "copy.html")
+    _put(work.home / "build.py", BUILD + "import shutil\nshutil.copy2('copy.html', '_output/prices.html')\n")
+    assert "older than" not in work.builds([]).output
+
+
+def test_the_source_of_a_paper_is_prose(work):
+    """Under [files], as a coauthor finds it in the catalog: the way out that was printed is to delete it."""
+    manifest = work.home / "chartbook.toml"
+    for name, path in (("paper", "report/paper.tex"), ("printed", "_output/paper.pdf")):
+        _put(work.home / path, "The level is high.\n")
+        _put(manifest, manifest.read_text(encoding="utf-8") + f'\n[files.{name}]\npath = "./{path}"\ndepends_on = ["dataframe/cleaned"]\n')
+    _commit(work.home, "A paper")
+    work.builds()
+    work.builds(raw=[10, 90])
+    assert work.older() == ["file/printed"]
+
+
+def test_what_is_to_stay_as_it_is_has_its_way_out(work):
+    """A chart made by hand once a month, a model trained once a week, of data that is pulled each day."""
+    left = work.builds(["raw", "cleaned", "prices", "level"], raw=[10, 90])
+    assert "mark it `keep = true` in chartbook.toml" in _text(left), left.output
+    manifest = work.home / "chartbook.toml"
+    _put(manifest, manifest.read_text(encoding="utf-8").replace("[models.fit]\n", "[models.fit]\nkeep = true\n"))
+    assert "older than" not in work.builds(["raw", "cleaned", "prices", "level"], raw=[10, 95]).output
+    assert work.is_right()
+
+
 def test_each_answer_in_json_names_the_output_and_what_changed(work):
     work.builds(["raw", "cleaned", "fit", "level"], raw=[10, 90])
     ran = json.loads(_typed("run", "--json").stdout)["result"]

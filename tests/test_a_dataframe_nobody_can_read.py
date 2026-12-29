@@ -103,6 +103,23 @@ def test_rows_that_are_damaged_past_the_columns(project, locked):
     assert result.exit_code == 1 and "it left data that cannot be read:\n  prices: " in result.output, result.output
     assert "Built" not in result.output and "lock outputs" not in result.output
     assert (home / "chartbook.lock").exists() is locked
+    assert "read_options = { skip_lines = 1 }" in result.output
+    # The build has failed for the commands after it too
+    for words in (["add", "-A"], ["-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "--quiet", "--allow-empty", "-m", "Locked"]):
+        subprocess.run(["git", *words], cwd=home, check=True, capture_output=True)
+    taken = _typed("snapshot")
+    assert taken.exit_code == 1 and "its last build here failed" in taken.output, taken.output
+
+
+def test_nothing_of_a_failed_build_is_locked(project):
+    home = project("prices.csv")
+    manifest = home / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + '\n[dataframes.good]\npath = "good.csv"\n', encoding="utf-8", newline="\n")
+    (home / "good.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    (home / "made").write_text("Rates, in percent\na,b\n1,2,3\n", encoding="utf-8", newline="\n")
+    result = _typed("run")
+    assert result.exit_code == 1 and "Locked" not in result.output, result.output
+    assert not (home / "chartbook.lock").exists()
 
 
 def test_a_folder_with_one_part_that_is_no_table(project):
@@ -121,6 +138,39 @@ def test_a_file_of_another_program_is_no_damage(project):
     home = project("prices.xlsx")
     (home / "made").write_bytes(b"PK\x03\x04 a workbook")
     assert _typed("run").exit_code == 0
+
+
+@pytest.mark.parametrize("name", ["map.geojson", "panel.sqlite", "panel.zip", "panel.dat"])
+def test_nor_is_one_whose_ending_chartbook_does_not_know(project, name):
+    """It was called a broken parquet file, for want of another word for it."""
+    home = project(name)
+    (home / "made").write_bytes(b"what another program writes")
+    for words in (("run",), ("run", "--check", "--allow-untracked")):
+        result = _typed(*words)
+        assert result.exit_code == 0, result.output
+
+
+def test_a_parquet_file_of_another_ending_is_read(project):
+    home = project("prices.v2")
+    made = _written(home, "prices.parquet")
+    made.write_bytes(made.read_bytes()[:-6])
+    result = _typed("run")
+    assert result.exit_code == 1 and "[dataframes.prices] path: " in result.output, result.output
+
+
+def test_what_lies_beside_the_parts_of_a_folder_is_no_part(project):
+    """Spark leaves _SUCCESS and .crc files, and a person a README. ``data.load`` reads the parts alone."""
+    home = project("parts/a.parquet")
+    manifest = home / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace("parts/a.parquet", "parts"), encoding="utf-8", newline="\n")
+    _written(home, "a.parquet")
+    (home / "parts").mkdir()
+    pl.DataFrame({"x": [4]}).write_parquet(home / "parts" / "b.parquet")
+    for name in ("_SUCCESS", ".a.parquet.crc", "README.md"):
+        (home / "parts" / name).write_text("", encoding="utf-8")
+    for words in (("run",), ("run", "--check", "--allow-untracked")):
+        result = _typed(*words)
+        assert result.exit_code == 0, result.output
 
 
 def test_a_table_with_no_rows_is_a_table(project):

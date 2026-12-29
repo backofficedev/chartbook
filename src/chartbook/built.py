@@ -1051,6 +1051,20 @@ def never_started(building: Building) -> None:
         pass
 
 
+def left_no_data(building: Building) -> None:
+    """Note of a build that was noted as finished that it did not end well after all: the look at its rows found data that cannot be read.
+
+    ``chartbook run`` failed, and ``chartbook snapshot`` took what it left.
+    """
+    if not building.kept:
+        return
+    path = note_path(building.directory)
+    on_disk = _read(path) or {}
+    if on_disk.get("state") == "built" and on_disk.get("token") == building.token:
+        with contextlib.suppress(OSError):
+            _write(path, _note(building, "building"), only=True)
+
+
 def _note(building: Building, state: str, linked_outputs: Optional[dict] = None, **more) -> dict:
     """A note of a build. One that began carries what the note before it said a linked build made, so that a build which does not end loses none of it."""
     marked = building.inherited if linked_outputs is None else linked_outputs

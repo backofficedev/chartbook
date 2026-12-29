@@ -10584,6 +10584,12 @@ def lock_outputs(
             if kept in same:
                 report.tips.append(f"{kept}: {snapshot.kept_said(sources)}.")
 
+        if any(event.status == "skipped_unreadable" for event in report.events):
+            # The build has failed, and what a failed build left is locked by nobody: not the rest of it either
+            new_additions.clear()
+            report.events = [event for event in report.events if event.status != "locked"]
+            report.tips = []
+
         # Apply newly unlocked outputs unconditionally (never requires prompt)
         new_outputs.update(new_additions)
 
