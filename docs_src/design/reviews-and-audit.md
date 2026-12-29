@@ -137,8 +137,10 @@ compares `target_hash` against the asset's current hash:
   So a value review of a model has `scores_hash`, and `scores` beside it where they are at most 50 in
   2,000 characters, so that a reader is told what changed. The hash is of names and values: `0.50` and
   `0.5` are one, `NaN` equals `NaN`, order and white space are nothing, and a score added or taken away
-  is a change. Nothing is rounded: a last digit that differs is another score, as another byte is
-  another dataframe. With no `scores_hash` (0.8.0 wrote none) a review of a model that has scores is out
+  is a change. A number with a fraction is hashed at 12 significant digits (0.9.0), so the binary noise of
+  a sum added up in another order (`0.30000000000000004` for `0.3`) is no change; a whole number keeps every
+  digit, and so does a number whose whole part alone is that long. `scores` keeps the numbers as the file had
+  them. With no `scores_hash` (0.8.0 wrote none) a review of a model that has scores is out
   of date: nothing says which scores it was given for. While the model's file is the one reviewed, it
   says so as a definition's review hashed before 0.9.0 does (`hashed_before = "0.9.0"`), with the line
   that records it again. A model with no scores keeps such a review. A pin has the scores in its record in `chartbook.lock`, from

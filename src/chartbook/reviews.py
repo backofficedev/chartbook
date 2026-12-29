@@ -515,14 +515,42 @@ def deterministic_review_id(
     return f"{pipeline_id}:review/{digest}"
 
 
+#: How many significant digits of a score are compared. A float holds 15 to 17, and the last few are what the
+#: sum was added up in: ``0.1 + 0.2`` is ``0.30000000000000004``, and another machine's ``0.3``
+SCORE_DIGITS = 12
+
+
+def _without_noise(value: Any) -> Any:
+    """*value* with each number that has a fraction at :data:`SCORE_DIGITS` significant digits, and each whole one as a whole number; in a list or a table too."""
+    if isinstance(value, float) and math.isfinite(value):
+        if not value.is_integer() and abs(value) < 10 ** (SCORE_DIGITS - 1):
+            value = float(f"{value:.{SCORE_DIGITS}g}")
+        return int(value) if value.is_integer() else value
+    if isinstance(value, Mapping):
+        return {str(name): _without_noise(item) for name, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_without_noise(item) for item in value]
+    return value
+
+
 def _score_said(value: Any) -> str:
-    """One score as a text that is the same however its file writes it: ``0.50`` and ``0.5``, ``5120`` and ``5120.0``, ``NaN`` and ``NaN``."""
-    value = jsonfile.in_words(value)
-    if isinstance(value, float):
-        return str(int(value)) if value.is_integer() else repr(value)
-    if isinstance(value, int) and not isinstance(value, bool):
-        return str(value)
+    """One score as a text that is the same however its file writes it, and whatever binary noise it was computed with.
+
+    ``0.50`` and ``0.5``, ``5120`` and ``5120.0``, ``NaN`` and ``NaN``; and
+    ``0.3`` and ``0.30000000000000004``: a number with a fraction is read at
+    :data:`SCORE_DIGITS` significant digits (:func:`_without_noise`). No
+    digit of a whole number is dropped, however long it is, nor of a number
+    whose whole part is that long; and a text is the text it is.
+    """
+    value = _without_noise(jsonfile.in_words(value))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return repr(value)
     return json.dumps(value, sort_keys=True, default=str, allow_nan=True)  # for a hash, and its numbers are in words by now
+
+
+def same_scores(then: Any, now: Any) -> bool:
+    """Whether two sets of a model's scores are the same, by name and by value as :func:`scores_hash` reads them."""
+    return isinstance(then, Mapping) and isinstance(now, Mapping) and scores_hash(then) == scores_hash(now)
 
 
 def scores_hash(metrics: Optional[Mapping[str, Any]]) -> str:

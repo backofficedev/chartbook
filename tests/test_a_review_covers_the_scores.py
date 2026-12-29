@@ -114,6 +114,7 @@ def test_a_model_scored_again_puts_its_review_out_of_date_and_says_which_scores(
     ('{"a": NaN, "b": Infinity}', '{"b": Infinity, "a": NaN}'),
     ('{"a": NaN}', '{"a": "NaN"}'),  # as a snapshot's record keeps it
     ('{"a": -0.0}', '{"a": 0}'),
+    ('{"a": 0.21400000000000002}', '{"a": 0.214}'),  # binary noise: tests/test_scores_are_compared_without_binary_noise.py
     ('{"a": 12345678901234567890}', '{"a":12345678901234567890 }'),
     ("{}", "{}"),
 ])
@@ -128,7 +129,7 @@ def test_scores_written_another_way_change_nothing(model, then, now):
     ('{"a": true}', '{"a": 1}', "a was true and is 1"),
     ('{"a": 1}', '{"a": "1"}', "its scores changed since"),
     ('{"a": NaN}', '{"a": 0.2}', "a was NaN and is 0.2"),
-    ('{"a": 0.21400000000000002}', '{"a": 0.214}', "a was 0.21400000000000002 and is 0.214"),
+    ('{"a": 0.2140000002}', '{"a": 0.214}', "a was 0.2140000002 and is 0.214"),
     ('{"a": "good"}', '{"a": "bad"}', "a was good and is bad"),
     ("{}", '{"a": 1}', "a is new (1)"),
     (json.dumps({"a": "x" * 50}), json.dumps({"a": "x" * 51}), "a is another"),
