@@ -206,6 +206,8 @@ export interface Site {
   brand?: { logo?: string; favicon?: string; accent?: string } | null;
   /** Which of the shell's looks: the settings' [site] theme (index.css); mono when the writer gives none. */
   look?: string;
+  /** False where the site shows no reviews (show_reviews = false): then nothing says of an asset that it has none. */
+  reviews_shown?: boolean;
   records: Rec[];
 }
 
@@ -288,6 +290,11 @@ export function pipelineColor(id?: string) {
 }
 
 export const pipelineOf = (r: Rec) => byId.get(r.pipeline ?? "") ?? (r.kind === "Pipeline" ? r : undefined);
+/**
+ * Whether the site shows the reviews of *r*: not where the site shows none, nor, in a catalog, those of a pipeline that
+ * says `show_reviews = false`. Only then does an asset with no review say "Not reviewed": its reviews may be left out.
+ */
+export const reviewsShown = (r: Rec) => site.reviews_shown !== false && pipelineOf(r)?.show_reviews !== false;
 export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;
 /** A pipeline's name in a route: its ID with "/" as "--", as the writer and the versions folder name it. */
 export const pipeKey = (id: string) => id.split(":")[0].split("/").join("--");

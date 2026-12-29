@@ -204,6 +204,14 @@ export type AdvancedSearchResult = {
   tags: [string, number][];
 };
 
+/**
+ * The words of a search, each of which a record has to say, in any order: what spaces part, and the `_` and `-` of an
+ * ID typed with either ("forecast-band" finds `forecast_band`). A tag (`#us-rates`) keeps its hyphens.
+ */
+export function queryWords(q: string): string[] {
+  return q.split(q.startsWith("#") ? /\s+/ : /[\s_-]+/).filter(Boolean);
+}
+
 function fuzzyOrTokenScore(r: Rec, q: string, tokens: string[]): { rank: number; snippetToken?: string } {
   if (!q) return { rank: 0 };
   const exact = score(r, q);
@@ -231,7 +239,7 @@ function fuzzyOrTokenScore(r: Rec, q: string, tokens: string[]): { rank: number;
 
 export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): AdvancedSearchResult {
   const q = folded((opts.query ?? "").trim());
-  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const tokens = queryWords(q);
   const kinds = opts.kinds;
   const pipeSet = opts.pipelines;
   const tag = opts.tag ?? null;

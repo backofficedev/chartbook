@@ -17,7 +17,7 @@ import { decodeReferences } from "../search";
 import { hasSourceTab, titleOf, withheldWords } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
-import { LatestVerdict, ReviewTimeline } from "../components/Reviews";
+import { LatestVerdict, ReviewBadge, ReviewTimeline } from "../components/Reviews";
 import { Spark } from "../components/Thumb";
 import { Badge, Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, PipelineChip, RecLink, SectionTitle, Stat, Tabs, TagLink } from "../components/ui";
 
@@ -38,10 +38,11 @@ const KIND_LIST: Record<string, [string, string]> = {
  */
 const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 [&>*]:break-inside-avoid";
 
-/** What the line under a page's title says of the record: a latest review that is no approval, and its tags. */
-export function HeadTags({ r }: { r: Rec }) {
+/** What the line under a page's title says of the record: whether it was reviewed, a latest review that is no approval, and its tags. */
+export function HeadTags({ r, toReviews }: { r: Rec; toReviews?: () => void }) {
   return (
     <>
+      <ReviewBadge r={r} toReviews={toReviews} />
       <LatestVerdict reviews={r.reviews} />
       {(r.tags ?? []).map((t) => (
         <TagLink key={t} tag={t} />
@@ -325,6 +326,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
               </div>
             </div>
           )}
+          <UsedBy r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
@@ -518,13 +520,16 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
   const covBy = new Map<string, any>((r.coverage?.columns ?? []).map((c: any) => [c.name, c]));
   const docs: Record<string, string> | undefined = r.series_docs;
   const hasShape = cols.some((c) => own(r.sparks, c.name));
+  // With a column's shape and how far it is filled, its description has no room at the right: it was pushed out of
+  // sight, six words to a line. It is under the column's name then, as wide as the name's cell
+  const statsShown = hasShape || covBy.size > 0;
   const loc = r.location ?? { kind: "" };
 
   return (
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
-        <HeadTags r={r} />
+        <HeadTags r={r} toReviews={() => tab !== "overview" && setTab("overview")} />
       </PageHeader>
 
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
@@ -659,7 +664,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                   {hasShape && <th className="px-3 py-3 font-medium">Shape</th>}
                   {covBy.size > 0 && <th className="px-3 py-3 font-medium">Filled</th>}
                   {covBy.size > 0 && <th className="px-3 py-3 font-medium">Last date with a value</th>}
-                  <th className="min-w-56 px-5 py-3 font-medium">Description</th>
+                  {!statsShown && <th className="min-w-56 px-5 py-3 font-medium">Description</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -667,11 +672,15 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                   const cv = covBy.get(c.name);
                   const meta = own(r.series_meta, c.name);
                   const spark = own(r.sparks, c.name);
+                  const described = own(docs, c.name) ?? meta?.description ?? "";
                   return (
                     <tr key={c.name} data-part-hit={c.name === activePart || undefined} className={cx("hover:bg-surface-2/60", c.name === activePart && "bg-accent-soft/40")}>
-                      <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">
-                        {c.name}
-                        {c.name === r.date_col && <span className="ml-2"><Badge tone="neutral">date index</Badge></span>}
+                      <td className={cx("px-5 py-2.5 text-ink", statsShown ? "w-full min-w-64" : "whitespace-nowrap font-mono text-[12.5px]")}>
+                        <span className={cx(statsShown && "whitespace-nowrap font-mono text-[12.5px]")}>
+                          {c.name}
+                          {c.name === r.date_col && <span className="ml-2"><Badge tone="neutral">date index</Badge></span>}
+                        </span>
+                        {statsShown && described && <span data-column-description="" className="mt-0.5 block max-w-2xl text-[12.5px] leading-snug text-ink-2">{described}</span>}
                       </td>
                       <td className="px-3 py-2.5">
                         <DtypeBadge t={shortDtype(c.dtype)} />
@@ -694,7 +703,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                         )}
                       </td>}
                       {covBy.size > 0 && <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDataDate(cv.last) : ""}</td>}
-                      <td className="px-5 py-2.5 text-ink-2">{own(docs, c.name) ?? meta?.description ?? ""}</td>
+                      {!statsShown && <td className="px-5 py-2.5 text-ink-2">{described}</td>}
                     </tr>
                   );
                 })}
@@ -870,6 +879,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
               })}
             </div>
           </div>
+          <UsedBy r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
@@ -999,7 +1009,7 @@ function CitedBy({ r }: { r: Rec }) {
   if (!cites.length) return null;
   return (
     <div>
-      <SectionTitle>{isGone(r) ? "Cited by, when it was last here" : "Cited by"}</SectionTitle>
+      <SectionTitle title="The notes, write-ups and tables whose text links to this or checks a number against it">{isGone(r) ? "Cited by, when it was last here" : "Cited by"}</SectionTitle>
       <ul className="space-y-1.5 text-[13px]">
         {cites.map((id) => {
           const target = byId.get(id);
@@ -1010,6 +1020,8 @@ function CitedBy({ r }: { r: Rec }) {
                 <Link to={loc.to as any} params={loc.params as any} className="text-accent hover:underline">
                   {target.name || id}
                 </Link>
+                {/* a chart and a table of one name are told apart */}
+                <span className="text-ink-3"> · {target.kind === "Dataframe" ? "Data" : target.kind}</span>
               </li>
             );
           }
@@ -1189,11 +1201,12 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
   );
 }
 
-function DerivedFrom({ inputs }: { inputs: { id: string; rec: any }[] }) {
+/** A list of assets as cards, under a heading that counts them: what a record is derived from, or what is derived from it. */
+function Related({ title, hint, inputs }: { title: string; hint: string; inputs: { id: string; rec?: Rec }[] }) {
   if (!inputs.length) return null;
   return (
-    <section>
-      <SectionTitle aside={`${inputs.length}`}>Derived from</SectionTitle>
+    <section data-related={title}>
+      <SectionTitle aside={`${inputs.length}`} title={hint}>{title}</SectionTitle>
       <div className="space-y-2">
         {inputs.map(({ id, rec }) =>
           rec ? (
@@ -1217,6 +1230,18 @@ function DerivedFrom({ inputs }: { inputs: { id: string; rec: any }[] }) {
       </div>
     </section>
   );
+}
+
+/** What a record names in `depends_on`: the edges that lead to it in the lineage. */
+const DerivedFrom = ({ inputs }: { inputs: { id: string; rec?: Rec }[] }) => <Related title="Derived from" hint="What this is made from: the assets it names in depends_on" inputs={inputs} />;
+
+/**
+ * What rests on a record: the claims, tables, charts and models, of this pipeline or another, that name it in
+ * `depends_on`. The same edges the lineage draws from it, and a dataframe's "Used by". What only links to it in its
+ * text is under "Cited by".
+ */
+function UsedBy({ r }: { r: Rec }) {
+  return <Related title="Used by" hint="What is made from this: the assets that name it in depends_on" inputs={(usedBy.get(r.id) ?? []).map((rec) => ({ id: rec.id, rec }))} />;
 }
 
 // ---- claim -----------------------------------------------------------------------
@@ -1355,6 +1380,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
           )}
 
           <DerivedFrom inputs={inputs} />
+          <UsedBy r={r} />
 
           <ReviewTimeline reviews={r.reviews} />
 
@@ -1506,10 +1532,11 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
               <SectionTitle>About this table</SectionTitle>
               <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </section>
-          ) : inputs.length === 0 ? (
+          ) : inputs.length === 0 && !usedBy.has(r.id) ? (
             <Empty>No write-up for this table yet.</Empty>
           ) : null}
           <DerivedFrom inputs={inputs} />
+          <UsedBy r={r} />
           <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className={SIDE}>

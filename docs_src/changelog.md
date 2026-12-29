@@ -159,6 +159,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - A notebook in the site folder that `chartbook.toml` does not name is shown on a Sphinx or MkDocs site as one that it names is: its links to charts, its pasted pictures and its Plotly figures were left out.
 - On a React site, "through Jan 1" of data with times in a zone is the day that the data says, for every reader. East of that zone it was the next day, beside a preview that said the first.
 - The page of a dataframe with no name has no `-` left at the end of its title, on a Sphinx or an MkDocs site.
+- **On a React site, a page says whether its asset was reviewed, and what is made from it.** A claim, a table, a model, a chart and a dataframe have a small badge under the title, `Reviewed · current`, `Review out of date` or `Not reviewed`, which goes to the reviews below. The Claims and Tables lists have it on each row. There is none where `show_reviews = false`. The page of a claim, a table, a model and a chart lists under "Used by" what names it in `depends_on`, as a dataframe's does. "Cited by" is still what links to it in a text, and each of its rows says its kind.
+- **On the Lineage page of a React site,** a box has two lines for its name, and shows the whole name and the ID when the pointer rests on it. Four columns fit a window of 1280 pixels. The Trace box finds what the search finds: `forecast band` offers the claim `forecast_band`. In the search too, `_` and `-` in what you type separate words.
+- **A catalog's Diagnostics page has a "Reviews" section:** how many claims, tables and models have a current review, and a list of those with none or with a review of an earlier version only, each a link to its page. It is not there where the catalog shows no reviews, and a pipeline with `show_reviews = false` is not counted.
 
 ### Fixed
 
@@ -382,6 +385,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **On a phone, a row of tabs that does not fit says that there is more**, with an arrow at that end, and the open tab is in sight. A dataframe's Use it and Versions tabs were cut off.
 - A Snapshots or Versions tab says how a dataframe grew: `66 more rows, through Dec 31, 2025`, where it said "data changed; data reaches further", and a pipeline's said only how many assets changed.
 - The page of a site that is not there has a link to the first page.
+- On a React site, an address with `dataframe/`, as a reference writes it, opens the dataframe's page, as `data/` does. Where the Columns tab has statistics, a column's description is under its name: it was past the window's edge. A chart's card says `Updated Dec 2026`: the month alone read as the date of the data.
 
 ## [0.8.0] - 2026-12-24
 

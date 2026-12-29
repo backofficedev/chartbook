@@ -105,3 +105,50 @@ export function latestVerdict(reviews: Reviewed[] | undefined) {
 export function reviewedCommit(targetHash: string | undefined): string | undefined {
   return /^commit:([0-9a-f]{7,40})/.exec(targetHash ?? "")?.[1].slice(0, 7);
 }
+
+/** What the reviews of a record come to, in the states a review has: the best of them, and "none" where there is no review. */
+export type ReviewState = "current" | "stale" | "unbuilt" | "unmatched" | "none";
+
+type Stated = Reviewed & { status?: string };
+
+/**
+ * The state of a record's reviews, for a badge beside its title and on a list's row. A record with a review of the
+ * version shown is "current", whatever older reviews it has; with none of those, "stale" where a review is of another
+ * version, else as the review itself says (unbuilt, unmatched). A review of a whole other pipeline is not of this record.
+ * Green only for an approval: where the newest verdict is anything else, the badge has no colour and the verdict's own
+ * badge beside it has (LatestVerdict).
+ */
+export function reviewState(reviews: Stated[] | undefined): { state: ReviewState; words: string; tone: "good" | "warn" | "neutral"; current: number; total: number } {
+  const own = (reviews ?? []).filter((r) => r.scope !== "pipeline");
+  const current = own.filter((r) => r.current).length;
+  const total = own.length;
+  if (!total) return { state: "none", words: "Not reviewed", tone: "neutral", current, total };
+  if (current) return { state: "current", words: "Reviewed · current", tone: latestVerdict(own)?.tone === "good" ? "good" : "neutral", current, total };
+  const said = own.map((r) => reviewStatusLabel(r));
+  if (said.includes("stale")) return { state: "stale", words: "Review out of date", tone: "warn", current, total };
+  const state = said.includes("unbuilt") ? "unbuilt" : "unmatched";
+  return { state, words: `Review · ${state}`, tone: "neutral", current, total };
+}
+
+/** What a review badge's tooltip says: how many reviews, and of what; on a page made from a snapshot, as that snapshot has them. */
+export function reviewStateTitle(s: { state: ReviewState; current: number; total: number }, fromSnapshot: boolean): string {
+  const asOf = fromSnapshot ? ", as of the snapshot shown here" : "";
+  if (s.state === "none") return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
+  if (s.state === "current") return `${s.current} of ${counted(s.total, "review")} ${s.current === 1 ? "is" : "are"} of this version${asOf}`;
+  if (s.state === "stale") return `${s.total === 1 ? "Its review is" : `Its ${s.total} reviews are`} of an earlier version${asOf}`;
+  if (s.state === "unbuilt") return `Reviewed, and this has no hash to compare the review with${asOf}`;
+  return `Its review names something that is not here${asOf}`;
+}
+
+/**
+ * Of *recs*, for each of *kinds*: how many there are and how many have a current review (reviewState), and then
+ * those with none: not reviewed, or reviewed only as an earlier version. What a catalog's Diagnostics page says.
+ */
+export function reviewCoverage<T extends { kind: string; reviews?: Stated[] }>(recs: T[], kinds: string[]): { counts: { kind: string; total: number; current: number }[]; without: T[] } {
+  const reviewed = (r: T) => reviewState(r.reviews).state === "current";
+  const counts = kinds.map((kind) => {
+    const of = recs.filter((r) => r.kind === kind);
+    return { kind, total: of.length, current: of.filter(reviewed).length };
+  });
+  return { counts, without: kinds.flatMap((kind) => recs.filter((r) => r.kind === kind && !reviewed(r))) };
+}

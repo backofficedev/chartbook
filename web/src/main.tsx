@@ -84,6 +84,8 @@ const tree = root.addChildren([
   pipeRoute,
   asset("chart", ChartPage),
   asset("data", DataPage),
+  // as a reference names it (`dataframe/yields`): every other kind's word is its route's already
+  asset("dataframe", DataPage),
   asset("model", ModelPage),
   asset("notebook", NotebookPage),
   asset("note", NoteOrNotebookPage),
