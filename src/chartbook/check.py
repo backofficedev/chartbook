@@ -3697,9 +3697,9 @@ def check_claims(
             for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm, stale=old_values, cited=tex_cited):
                 problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             for said in old_values:
-                # A warning here, since `chartbook run` checks before the build that writes the file again;
-                # `claims check-tex` and `audit`, which are of the paper as it is, fail on it
-                if tex_warnings:
+                # The paper prints the old number: a failure, as `claims check-tex` and `audit` have it. Where a
+                # run's build has just ended it is said, and is no failed build: the file may be written by hand
+                if built and tex_warnings:
                     warnings.warn(f"{shown_file(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", UserWarning, stacklevel=2)
                 else:
                     problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
