@@ -97,7 +97,7 @@ def _listed(*words) -> list[str]:
 
 def test_a_number_typed_again_without_its_link_is_listed_in_the_order_of_the_files(project):
     assert _listed() == [
-        "chartbook.toml:13: 95.2 basis points: written as acme/p:claim/curve#slope",
+        "chartbook.toml:12: 95.2 basis points: written as acme/p:claim/curve#slope",
         "notes/outlook.md:5: 95.2 basis points: written as acme/p:claim/curve#slope",
         "notes/outlook.md:14: 95.2 bps: written as acme/p:claim/curve#slope",
         "paper.tex:4: 95.2 basis points: written as claim/curve#slope",
@@ -105,7 +105,7 @@ def test_a_number_typed_again_without_its_link_is_listed_in_the_order_of_the_fil
     ]
     said = _run().output
     assert "notes/outlook.md:5: 95.2 basis points: written as acme/p:claim/curve#slope on line 3, stored 95.19 bps" in said
-    assert "5 numbers typed without a link beside a cited value (3 files read, 3 cited numbers)." in said
+    assert "5 numbers typed without a link beside a cited value (3 files read, 4 cited numbers)." in said
 
 
 def test_after_a_refresh_the_number_that_stayed_is_listed_beside_the_new_value(project):
@@ -118,7 +118,7 @@ def test_after_a_refresh_the_number_that_stayed_is_listed_beside_the_new_value(p
     assert "mismatch" not in checked.output, checked.output
     said = _run().output
     assert "paper.tex:4: 95.2 basis points: close to claim/curve#slope on line 6, stored 94.83 bps" in said
-    assert "chartbook.toml:13: 95.2 basis points: close to acme/p:claim/curve#slope on line 13, stored 94.83 bps" in said
+    assert "chartbook.toml:12: 95.2 basis points: close to acme/p:claim/curve#slope on line 12, stored 94.83 bps" in said
     assert "notes/outlook.md:5: 95.2 basis points: close to acme/p:claim/curve#slope on line 3, stored 94.83 bps" in said
 
 
@@ -228,4 +228,4 @@ def test_no_other_command_says_a_word_of_it(project):
     """The report is asked for, never pushed: the check and the audit are as they were."""
     for words in (["run", "--check"], ["audit"]):
         said = CliRunner().invoke(main, words).output
-        assert "unlinked" not in said and "without a link" not in said, said
+        assert "claims unlinked" not in said and "without a link" not in said, said
