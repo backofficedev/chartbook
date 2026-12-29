@@ -1200,7 +1200,7 @@ chartbook tables show REF [--project-dir PATH]
 chartbook tables get REF [--as UNIT] [--project-dir PATH]
 chartbook tables write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
 chartbook audit [KIND/NAME] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--allow-untracked] [--project-dir PATH]
-chartbook export tex OUTPUT [--relative-to DIR] [--catalog-url URL] [--project-dir PATH]
+chartbook export tex OUTPUT [--relative-to DIR] [--catalog-url URL [--underline-links]] [--project-dir PATH]
 chartbook review add ASSET_REF --verdict WORD [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
 chartbook review ls [--project-dir PATH]
 ```

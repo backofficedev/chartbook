@@ -10386,7 +10386,11 @@ def export_group():
     "--catalog-url", default=None,
     help="Base URL of your ChartBook catalog for clickable LaTeX links (toggle with \\cbLinkstrue / \\cbLinksfalse)",
 )
-def export_tex_cmd(output, project_dir, relative_to, catalog_url):
+@click.option(
+    "--underline-links", is_flag=True,
+    help="Underline each number linked to the catalog, so that a reader of the PDF sees what to click (toggle with \\cbUnderlinetrue / \\cbUnderlinefalse)",
+)
+def export_tex_cmd(output, project_dir, relative_to, catalog_url, underline_links):
     """Write OUTPUT, a .tex file of \\cbval, \\cbtable and \\cbchart macros a paper \\inputs.
 
     \b
@@ -10398,7 +10402,7 @@ def export_tex_cmd(output, project_dir, relative_to, catalog_url):
     from chartbook.export_tex import export_tex
 
     try:
-        report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to, catalog_url=catalog_url)
+        report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to, catalog_url=catalog_url, underline_links=underline_links)
     except (ValueError, OSError) as err:
         raise click.ClickException(str(err)) from None
     for warning in report.warnings:

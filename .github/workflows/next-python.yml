@@ -1,0 +1,42 @@
+name: The next Python
+
+# Python 3.16 is an alpha. Each Monday its newest build is tried: where the libraries that ChartBook uses cannot be
+# installed on it yet, the run says so and passes, since nothing of ChartBook was looked at; from the day they can, the
+# whole suite runs on it, and a failure is ChartBook's. When 3.16 is released (October 2027), it goes into test.yml,
+# and the version below becomes the one after it.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+env:
+  NEXT: "3.16"
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        version: "0.13.6"
+
+    - name: Install the project and its dev group
+      id: install
+      run: |
+        uv python install "$NEXT"
+        if timeout 1500 uv sync --locked --python "$NEXT" 2> said.txt; then
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+        else
+          tail -n 30 said.txt
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Not tested on Python $NEXT::A library that ChartBook uses cannot be installed on it yet. $(grep -m1 '^ *hint:' said.txt | tr -d '%')"
+        fi
+
+    - name: Run tests
+      if: steps.install.outputs.ready == 'true'
+      run: uv run --no-sync pytest -n logical -rfE

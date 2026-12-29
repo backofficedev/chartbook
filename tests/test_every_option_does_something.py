@@ -96,6 +96,7 @@ TYPED = [
     _of("docs build -f --all-versions", "--all-versions", code=1),
     _of("export tex paper/out.tex --relative-to .", "--relative-to", changes="project"),
     _of("export tex out.tex --catalog-url https://example.org/x", "--catalog-url", changes="project"),
+    _of("export tex out.tex --catalog-url https://example.org/x --underline-links", "--underline-links", changes="project"),
     *(_of(f"get-docs --pipeline {pipeline} --{kind} {name}", f"--{kind}", "--pipeline") for kind, pipeline, name in (
         ("dataframe", "acme/study", "copy"), ("chart", "acme/study", "plot"), ("table", "acme/study", "fit"), ("model", "acme/study", "ar"),
         ("file", "acme/study", "parameters"), ("note", "acme/study", "report"), ("claim", "acme/study", "slope"),
