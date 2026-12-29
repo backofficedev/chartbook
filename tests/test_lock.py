@@ -24,7 +24,7 @@ from chartbook import config, hashing, index, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import main
 from chartbook.lock import LOCK_FILE, SCHEMA, Lock, LockError, PinEvent
-from chartbook.store import FolderStore, Root, Store, StoreError, today
+from chartbook.store import FolderStore, Root, Store, StoreError
 from tests.fixtures import (
     PERSON,
     create_catalog_project,
@@ -595,11 +595,28 @@ class TestPin:
         assert not (downstream / LOCK_FILE).exists()
         assert store.roots() == []
 
+    @pytest.mark.parametrize("left", ["", "# all gone\n", '[files.x]\npath = "x.txt"\n'])
+    def test_an_emptied_manifest_lets_no_pin_go(self, downstream, rates, store, left):
+        """A file an editor or a sync cut to nothing read as a project that depends on nothing: each pin went, the lockfile with them, and it exited 0."""
+        pin_from_snapshots(downstream, store)
+        before = (downstream / LOCK_FILE).read_bytes()
+        (downstream / "chartbook.toml").write_text(left, encoding="utf-8", newline="\n")
+        for line in ("lock inputs", "lock inputs --update", "lock inputs --check"):
+            ended = CliRunner().invoke(main, [*line.split(), "--project-dir", str(downstream)])
+            said = " ".join(ended.output.split())
+            assert ended.exit_code == 1 and "chartbook.lock pins what this project reads from acme/rates: nothing was changed" in said, (line, ended.output)
+            assert (downstream / LOCK_FILE).read_bytes() == before, line
+        # One that says [project] is taken at its word
+        (downstream / "chartbook.toml").write_text("[project]\n", encoding="utf-8", newline="\n")
+        ended = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(downstream)])
+        assert ended.exit_code == 0 and "acme/rates: no longer a dependency" in ended.output and "Removed " in ended.output, ended.output
+        assert not (downstream / LOCK_FILE).exists()
+
     def test_the_store_is_told_who_uses_what(self, downstream, rates, store):
         pin_from_snapshots(downstream, store)
         locked = lock.read_lock(downstream)
         assert store.roots() == [Root(
-            tuple(sorted(locked.hashes())), PERSON, "downstream", today(), snapshots=tuple(locked.snapshots()), labelled=(),
+            tuple(sorted(locked.hashes())), PERSON, "downstream", store_module.today(), snapshots=tuple(locked.snapshots()), labelled=(),
         )]
         assert store.root_of(downstream / LOCK_FILE) is not None
 
@@ -876,7 +893,7 @@ class TestStoreRoots:
         other = "sha256:" + "0" * 64
         store.add_root(lockfile, [HELLO])
         store.add_root(lockfile, [other, HELLO, other])
-        assert store.roots() == [Root((other, HELLO), PERSON, last_used=today(), snapshots=(), labelled=())]
+        assert store.roots() == [Root((other, HELLO), PERSON, last_used=store_module.today(), snapshots=(), labelled=())]
 
     def test_roots_are_listed_by_person_and_project(self, store, work):
         for person, project in (("sam@example.edu", "b"), ("Ana@example.edu", "z"), ("sam@example.edu", "a")):

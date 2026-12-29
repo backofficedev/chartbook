@@ -749,9 +749,8 @@ def _docs_info(
     if manifest.get("stores") is not None:
         import tomli
 
-        from chartbook import tomlfile
-
-        from chartbook import snapshot
+        from chartbook import snapshot, tomlfile
+        from chartbook.manifest import with_normal_paths
 
         stores, taken = newest if newest is not None else _newest_snapshot(manifest, pipeline_key)
         if not taken.documents:
@@ -762,7 +761,7 @@ def _docs_info(
             if manifest_file is None:
                 raise KeyError(f"The newest snapshot of {pipeline_key} keeps no chartbook.toml among its documents")
             try:
-                raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT)))
+                raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT))))
             except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError) as error:
                 raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml that cannot be read: {error}") from None
 
@@ -788,9 +787,9 @@ def _docs_info(
                         if rel_doc == norm_pat or path_matches(rel_doc, norm_pat):
                             seen_inc.add(rel_doc)
                             try:
-                                inc_data = tomlfile.loads(
+                                inc_data = with_normal_paths(tomlfile.loads(
                                     tomlfile.text_of(snapshot._read_regular_file(Path(kept[rel_doc]), WRITE_UP_LIMIT))
-                                )
+                                ))
                             except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError):
                                 continue
                             if not isinstance(inc_data, dict):

@@ -166,3 +166,47 @@ def test_what_a_document_is(record, is_one):
     if "files" in record:
         said["files"] = record["files"]
     assert snapshots.is_document(said) is is_one
+
+
+def test_a_path_that_climbs_and_stays_inside_the_project_is_the_file_it_names(outlook, shell_in_other_processes):
+    """``paper/../paper/outlook.pdf``: a run and a snapshot took it, and the catalog could not build that snapshot's site."""
+    manifest = MANIFEST.replace('"./paper/', '"./filings/../paper/') + (
+        '[notes.n]\npath = "filings/../n.md"\npublish = false\n[charts.c]\npath = "filings/../c.html"\n[dataframes.d]\npath = "filings/../d.csv"\ndocs_path = "filings/../paper/../d.md"\n'
+    )
+    (outlook / "chartbook.toml").write_text(manifest.replace('name = "Outlook"', 'name = "Outlook"\ntex_files = ["filings/../p.tex"]'), encoding="utf-8", newline="\n")
+    for name, text in {"n.md": "# A draft of mine\n", "c.html": "<p>c</p>\n", "d.csv": "a\n1\n", "d.md": "Of d.\n", "p.tex": "x\n"}.items():
+        (outlook / name).write_text(text, encoding="utf-8", newline="\n")
+    _commit(outlook, "climbs")
+    _run(outlook, "run --snapshot")
+    store = snapshots.default_store()
+    (taken,) = [one for one in snapshots.all_snapshots(store) if one.pipeline == "acme/outlook"]
+    built = _run(outlook, "catalog build")
+    site = Path.home() / ".chartbook" / "docs"
+    assert "could not be" not in built.output, built.output
+    pages = _pages(site)
+    assert "document" in pages["acme/outlook:file/paper"], _seen(site, built)
+    assert {"acme/outlook:chart/c", "acme/outlook:d"} <= set(pages)
+    # What is not published was found by the path as it is written, so a note's text was laid out for a published site
+    snapshots.materialize(taken, outlook.parent / "laid", store, data=False, published_only=True)
+    assert (outlook.parent / "laid" / "d.md").is_file() and not (outlook.parent / "laid" / "n.md").exists()
+
+
+@pytest.mark.parametrize("second", ["./paper/outlook.pdf", "paper/outlook.pdf", "filings/../paper/outlook.pdf"])
+def test_a_file_declared_twice_is_not_published_where_one_says_publish_false(outlook, second, shell_in_other_processes):
+    """``publish = false`` wins: the file was copied into the catalog, and staged by ``chartbook publish``, by its other entry."""
+    twice = MANIFEST.replace('path = "./paper/outlook.pdf"', 'path = "./paper/outlook.pdf"\npublish = false') + f'[files.again]\npath = "{second}"\n'
+    (outlook / "chartbook.toml").write_text(twice, encoding="utf-8", newline="\n")
+    _commit(outlook, "twice")
+    said = "[files.again] and [files.paper] declare one file, paper/outlook.pdf, with a different publish: it is not published"
+    checked = _run(outlook, "run --check").output
+    assert " ".join(checked.split()).count(said) == 1, checked
+    assert said in json.dumps(json.loads(_run(outlook, "run --check --json").stdout)["warnings"])
+    _run(outlook, "run --snapshot")
+    _run(outlook, "catalog build")
+    site = Path.home() / ".chartbook" / "docs"
+    assert not list(site.rglob("*.pdf")) and "acme/outlook:file/again" not in _pages(site) and "document" in _pages(site)["acme/outlook:file/sheet"]
+    _run(outlook, "publish --publish-dir ../staged")
+    assert not list((outlook.parent / "staged").rglob("outlook.pdf")) and list((outlook.parent / "staged").rglob("backup.docx"))
+    # Two entries that say the same are no matter, and both are published
+    (outlook / "chartbook.toml").write_text(twice.replace("publish = false\n", ""), encoding="utf-8", newline="\n")
+    assert "declare one file" not in _run(outlook, "run --check").output

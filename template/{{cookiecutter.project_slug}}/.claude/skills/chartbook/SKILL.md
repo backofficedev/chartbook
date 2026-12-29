@@ -40,6 +40,7 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 ## Key CLI Commands
 
 ```bash
+# A command of a project may be typed in any folder inside it: it finds the project above, and says which. --project-dir FOLDER is that folder and no other
 chartbook init              # Scaffold new project from the cookiecutter template
 chartbook init --git        # ...and git init + initial commit
 chartbook init --github     # ...and create a private GitHub repo with gh, then push (--public to override)
@@ -302,7 +303,7 @@ last = data.as_of("fed_yield_curve:treasury_rates")           # the pin's last d
 # (`git checkout <commit>`, `chartbook run --snapshot` there). That build STANDS IN, for the
 # dependency whole, when it holds the pinned rows of every dataframe (and the same file of every
 # model); new rows after the pin's last date are fine, a revised old value is not
-# ("the rows of 2024-01-02 to 2024-12-31 differ"; `chartbook lock inputs --update <dep>` pins your build).
+# ("some rows between 2024-01-02 and 2024-12-31 differ"; `chartbook lock inputs --update <dep>` pins your build).
 # Then data.load()/data.sql() give the PINNED rows (nothing after data.as_of); data.path() is
 # the file as it is, newer rows and all. A store that HAS the pinned snapshot (a shared store)
 # has the pin itself: a missing file of it is lost or still syncing, and nothing stands in. For this the upstream declares date_col on each

@@ -36,6 +36,7 @@ every pipeline and catalog one user or one organization builds
 (:func:`get_site_look`).
 """
 
+import contextlib
 import functools
 import os
 import re
@@ -427,6 +428,23 @@ def no_catalog_said(error: jsonfile.NoFileError) -> str:
     return (
         f"{error} The stores it lists are not known. Put the catalog back there; or move what is there away, "
         f"and `chartbook catalog init` makes a new one."
+    )
+
+
+def catalog_not_there_said(path: Union[str, Path]) -> str:
+    """What to say where the settings name a catalog that is not there: no answer is given from another store than the ones it lists."""
+    path = Path(path)
+    if not os.path.isdir(path.parent):
+        why = f"Its folder, {path.parent}, is not there either: a drive may not be mounted, or a sync not started. "
+    else:
+        why = "If it is on a synced or network folder, mount it and try again. "
+    named_by = get_global_settings_path()
+    with contextlib.suppress(ValueError):
+        if not (read_global_settings().get("catalog") or {}).get("path"):
+            named_by = get_system_settings_path()
+    return (
+        f"{path}, the catalog your settings name ([catalog] path), is not there, so the stores it lists are not known. "
+        f"{why}`chartbook config` names another catalog; to use this machine's own instead, take [catalog] path out of {named_by}."
     )
 
 

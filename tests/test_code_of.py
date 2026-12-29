@@ -293,7 +293,8 @@ class TestARepositoryGitDoesNotTrust:
         for other in others:
             with pytest.raises(SnapshotError) as refused:
                 snapshot.code_of(other)
-            assert type(refused.value) is SnapshotError, (other, refused.value)
+            # One with no commit has a class of its own as well, for the commands that then follow
+            assert type(refused.value) is (snapshot.NoCommitYet if other is begun else SnapshotError), (other, refused.value)
         # A folder in no repository has a class of its own too, for the list of what is not in a store, which has shorter words for it
         with pytest.raises(snapshot.NotInARepository) as refused:
             snapshot.code_of(directory)

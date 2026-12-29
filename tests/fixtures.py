@@ -18,6 +18,9 @@ import polars as pl
 import pytest
 import tomli_w
 
+#: The variable that holds the day of the whole run (``2026-12-23``): what :func:`chartbook.store.today` gives in every test (tests/conftest.py)
+THE_DAY = "TESTS_DAY"
+
 
 @functools.lru_cache(maxsize=None)
 def symlinks_work() -> bool:

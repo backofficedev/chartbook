@@ -111,6 +111,7 @@ from chartbook.manifest import (
     raised_to,
     resolve_project_type,
     validate_dependencies,
+    with_normal_paths,
     with_requires_chartbook,
 )
 from chartbook.refs import KIND_TABLES, AssetRef
@@ -2103,6 +2104,29 @@ def _read_pipeline(project_dir: Path) -> tuple[str, dict]:
     return derive_pipeline_id(raw.get("project", {}), project_dir), dependencies
 
 
+def _refuse_an_emptied_manifest(project_dir: Path, locked: Optional[Lock]) -> None:
+    """Stop before a lockfile's pins are let go for a ``chartbook.toml`` that lost what it said: one with nothing in it, or with no ``[project]`` and no ``[dependencies]``.
+
+    A file cut to nothing by an editor or a sync reads as a project that
+    depends on nothing any more. One that says ``[project]`` is taken at
+    its word: a dependency taken out of it lets its pins go.
+
+    :raises LockError: Saying what the lockfile holds, and what to do.
+    """
+    if locked is None:
+        return
+    raw = _read_manifest_file(project_dir)
+    if "project" in raw or "dependencies" in raw or not (locked.has_inputs or (locked.outputs and not raw)):
+        return
+    names = [entry["id"] for entry in locked.dependencies]
+    held = f"pins what this project reads from {_say.a_few(names, 3)}" if names else "locks what this project builds"
+    raise LockError(
+        f"{project_dir / MANIFEST_NAME} {'has nothing in it' if not raw else 'has no [project] and no [dependencies]'}, and {LOCK_FILE} {held}: "
+        f"nothing was changed. Put {MANIFEST_NAME} back as it was, from git or a copy. If the project is to read no other pipeline now, "
+        f"write [project] in it, and `chartbook lock inputs` lets the pins go."
+    )
+
+
 def _dependency_entry(key: str, entry: dict) -> dict:
     """A dependency as the lockfile lists it: no absolute path, no password."""
     extra = {"mode": entry["mode"]} if entry.get("mode") else {}
@@ -2430,7 +2454,9 @@ def _sync_now(
         return read[0]
 
     lock_path = project_dir / LOCK_FILE
-    before, renamed = _under_new_names(read_lock(lock_path) or Lock(root=root), dependencies, only)
+    there_now = read_lock(lock_path)
+    _refuse_an_emptied_manifest(project_dir, there_now)
+    before, renamed = _under_new_names(there_now or Lock(root=root), dependencies, only)
     if before_writing is None:
         before_writing = _refuse_a_cycle(project_dir, root, the_store, git_cache, read, before)
 
@@ -3275,7 +3301,15 @@ def in_trash_said(store, pipeline: str, commit: str) -> str:
 
 
 def on_its_way(store: Store, pipeline: str, commit: str) -> str:
-    """That a snapshot of the commit pinned is in the store and cannot be read yet, where it is (:class:`chartbook.snapshot.CannotTell`): it is waited for, and not built again. Else empty."""
+    """That a snapshot of the commit pinned is in the store and cannot be read yet, where it is (:class:`chartbook.snapshot.CannotTell`): it is waited for, and not built again. Else empty.
+
+    So is one that a catalog's stores may have, where the settings name the catalog and it is not there.
+    """
+    missing = getattr(store, "missing_catalog", None)
+    if missing is not None:
+        from chartbook.config import catalog_not_there_said
+
+        return snapshot.CannotTell(catalog_not_there_said(missing).rstrip("."))
     said = snapshot.unreadable_newer(store, pipeline, commits={commit[:12]}, holding=True, passes=True) if pipeline and commit else ""
     return snapshot.CannotTell(said) if said else ""
 
@@ -3887,6 +3921,7 @@ def verify(
     lock_path = project_dir / LOCK_FILE
     report = FrozenReport(lockfile=lock_path, dependencies=len(dependencies))
     locked = read_lock(lock_path)
+    _refuse_an_emptied_manifest(project_dir, locked)
     if not dependencies and (locked is None or not locked.has_inputs):
         if note:
             report.noted, report.unrooted = note_other_branches(project_dir, root, store)
@@ -4385,7 +4420,10 @@ def displays_said(gone: Iterable[tuple[str, str]], of: str = "") -> list[str]:
 
 def _taken_by_an_update(entry: dict, declared: dict, store: Store, every: list) -> Optional["snapshot.Snapshot"]:
     """The snapshot ``chartbook lock inputs --update`` would take of a dependency now; None where there is none, or that cannot be told here."""
+    from chartbook.multi_store import refuse_a_missing_catalog
+
     try:
+        refuse_a_missing_catalog(store)
         if declared.get("_resolved_path"):
             return snapshot.newest_for(declared["_resolved_path"], store)[0]
         if not declared.get("_store") or declared.get("rev"):
@@ -5133,6 +5171,10 @@ def _newest_in_store(
         pipeline under another ID, when it is newer than any of this one
         (``under_another_id``, see :func:`_under_another_id`).
     """
+    from chartbook.multi_store import refuse_a_missing_catalog
+
+    if not quiet:  # what is pinned and stays is found by its hash, and takes no newest
+        refuse_a_missing_catalog(store)
     if found is None:
         found, _ = snapshot.readable_snapshots(store)
     every = [t for t in found if t.pipeline == pipeline_id]
@@ -6209,7 +6251,7 @@ def _read_claims_from_tree(
     manifest_blobs = read_blobs([MANIFEST_NAME])
     if MANIFEST_NAME not in manifest_blobs:
         raise ValueError(f"{origin} has no readable {MANIFEST_NAME}")
-    raw = tomlfile.loads(tomlfile.text_of(manifest_blobs[MANIFEST_NAME], origin))
+    raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(manifest_blobs[MANIFEST_NAME], origin)))
     if not isinstance(raw, dict):
         raise ValueError(f"{origin}: {MANIFEST_NAME} did not parse to a table")
 
@@ -6264,7 +6306,7 @@ def _read_claims_from_tree(
             blob = inc_blobs.get(rel_path)
             if blob is None:
                 continue
-            parsed = tomlfile.loads(tomlfile.text_of(blob, f"{origin}:{rel_path}"))
+            parsed = with_normal_paths(tomlfile.loads(tomlfile.text_of(blob, f"{origin}:{rel_path}")))
             bad_sections = sorted(k for k in parsed if k not in ENTITY_SECTIONS)
             if bad_sections:
                 raise ValueError(
@@ -7011,7 +7053,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
             continue
         read_here.add(rel)
         try:
-            found, declares = _results_paths(tomlfile.read(wf))
+            found, declares = _results_paths(with_normal_paths(tomlfile.read(wf)))
         except (OSError, ValueError):
             unread.add(rel)
             continue
@@ -7034,7 +7076,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
                 )
                 for rel_p, blob in head_blobs.items():
                     try:
-                        found, declares = _results_paths(tomlfile.loads(tomlfile.text_of(blob, rel_p)))
+                        found, declares = _results_paths(with_normal_paths(tomlfile.loads(tomlfile.text_of(blob, rel_p))))
                     except ValueError:
                         unread.add(rel_p)
                         continue
@@ -7049,7 +7091,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
         elif rel not in read_here and rel.endswith(".toml") and any(_posix_glob_match(rel, g) for g in include_globs):
             # An included manifest the merged read did not reach (it refused the manifest): read alone
             try:
-                if _results_paths(tomlfile.read(dep_dir / rel))[1]:
+                if _results_paths(with_normal_paths(tomlfile.read(dep_dir / rel)))[1]:
                     dirty.append(rel)
             except FileNotFoundError:
                 continue  # deleted: what HEAD had of it is read above
@@ -7072,7 +7114,7 @@ def _safe_read_head_raw(code: snapshot.Code) -> Optional[dict]:
         blobs = read_blobs_in_repo(code.top, code.commit, [MANIFEST_NAME], subdirectory=code.subdirectory)
         if MANIFEST_NAME not in blobs:
             return None
-        return tomlfile.loads(tomlfile.text_of(blobs[MANIFEST_NAME], MANIFEST_NAME))
+        return with_normal_paths(tomlfile.loads(tomlfile.text_of(blobs[MANIFEST_NAME], MANIFEST_NAME)))
     except (GitError, OSError, ValueError):
         return None
 

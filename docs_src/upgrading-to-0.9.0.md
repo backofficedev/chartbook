@@ -200,4 +200,8 @@ The line is printed while the words and numbers are the ones that were reviewed.
 
 `chartbook run --check`, `chartbook run` and `chartbook audit` fail on a `.tex` file that git tracks, that uses `\cbcheck`, `\cbval`, `\cbtable` or `\cbchart`, and that is neither in `[project] tex_files` nor read in by a file there: none of its numbers was checked. The message gives the `tex_files` line to write. Sections that your build puts together into a file the paper reads in are checked in that file, and need no change. An old draft stays out of it where git does not track it, or where it has no such macro ({doc}`guide/numbers-in-a-paper`).
 
+If your settings name a catalog on a drive or a synced folder that is not there, `chartbook ls versions`, a read outside a project and a first read of a dependency stop and name it. They answered from the store of your settings. Mount the drive, or name another catalog with `chartbook config`.
+
+`chartbook lock inputs` stops on an emptied `chartbook.toml` where `chartbook.lock` has pins. To let them go, write `[project]` in the file.
+
 The {doc}`changelog` has the rest.

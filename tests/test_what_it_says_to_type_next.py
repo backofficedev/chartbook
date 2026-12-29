@@ -54,7 +54,7 @@ class TestFromAnotherFolder:
 
     def test_a_pipeline_that_is_not_declared(self, computer):
         manifest = computer.study / "chartbook.toml"
-        for known, said in (({"acme/lone": None}, "chartbook add acme/lone"), ({}, "chartbook lock inputs")):
+        for known, said in (({"acme/lone": None}, "chartbook add acme/lone"), ({}, "chartbook add acme/lone")):
             error = DependencyNotDeclaredError("acme/lone:dataframe/few", "acme/lone", manifest, declared=["acme/up"], known=known)
             assert _next(str(error)) == [f"{said} --project-dir {_quoted(computer.study)}"]
 

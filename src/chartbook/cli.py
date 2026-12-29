@@ -728,7 +728,7 @@ def docs_open(output_dir, project_dir):
         validate_cli_paths(path_args, shell_env, auto_confirm=True)
 
     project_given = project_dir
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     index_path = (project_dir / Path(output_dir) / "index.html").resolve()
 
     if not index_path.is_file():
@@ -822,7 +822,7 @@ def _render_site(
 
     # The project, before anything is asked or written: with no manifest
     # there is nothing to render, as `chartbook docs build` says it
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     if not (project_dir / "chartbook.toml").is_file() and not (project_dir / "catalog.toml").is_file():
         from chartbook.errors import no_manifest_said
 
@@ -1530,7 +1530,7 @@ def publish(
     from chartbook.manifest import load_manifest
     from chartbook.publish import in_a_source, links_not_staged, publish_pipeline, staged_asset_summary
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     if not (project_dir / "catalog.toml").is_file():  # a catalog is refused below, by what it is
         _stop_without_a_manifest(project_dir)
     # Publishing copies the files the manifest names: in a folder the user
@@ -1623,12 +1623,12 @@ def resolve_project_dir(project_dir: Path | None):
 
 
 def _enclosing_project(project_dir=None, *, say: bool = True) -> Path:
-    """The project a command that reads one pipeline works on.
+    """The project a command of one pipeline works on: every command does, so that none refuses where another goes on.
 
     With ``--project-dir``, that folder, whether or not it holds a
     ``chartbook.toml`` (the command then says none is found there). Without
     it, the current folder or the nearest folder above it with a
-    ``chartbook.toml``, as ``claims get`` and ``path`` find it, said in one
+    ``chartbook.toml``, as git finds its repository, said in one
     line on stderr where it is not the current folder (*say*); the current
     folder itself where none is.
     """
@@ -1736,9 +1736,13 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         load_manifest,
     )
 
+    # Typed in a folder of the project: the project above it, as the other commands find it
+    above = _enclosing_project(project_dir)
+    if project_dir is None and above != Path.cwd():
+        project_dir = above
     # A catalog is read from its folder as named too, links and all (_as_named)
     named_dir = _as_named(project_dir)
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = above
     manifest_path = project_dir / "chartbook.toml"
     # An installed Claude Code skill written for an older ChartBook teaches
     # the wrong commands: said first, before anything can stop the check,
@@ -2134,7 +2138,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     """
     from chartbook.create_data_glimpses import main as create_data_glimpses_main
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     if not any((project_dir / name).is_file() for name in ("chartbook.toml", "catalog.toml")):
         from chartbook.errors import no_manifest_said
 
@@ -4261,7 +4265,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         _say.line(lock.floor_said(floor, _near(floor.manifest), report.lockfile.name, lock.where_to_pin(floor)))
     if report.written:
         if only is None:
-            click.echo(f"Wrote {shown}.")
+            click.echo(f"Wrote {shown}." if report.lockfile.exists() else f"Removed {shown}, which held nothing else.")
     elif not moving and only is None and report.lockfile.exists() and not (listed and all(event.dependency in listed for event in report.events)):
         # With everything on the list of what is not in the store, the list says what there is to say
         click.echo(f"{shown} is unchanged.")
@@ -4301,7 +4305,7 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     from chartbook import lock
     from chartbook.store import StoreError
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     try:
         # The two commands a person runs to change what the project pins: they see to the manifest's
         # requires_chartbook as well, which a build and a read never write
@@ -4593,7 +4597,7 @@ def lock_cmd(ctx, project_dir, check_only, strict_dates, strict_bytes):
     from chartbook import lock
     from chartbook.store import StoreError
 
-    folder = resolve_project_dir(project_dir)
+    folder = _enclosing_project(project_dir)
     inputs_failed = False
     lock_corrupt = None
     said, in_report, loop = "", None, None
@@ -4686,7 +4690,7 @@ def lock_inputs(names, project_dir, moving, check_only):
     from chartbook.resolve import locate_pipeline
     from chartbook.store import StoreError
 
-    folder = resolve_project_dir(project_dir)
+    folder = _enclosing_project(project_dir)
     if names:
         try:
             _, deps = lock._read_pipeline(folder)
@@ -4809,7 +4813,7 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
             raise click.UsageError(f"--check cannot be used with {', '.join(conflict)}.")
     from chartbook import lock
 
-    folder = resolve_project_dir(project_dir)
+    folder = _enclosing_project(project_dir)
     if clear_flag:
         try:
             report = lock.clear_outputs(folder, names=list(names) or None)
@@ -4939,8 +4943,9 @@ def _run_check(project_dir):
     from chartbook import lock
     from chartbook.store import StoreError
 
+    folder = _enclosing_project(project_dir)
     try:
-        report = lock.verify(resolve_project_dir(project_dir), note=False)
+        report = lock.verify(folder, note=False)
     except (lock.LockError, StoreError, ValueError, OSError) as e:
         _say.error(_explain_os_error(e))
         raise SystemExit(1)
@@ -4954,14 +4959,13 @@ def _run_check(project_dir):
     loop = pipeline_id = None
     if not report.stops:
         try:
-            folder = resolve_project_dir(project_dir)
             loop, pipeline_id = lineage.cycle(folder), pipeline_in(folder)
         except (SnapshotError, ValueError, OSError):
             loop = None
     if loop is None:
         _echo_frozen_report(None, report)
         if _answer:
-            _answer.lock_checked(resolve_project_dir(project_dir), report, None, bool(report.problems), False)
+            _answer.lock_checked(folder, report, None, bool(report.problems), False)
     if report.problems and loop is None:
         raise SystemExit(1)
     if loop is not None:
@@ -5116,7 +5120,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
     """
     from chartbook.lock import _one_at_a_time
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     with _one_at_a_time(Path(project_dir) / "chartbook.toml"):
         _add_dependency_now(project_dir, pipeline, key, commit)
 
@@ -5413,7 +5417,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     from chartbook import snapshot as snapshots
     from chartbook.store import ReadOnlyStoreError, StoreError
 
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     here = _in_its_folder(project_dir)
     if not as_is:
         _refuse_inside_its_own_build(project_dir, here)
@@ -5775,7 +5779,7 @@ def lineage_command(ctx, project_dir, check, rehash):
             "`chartbook lineage` is of the whole pipeline: the snapshots it is pinned to, and theirs. For what one asset rests on:\n"
             f"  chartbook audit {' '.join(_quoted(one) for one in ctx.args)}{_in_its_folder(project_dir) if project_dir else ''}"
         )
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     _stop_without_a_manifest(project_dir, code=2)
     try:
         found = lineage.walk(project_dir, rehash=rehash)
@@ -5808,7 +5812,7 @@ def lineage_command(ctx, project_dir, check, rehash):
 @click.option(
     "--project-dir",
     type=_Path(),
-    help="Path to the pipeline, or to a catalog (default: the current directory)",
+    help="Path to the pipeline, or to a catalog (default: the project the current folder is in)",
 )
 @click.option(
     "--force",
@@ -6001,7 +6005,7 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
         raise click.UsageError("--frozen pins nothing and writes no object, and --snapshot writes a snapshot. One or the other.")
     if frozen and upstream:
         raise click.UsageError("--frozen writes nothing, and --upstream builds and snapshots upstream pipelines. One or the other.")
-    project_dir = resolve_project_dir(project_dir)
+    project_dir = _enclosing_project(project_dir)
     if _is_catalog_folder(project_dir):
         raise click.ClickException("A catalog lists stored snapshots. Run `chartbook run` in a pipeline, or orchestrate pipelines with doit.")
     from chartbook.manifest import BUILD_SCRIPT
@@ -6491,7 +6495,7 @@ def _all_committed(directory) -> bool:
 
 @main.command("restore", short_help="Put back files marked `keep = true` from a snapshot")
 @click.argument("names", nargs=-1)
-@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the project the current folder is in)")
 def restore_command(names, project_dir):
     """Put this pipeline's own assets back on disk, from its snapshots in the store.
 
@@ -6544,7 +6548,7 @@ def restore_command(names, project_dir):
     from chartbook import snapshot as snapshots
     from chartbook.store import StoreError, default_store
 
-    directory = resolve_project_dir(project_dir)
+    directory = _enclosing_project(project_dir)
     # Named as `chartbook path` names them: with their kind (design §2.1)
     from chartbook.missing import _quoted
 
@@ -6592,7 +6596,7 @@ def restore_command(names, project_dir):
 
 
 @main.command("upgrade", short_help="Rewrite an older chartbook.toml for this ChartBook")
-@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline (default: the project the current folder is in)")
 @click.option("--write", is_flag=True, help="Make the changes (by default they are only shown)")
 @click.option("--private-notebooks", is_flag=True, help="Write publish = false on each notebook with neither publish nor publishable")
 @click.option("--publish-notebooks", is_flag=True, help="Write publish = true on each notebook with neither publish nor publishable")
@@ -6635,7 +6639,7 @@ def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
         _newer.not_now()  # it would say the same line again
         click.echo(f"To upgrade ChartBook itself: {install_line(upgrade=True)}", err=True)
 
-    directory = resolve_project_dir(project_dir)
+    directory = _enclosing_project(project_dir)
     notebooks = "private" if private_notebooks else "publish" if publish_notebooks else None
     try:
         plan = upgrading.plan(directory, notebooks)
@@ -9918,6 +9922,10 @@ def ls_versions(ctx):
         if not resolved.is_file():
             raise click.ClickException(f"Catalog file not found: {resolved}")
     stores = Stores.configured(resolved)
+    try:
+        stores.refuse_a_missing_catalog()
+    except ValueError as error:
+        raise click.ClickException(str(error)) from None
     with stores.reading():
         found, unreadable = readable_snapshots(stores)  # a store that is not read is said by the group (_Ls)
         if _answer:
@@ -11027,7 +11035,7 @@ def link_command(pipeline, folder, project_dir):
     """Read a dependency's working files until chartbook.links.toml is removed."""
     from chartbook.links import add
     try:
-        path = add(resolve_project_dir(project_dir), pipeline, folder)
+        path = add(_enclosing_project(project_dir), pipeline, folder)
     except (ValueError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"{pipeline} is read from {_near(folder)} now, and not as chartbook.lock pins it.")

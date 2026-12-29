@@ -163,7 +163,7 @@ Newer rows are fine: the ones you both have are the same. (To tell newer rows fr
 ```console
 $ chartbook run
 Warning: The output does not match chartbook.lock:
-  ✗ fed_yield_curve: the rows of 2026-01-01 to 2026-04-10 differ; 22 newer rows through 2026-05-02
+  ✗ fed_yield_curve: some rows between 2026-01-01 and 2026-04-10 differ; 22 newer rows through 2026-05-02
 Built acme/us_treasury_curve.
 If the data was meant to change:
   chartbook lock outputs --update

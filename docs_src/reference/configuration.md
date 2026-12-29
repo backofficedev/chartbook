@@ -841,7 +841,7 @@ keep = true
 
 | Field | Required | Meaning |
 |---|---|---|
-| `path` | yes | A file, a folder (every file under it), or a glob (`*`, `?`, `[...]`, `**` for any depth) |
+| `path` | yes | A file, a folder (every file under it), or a glob (`*`, `?`, `[...]`, `**` for any depth). Where two entries name one `path` and one of them says `publish = false`, neither is published, and `chartbook run --check` says so |
 | `docs_path` or `docs` | no | Its write-up: what is in the files, and how to read them. Recommended by the default policy |
 | `keep` | no | `true` keeps every version of it in the store, as for a dataframe ({doc}`../guide/keeping-costly-outputs`): an archive that cost an API budget to build, or embeddings that cost GPU hours |
 | `lock` | no | `true` has a pipeline that depends on this one pin it in its `chartbook.lock`; without it a files asset is read from the snapshot the lockfile names, and not pinned ({ref}`lock = true <lock-true>`). For a file that code reads as an input |
@@ -999,7 +999,7 @@ To show a Jupyter notebook that is in this folder, declare it under {ref}`[noteb
 
 ## Migrating from v1
 
-The old `[config]`/`[site]`/`[pipeline]` format is not supported; loading a v1 file fails and names `chartbook upgrade`, which shows the changes that take it to the current v2 format, comments kept, and makes them with `--write`:
+The old `[config]`/`[site]`/`[pipeline]` format is not supported; loading a v1 file fails and names `chartbook upgrade`, which shows the changes that take it to the current v2 format, comments kept, and makes them with `--write`. A `[pipeline]` with none of v1's keys is a `[project]` under another name, and is renamed:
 
 ```console
 chartbook upgrade --project-dir /path/to/project
@@ -1017,7 +1017,7 @@ Per-user settings live in `~/.chartbook/settings.toml`, managed by the `chartboo
 path = "/absolute/path/to/catalog/catalog.toml"
 ```
 
-A relative `path` is relative to the settings file's own folder, as `[store] url`, `[git] path` and `[cache] path` are, never to the folder a command is run from; `~` is your home. The organization's settings file (below) may name a catalog the same way, read where the user's file names none. A catalog the settings name that is not there (on a synced or network folder not mounted) stops a snapshot, anything else that writes to a store, `chartbook ls stores` and `chartbook store info`, naming it, so that nothing goes to another store meanwhile; a read of what a lockfile pins goes on from the settings' store. Something else in a catalog's place, a folder or a link that leads to no file, where the settings name it or at `~/.chartbook/catalog.toml`, is never read as no catalog: every command that needs the catalog stops and names it. The same holds for `~/.chartbook/settings.toml`, `~/.chartbook/trust.toml` and a store's `store.json`; only a file that is not there is the ordinary state of a new computer. A catalog made over a relative `CHARTBOOK_STORE` records the folder it names from where the command ran.
+A relative `path` is relative to the settings file's own folder, as `[store] url`, `[git] path` and `[cache] path` are, never to the folder a command is run from; `~` is your home. The organization's settings file (below) may name a catalog the same way, read where the user's file names none. A catalog the settings name that is not there (on a synced or network folder not mounted) stops every command that needs the stores it lists, naming it: what writes to a store, what lists them or their snapshots (`chartbook ls` and its lists, `chartbook store info`, `chartbook search`), and what takes the newest snapshot (a first read of a dependency, `chartbook lock inputs --update`, a read outside a project). No answer comes from another store meanwhile. What a lockfile pins is read by its hash, from the settings' store where that has it, and a project's own build, checks and site go on. Something else in a catalog's place, a folder or a link that leads to no file, where the settings name it or at `~/.chartbook/catalog.toml`, is never read as no catalog: every command that needs the catalog stops and names it. The same holds for `~/.chartbook/settings.toml`, `~/.chartbook/trust.toml` and a store's `store.json`; only a file that is not there is the ordinary state of a new computer. A catalog made over a relative `CHARTBOOK_STORE` records the folder it names from where the command ran.
 
 `data.load()` and `data.get_data_path()` work without an explicit `catalog_path` argument: they read the catalog the settings name, or `~/.chartbook/catalog.toml`, which the first command or read that needs it makes over the machine's store (`chartbook catalog`, {doc}`cli`):
 
@@ -1173,7 +1173,7 @@ When a store has no snapshot for an ID-only dependency (`"acme/rates" = {}`), `c
 ## Best Practices
 
 1. **Let defaults work**: omit fields whose defaults are right; the file stays small
-2. **File paths**: use relative paths from the project root, with forward slashes; a path with backslashes is refused
+2. **File paths**: use relative paths from the project root, with forward slashes; a path with backslashes is refused. One that climbs and stays inside the project, `paper/../a/report.pdf`, is read as `a/report.pdf`
 3. **Scoped IDs**: keep pipelines in git repos with remotes so IDs derive automatically
 4. **Tags**: use consistent tags across charts and dataframes
 5. **Policy over convention**: encode required metadata in your catalog's `[policy]` rather than in personal habit

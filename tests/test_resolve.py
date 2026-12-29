@@ -587,7 +587,7 @@ class TestDataPath:
         monkeypatch.chdir(project)
         with pytest.raises(DependencyNotDeclaredError) as excinfo:
             data.path("other_pipeline:dataframe_0")
-        assert '"other_pipeline" = { path = "../other_pipeline" }' in str(excinfo.value)
+        assert "\n  chartbook add other_pipeline" in str(excinfo.value)
 
     def test_raises_for_a_location_that_is_not_a_file(self, project, monkeypatch):
         class TableLocation(Location):
@@ -758,7 +758,7 @@ class TestPathCommand:
         assert result.exit_code == 1
         assert result.stdout == ""
         assert "is not declared in [dependencies]" in result.stderr
-        assert "Then pin it:\n  chartbook lock inputs\n" in result.stderr
+        assert "to declare it and pin it:\n  chartbook add other_pipeline\n" in result.stderr
 
     def test_outside_any_project(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)

@@ -171,7 +171,7 @@ pl.DataFrame({
     res_mis = cli.invoke(main, ["run", "--project-dir", str(repo)])
     assert res_mis.exit_code == 0, res_mis.output
     assert "Warning: The output does not match chartbook.lock:" in res_mis.output
-    assert "2024-01-02 to 2024-12-31 differ" in res_mis.output
+    assert "some rows between 2024-01-02 and 2024-12-31 differ" in res_mis.output
 
     res_froz = cli.invoke(main, ["run", "--frozen", "--project-dir", str(repo)])
     assert res_froz.exit_code == 1

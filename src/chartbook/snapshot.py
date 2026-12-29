@@ -125,6 +125,7 @@ from chartbook.manifest import (
     read_merged_manifest,
     read_merged_manifest_with_files,
     resolve_project_type,
+    with_normal_paths,
 )
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
@@ -180,6 +181,10 @@ class SnapshotError(Exception):
 
 class NotInARepository(SnapshotError):
     """A pipeline's folder is in no git repository (:func:`code_of`): a class of its own, as :class:`RepositoryNotTrusted` is, so that what has shorter words for it need not read the sentence."""
+
+
+class NoCommitYet(SnapshotError):
+    """A pipeline's folder is in a git repository with nothing committed (:func:`code_of`): a class of its own, for what then has the commands to type."""
 
 
 class NotRead(str):
@@ -1723,7 +1728,7 @@ def _code_of(directory: Union[str, Path]) -> Code:
     try:
         commit = _git(directory, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").strip()
     except SnapshotError:
-        raise SnapshotError(f"the repository at {top} has no commit yet") from None
+        raise NoCommitYet(f"the repository at {top} has no commit yet") from None
     listings: dict = {}
     top = _as_the_disk_names_it(top, listings)
     directory = _as_the_disk_names_it(directory, listings)
@@ -2411,6 +2416,9 @@ def newest_for(
     :raises SnapshotError: If the folder is not in a git repository.
     """
     store = store if store is not None else default_store()
+    from chartbook.multi_store import refuse_a_missing_catalog
+
+    refuse_a_missing_catalog(store)
     code = code_of(directory)
     commits = store.snapshot_commits()
     # A record that cannot be read is said to be, not passed over: its folder names its commit
@@ -4100,6 +4108,20 @@ def require_acyclic(directory: Union[str, Path], pipeline: str, store: Optional[
         )
 
 
+def _first_commit_said(directory: Union[str, Path], error: SnapshotError) -> str:
+    """The commands that give a folder its first commit, each on a line of its own, where it has none; else empty."""
+    if not isinstance(error, (NotInARepository, NoCommitYet)):
+        return ""
+    from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
+
+    git = f"git -C {_quoted(directory)}" if in_its_folder(directory) else "git"
+    first = [f"{git} init"] if isinstance(error, NotInARepository) else []
+    return "\nTo commit the project's files, all but what .gitignore names:\n" + "\n".join(
+        f"  {line}" for line in [*first, f"{git} add .", f'{git} commit -m "First commit"']
+    )
+
+
 def require_committed(
     directory: Union[str, Path], pipeline: str, ignoring: tuple = ()
 ) -> Code:
@@ -4113,8 +4135,7 @@ def require_committed(
     try:
         code = code_of(directory)
     except SnapshotError as error:
-        start = " Type `git init` in the project's folder, then commit its files." if isinstance(error, NotInARepository) else ""
-        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.{start}") from None
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.{_first_commit_said(directory, error)}") from None
     if not _manifest_tracked(directory):
         on_disk = os.path.relpath(Path(directory).resolve(), Path(code.top).resolve()).replace(os.sep, "/")
         if code.subdirectory and on_disk != code.subdirectory and on_disk.casefold() == code.subdirectory.casefold():
@@ -6934,7 +6955,7 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
         declare nothing, a site would show what its owner keeps private.
     """
     from chartbook import tomlfile
-    from chartbook.manifest import ENTITY_SECTIONS
+    from chartbook.manifest import ENTITY_SECTIONS, keep_back_what_is_declared_twice
     from chartbook.refs import KIND_TABLES
     from chartbook.utils import path_matches
 
@@ -6942,7 +6963,7 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     if manifest_file is None:
         return set(), set()
     try:
-        raw = tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT)))
+        raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT))))
     except Exception as error:  # noqa: BLE001 - whatever it is, what is private is not known
         raise SnapshotError(_not_told_private(MANIFEST_NAME, error)) from error
     if not isinstance(raw, dict):
@@ -6975,9 +6996,9 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
                     seen_inc.add(rel_doc)
                     public_docs.add(rel_doc)
                     try:
-                        inc_data = tomlfile.loads(
+                        inc_data = with_normal_paths(tomlfile.loads(
                             tomlfile.text_of(_read_regular_file(Path(kept[rel_doc]), STORED_INDEX_LIMIT))
-                        )
+                        ))
                     except Exception as error:  # noqa: BLE001 - as of the manifest itself
                         raise SnapshotError(_not_told_private(rel_doc, error)) from error
                     if not isinstance(inc_data, dict):
@@ -6990,6 +7011,10 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
                                 for k, v in sec.items():
                                     if k not in target:
                                         target[k] = v
+
+    if isinstance(merged.get("files"), dict):
+        merged["files"] = {name: dict(entry) if isinstance(entry, dict) else entry for name, entry in merged["files"].items()}
+        keep_back_what_is_declared_twice(merged["files"])
 
     unpublished_names: set[str] = set()
     private_candidates: set[str] = set()
@@ -9225,7 +9250,7 @@ def _read_tags_of_its_manifest(taken: Snapshot, store: Store) -> tuple:
             if path not in held:
                 whole = False
                 return {}, ()
-            manifest = tomlfile.loads(tomlfile.text_of(_read_regular_file(held[path], STORED_INDEX_LIMIT)))
+            manifest = with_normal_paths(tomlfile.loads(tomlfile.text_of(_read_regular_file(held[path], STORED_INDEX_LIMIT))))
         whole = whole and bool(manifest)  # a synced folder may still be bringing it
         tags: dict = {}
         for kind, table in KIND_TABLES.items():

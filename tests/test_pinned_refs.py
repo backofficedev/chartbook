@@ -231,8 +231,8 @@ class TestWhatIsMissing:
         assert error.declared == ["acme/rates"]
         message = str(error)
         assert message.startswith("'macro' is not declared in [dependencies] of ")
-        assert '\n  "macro" = { path = "../macro" }\n' in message
-        assert f"\n  chartbook lock inputs{in_its_folder(pinned)}\n" in message
+        assert "\nNo snapshot of it was found in your stores. Once its owner has made one, to declare it and pin it:\n" in message
+        assert f"\n  chartbook add macro{in_its_folder(pinned)}\n" in message and "path =" not in message
         assert "Declared now: acme/rates" in message
         assert isinstance(error, LookupError)
 
@@ -475,7 +475,7 @@ class TestLoad:
 
     def test_an_undeclared_pipeline_says_what_to_add(self, with_data):
         reader, _ = with_data
-        with pytest.raises(DependencyNotDeclaredError, match=r"Then pin it:\n  chartbook lock inputs"):
+        with pytest.raises(DependencyNotDeclaredError, match=r"to declare it and pin it:\n  chartbook add macro"):
             data.load("macro:gdp", project_dir=reader)
 
     @pytest.mark.parametrize(
