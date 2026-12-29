@@ -213,6 +213,11 @@ def found(tmp_path_factory):
         pl.DataFrame({"at": late, "x": [1, 2]}).write_parquet(folder / "trades.parquet")
         end = pl.Series("at", ["2025-01-31T23:30:00-0500"]).str.to_datetime(time_zone="America/New_York")
         pl.DataFrame({"at": end}).write_parquet(folder / "january.parquet")
+        weeks = pl.date_range(pl.date(2015, 1, 1), pl.date(2021, 1, 1), "1w", eager=True)
+        pl.DataFrame({"date": weeks, **{name: [((7 * i + at) % 13) / 4 for i in range(len(weeks))] for at, name in enumerate(LONG_COLUMNS)}}).write_parquet(folder / "weekly.parquet")
+        (folder / "band.toml").write_text('width = {value = 0.4, unit = "pct"}\n', encoding="utf-8")
+        (folder / "summary.csv").write_text("horizon,width\n20,0.4\n", encoding="utf-8")
+        (folder / "fit.bin").write_bytes(b"fit")
         go.Figure(go.Pie(labels=["a", "b"], values=[1, 2])).write_html(folder / "pie.html", include_plotlyjs="directory")
         new = nbformat.v4
         nbformat.write(new.new_notebook(cells=[new.new_code_cell("fit()", execution_count=1, outputs=[new.new_output("stream", name="stderr", text="\r  0%| | 0/2\r 50%|# | 1/2\r100%|##| 2/2\n")])]), folder / "bar.ipynb")
@@ -226,13 +231,37 @@ def found(tmp_path_factory):
         (folder / "chartbook.toml").write_text(
             '[project]\nid = "acme/found"\n[scripts]\nbuild = "echo built"\n[dataframes.races]\npath = "./races.parquet"\ndate_col = "season"\n'
             '[dataframes.trades]\npath = "./trades.parquet"\ndate_col = "at"\n[dataframes.january]\npath = "./january.parquet"\ndate_col = "at"\n'
-            '[charts.pie]\npath = "./pie.html"\n[tables.picture]\npath = "./pic.png"\n[notes.front]\npath = "./front.md"\n[notebooks.bar]\npath = "./bar.ipynb"\n', encoding="utf-8")
+            '[dataframes.weekly]\npath = "./weekly.parquet"\ndate_col = "date"\n'
+            + "".join(f'[dataframes.weekly.series.{name}]\nunit = "percent per year"\ndescription = "{DESCRIBED}"\n' for name in LONG_COLUMNS) +
+            # dataframe -> claim and model -> table -> chart: four columns of the lineage, and something that rests on each
+            '[models.fit]\npath = "./fit.bin"\ndepends_on = ["dataframe/races"]\n'
+            f'[claims.forecast_band]\nname = "{BAND}"\nbody = "It is [0.4](#width) wide."\ndata_path = "./band.toml"\ndepends_on = ["dataframe/races"]\n'
+            '[tables.summary]\npath = "./summary.csv"\nkey_col = "horizon"\ndepends_on = ["claim/forecast_band", "model/fit"]\n'
+            '[charts.pie]\npath = "./pie.html"\ndepends_on = ["table/summary"]\n[tables.picture]\npath = "./pic.png"\n[notes.front]\npath = "./front.md"\n[notebooks.bar]\npath = "./bar.ipynb"\n', encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
         _commit(folder, "first")
+        _chartbook(folder, "review add claim/forecast_band --set reviewer=ann --set verdict=approved")
+        _commit(folder, "reviewed")
         _chartbook(folder, "docs build")
         _chartbook(folder, "run --snapshot")
         _chartbook(folder, "catalog build")
         yield {"own": folder / "docs", "catalog": Path.home() / ".chartbook" / "docs"}
+
+
+BAND = "A band around the twenty-day forecast"
+LONG_COLUMNS = ["treasury_yield_10_year_constant_maturity", "treasury_yield_2_year_constant_maturity", "term_spread_10y_minus_2y"]
+DESCRIBED = "The constant maturity yield, as published in the release, averaged over the business days of each week and not seasonally adjusted."
+
+
+
+def _used_by(name):
+    """Whether the page lists, under "Used by", a link to *name*."""
+    return f"() => [...document.querySelectorAll('main h2')].some((h) => /^Used by/.test(h.textContent) && [...h.closest('section').querySelectorAll('a')].some((a) => a.getAttribute('href').endsWith('{name}')))"
+
+
+def _reviewed(state, within="main"):
+    """Whether the page has, in *within*, one badge that says of the reviews what *state* is."""
+    return f"() => {{ const said = [...document.querySelectorAll('{within} [data-review]')].map((b) => b.dataset.review); return said.length === 1 && said[0] === '{state}'; }}"
 
 
 FOUND = {
@@ -245,6 +274,26 @@ FOUND = {
     "a link to a folder": ("own", "/p/acme--found?tab=readme", "() => !/src|gone/.test([...document.querySelectorAll('main .prose-cb a')].map((a) => a.getAttribute('href')))"),
     "a progress bar": ("own", "/p/acme--found/notebook/bar", "() => !/0\\/2/.test(document.querySelector('main').innerText)"),
     "a note's front matter": ("own", "/p/acme--found/note/front", "() => !/My title/.test(document.querySelector('main .prose-cb').innerText)"),
+    # what rests on a claim, a table and a model was on no page of theirs: a reader had to draw the lineage
+    "what is made from a claim": ("own", "/p/acme--found/claim/forecast_band", _used_by("/table/summary")),
+    "what is made from a table": ("catalog", "/p/acme--found/table/summary", _used_by("/chart/pie")),
+    "what is made from a model": ("own", "/p/acme--found/model/fit", _used_by("/table/summary")),
+    # whether a thing was reviewed was said only far down its page
+    "a claim's review beside its title": ("own", "/p/acme--found/claim/forecast_band", _reviewed("current", "main header")),
+    "a table with no review beside its title": ("catalog", "/p/acme--found/table/summary", _reviewed("none", "main header")),
+    "a model with no review beside its title": ("own", "/p/acme--found/model/fit", _reviewed("none", "main header")),
+    "a chart with no review beside its title": ("own", "/p/acme--found/chart/pie", _reviewed("none", "main header")),
+    "a dataframe with no review beside its title": ("own", "/p/acme--found/data/races", _reviewed("none", "main header")),
+    "a note has no badge of reviews": ("own", "/p/acme--found/note/front", "() => !document.querySelector('main [data-review]')"),
+    "a claim's review in the list of claims": ("catalog", "/claims", _reviewed("current", "main a")),
+    "a table's review in the list of tables": ("own", "/tables", "() => document.querySelectorAll('main a [data-review=none]').length === 2"),
+    # a description beside statistics was past the window's edge, and its row five lines tall
+    "a column's description beside its statistics": ("own", "/p/acme--found/data/weekly?tab=columns", f"""() => {{
+        const said = [...document.querySelectorAll('main td, main td *')].filter((e) => e.innerText?.trim() === '{DESCRIBED}');
+        const whole = (e) => {{ const at = e.getBoundingClientRect(); return at.left >= 0 && at.right <= innerWidth; }};
+        return !!document.querySelector('main td svg') && said.length >= {len(LONG_COLUMNS)} && said.every(whole); }}"""),
+    # a month alone read as where the chart's data ends
+    "a chart card says what its date is": ("own", "/charts", "() => /Updated \\w{3} \\d{4}/.test(document.querySelector('main a[href$=\"/chart/pie\"]').innerText)"),
 }
 
 
@@ -341,5 +390,125 @@ def test_a_page_that_is_not_there_has_a_link_to_the_first(found, browser):
         assert "Nothing is here." in reader.page.locator("main").inner_text()
         reader.page.locator("main a").click()
         reader.page.wait_for_function("location.hash === '#/' && !/Nothing is here/.test(document.body.innerText)", timeout=5_000)
+    finally:
+        reader.context.close()
+
+
+# --- what a reader who asks what a number rests on, and who checked it, found on 2026-12-28 --------
+
+
+def test_every_word_for_a_kind_opens_its_page(sites, browser):
+    """A reference says ``dataframe/``, the page's address ``data/``: an address typed as the reference is written found nothing."""
+    from chartbook.refs import KINDS as words
+
+    reader, nowhere = _Reader(browser, 1280, "light"), {}
+    one_of = {record["kind"].lower(): record["id"] for record in _records(sites["own"])}
+    try:
+        for word in words:
+            pipeline, _, name = one_of[word].partition(":")
+            page = f"/p/{pipeline.replace('/', '--')}/{word}/{quote(name.split('/')[-1])}"
+            reader.open(sites["own"], page)
+            if "Nothing is here." in reader.page.locator("main").inner_text() or reader.look():
+                nowhere[page] = reader.look()
+    finally:
+        reader.context.close()
+    assert not nowhere
+
+
+def test_the_box_that_traces_finds_as_the_search_does(found, browser):
+    """``forecast band`` did not offer the claim ``forecast_band``, which the site's search finds by those words."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    try:
+        reader.open(found["own"], "/lineage")
+        box = page.locator("main input[placeholder^='Trace']")
+        for typed in ("forecast band", "band forecast", "twenty-day band", "FORECAST_BAND"):
+            box.fill(typed)
+            page.wait_for_timeout(150)
+            offered = box.locator("xpath=..").locator("button .font-medium").all_inner_texts()
+            assert BAND in offered, f"{typed}: {offered}"
+        page.keyboard.press("Enter")
+        page.wait_for_function("/trace=.*forecast_band/.test(decodeURIComponent(location.hash))", timeout=5_000)
+    finally:
+        reader.context.close()
+
+
+def test_a_box_of_the_lineage_has_two_lines_for_a_name_and_says_the_whole_of_it(found, browser):
+    """A name was cut after some fifteen letters with nothing that said the rest, and four columns scrolled at 1280."""
+    reader = _Reader(browser, 1280, "light")
+    try:
+        reader.open(found["own"], "/lineage?trace=" + quote("acme/found:claim/forecast_band", safe=""))
+        drawn = reader.page.evaluate("""() => { const all = document.querySelector('.cb-lineage');
+            return { columns: new Set([...all.querySelectorAll('[role=button]')].map((box) => Math.round(box.getBoundingClientRect().left))).size,
+                scrolls: all.scrollWidth - all.clientWidth,
+                boxes: [...all.querySelectorAll('[role=button]')].map((box) => { const name = box.querySelector('.font-medium');
+                    return { title: box.getAttribute('title'), name: name.innerText, lines: Math.round(name.clientHeight / parseFloat(getComputedStyle(name).lineHeight)) }; }) }; }""")
+        assert drawn["columns"] == 4 and drawn["scrolls"] <= 0, drawn
+        assert {"title": f"{BAND}\nacme/found:claim/forecast_band", "name": BAND, "lines": 2} in drawn["boxes"], drawn
+        assert {"title": "summary\nacme/found:table/summary", "name": "summary", "lines": 1} in drawn["boxes"], drawn
+        assert all(box["title"] and box["title"].startswith(box["name"]) for box in drawn["boxes"]), drawn
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_a_badge_of_reviews_goes_to_them_and_is_not_there_where_none_are_shown(found, browser, tmp_path):
+    """Where a site shows no reviews, "Not reviewed" would say what the site does not know."""
+    import shutil
+
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    page.set_viewport_size({"width": 1280, "height": 400})
+    in_view = "() => { const at = document.getElementById('reviews')?.getBoundingClientRect(); return !!at && at.top >= 0 && at.top < innerHeight; }"
+    try:
+        reader.open(found["catalog"], "/p/acme--found/claim/forecast_band")
+        assert not page.evaluate(in_view)
+        page.locator("main header button[data-review=current]").click()
+        page.wait_for_function(in_view, timeout=5_000)
+        for which, hides in (("own", lambda said: said.update(reviews_shown=False)), ("catalog", lambda said: next(r for r in said["records"] if r["kind"] == "Pipeline").update(show_reviews=False))):
+            site = tmp_path / which
+            shutil.copytree(found[which], site)
+            said = (site / "site.js").read_text(encoding="utf-8")
+            told = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+            hides(told)
+            for record in told["records"]:
+                record.pop("reviews", None)  # as the writer leaves them out (tests/test_reviews_shown_and_capitals.py)
+            (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(told) + ";", encoding="utf-8")
+            for address in ("/p/acme--found/claim/forecast_band", "/p/acme--found/table/summary", "/claims", "/tables"):
+                reader.open(site, address)
+                assert not page.locator("main [data-review]").count(), f"{which} {address}"
+                assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_a_catalog_says_what_was_reviewed_and_what_was_not(found, browser, tmp_path):
+    """Which claims, tables and models have a current review was on no page of a catalog."""
+    import shutil
+
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    part = "main [data-reviews-of-the-catalog]"
+    try:
+        reader.open(found["catalog"], "/diagnostics")
+        said = page.locator(part).inner_text()
+        for counted in (r"Claims with a current review\s+1 of 1", r"Tables with a current review\s+0 of 2", r"Models with a current review\s+0 of 1"):
+            assert re.search(counted, said), said
+        rows = page.locator(f"{part} li")
+        assert sorted(row.locator("a").get_attribute("href").rpartition("/p/")[2] for row in rows.all()) == ["acme--found/model/fit", "acme--found/table/picture", "acme--found/table/summary"]
+        assert rows.locator("[data-review=none]").count() == 3  # and not the claim, whose review is current
+        assert not reader.look()
+        rows.locator("a", has_text="summary").click()
+        page.wait_for_function("location.hash.endsWith('/table/summary')", timeout=5_000)
+        # A catalog that shows no reviews does not say that nothing was reviewed
+        site = tmp_path / "site"
+        shutil.copytree(found["catalog"], site)
+        said = (site / "site.js").read_text(encoding="utf-8")
+        told = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+        told["reviews_shown"] = False
+        (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(told) + ";", encoding="utf-8")
+        reader.open(site, "/diagnostics")
+        assert "Missing a field" in page.locator("main").inner_text() and not page.locator(part).count()
+        assert not reader.look()
     finally:
         reader.context.close()

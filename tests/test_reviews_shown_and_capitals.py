@@ -84,6 +84,12 @@ def _said_in(site: Path, *words: str) -> list:
     return [word for word in words if any(word in text for text in texts)]
 
 
+def _shell_data(site: Path) -> dict:
+    """What a React site hands its shell (site.js)."""
+    text = (site / "site.js").read_text(encoding="utf-8")
+    return json.loads(text[text.index("=") + 1:].rstrip().rstrip(";"))
+
+
 def _build(folder: Path, monkeypatch, *more: str) -> Path:
     monkeypatch.chdir(folder)
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", *more])
@@ -194,6 +200,60 @@ def test_a_catalog_shows_the_reviews_of_the_pipelines_that_do_not_say_no(tmp_pat
     manifest.setdefault("project", {})["show_reviews"] = False
     catalog.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
     assert _said_in(_build(root, monkeypatch, "--all-versions"), "Reviewer of pipeline_a", "Reviewer of pipeline_b") == []
+
+
+@pytest.mark.parametrize("by", ["project", "settings"])
+def test_a_react_site_is_told_whether_it_shows_reviews(tmp_path, monkeypatch, by):
+    """Its pages say "Not reviewed" of an asset with no review: not where the reviews are left out, which is not to have none."""
+    stand_in_shell(tmp_path, monkeypatch)
+    monkeypatch.setenv(config.SITE_ENV_VARS["writer"], "react")
+    monkeypatch.delenv(config.SITE_ENV_VARS["theme"], raising=False)
+    folder = _project(tmp_path / "rates")
+    _review(folder, "claim/peak", "Maya Example")
+    said = _shell_data(_build(folder, monkeypatch))
+    assert said["reviews_shown"] is True
+    assert [review["fields"]["reviewer"] for r in said["records"] if r["id"] == "acme/rates:claim/peak" for review in r["reviews"]] == ["Maya Example"]
+    if by == "project":
+        text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+        (folder / "chartbook.toml").write_text(text.replace('name = "Rates"\n', 'name = "Rates"\nshow_reviews = false\n', 1), encoding="utf-8", newline="\n")
+    else:
+        _settings(config.get_global_settings_path(), "show_reviews = false")
+    said = _shell_data(_build(folder, monkeypatch))
+    assert said["reviews_shown"] is False
+    assert not any(r.get("reviews") for r in said["records"])
+
+
+def test_a_react_catalog_is_told_which_pipeline_shows_no_reviews(tmp_path, monkeypatch):
+    stand_in_shell(tmp_path, monkeypatch)
+    monkeypatch.setenv(config.SITE_ENV_VARS["writer"], "react")
+    monkeypatch.delenv(config.SITE_ENV_VARS["theme"], raising=False)
+    root = create_catalog_project(tmp_path.resolve() / "cat")
+    (root / ".gitignore").write_text("docs/\n_docs*/\n", encoding="utf-8", newline="\n")
+    folders = {name: root / "pipelines" / name for name in ("pipeline_a", "pipeline_b")}
+    toml = folders["pipeline_a"] / "chartbook.toml"
+    manifest = tomli.loads(toml.read_text(encoding="utf-8"))
+    manifest["project"]["show_reviews"] = False
+    toml.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+    for name, folder in folders.items():
+        _review(folder, "dataframe/dataframe_0", f"Reviewer of {name}")
+    _git(root, "init", "--quiet", "-b", "main")
+    _git(root, "add", "-A")
+    _git(root, "commit", "--quiet", "-m", "One")
+    for folder in folders.values():
+        snapshot.make(folder)
+    publish_catalog(root)
+    said = _shell_data(_build(root, monkeypatch))
+    # The catalog shows reviews, and says of which pipeline it shows none: there, nothing is said of an asset's reviews
+    assert said["reviews_shown"] is True
+    assert {r["id"].split("/")[-1]: r.get("show_reviews") for r in said["records"] if r["kind"] == "Pipeline"} == {"pipeline_a": False, "pipeline_b": None}
+    reviewed = {r["id"].split("/")[-1].split(":")[0] for r in said["records"] if r.get("reviews")}
+    assert reviewed == {"pipeline_b"}
+    # The catalog's own no is of every pipeline in it
+    catalog = root / "catalog.toml"
+    manifest = tomli.loads(catalog.read_text(encoding="utf-8"))
+    manifest.setdefault("project", {})["show_reviews"] = False
+    catalog.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+    assert _shell_data(_build(root, monkeypatch))["reviews_shown"] is False
 
 
 def test_what_publish_stages_shows_its_reviews(tmp_path, monkeypatch):
