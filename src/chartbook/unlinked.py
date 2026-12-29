@@ -58,7 +58,7 @@ _NAMES_A_PART = re.compile(
 _HEADING_OPENS = re.compile(r"(?:(?:\A|\n)[ \t]{0,3}#{1,6}[ \t]+|\\(?:sub)*(?:section|chapter|paragraph)\*?\s*\{[ \t]*)\Z")
 #: What a number typed in a sentence, a heading or a cell follows: a space, a bracket, a mark of emphasis, a dash
 _OPENS_A_NUMBER = " \t\n([{>|*_~&\"'\u201c\u2018\u2014\u2013="
-#: A table: in Markdown a line that begins with a bar, in LaTeX from \\begin{tabular} to its \\end
+#: A table: in Markdown a line that begins with a bar, in LaTeX from \begin{tabular} to its \end
 _TABLE = {
     False: re.compile(r"^[ \t]*\|[^\n]*$", re.M),
     True: re.compile(r"\\begin\s*\{(tabular\*?|tabularx|tabulary|longtable)\}.*?(?:\\end\s*\{\1\}|\Z)", re.S),

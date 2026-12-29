@@ -229,7 +229,7 @@ def test_all_lists_every_number_with_a_unit_or_decimals_and_never_a_year_a_part_
 @pytest.mark.parametrize("text", [
     "In 2025, on December 31, 2025 and 2025-12-31.", "See Table 2, Figure 3, Section 3.1 and page 12.", "Version 1.4.2 of Python 3.12.",
     "Code `4.26%` here.", "Mathematics $4.26$ here.", "A link [4.26%](https://example.org/4.26) here.", "<https://example.org/4.26%>",
-    "![4.26%](curve-4.26.png)", "```\n4.26%\n```", "The 10-year yield and COVID-19.", "## 3.1 Results", "See Sections 3.1 and 3.2.", "The 2s10s slope.", "On 31.12.2025.", "The v2.5 file.", "<https://example.org/?x=4.26>", "At https://example.org/?x=4.26 now.",
+    "![The curve](curve?at=4.26)", "```\n4.26%\n```", "The 10-year yield and COVID-19.", "## 3.1 Results", "See Sections 3.1 and 3.2.", "The 2s10s slope.", "On 31.12.2025.", "The v2.5 file.", "<https://example.org/?x=4.26>", "At https://example.org/?x=4.26 now.",
     "[4.26%][source]\n\n[source]: https://example.org", "[4.26%]\n\n[4.26%]: https://example.org", "<td data-x='4.26'>",
     "[4.26%](cb:claim/curve#ten_year)",
     "<!-- 4.26% -->", ":width: 80%",
@@ -253,7 +253,7 @@ def test_what_is_no_typed_quantity_is_never_a_number_of_a_paper(text):
     ("A slope of 95.2 basis points.", False, ["95.2 basis points"]), ("Up 4.26% and -0.3 pp, or $1.9T.", False, ["4.26%", "-0.3 pp", "$1.9T"]),
     ("Over 1,250 days at 0.42.", False, ["1,250 days", "0.42"]), ("Up \u00a31.9B and \u20ac2.5B.", False, ["\u00a31.9B", "\u20ac2.5B"]), ("---\ntitle: At 4.26%\n---\n\n[^1]: Or 4.27%.", False, ["4.26%", "4.27%"]),
     (r"\title{A yield of 4.26\%}\begin{document}", True, [r"4.26\%"]), (r"\section{A slope of 95.2~basis points}", True, ["95.2~basis points"]),
-    (r"At 4.26\% and \$1.9T\footnote{Or 25\,bps.}", True, [r"4.26\%", r"\$1.9T", r"25\,bps"]), ("From 3.78% to 4.74%.", False, ["3.78%", "4.74%"]),
+    (r"At 4.26\% and \$1.9T\footnote{Or 25\,bps.}", True, [r"4.26\%", r"\$1.9T", r"25\,bps"]), ("![A slope of 95.2 bps](curve.png)", False, ["95.2 bps"]), ("From 3.78% to 4.74%.", False, ["3.78%", "4.74%"]),
     ("A band of 3.78-4.74%.", False, ["3.78", "4.74%"]), (r"A band of 10--15 bps, or $x$ -0.42.", True, ["15 bps", "-0.42"]),
 ])
 def test_a_quantity_is_read_with_its_sign_and_unit_where_it_stands(text, latex, typed):

@@ -106,7 +106,6 @@ A refresh of the data can move dozens of numbers at once. `chartbook run --check
 
 `expected` is null where no number would be right: a unit that cannot be converted, a key that is not there. `fault` says which, and the message says what to do. `chartbook claims check-tex --json` and `chartbook audit --json` give the same fields.
 
-(numbers-you-typed-without-a-link)=
 ### Numbers you typed without a link
 
 A number is checked only where it is linked. Type it again without the link, in a section title or a caption, and the next refresh leaves it as it was while the linked one is corrected. `chartbook claims unlinked` lists such numbers in the claims' text, the notes and pages, and the paper of `tex_files`:
