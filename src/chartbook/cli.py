@@ -10269,16 +10269,16 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     # A file that holds nothing to check is no pass. Typed here to be checked, it fails; the paper that
     # chartbook.toml names may have no citation yet, and that is said and no failure
     nothing = None
+    refused = False
     if not results and not macro_problems:
         names = ", ".join(display_path(one, Path.cwd()).as_posix() for one in tex_files)
         holds = "holds" if len(tex_files) == 1 else "hold"
         if macros_seen:
-            nothing_checked = False
-            nothing = f"{names} {holds} no \\cbcheck citation; {_counted(len(macros_seen), chr(92) + 'cbval, ' + chr(92) + 'cbtable or ' + chr(92) + 'cbchart')} in it was checked."
+            others = "its 1 other macro was" if len(macros_seen) == 1 else f"its {len(macros_seen)} other macros were"
+            nothing = f"{names} {holds} no \\cbcheck citation; {others} checked (\\cbval, \\cbtable, \\cbchart)."
         else:
-            nothing_checked = True
             nothing = f"{names} {holds} no \\cbcheck citation: nothing was checked."
-    refused = nothing is not None and nothing_checked and bool(paths)
+            refused = bool(paths)
     if _answer:
         _answer.citations(results, macro_problems, appendices, files_read, nothing, refused)
     else:
