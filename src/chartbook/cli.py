@@ -10690,15 +10690,19 @@ def _others_in_the_catalog() -> tuple:
         if manifest["project"]["type"] != "catalog":
             return None, f"{_near(path)} is no catalog", []
         store, newest = _newest_stored(manifest)
+        since: dict = {}
+        for taken in (manifest.get("_snapshots") or ([],))[0]:
+            since[taken.pipeline] = min(taken.made_at, since.get(taken.pipeline, taken.made_at))
         with store.reading() if store is not None else contextlib.nullcontext():
             for pipeline_id, taken in sorted(newest.items()):
                 if taken is None:
                     continue
                 records, why = _index_once(taken, store)
+                made_in = (taken.first_commit, taken.subdirectory) if taken.first_commit else ()
                 name = store.name_of(taken.path) if hasattr(store, "name_of") else None
                 if why == snapshot.INDEX_NOT_READ:
                     why += f" in store {name or _said(store)}"  # as `chartbook ls` says it: which store to look at
-                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, name, () if why else records, why or ""))
+                found.append(audit_mod.Elsewhere(pipeline_id, taken.commit, taken.made_at, name, () if why else records, why or "", made_in, since.get(pipeline_id, "")))
     except (StoreError, ValueError, OSError) as error:
         return None, f"the catalog {_near(path)} cannot be read ({_said(error)})", []
     return path, "", found

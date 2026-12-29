@@ -205,7 +205,7 @@ class Results:
         self.give(
             id=asset_id(found["source"]),
             assets=[
-                {"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"], "snapshot": one.get("snapshot")}
+                {"id": asset_id(one["id"]), "kind": one["kind"].lower(), "via": one["via"], "depth": one["depth"], "snapshot": one.get("snapshot"), "other_id": one.get("other_id")}
                 for one in found["impacted_assets"]
             ],
             citations=[

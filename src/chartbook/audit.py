@@ -22,6 +22,7 @@ Implements Sections 3, 4, 5, and 7 of ``docs_src/design/reviews-and-audit.md``:
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import datetime as _dt
 import functools
@@ -791,6 +792,32 @@ class Elsewhere:
     records: Sequence[Any]
     #: Why its index was not read, in words that end a sentence: its records are then none, and the answer names it
     not_read: str = ""
+    #: Where it was made: the first commit of its repository and its folder there; empty where its snapshot does not say
+    made_in: tuple = ()
+    #: When its earliest snapshot was made: a pipeline with the same ``made_in`` that stopped before that is likely it, by an earlier ID
+    since: str = ""
+
+
+def _by_another_id(root_id: Optional[str], made_in: tuple, elsewhere: Iterable[Elsewhere]) -> dict[str, set[str]]:
+    """The other IDs that each pipeline has had: those of the same repository and folder whose last snapshot is from before its first.
+
+    A pipeline's ID follows its repository's name, so one renamed on its
+    host goes on under another ID, while what read it names the old one.
+    (A fork of a project that has stopped looks the same: what is found
+    by such an ID is said to be.)
+
+    :param made_in: Where the project's own pipeline was made, for one with no snapshot under its ID yet.
+    """
+    known = [(one.pipeline, one.made_in, one.since or one.made_at, one.made_at) for one in elsewhere if one.made_in]
+    if root_id is not None and made_in and not any(pipeline == root_id for pipeline, *_ in known):
+        known.append((root_id, made_in, "~", "~"))  # not made yet: after every time there is
+    found: dict[str, set[str]] = {}
+    for pipeline, where, since, _ in known:
+        for other, there, _, last in known:
+            if other != pipeline and there == where and last < since:
+                found.setdefault(pipeline, set()).add(other)
+                found.setdefault(other, set()).add(pipeline)
+    return found
 
 
 def _add_reverse_edges(records: Iterable[Any], into: dict[str, list[tuple[str, str]]], named=None) -> None:
@@ -2428,6 +2455,18 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
     return found
 
 
+def _made_in(base: Path) -> tuple:
+    """Where a project's pipeline is made, as its snapshots would say it (:attr:`Elsewhere.made_in`)."""
+    from chartbook import snapshot
+
+    try:
+        code = snapshot.code_of(base)
+    except snapshot.SnapshotError:
+        return ()  # in no git repository, or one with no commit
+    first = snapshot._first_commit(code.top)
+    return (first, code.subdirectory) if first else ()
+
+
 def impact_analysis(
     project_dir: Union[str, Path, None],
     asset_ref: str,
@@ -2524,6 +2563,31 @@ def impact_analysis(
     # The other pipelines of a catalog, by the same lines: this project's own is read from its folder, never from its snapshot
     from chartbook.hubs import dependency_records, named_in_a_catalog
 
+    # One pipeline by its several names: what it was called before its repository was renamed, and, of what this
+    # project depends on, its key in [dependencies] where that is not its ID
+    others_ids = _by_another_id(root_id, _made_in(base) if is_pipeline and elsewhere else (), elsewhere)
+    its_id: dict[str, str] = {}
+    if is_pipeline:
+        with contextlib.suppress(lock.LockError):  # said by the check of the pins
+            locked = lock.read_lock(base)
+            its_id = {
+                one["key"]: one["id"] for one in dependency_records(
+                    [{**entry, "key": entry.get("id")} for entry in locked.dependencies] if locked is not None else []
+                ) if "key" in one
+            }
+    keys_of: dict[str, set[str]] = {}
+    for key, pipeline_id in its_id.items():
+        keys_of.setdefault(pipeline_id, set()).add(key)
+
+    def reached_from(asset: str) -> list[tuple[str, str, str]]:
+        """What is made from an asset or links to it, each with how, and the other ID it names the asset's pipeline by."""
+        owner, _, local = asset.rpartition(":")
+        same = {owner, its_id.get(owner, owner)}
+        same |= {key for one in tuple(same) for key in keys_of.get(one, ())}
+        before = {other for one in same for other in others_ids.get(one, ())} - same
+        names = [(one, "") for one in same] + [(one, one) for one in sorted(before)]
+        return [(child, how, by) for one, by in names for child, how in rev_edges.get(f"{one}:{local}" if one else local, ())]
+
     known_from: dict[str, Elsewhere] = {}
     kind_elsewhere: dict[str, str] = {}
     pipelines_read, not_looked_at = 0, []
@@ -2570,17 +2634,19 @@ def impact_analysis(
     while queue:
         current, depth = queue.popleft()
         if depth >= DEEPEST:
-            if rev_edges.get(current):
+            if reached_from(current):
                 depth_capped = True
             continue
         # Made from it before linked to it, where a record is both: the stronger tie is the one said
-        for child, rel in sorted(rev_edges.get(current, ()), key=lambda x: (x[0], _EDGES.index(x[1]))):
+        for child, rel, by in sorted(reached_from(current), key=lambda x: (x[0], bool(x[2]), _EDGES.index(x[1]))):
             if child in visited:
                 continue
             visited.add(child)
             crec = records_by_id.get(child) or {}
             ckind = str(crec.get("kind") or kind_elsewhere.get(child) or _guess_kind(child))
             found = {"id": child, "kind": ckind, "via": rel, "depth": depth + 1}
+            if by:
+                found["other_id"] = by
             other = known_from.get(child)
             if other is not None:
                 found["snapshot"] = {"pipeline": other.pipeline, "commit": other.commit, "made_at": other.made_at, "store": other.store}
@@ -3502,6 +3568,10 @@ def format_impact_report(report: ImpactReport) -> str:
             for pipeline, commit, made_at in sorted(snapshots):
                 lines.append(f"  {pipeline} at {commit[:7]}, made {_say.when(made_at)}")
                 lines += rows([item for item in elsewhere if item["snapshot"]["pipeline"] == pipeline], 4)
+            for by in dict.fromkeys(item["other_id"] for item in elsewhere if item.get("other_id")):
+                lines.append(
+                    f"That includes what names {_say.printable(by)}: the same repository and folder, by the ID it had before or after a rename (or a fork of it)."
+                )
         lines += [*report.not_looked_at, limits]
     if report.depth_capped:
         lines.append(f"What is more than {DEEPEST} steps away was not looked for.")

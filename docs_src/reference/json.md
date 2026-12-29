@@ -289,7 +289,7 @@ answer["result"]["path"]
 | gc_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `size_bytes`, `message` |
 | gc_store | `store`, `url`?, `yours`, `message` |
 | held | `pipeline`, `snapshot_count` |
-| impacted_asset | `id`, `kind`, `via`?, `depth`, `snapshot`? {snapshot} |
+| impacted_asset | `id`, `kind`, `via`?, `depth`, `snapshot`? {snapshot}, `other_id`? |
 | impacted_citation | `file`, `line`, `macro`, `cited`?, `id` |
 | index_asset | `id`, `kind` |
 | inputs_check | `passed`, `dependency_count`, `pin_count`, `problems` [lock_problem] |
@@ -617,6 +617,7 @@ answer["result"]["path"]
 | `seen` | true or false | Whether it stands elsewhere in the lineage with its children |
 | `set_by` | text | What names the store: `environment`, `user`, `system`, `default` or `catalog` |
 | `severity` | text | How serious it is: `error` or `warning` |
+| `other_id` | text | The ID by which it names the pipeline asked about, where that is another than the one it has: the same repository and folder before or after a rename, or a fork of it |
 | `shared_by` | a list of IDs | Which of them are made from it; of a pipeline read at two versions, which are made from both |
 | `shared_sources` | a list of objects | Sources that more than one of the things it is made from share |
 | `since` | a time | When it was trusted |

@@ -296,6 +296,7 @@ KEYS = {
     "seen": ("flag", "Whether it stands elsewhere in the lineage with its children"),
     "set_by": ("text", "What names the store: `environment`, `user`, `system`, `default` or `catalog`"),
     "severity": ("text", "How serious it is: `error` or `warning`"),
+    "other_id": ("text", "The ID by which it names the pipeline asked about, where that is another than the one it has: the same repository and folder before or after a rename, or a fork of it"),
     "shared_by": ("ids", "Which of them are made from it; of a pipeline read at two versions, which are made from both"),
     "shared_sources": ("list", "Sources that more than one of the things it is made from share"),
     "since": ("time", "When it was trusted"),
@@ -443,7 +444,7 @@ OBJECTS = {
     "notebook": "path name",
     # Claims, tables, an audit, a lineage
     "citation": "macro number? file line position? cited? ref? passed unchecked message? fault? expected? stored_value? stored_unit? content_hash? warnings",
-    "impacted_asset": "id kind via? depth snapshot{snapshot}?",
+    "impacted_asset": "id kind via? depth snapshot{snapshot}? other_id?",
     "impacted_citation": "file line macro cited? id",
     "unlinked_number": "file line? position? section typed beside{cited_beside}? also_beside[cited_beside]",
     "cited_beside": "ref cited file line? stored_value stored_unit? matches",
