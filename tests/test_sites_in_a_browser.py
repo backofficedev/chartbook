@@ -369,6 +369,24 @@ def test_a_page_that_is_not_there_has_a_link_to_the_first(found, browser):
 # --- what a reader who asks what a number rests on, and who checked it, found on 2026-12-28 --------
 
 
+def test_every_word_for_a_kind_opens_its_page(sites, browser):
+    """A reference says ``dataframe/``, the page's address ``data/``: an address typed as the reference is written found nothing."""
+    from chartbook.refs import KINDS as words
+
+    reader, nowhere = _Reader(browser, 1280, "light"), {}
+    one_of = {record["kind"].lower(): record["id"] for record in _records(sites["own"])}
+    try:
+        for word in words:
+            pipeline, _, name = one_of[word].partition(":")
+            page = f"/p/{pipeline.replace('/', '--')}/{word}/{quote(name.split('/')[-1])}"
+            reader.open(sites["own"], page)
+            if "Nothing is here." in reader.page.locator("main").inner_text() or reader.look():
+                nowhere[page] = reader.look()
+    finally:
+        reader.context.close()
+    assert not nowhere
+
+
 def test_the_box_that_traces_finds_as_the_search_does(found, browser):
     """``forecast band`` did not offer the claim ``forecast_band``, which the site's search finds by those words."""
     reader = _Reader(browser, 1280, "light")
