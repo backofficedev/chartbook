@@ -783,12 +783,14 @@ def _add_reverse_edges(records: Iterable[Any], into: dict[str, list[tuple[str, s
         for linked in rec.get("links_out") or ():
             if isinstance(linked, str):
                 # Strip #part so links to a claim part still trace back to the whole claim
-                into.setdefault(linked.split("#", 1)[0], []).append((rid, "cb_link"))
+                whole = linked.split("#", 1)[0]
+                into.setdefault(named(whole) if named else whole, []).append((rid, "cb_link"))
         prov = rec.get("provenance")
         if isinstance(prov, Mapping):
             for pitem in prov.get("inputs") or ():
                 if isinstance(pitem, Mapping) and isinstance(pitem.get("ref"), str):
-                    into.setdefault(pitem["ref"].strip(), []).append((rid, "provenance"))
+                    ref = pitem["ref"].strip()
+                    into.setdefault(named(ref) if named else ref, []).append((rid, "provenance"))
 
 
 # ---------------------------------------------------------------------------
@@ -2385,7 +2387,7 @@ def impact_analysis(
         )
 
     # The other pipelines of a catalog, by the same lines: this project's own is read from its folder, never from its snapshot
-    from chartbook.hubs import named_in_a_catalog
+    from chartbook.hubs import dependency_records, named_in_a_catalog
 
     known_from: dict[str, Elsewhere] = {}
     kind_elsewhere: dict[str, str] = {}
@@ -2402,7 +2404,9 @@ def impact_analysis(
             if isinstance(rec, Mapping) and isinstance(rec.get("id"), str) and rec.get("pipeline") == other.pipeline and rec.get("publish") is not False
         ]
         about_it = next((rec for rec in other.records if isinstance(rec, Mapping) and rec.get("kind") == "Pipeline" and rec.get("id") == other.pipeline), {})
-        _add_reverse_edges(own, rev_edges, named_in_a_catalog(about_it.get("dependencies")))
+        # A dependency known by another name (`chartbook add acme/rates --as r`) is in the index under that name, with
+        # the ID it was pinned from beside it: read as a catalog's site reads it, or `r:dataframe/yields` is no one's
+        _add_reverse_edges(own, rev_edges, named_in_a_catalog(dependency_records(about_it.get("dependencies"))))
         for rec in own:
             if rec["id"] not in records_by_id and rec["id"] not in pinned_recs:
                 known_from[rec["id"]] = other
