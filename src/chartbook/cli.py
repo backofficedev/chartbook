@@ -5337,6 +5337,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     _echo_snapshot(report, folder=project_dir)
     if _answer:
         _answer.snapshotted(report)
+    _warn_of_numbers_not_stored(project_dir, here)
     for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
         click.echo(line, err=True)
     _say_another_repository_claims(report)
@@ -5348,6 +5349,36 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     except Exception:  # noqa: BLE001 - a reminder never fails the command; without an ID, say of the whole store
         which = None
     _remind_of_gc(no_gc_reminder, pipeline=which)
+
+
+def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
+    """Say, in one warning, that the snapshot just made has numbers in its pages or its paper that are not the stored ones.
+
+    `chartbook run` looks after its build, and stops. Nothing else looks
+    before a snapshot of a pipeline with no `build` script, of one built
+    another way (--as-is), or of one whose text changed after its build:
+    the catalog would show the number, and nobody would have been told.
+    """
+    from chartbook.check import display_path, wrong_numbers
+    from chartbook.manifest import load_manifest
+
+    try:
+        folder = Path(project_dir or ".").resolve()
+        wrong = wrong_numbers(load_manifest(folder), folder, tex=True)
+    except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; the snapshot is made
+        return
+    if not wrong:
+        return
+    pages = list(dict.fromkeys(str(display_path(problem.file, folder)) for problem in wrong))
+    one = len(wrong) == 1
+    _say.warning(
+        _say.then(
+            f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if one else 'are'} not the stored "
+            f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written.\n"
+            f"To see {'it' if one else 'each'}:",
+            f"chartbook run --check{here}",
+        )
+    )
 
 
 def _refuse_inside_its_own_build(project_dir, here: str) -> None:
@@ -10164,10 +10195,19 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     The names that \\cbval, \\cbtable and \\cbchart use are checked too.
     """
     from chartbook import claims as claims_mod
+    from chartbook.check import display_path, tex_problem
     from chartbook.manifest import load_manifest
 
     base = _enclosing_project(project_dir)
     tex_files: list[Path] = [Path(p).resolve() for p in paths]
+    for given, path in zip(paths, tex_files):
+        kind = claims_mod.not_latex_source(path)
+        if kind is not None:  # a Word file, a PDF: by its name, and one that is no text by how it begins is said where it is read
+            raise click.ClickException(
+                f"{given} is {kind}, and check-tex reads LaTeX source (.tex): no number in it was checked.\n"
+                "A number that is not in LaTeX goes in a note, as [4.26%](cb:claim/NAME#KEY). To check the notes:\n"
+                "  chartbook run --check"
+            )
     if not tex_files:
         try:
             manifest = load_manifest(base_dir=base)
@@ -10199,11 +10239,13 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     from chartbook.refs import declared_in
 
     with reads_only(), declared_in(base):  # a check pins nothing and puts nothing in the store
-        results = claims_mod.check_tex_files(tex_files, base, follow_inputs=not no_follow_inputs, notes=tex_notes)
+        files_read: list = []
+        macros_seen: list = []
+        results = claims_mod.check_tex_files(tex_files, base, follow_inputs=not no_follow_inputs, notes=tex_notes, read=files_read)
         # \cbval, \cbtable and \cbchart that name nothing: only pdflatex would say so
         old_values: list = []
         macro_problems = claims_mod.check_tex_macros(
-            tex_files, base, macro_manifest, follow_inputs=not no_follow_inputs, stale=old_values
+            tex_files, base, macro_manifest, follow_inputs=not no_follow_inputs, stale=old_values, seen=macros_seen
         ) if macro_manifest is not None else []
         macro_problems += old_values
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
@@ -10237,8 +10279,21 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
             raise click.ClickException(f"{appendix_path} cannot be written: {_said(error)}") from None
 
     failures = [r for r in results if not r.ok]
+    # A file that holds nothing to check is no pass. Typed here to be checked, it fails; the paper that
+    # chartbook.toml names may have no citation yet, and that is said and no failure
+    nothing = None
+    refused = False
+    if not results and not macro_problems:
+        names = ", ".join(display_path(one, Path.cwd()).as_posix() for one in tex_files)
+        holds = "holds" if len(tex_files) == 1 else "hold"
+        if macros_seen:
+            others = "its 1 other macro was" if len(macros_seen) == 1 else f"its {len(macros_seen)} other macros were"
+            nothing = f"{names} {holds} no \\cbcheck citation; {others} checked (\\cbval, \\cbtable, \\cbchart)."
+        else:
+            nothing = f"{names} {holds} no \\cbcheck citation: nothing was checked."
+            refused = bool(paths)
     if _answer:
-        _answer.citations(results, macro_problems, appendices)
+        _answer.citations(results, macro_problems, appendices, files_read, nothing, refused)
     else:
         for r in results:
             try:
@@ -10246,10 +10301,11 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
             except ValueError:
                 rel = str(r.hit.file)
             cited = f"[{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
+            said = tex_problem(r).format(base)  # as `chartbook run --check` and `chartbook audit` say it
             if not r.ok and not r.hit.written and not r.hit.raw_ref:  # an \input of a file that is not there
-                click.echo(f"FAIL {rel}:{r.hit.line}: {r.message}")
+                click.echo(f"FAIL {said}")
             elif not r.ok:
-                click.echo(f"FAIL {cited}: {r.message}")
+                click.echo(f"FAIL [{r.index}] {said}")
             # What is worth saying of a citation that holds is a warning, and no failure
             for said in r.warnings:
                 _say.warning(f"{cited}: {said}")
@@ -10260,23 +10316,29 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
                 rel = str(m.file)
             click.echo(f"FAIL {rel}:{m.line}: {m.written}: {m.message}")
         if macro_problems:
-            click.echo(f"\n{len(macro_problems)} of the \\cbval, \\cbtable and \\cbchart name nothing, or print an old value.", err=True)
-        if not failures:
+            click.echo(f"\n{_counted(len(macro_problems), 'other macro')} of the paper {'is' if len(macro_problems) == 1 else 'are'} wrong.", err=True)
+        if nothing is not None:
+            click.echo(nothing, err=refused)
+        elif not results:
+            pass  # no citation, and macros that are wrong: said above
+        elif not failures:
             unchecked = sum(1 for r in results if r.unchecked)
             whys = sorted({r.unchecked_why or "not pinned yet" for r in results if r.unchecked})
+            # No "OK" over a paper whose other macros are wrong: the citations hold, and the check fails
             click.echo(
-                f"{_say.good('OK')}: {_counted(len(results) - unchecked, chr(92) + 'cbcheck citation')} verified"
+                ("" if macro_problems else f"{_say.good('OK')}: ") + f"{_counted(len(results) - unchecked, chr(92) + 'cbcheck citation')} verified"
                 + (f", {unchecked} not checked ({'; '.join(whys)})." if unchecked else ".")
             )
         else:
-            missing = [r for r in failures if not r.hit.written and not r.hit.raw_ref]
+            unread = [r for r in failures if not r.hit.written and not r.hit.raw_ref]  # a file, and no citation
+            missing = [r for r in unread if not r.hit.not_latex]
             if missing:
                 click.echo(f"\n{_counted(len(missing), 'file')} that the paper reads in {'is' if len(missing) == 1 else 'are'} not there.", err=True)
-            if len(failures) > len(missing):
+            if len(failures) > len(unread):
                 click.echo(
-                    f"\n{len(failures) - len(missing)} of {_counted(len(results) - len(missing), chr(92) + 'cbcheck citation')} failed.", err=True
+                    f"\n{len(failures) - len(unread)} of {_counted(len(results) - len(unread), chr(92) + 'cbcheck citation')} failed.", err=True
                 )
-    if failures or macro_problems:
+    if failures or macro_problems or refused:
         raise SystemExit(1)
 
 

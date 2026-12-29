@@ -39,6 +39,7 @@ every pipeline and catalog one user or one organization builds
 import functools
 import os
 import re
+import stat
 import warnings
 from pathlib import Path
 from typing import Optional, Union
@@ -393,15 +394,24 @@ def _read_toml(path: Path, what: str, required: bool = False) -> dict:
     :raises ValueError: Naming the file, when it cannot be read or parsed,
         or is named and not there.
     """
-    if not path.is_file():
+    # Not there is one thing, and something else in the file's place another: a folder, or a link that leads to no
+    # file, read as "no file" made a command answer as if nothing had ever been set, without a word. One look at the
+    # path itself tells them apart, and costs a missing file and a whole one no more than asking whether it is a file
+    try:
+        mode = os.lstat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):  # not there, or under a file where a folder would be
+        mode = None
+    except OSError as error:
+        raise ValueError(f"{path}, {what}, cannot be read: {error.strerror or error}.") from None
+    if mode is not None and stat.S_ISLNK(mode):
+        mode = None if not os.path.exists(path) else os.stat(path).st_mode
+        if mode is None and not required:
+            raise ValueError(f"{path}, {what}, cannot be read: it is a link that leads to no file.")
+    if mode is None or not stat.S_ISREG(mode):
         if required:
             raise ValueError(f"{path}, named as {what}, is not a file.")
-        # Not there is one thing, and something else in the file's place another: a folder, or a link that leads to
-        # no file, read as "no file" made a command answer as if nothing had ever been set, without a word
-        if path.is_dir():
-            raise ValueError(f"{path}, {what}, is a folder, and a file belongs there.")
-        if os.path.lexists(path):
-            raise ValueError(f"{path}, {what}, cannot be read: it is a link that leads to no file.")
+        if mode is not None:
+            raise ValueError(f"{path}, {what}, is {'a folder' if stat.S_ISDIR(mode) else 'no file'}, and a file belongs there.")
         return {}
     try:
         return tomlfile.read(path)

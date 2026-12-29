@@ -108,7 +108,9 @@ class TestThePapersFiles:
 def test_an_audit_fails_for_a_wrong_number_in_a_note(tmp_path):
     base = _pipeline(tmp_path, "# N\n\nThe y is [9.99%](cb:claim/s#y).\n")
     report = audit.audit_assets(base)
-    assert not report.ok and any("9.99" in said for said in report.problems)
+    # Said under the claim it cites, as a wrong number of the paper is; among the report's own problems where it cites none audited
+    said = [*report.problems, *(one for claim in report.claims for one in claim.inline_errors)]
+    assert not report.ok and any("9.99" in one for one in said)
     good = _pipeline(tmp_path / "good", "# N\n\nThe y is [4.98%](cb:claim/s#y).\n")
     assert audit.audit_assets(good).ok
 

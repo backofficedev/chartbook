@@ -161,15 +161,16 @@ def test_per_period_prose_and_as_rules():
     assert check_prose_match(-0.34, "−34", stored_unit="pct/mo", query={"as": "bps/mo"}).ok
 
 
-def test_rounding_half_up_and_half_to_even_both_pass():
+def test_a_value_exactly_half_way_passes_both_ways():
     # 0.145 rounded to 2 decimals: 0.14 (half-even) and 0.15 (half-up) both pass; 0.13 and 0.16 fail
     assert check_prose_match(0.145, "0.14").ok
     assert check_prose_match(0.145, "0.15").ok
     assert not check_prose_match(0.145, "0.13").ok
     assert not check_prose_match(0.145, "0.16").ok
-    # 0.155 rounded to 2 decimals: 0.16 (both) passes; 0.15 fails
+    # 0.155: 0.16 by hand, and 0.15 from Python's round(0.155, 2), which rounds the binary number just under it
     assert check_prose_match(0.155, "0.16").ok
-    assert not check_prose_match(0.155, "0.15").ok
+    assert check_prose_match(0.155, "0.15").ok
+    assert not check_prose_match(0.155, "0.14").ok and not check_prose_match(0.155, "0.17").ok
 
 
 def test_approximate_tol_untyped_as_and_scale_rules():
