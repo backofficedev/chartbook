@@ -1628,6 +1628,9 @@ class PinReport:
         files_said: For each folder whose pin moved, how its files differ
             from those of the snapshot it was pinned to, by asset ID, where
             the store has both (:func:`files_changed_said`).
+        units_said: For each dataframe of a dependency that moved, the
+            columns whose declared unit is another than in the snapshot it
+            was pinned to, by asset ID (:func:`chartbook.snapshot.units_changed`).
         floor: What was done about a manifest whose ``requires_chartbook``
             admitted a ChartBook that cannot read this lockfile
             (:func:`see_to_the_floor`); None where there was nothing to do.
@@ -1677,6 +1680,7 @@ class PinReport:
     kept_earlier: int = 0
     rows_said: dict = field(default_factory=dict)
     files_said: dict = field(default_factory=dict)
+    units_said: dict = field(default_factory=dict)
     floor: Optional["Floor"] = None
     without_rows: list = field(default_factory=list)
     rows_now: list = field(default_factory=list)
@@ -6148,6 +6152,17 @@ def _sync_from_snapshots(
                 told = files_changed_said(earlier.assets[name], newest.assets[name])
                 if told:
                     report.files_said[asset_id] = told
+        # And a column in another unit than before, which no hash says: the rows may be the same ones
+        dataframes = {
+            record["id"]: snapshot.renamed(record, key)["id"] for record in newest.assets.values() if (record.get("ref") or {}).get("kind") == "dataframe"
+        }
+        if earlier is not None and any(asset_id in records and asset_id in had for asset_id in dataframes.values()):
+            from chartbook import standins
+
+            if standins.reads_here(store):
+                for own_id, told in snapshot.units_changed(earlier, newest, store).items():
+                    if dataframes.get(own_id) in records:
+                        report.units_said[dataframes[own_id]] = told
 
     # The labels the owner's manifest gave when the snapshot was made, each
     # pinned to the version it names (skipped in mode = "results")

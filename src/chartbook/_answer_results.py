@@ -507,6 +507,7 @@ def pins(report, listing) -> dict:
         "events": [{
             "dependency": one.dependency, "id": asset_id(one.asset) if one.asset else None, "status": one.status, "old": one.old, "new": one.new,
             "detail": one.detail or None,
+            "what_changed": [said for said in (of.get(one.asset) for of in (report.units_said, report.rows_said, report.files_said)) if said],
         } for one in report.events],
         "to_build": [
             {"pipeline": one.pipeline, "commit": one.commit, "repository": one.repository, "folder": one.folder} for one in (listing.wanted if listing else ())

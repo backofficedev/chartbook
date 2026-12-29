@@ -4219,10 +4219,13 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         news, wrong = [], []  # a line or two for each asset there is more to say of; what is wrong with one is said before what is new
         for event in assets:
             name = _in_its_pipeline(event.asset)
-            if event.status == "moved":
+            units_said = getattr(report, "units_said", {}).get(event.asset)
+            if event.status == "kept" and units_said:
+                news.append(f"  {name}: {units_said}")  # the same file, whose numbers now mean something else
+            elif event.status == "moved":
                 rows_said = getattr(report, "rows_said", {}).get(event.asset)
                 files_said = getattr(report, "files_said", {}).get(event.asset)
-                told = [one for one in (rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
+                told = [one for one in (units_said, rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
                 news.append(f"  {name}: " + "\n    ".join(told))
             elif event.status == "redrawn":
                 news.append(f"  {name}: {event.detail}")

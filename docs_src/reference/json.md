@@ -315,7 +315,7 @@ answer["result"]["path"]
 | output_name | `id`, `kind`, `in_cone`? |
 | outputs_check | `passed`, `required`, `message`?, `checks` [output_check], `orphans` [output_name], `unlocked` [output_name], `date_col_drift` [date_col_drift], `skipped_sources` |
 | person_project | `person`, `project` |
-| pin | `dependency`, `id`?, `status`, `old`?, `new`?, `detail`? |
+| pin | `dependency`, `id`?, `status`, `old`?, `new`?, `detail`?, `what_changed` |
 | pins | `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
 | pipeline_pins | `pipeline`, `lockfile`, `written`, `requires_chartbook`?, `dependencies` [dependency], `events` [pin], `to_build` [to_build] |
 | refused_snapshot | `name`, `message` |
@@ -433,6 +433,7 @@ answer["result"]["path"]
 | `depth_capped` | true or false | Whether there is more than was followed |
 | `description` | text | The one-line description |
 | `detail` | text | More about the status, for a person |
+| `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do |
 | `details` | any JSON | What else the auditor gave with the finding |
 | `diff` | text | The changes as a unified diff; empty where there are none |
 | `disabled` | true or false | Whether the catalog hides the pipeline now |
