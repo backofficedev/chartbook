@@ -259,6 +259,11 @@ def _used_by(name):
     return f"() => [...document.querySelectorAll('main h2')].some((h) => /^Used by/.test(h.textContent) && [...h.closest('section').querySelectorAll('a')].some((a) => a.getAttribute('href').endsWith('{name}')))"
 
 
+def _reviewed(state, within="main"):
+    """Whether the page has, in *within*, one badge that says of the reviews what *state* is."""
+    return f"() => {{ const said = [...document.querySelectorAll('{within} [data-review]')].map((b) => b.dataset.review); return said.length === 1 && said[0] === '{state}'; }}"
+
+
 FOUND = {
     "a column named constructor": ("own", "/p/acme--found/data/races?tab=columns", "() => document.querySelectorAll('main tbody tr').length === 2"),
     "a dollar in code": ("own", "/p/acme--found?tab=readme", "() => !/\\\\\\$/.test(document.querySelector('main pre').innerText)"),
@@ -273,6 +278,15 @@ FOUND = {
     "what is made from a claim": ("own", "/p/acme--found/claim/forecast_band", _used_by("/table/summary")),
     "what is made from a table": ("catalog", "/p/acme--found/table/summary", _used_by("/chart/pie")),
     "what is made from a model": ("own", "/p/acme--found/model/fit", _used_by("/table/summary")),
+    # whether a thing was reviewed was said only far down its page
+    "a claim's review beside its title": ("own", "/p/acme--found/claim/forecast_band", _reviewed("current", "main header")),
+    "a table with no review beside its title": ("catalog", "/p/acme--found/table/summary", _reviewed("none", "main header")),
+    "a model with no review beside its title": ("own", "/p/acme--found/model/fit", _reviewed("none", "main header")),
+    "a chart with no review beside its title": ("own", "/p/acme--found/chart/pie", _reviewed("none", "main header")),
+    "a dataframe with no review beside its title": ("own", "/p/acme--found/data/races", _reviewed("none", "main header")),
+    "a note has no badge of reviews": ("own", "/p/acme--found/note/front", "() => !document.querySelector('main [data-review]')"),
+    "a claim's review in the list of claims": ("catalog", "/claims", _reviewed("current", "main a")),
+    "a table's review in the list of tables": ("own", "/tables", "() => document.querySelectorAll('main a [data-review=none]').length === 2"),
     # a month alone read as where the chart's data ends
     "a chart card says what its date is": ("own", "/charts", "() => /Updated \\w{3} \\d{4}/.test(document.querySelector('main a[href$=\"/chart/pie\"]').innerText)"),
 }
@@ -429,5 +443,35 @@ def test_a_box_of_the_lineage_has_two_lines_for_a_name_and_says_the_whole_of_it(
         assert {"title": "summary\nacme/found:table/summary", "name": "summary", "lines": 1} in drawn["boxes"], drawn
         assert all(box["title"] and box["title"].startswith(box["name"]) for box in drawn["boxes"]), drawn
         assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_a_badge_of_reviews_goes_to_them_and_is_not_there_where_none_are_shown(found, browser, tmp_path):
+    """Where a site shows no reviews, "Not reviewed" would say what the site does not know."""
+    import shutil
+
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    page.set_viewport_size({"width": 1280, "height": 400})
+    in_view = "() => { const at = document.getElementById('reviews')?.getBoundingClientRect(); return !!at && at.top >= 0 && at.top < innerHeight; }"
+    try:
+        reader.open(found["catalog"], "/p/acme--found/claim/forecast_band")
+        assert not page.evaluate(in_view)
+        page.locator("main header button[data-review=current]").click()
+        page.wait_for_function(in_view, timeout=5_000)
+        for which, hides in (("own", lambda said: said.update(reviews_shown=False)), ("catalog", lambda said: next(r for r in said["records"] if r["kind"] == "Pipeline").update(show_reviews=False))):
+            site = tmp_path / which
+            shutil.copytree(found[which], site)
+            said = (site / "site.js").read_text(encoding="utf-8")
+            told = json.loads(said[said.index("=") + 1:].rstrip().rstrip(";"))
+            hides(told)
+            for record in told["records"]:
+                record.pop("reviews", None)  # as the writer leaves them out (tests/test_reviews_shown_and_capitals.py)
+            (site / "site.js").write_text(said[:said.index("=") + 1] + json.dumps(told) + ";", encoding="utf-8")
+            for address in ("/p/acme--found/claim/forecast_band", "/p/acme--found/table/summary", "/claims", "/tables"):
+                reader.open(site, address)
+                assert not page.locator("main [data-review]").count(), f"{which} {address}"
+                assert not reader.look()
     finally:
         reader.context.close()

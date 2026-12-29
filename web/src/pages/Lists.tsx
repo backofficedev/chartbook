@@ -6,6 +6,7 @@ import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataD
 import { Chip, Filters, FromPipeline, inView, SortHead, useListView } from "../components/listing";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
+import { LatestVerdict, ReviewBadge } from "../components/Reviews";
 import { Words } from "../components/Words";
 import { PipelineGrid } from "./Home";
 import { decodeReferences, folded } from "../search";
@@ -347,7 +348,11 @@ export function TablesPage() {
                 <Table2 className="size-4 text-ink-2" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
+                  <ReviewBadge r={t} row />
+                  <LatestVerdict reviews={t.reviews} brief />
+                </span>
                 <span className="block truncate text-[12.5px] text-ink-3">{t.description}</span>
                 <FromPipeline r={t} className="mt-1 max-w-full md:hidden" />
               </span>
@@ -398,6 +403,8 @@ export function ClaimsPage() {
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{titleOf(c)}</span>
                     <Badge tone="neutral">{meta}</Badge>
+                    <ReviewBadge r={c} row />
+                    <LatestVerdict reviews={c.reviews} brief />
                   </span>
                   {preview && (
                     <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">

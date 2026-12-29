@@ -17,7 +17,7 @@ import { decodeReferences } from "../search";
 import { hasSourceTab, titleOf, withheldWords } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
-import { LatestVerdict, ReviewTimeline } from "../components/Reviews";
+import { LatestVerdict, ReviewBadge, ReviewTimeline } from "../components/Reviews";
 import { Spark } from "../components/Thumb";
 import { Badge, Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, PipelineChip, RecLink, SectionTitle, Stat, Tabs, TagLink } from "../components/ui";
 
@@ -38,10 +38,11 @@ const KIND_LIST: Record<string, [string, string]> = {
  */
 const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 [&>*]:break-inside-avoid";
 
-/** What the line under a page's title says of the record: a latest review that is no approval, and its tags. */
-export function HeadTags({ r }: { r: Rec }) {
+/** What the line under a page's title says of the record: whether it was reviewed, a latest review that is no approval, and its tags. */
+export function HeadTags({ r, toReviews }: { r: Rec; toReviews?: () => void }) {
   return (
     <>
+      <ReviewBadge r={r} toReviews={toReviews} />
       <LatestVerdict reviews={r.reviews} />
       {(r.tags ?? []).map((t) => (
         <TagLink key={t} tag={t} />
@@ -525,7 +526,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
-        <HeadTags r={r} />
+        <HeadTags r={r} toReviews={() => tab !== "overview" && setTab("overview")} />
       </PageHeader>
 
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
