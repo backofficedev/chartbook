@@ -59,9 +59,15 @@ class _Path(click.Path):
     The shell reads it on macOS and Linux, but not in quotes or in ``--to=~/x``, and cmd.exe never does: a folder
     named ``~`` was made in the project, which nobody should have to delete by hand. Every option and argument
     that takes a path is of this type (``./~`` is still a folder of that name).
+
+    A path that is empty is refused. It is what ``"$OUT"`` gives where the variable is not set, and it read as the
+    folder the command was typed in: ``chartbook export tex ""`` tried to write over the project's folder, and
+    ``--project-dir ""`` ran in whatever folder that was.
     """
 
     def convert(self, value, param, ctx):
+        if isinstance(value, str) and not value.strip():
+            self.fail("it is empty, and a path belongs here. Is a variable not set?", param, ctx)
         if isinstance(value, str) and value.startswith("~"):
             import os
 
