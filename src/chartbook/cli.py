@@ -6478,7 +6478,7 @@ def _run_script(
             first, *rest = older.said(report.older[step.id])
             _say.warning(first)
             for line in (*rest, *older.to_do(report.older[step.id], there)):
-                click.echo(line)
+                click.echo(line, err=True)  # beside the warning they are of, wherever that goes
         if step.id in report.not_as_locked:
             # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
             _say.to_type("If the data was meant to change:", f"chartbook lock outputs --update{there}")

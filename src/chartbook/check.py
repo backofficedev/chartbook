@@ -834,37 +834,49 @@ def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = Fal
     return []
 
 
-def check_csv_columns(manifest: dict, base_dir: Path, skip_outputs: bool = False) -> list[Problem]:
-    """Warn of a built CSV that no read will take, its columns being separated by semicolons.
+def check_tables_are_read(manifest: dict, base_dir: Path, skip_outputs: bool = False) -> list[Problem]:
+    """Whether each dataframe that is on disk can be read as the table ``chartbook.toml`` says it is.
 
-    ``chartbook run`` gave its size in place of its rows, and nothing said
-    why until something loaded it.
+    A file cut short, a page of HTML saved as parquet, a CSV with its
+    columns separated by semicolons: ``chartbook run`` said Built, and
+    nothing said more until something loaded it. The columns alone are
+    read, of each parquet file of a folder too. One that is not built is
+    passed over, and one that this machine will not open now, which says
+    nothing of the table.
     """
-    from chartbook import formats
+    from chartbook import formats, hashing, rowhash
 
+    problems = []
     for pipeline_id, pipeline_dir in {} if skip_outputs else get_pipeline_dirs(manifest).items():
         for name, entry in (get_pipeline_manifest(manifest, pipeline_id).get("dataframes") or {}).items():
             path = entry.get("path") if isinstance(entry, dict) else None
             if not isinstance(path, str) or not path.strip():
                 continue
+            full, found = os.path.normpath(os.path.join(pipeline_dir, path)), None
             try:
+                found = hashing.find_files(Path(full))
+                if found is None or not found.files or hashing.lfs_pointer(found.files) is not None:
+                    continue  # not built, or not fetched: said elsewhere
                 reading = formats.declared(entry)
-                full = os.path.normpath(os.path.join(pipeline_dir, path))
-                if formats.format_of(full, reading.get("format")) != "csv":
+                if formats.unread(full, reading.get("format")) is not None:
+                    continue  # another program's (a workbook, a pickle), which that program may read
+                parts = found.files if len(found.files) > 1 and formats.format_of(found.files[0], reading.get("format")) == "parquet" else ()
+                for one in (*parts, full):  # the reader takes the columns of the first part for those of all
+                    rowhash.Table(str(one), reading.get("format"), reading.get("read_options")).schema()
+            except rowhash.NotRead as error:
+                said = str(error)
+            except OSError:
+                # The system maps no file with nothing in it, and says no more than that; any other is this machine's trouble
+                empty = [file.name for file in found.files if file.stat().st_size == 0] if found is not None else []
+                if not empty:
                     continue
-                if not os.path.isfile(full):
-                    # A set of files: the first says how they are all written
-                    files = formats._files(full) if is_glob_pattern(full) else []
-                    if not files:
-                        continue
-                    full = files[0]
-                formats.scan(full, reading.get("format"), reading.get("read_options"))
-            except ValueError as error:
-                if "separated by semicolons" in str(error):
-                    warnings.warn(f"{pipeline_dir / 'chartbook.toml'}: [dataframes.{name}] path: {error}", UserWarning, stacklevel=2)
-            except Exception:  # noqa: BLE001 - whatever a file that is no table raises: said elsewhere
+                said = f"{empty[0]} is empty, which is no table."
+            except (rowhash.NotHashed, MemoryError, RuntimeError, ValueError):
+                continue  # not a word of the table: its footer is very large, or the entry is wrong
+            else:
                 continue
-    return []
+            problems.append(Problem(Path(pipeline_dir) / "chartbook.toml", f"dataframes.{name}", "path", said))
+    return problems
 
 
 #: A run of digits, or a date with ``-`` or ``_`` between its parts
@@ -3902,7 +3914,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_paths(manifest, base_dir, skip_outputs=skip_outputs, not_built=not_built),
         *check_glob_names(manifest, base_dir),
         *check_index_columns(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
-        *check_csv_columns(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
+        *check_tables_are_read(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_series_bounds(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_crosslinks(manifest, base_dir),
         *check_claims(manifest, base_dir, allow_untracked=allow_untracked),

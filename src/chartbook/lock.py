@@ -9406,7 +9406,7 @@ class OutputEvent:
 
     kind: str
     name: str
-    status: str  # locked | unchanged | updated | removed | skipped_unbuilt | skipped_lfs | skipped_source
+    status: str  # locked | unchanged | updated | removed | skipped_unbuilt | skipped_lfs | skipped_source | skipped_unreadable
     old: Optional[dict] = None
     new: Optional[dict] = None
     detail: str = ""
@@ -10281,6 +10281,12 @@ def lock_outputs(
                         old=existing, detail="not built yet; existing lock preserved" if existing else "not built yet",
                     )
                 )
+                continue
+            from chartbook import rowhash
+
+            if auto and (why := rowhash.not_read(record)) is not None:
+                # Of a build that just ended: nothing of it is to be compared with this
+                report.events.append(OutputEvent(kind=kind, name=name, status="skipped_unreadable", detail=why))
                 continue
             if existing is None:
                 new_additions[key] = record

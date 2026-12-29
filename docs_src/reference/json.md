@@ -356,7 +356,7 @@ answer["result"]["path"]
 | lineage | `working`, `snapshot`, `git`, `results`, `nothing`, `no_snapshot`, `missing`, `mismatch`, `unreadable` |
 | lock_problem | `cycle`, `differs`, `display`, `not_built`, `not_in_store`, `nothing_pinned` |
 | old_note | `elsewhere`, `gone`, `unreadable` |
-| output | `locked`, `updated`, `unchanged`, `removed`, `skipped_lfs`, `skipped_source`, `skipped_unbuilt` |
+| output | `locked`, `updated`, `unchanged`, `removed`, `skipped_lfs`, `skipped_source`, `skipped_unbuilt`, `skipped_unreadable` |
 | output_check | `exact`, `match`, `appended`, `mismatch`, `unbuilt`, `unverifiable` |
 | pin | `pinned`, `kept`, `moved`, `stale`, `dropped`, `not_built`, `restored`, `removed`, `held`, `renamed`, `redrawn`, `unlocked`, `stood_in`, `differs`, `lost`, `unsynced`, `display_away`, `outside`, `passed_over`, `unchecked`, `id_changed`, `let_go`, `relocated`, `glob_name`, `lfs`, `no_snapshot`, `store_away`, `unreachable`, `fetched`, `unfetched`, `behind`, `at_snapshot` |
 | store_problem | `wrong_file`, `no_record`, `unreadable_record` |

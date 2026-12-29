@@ -2597,7 +2597,7 @@ def run(
                                 _check.warn_of_picture_files(_step_manifest, step.directory)
                                 _check.warn_of_chart_scripts(_step_manifest, step.directory)
                             _post_problems = [] if _step_manifest is None else _check.as_listed([
-                                *_check.check_csv_columns(_step_manifest, step.directory),
+                                *_check.check_tables_are_read(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
                                 *_check.check_claims(_step_manifest, step.directory, allow_untracked=True, built=True),
@@ -2698,6 +2698,7 @@ def run(
                 skip_auto_lock = snapshot or frozen or no_output_lock or step.source == "git" or is_linked_build or replaced
                 lock_command = f"chartbook lock outputs{in_its_folder(step.directory)}"
                 newly_locked: set[tuple[str, str]] = set()
+                unread: list[tuple[str, str]] = []
                 if is_linked_build and not no_output_lock and not frozen and not snapshot and step.source != "git":
                     echo(f"{step.id}: its outputs are not locked, since its build read a dependency's working files.")
                 elif replaced and not no_output_lock and not frozen and not snapshot and step.source != "git":
@@ -2712,6 +2713,7 @@ def run(
                         for ev in out_lock.events:
                             if ev.status == "skipped_lfs":
                                 echo(f"Warning: {step.id}: {ev.name}: {ev.detail}")
+                        unread += [(ev.name, ev.detail) for ev in out_lock.events if ev.status == "skipped_unreadable"]
                         newly_locked = {(e.kind, e.name) for e in locked_events}
                         if locked_events:
                             for line in lock.locked_said(locked_events, lock.LOCK_FILE):
@@ -2734,6 +2736,12 @@ def run(
                         c for c in out_ver.checks
                         if (c.kind, c.name) not in newly_locked and c.status != "UNBUILT"
                     ]
+                    unread += [(c.name, c.detail) for c in out_ver.checks if c.unread]
+                    if unread:
+                        # Its columns can be read, and not its rows: as much no data as a file that is no table
+                        report.failed, report.exit_code = step, 1
+                        report.reason = "it left data that cannot be read:\n" + "\n".join(_say.first([f"  {name}: {why}" for name, why in unread]))
+                        break
                     req_unlocked = out_ver.unlocked if out_ver.require_outputs else []
                     beside = lock.outputs_said(out_ver, shown_checks, req_unlocked)
                     if beside:

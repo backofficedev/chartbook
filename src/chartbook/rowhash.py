@@ -217,12 +217,22 @@ class NotHashed(Exception):
     """
 
 
+#: What is said of rows whose bytes a library could not take: they are not what they should be
+_NOT_HASHED = "its rows could not be hashed"
+
+
 class NotRead(NotHashed):
     """Raised when a table's rows have no hash because its files could not be read as a table at all.
 
     What reads this says nothing more: a dataframe that is not a table is
     said to be one where it is read (:mod:`chartbook.formats`).
     """
+
+
+def not_read(fields: dict) -> Optional[str]:
+    """Why a dataframe's rows could not be read through, where what a record says of them (:func:`fields_of`) tells of damage past the columns: a page cut short, a line with a cell too many. None for rows that are hashed, and for a table of a kind that has no hash."""
+    why = fields.get("not_hashed")
+    return why if isinstance(why, str) and ("could not be read" in why or why.startswith(_NOT_HASHED)) else None
 
 
 def need_to_hash(why: str = "") -> None:
@@ -2349,7 +2359,7 @@ def fields_of(
             # A library's word for bytes that are not what they should be: the same at every try
             result = {
                 **({"date_col": dated} if dated else {}),
-                "not_hashed": f"its rows could not be hashed ({type(error).__name__}: {_first_line(error)})",
+                "not_hashed": f"{_NOT_HASHED} ({type(error).__name__}: {_first_line(error)})",
             }
         else:
             # A full disk, a folder that cannot be written, a file that could not be read just
@@ -2360,7 +2370,7 @@ def fields_of(
     except BaseException as error:  # noqa: BLE001 - whatever else, a panic of polars among them: the same at every try, so it is the table's
         result = {
             **({"date_col": dated} if dated else {}),
-            "not_hashed": f"its rows could not be hashed ({type(error).__name__}: {_first_line(error)})",
+            "not_hashed": f"{_NOT_HASHED} ({type(error).__name__}: {_first_line(error)})",
         }
     if verify is not None:
         verify()

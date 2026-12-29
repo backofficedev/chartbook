@@ -658,6 +658,10 @@ def _write(path: Optional[Path], answers: str, compared: "rowhash.Compared") -> 
 # --- Local output verification (zero-store) ------------------------------------
 
 
+#: What :attr:`OutputCheck.detail` begins with, of a file that can no longer be read as a table
+_UNREAD = "cannot read file as a table"
+
+
 @dataclass
 class OutputCheck:
     """Verification verdict for a single locked local output asset.
@@ -681,6 +685,11 @@ class OutputCheck:
     drift_source: Optional[str] = None
     drift_newer: int = 0
     drift_as_of: Optional[str] = None
+
+    @property
+    def unread(self) -> bool:
+        """Whether what is on disk can no longer be read as a table: damage, and no change of the data to accept."""
+        return self.detail.startswith(_UNREAD)
 
 
 def _max_date_text(table: "rowhash.Table", date_col: Optional[str]) -> Optional[str]:
@@ -837,7 +846,7 @@ def compare_local_table(
         return OutputCheck(
             name=name, kind=kind, status="MISMATCH", expected=expected_dict,
             actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
-            as_of=as_of, detail=f"cannot read file as a table ({error})",
+            as_of=as_of, detail=f"{_UNREAD} ({error})",
         )
     except rowhash.NotHashed as error:
         return OutputCheck(
@@ -906,7 +915,7 @@ def compare_local_table(
         return OutputCheck(
             name=name, kind=kind, status="MISMATCH", expected=expected_dict,
             actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
-            as_of=as_of, detail=f"cannot read file as a table ({error})",
+            as_of=as_of, detail=f"{_UNREAD} ({error})",
         )
     except rowhash.NotHashed as error:
         unsupported = False
