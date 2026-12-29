@@ -3233,7 +3233,8 @@ def _old_in_the_export(ref_text: str, part: str, data: Any, exported: Mapping[Pa
     """What to say of a ``\\cbval`` whose value, in every file of ``chartbook export tex`` the paper reads in, is not what the asset holds now; None where one has it."""
     from chartbook import export_tex
 
-    now = next((export_tex.render_value(value) for name, value in export_tex.iter_parts(data) if name == part), None)
+    held = next((value for name, value in export_tex.iter_parts(data) if name == part), None)
+    now = export_tex.render_value(held)
     if now is None:
         return None
     begins = r"\expandafter\def" + export_tex._csname("cb@val@", ref_text, part) + "{"
@@ -3241,7 +3242,7 @@ def _old_in_the_export(ref_text: str, part: str, data: Any, exported: Mapping[Pa
     for path, lines in exported.items():
         # As TeX reads it, the last definition is the one the paper prints
         old = next((line[len(begins):].removesuffix("}") for line in reversed(lines) if line.startswith(begins)), None)
-        if old == now:
+        if old == now or (isinstance(held, float) and old == repr(held)):  # as ChartBook 0.8 wrote it, noise and all
             return None
         try:
             name = path.relative_to(base_dir).as_posix()

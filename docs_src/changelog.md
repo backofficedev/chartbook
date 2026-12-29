@@ -218,6 +218,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- **`\cbval` prints a number without the noise of binary arithmetic.** A paper printed `310.40000000000003` for a spread that a script had multiplied by 100. `chartbook export tex` writes `310.4`; no real digit is dropped.
 - **A unit typed after a cited number is held to the stored one (breaking for a text that has another).** `[341.2](cb:claim/credit#hy) percent`, `\cbcheck{341.2}{claim/credit\#hy}\%` and `\cbval{claim/credit}{hy}\%` were OK for a stored `341.2 bps`, as after a provider went from percent to basis points. `chartbook run --check`, `chartbook audit` and `chartbook claims check-tex` fail on it, and say the words to write or the link that asks for the unit, `[3.412](cb:claim/credit#hy?as=pct)`.
 - **Numbers made before the pins moved are not OK.** After `chartbook lock inputs --update` with no build since, `chartbook run --check` and `chartbook audit` passed the old numbers, and `chartbook audit claim/NAME` said that they rest on the new snapshot. Both fail, name what moved, and print `chartbook run`. What tells them is the last build on this computer.
 - **`chartbook lock inputs --update` says that a column is in another unit.** `the unit of 'hy' was pct and is bps`. It said that earlier rows changed, and `already pinned` where only the unit's label moved. With `--json`, each of `events` has `what_changed`, with this and what is said of rows, columns and files.

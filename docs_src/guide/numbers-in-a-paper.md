@@ -230,7 +230,7 @@ Add `paper/chartbook-values.tex` to `.gitignore`. The build writes it, and `char
 
 In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 
-- `\cbval{us_treasury_curve:claim/curve_at_end}{ten_year}` — inserts the stored value as it is, not rounded and with no unit (`4.2568`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`. Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
+- `\cbval{us_treasury_curve:claim/curve_at_end}{ten_year}` — inserts the stored value as it is, not rounded and with no unit (`4.2568`); only the noise of binary arithmetic is left out (`310.4` for `310.40000000000003`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`. Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
 - `\cbtable{rmse_by_horizon}` — inputs the generated `.tex` table.
 - `\cbchart{rmse_by_horizon}` — inserts the figure's PDF/PNG.
 - `\cbcheck{3.47\%}{us_treasury_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source (and links to the catalog when `--catalog-url` is set).
