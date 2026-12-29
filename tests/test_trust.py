@@ -310,6 +310,27 @@ class TestTheRecord:
         assert config.forget_trust(path=work) == 0
         assert not config.get_trust_path().exists()
 
+    @pytest.mark.parametrize("made", ["a folder", "a link to no file"])
+    def test_something_else_in_the_files_place_is_said_and_not_read_as_no_file(self, work, made):
+        """`chartbook trust --forget` with a folder where trust.toml belongs said "nothing to take out" and exited 0, and
+        every read took the record for empty: a settings file is read as absent only where nothing is there."""
+        path = config.get_trust_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if made == "a folder":
+            path.mkdir()
+        else:
+            try:
+                path.symlink_to(work / "gone.toml")
+            except OSError:
+                pytest.skip("this user may not make a symlink here (Windows without Developer Mode)")
+        for ask in (lambda: config.forget_trust(path=work), config.read_trust, lambda: config.record_trust(work, "run")):
+            with pytest.raises(ValueError) as said:
+                ask()
+            assert str(path) in str(said.value) and "the trust record" in str(said.value)
+        assert ("is a folder" if made == "a folder" else "a link that leads to no file") in str(said.value)
+        result = CliRunner().invoke(main, ["trust", "--forget", str(work)])
+        assert result.exit_code == 1 and "trust.toml" in result.output and "nothing to take out" not in result.output
+
     def test_a_file_that_cannot_be_read_stops_the_command_naming_the_file(self, work):
         path = config.get_trust_path()
         path.parent.mkdir(parents=True, exist_ok=True)

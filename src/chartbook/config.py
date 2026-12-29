@@ -396,6 +396,12 @@ def _read_toml(path: Path, what: str, required: bool = False) -> dict:
     if not path.is_file():
         if required:
             raise ValueError(f"{path}, named as {what}, is not a file.")
+        # Not there is one thing, and something else in the file's place another: a folder, or a link that leads to
+        # no file, read as "no file" made a command answer as if nothing had ever been set, without a word
+        if path.is_dir():
+            raise ValueError(f"{path}, {what}, is a folder, and a file belongs there.")
+        if os.path.lexists(path):
+            raise ValueError(f"{path}, {what}, cannot be read: it is a link that leads to no file.")
         return {}
     try:
         return tomlfile.read(path)
@@ -1231,10 +1237,9 @@ def forget_trust(path=None, url: Optional[str] = None) -> int:
     """
     from chartbook.identity import repository_key
 
-    trust_path = get_trust_path()
-    if not trust_path.is_file():
-        return 0
-    raw = _raw_for_write(trust_path)
+    # Read as the other writes of the record read it: with no file there is nothing to take out, and a file that
+    # cannot be read (a folder in its place, a link to itself) stops the command, which said "nothing to take out"
+    raw = _raw_for_write(get_trust_path())
     removed = 0
     if path is not None:
         # The folder resolved, and as named: an entry whose folder has since become a link
