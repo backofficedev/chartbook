@@ -45,6 +45,8 @@ Error: backofficedev/us_rates_outlook: post-build check failed:
   '4.26%', expected 4.31 pct (exact 4.312 pct, stored 4.312 pct). Nothing after it was run.
 ```
 
+After a refresh that moves many numbers, the run shows the first five that are wrong and how many more there are, and its last line is the command that lists them all, each with its file and line: `chartbook run --check`.
+
 Only the number and its unit go inside the brackets, `[4.31%](#ten_year)`: the words around it, as in "4.31% a year", stay outside.
 
 A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.

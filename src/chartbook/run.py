@@ -2538,9 +2538,13 @@ def run(
                     report.undeclared = its_own
                     # One problem a line, each as `chartbook run --check` says it
                     shown = [p.format(step.directory).rstrip(".") for p in _post_problems[:5]]
-                    if len(_post_problems) > 5:
-                        shown.append(f"and {len(_post_problems) - 5} more")
                     report.reason = "post-build check failed:\n  " + ".\n  ".join(shown)
+                    if len(_post_problems) > 5:
+                        # The rest are a command away, and the command is said: after a data refresh there are often more than five
+                        report.reason += (
+                            f".\n  and {len(_post_problems) - 5} more. To see them all:"
+                            f"\n  chartbook run --check{in_its_folder(step.directory)}"
+                        )
                     break
 
             left = None
