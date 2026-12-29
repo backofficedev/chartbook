@@ -7,12 +7,18 @@ Beside each case stands what is like it and is right: a file that one of
 ``tex_files`` reads in, a draft git does not track, a file that only
 defines the macro or has it in a comment, the file ``chartbook export
 tex`` writes, a project that is not in git.
+
+And the sections of a paper that a build puts together: git tracks
+``reports/sections/**/*.tex``, the build writes ``_output/sections_01.tex``
+of them, which git ignores, and the paper reads that in. Each citation is
+checked in the file that was made; a section the build leaves out is said.
 """
 
 from __future__ import annotations
 
 import json
 import subprocess
+import sys
 
 import pytest
 
@@ -204,3 +210,146 @@ def test_a_tex_files_that_is_refused_is_the_one_thing_said(project):
     checked = _run("run", "--check")
     assert checked.exit_code == 1 and "tex_files[0] = '../outlook.tex' is not a plain relative path" in checked.output, checked.output
     assert "not checked" not in checked.output and "1 problem in chartbook.toml." in checked.output, checked.output
+
+
+# --- Sections that a build puts together into the file the paper reads in ---------------------------------------------
+
+ASSEMBLED_MANIFEST = MANIFEST.replace('name = "Outlook"\n', 'name = "Outlook"\ntex_files = ["paper.tex"]\n\n[scripts]\nbuild = "python build.py"\n').replace(
+    '[files.paper]\nname = "The paper"\npath = "paper/outlook.tex"\n\n', ""
+)
+ASSEMBLED_PAPER = "\\documentclass{article}\n\\begin{document}\n\\input{_output/sections_01}\n\\input{_output/sections_02}\n\\end{document}\n"
+#: The build: each folder of sections becomes one file, a section whose name begins ``draft_`` left out
+ASSEMBLE = """\
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+(here / "_output").mkdir(exist_ok=True)
+for number, part in enumerate(["intro", "results"], start=1):
+    pieces = sorted((here / "reports" / "sections" / part).glob("*.tex"))
+    text = "".join(piece.read_text(encoding="utf-8") for piece in pieces if not piece.name.startswith("draft_"))
+    (here / "_output" / f"sections_{number:02d}.tex").write_text(text, encoding="utf-8", newline="\\n")
+"""
+NOT_WRITTEN = "git ignores"
+
+
+def _assemble(base) -> None:
+    subprocess.run([sys.executable, "build.py"], cwd=base, check=True, capture_output=True)
+
+
+@pytest.fixture()
+def assembled(tmp_path, monkeypatch):
+    """A paper in ``tex_files`` that reads in two files the build writes from sections git tracks; not built yet."""
+    base = tmp_path.resolve() / "a"
+    _write(base / "chartbook.toml", ASSEMBLED_MANIFEST)
+    _write(base / "README.md", "# Outlook\n")
+    _write(base / ".gitignore", "_output/\n")
+    _write(base / "build.py", ASSEMBLE)
+    _write(base / "paper.tex", ASSEMBLED_PAPER)
+    _write(base / "reports/sections/intro/a.tex", "The peak was \\cbcheck{4.31\\%}{claim/peak\\#peak}.\n")
+    _write(base / "reports/sections/results/b.tex", "The low was \\cbcheck{1.2\\%}{claim/peak\\#low}, or \\cbval{claim/peak}{low}.\n")
+    _git(base, "init", "-q")
+    _commit(base)
+    monkeypatch.chdir(base)
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    return base
+
+
+def test_sections_that_the_build_put_together_are_checked_in_the_file_made_of_them(assembled):
+    """Each citation of a section is in the file that was read: nothing is said of the sections, by any command."""
+    _assemble(assembled)
+    for words in (("run", "--check"), ("audit",), ("claims", "check-tex")):
+        said = _run(*words)
+        assert said.exit_code == 0 and "not checked" not in said.output and NOT_WRITTEN not in said.output, (words, said.output)
+    assert "chartbook.toml: OK (1 claim, 2 \\cbcheck citations)" in _run("run", "--check").output
+    answer = json.loads(_run("run", "--check", "--json").stdout)
+    assert answer["ok"] is True and answer["result"]["problems"] == [], answer
+
+
+def test_a_run_builds_them_and_then_checks_the_whole(assembled):
+    ran = _run("run")
+    assert ran.exit_code == 0 and "Built acme/outlook." in ran.output and "not checked" not in ran.output, ran.output
+    made = _run("snapshot")
+    assert made.exit_code == 0 and "Snapshot made" in made.output and "not checked" not in made.output, made.output
+
+
+def test_before_the_build_no_section_fails_and_the_note_of_the_file_not_written_stands(assembled):
+    """What the paper reads is not known whole: the sections may all be in the files that are not there yet."""
+    assert not (assembled / "_output").exists()
+    for words in (("run", "--check"), ("audit",)):
+        said = _run(*words)
+        assert said.exit_code == 0 and "not checked" not in said.output, (words, said.output)
+        assert NOT_WRITTEN in said.output and "_output/sections_01.tex" in said.output, (words, said.output)
+    # ... and a paper of no tex_files beside them is not said either until then: said once the build has run
+    _write(assembled / "talk.tex", "Peak \\cbcheck{0.00\\%}{claim/peak\\#peak}.\n")
+    _commit(assembled)
+    assert _run("run", "--check").exit_code == 0
+    _assemble(assembled)
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and [line.split(": ")[0] for line in checked.output.splitlines() if "not checked" in line] == ["talk.tex:1"], checked.output
+
+
+def test_a_section_that_the_build_leaves_out_fails_once_built_and_only_it_is_named(assembled):
+    """One of its two citations is in no file that is read; the other is one that a section in the paper has too."""
+    _write(
+        assembled / "reports/sections/results/draft_c.tex",
+        "Kept out.\nThe peak, again, \\cbcheck{9.99\\%}{claim/peak\\#peak}, the low \\cbcheck{1.2\\%}{claim/peak\\#low}.\n",
+    )
+    _commit(assembled)
+    assert _run("run", "--check").exit_code == 0  # not built yet
+    _assemble(assembled)
+    said = (
+        "reports/sections/results/draft_c.tex:2: 1 \\cbcheck citation here is not checked: the file is not in tex_files, and it is in no file "
+        "that is read, as the file's 1 other citation is. "
+        'To check it, under [project] in chartbook.toml: tex_files = ["paper.tex", "reports/sections/results/draft_c.tex"]'
+    )
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and [line for line in checked.output.splitlines() if "not checked" in line] == [said], checked.output
+    assert "1 problem in reports/sections/results/draft_c.tex." in checked.output, checked.output
+    (one,) = json.loads(_run("run", "--check", "--json").stdout)["result"]["problems"]
+    assert (one["fault"], one["line"], one["message"]) == ("unlisted", 2, said.split(": ", 1)[1]), one
+    audited = _run("audit")
+    assert audited.exit_code == 1 and f"  ✗ {said}" in audited.output.splitlines(), audited.output
+    ran = _run("run")
+    assert ran.exit_code == 1 and said in ran.output, ran.output
+    # The line it says, written: the number is checked now, and is wrong
+    _put(assembled / "chartbook.toml", 'tex_files = ["paper.tex"]', 'tex_files = ["paper.tex", "reports/sections/results/draft_c.tex"]')
+    checked = _run("run", "--check")
+    assert "not checked" not in checked.output and "draft_c.tex:2: \\cbcheck{9.99\\%}{claim/peak#peak}: Value mismatch" in checked.output, checked.output
+
+
+def test_a_citation_is_the_same_only_with_the_same_macro_and_the_same_arguments(assembled):
+    """Another number written, another part, a query, \\cbval for \\cbcheck: each is a citation that no file read has."""
+    _assemble(assembled)
+    _write(
+        assembled / "reports/notes.tex",
+        "\\cbcheck{4.31\\%}{claim/peak\\#peak}\n"  # the same: checked in _output/sections_01.tex
+        "\\cbcheck{4.3\\%}{claim/peak\\#peak}\n"
+        "\\cbcheck{4.31\\%}{claim/peak\\#peak?tol=0.1}\n"
+        "\\cbval{claim/peak}{low}\n"  # the same: in _output/sections_02.tex
+        "\\cbval{claim/peak}{peak}\n"
+        "\\cbvallink{claim/peak}{low}\n",
+    )
+    _commit(assembled)
+    checked = _run("run", "--check")
+    (line,) = [line for line in checked.output.splitlines() if "not checked" in line]
+    assert line.startswith(
+        "reports/notes.tex:2: 4 \\cbcheck, \\cbval and \\cbvallink citations here are not checked: the file is not in tex_files, and they are in "
+        "no file that is read, as the file's 2 other citations are. "
+    ), checked.output
+
+
+def test_a_number_that_is_old_in_the_file_made_of_the_sections_fails_as_any_number_does(assembled):
+    _put(assembled / "reports/sections/intro/a.tex", "4.31", "4.13")
+    _commit(assembled)
+    _assemble(assembled)
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and "not checked" not in checked.output, checked.output
+    assert "_output/sections_01.tex:1: \\cbcheck{4.13\\%}{claim/peak#peak}: Value mismatch" in checked.output, checked.output
+    assert "1 problem in _output/sections_01.tex." in checked.output, checked.output
+    # The section corrected and the file made of it not built again: its number is in no file that is read, and is said
+    _put(assembled / "reports/sections/intro/a.tex", "4.13", "4.31")
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and "reports/sections/intro/a.tex:1: 1 \\cbcheck citation here is not checked" in checked.output, checked.output
+    _assemble(assembled)
+    assert _run("run", "--check").exit_code == 0

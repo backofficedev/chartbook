@@ -3472,6 +3472,8 @@ def check_claims(
         if not tex:
             continue
         tex_read: Optional[list] = []
+        #: What each citation of the files read is checked by, from the checks that read them
+        tex_cited: set = set()
         try:
             tex_files = claims_mod.tex_scan_paths(pm, pipeline_dir, source=str(toml_file))
         except ValueError as err:
@@ -3480,7 +3482,7 @@ def check_claims(
         if tex_files:
             # \cbval, \cbtable and \cbchart: a name or a part that names nothing, which only pdflatex would say
             old_values: list = []
-            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm, stale=old_values):
+            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm, stale=old_values, cited=tex_cited):
                 problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             for said in old_values:
                 # A warning here, since `chartbook run` checks before the build that writes the file again;
@@ -3491,6 +3493,11 @@ def check_claims(
                     problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             tex_notes: list = []
             tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes, read=tex_read)
+            tex_cited.update(claims_mod.cbcheck_key(res.hit) for res in tex_results if res.hit.written or res.hit.raw_ref)
+            if any(note.unwritten for note in tex_notes):
+                # A file that the paper reads in is not written yet, as the sections a build puts together are in a fresh
+                # clone: what is read is not known whole, so no file is said to be outside it. The note above stands
+                tex_read = None
             # An \input not read (an export not written yet, a file outside the project) is no failure: said
             for note in tex_notes if tex_warnings else ():
                 warnings.warn(
@@ -3511,11 +3518,12 @@ def check_claims(
                 if not res.ok:
                     problems.append(tex_problem(res))
         # 5. A paper that git tracks, with citations, that is none of those files: nothing checks its numbers, and
-        # every command would say OK. Asked of the one listing of git's that the checks above read
+        # every command would say OK. Asked of the one listing of git's that the checks above read. A citation that
+        # a file read has too (a section that the build copied into the file the paper reads in) is checked there
         tracked = git_of[pipeline_id].tracked_names() if tex_read is not None else None
         if tracked:
             written = [text for text in (pm.get("project") or {}).get("tex_files") or [] if isinstance(text, str)]
-            for unread in claims_mod.unchecked_tex(tracked, pipeline_dir, tex_read or []):
+            for unread in claims_mod.unchecked_tex(tracked, pipeline_dir, tex_read, tex_cited):
                 problems.append(Problem(unread.file, "tex", "", unread.said(Path(pipeline_dir).resolve(), written), line=unread.line, fault="unlisted"))
 
     return problems
