@@ -1729,7 +1729,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, as_read, display_path, not_built_hint, nothing_is_built, run_checks
+    from chartbook.check import Recommended, UnreadInputs, as_read, display_path, not_built_hint, nothing_is_built, run_checks
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1799,9 +1799,12 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         )
 
     recommended = [one.message for one in unchecked if isinstance(one.message, Recommended)]
-    for warning in [*caught, *(one for one in unchecked if one.message not in recommended)]:
+    # The files a paper reads in that are not written yet: to a person the cause once, and to --json each note
+    unread = [one.message for one in unchecked if isinstance(one.message, UnreadInputs)] if _answer else []
+    for warning in [*caught, *(one for one in unchecked if one.message not in recommended and one.message not in unread)]:
         _say.warning(f"{warning.message}")
     if _answer:
+        _answer.warn([text for one in unread for text in one.each])
         _answer.warn([str(one) for one in recommended])
         _answer.checked(manifest_path, problems, not_built)
     for line in as_read(problems, relative_to=Path.cwd()):
@@ -5484,7 +5487,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
 
 
 def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
-    """Say, in one warning, that the snapshot just made has numbers in its pages or its paper that are not the stored ones.
+    """Say, in one warning, that the snapshot just made has numbers in its pages or its paper that are not the stored ones, or that nothing checks.
 
     `chartbook run` looks after its build, and stops. Nothing else looks
     before a snapshot of a pipeline with no `build` script, of one built
@@ -5494,23 +5497,30 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
     from chartbook.check import display_path, wrong_numbers
     from chartbook.manifest import load_manifest
 
+    unlisted: list = []
     try:
         folder = Path(project_dir or ".").resolve()
-        wrong = wrong_numbers(load_manifest(folder), folder, tex=True)
+        wrong = wrong_numbers(load_manifest(folder), folder, tex=True, unlisted=unlisted)
     except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; the snapshot is made
         return
-    if not wrong:
+    if not wrong and not unlisted:
         return
-    pages = list(dict.fromkeys(str(display_path(problem.file, folder)) for problem in wrong))
+    said = []
     one = len(wrong) == 1
-    _say.warning(
-        _say.then(
+    if wrong:
+        pages = list(dict.fromkeys(str(display_path(problem.file, folder)) for problem in wrong))
+        said.append(
             f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if one else 'are'} not the stored "
-            f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written.\n"
-            f"To see {'it' if one else 'each'}:",
-            f"chartbook run --check{here}",
+            f"{'one' if one else 'ones'}, and the snapshot has {'it' if one else 'them'} as written."
         )
-    )
+    if unlisted:
+        # A paper that git tracks and tex_files does not reach: its numbers look checked, and are not
+        papers = list(dict.fromkeys(display_path(problem.file, folder).as_posix() for problem in unlisted))
+        said.append(
+            f"Citations in {_say.a_few(papers)} are not checked, since {'it is' if len(papers) == 1 else 'they are'} "
+            f"not in tex_files, and the snapshot has their numbers as written."
+        )
+    _say.warning(_say.then("\n".join([*said, f"To see {'it' if one and not unlisted else 'each'}:"]), f"chartbook run --check{here}"))
 
 
 def _refuse_inside_its_own_build(project_dir, here: str) -> None:
@@ -6245,6 +6255,8 @@ def _in_its_folder(folder) -> str:
 
 def _as_a_run_says(said: str = "") -> None:
     """A line of a run as it goes on: a warning or a note goes to standard error, and looks as every other does."""
+    if _answer and isinstance(said, _say.AsOne):
+        return _answer.warn(said.each)
     for word, say in (("Warning: ", _say.warning), ("Note: ", _say.note)):
         if said.startswith(word):
             return say(_plain(said.removeprefix(word)))
@@ -10361,15 +10373,14 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
         ) if macro_manifest is not None else []
         macro_problems += old_values
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
-    writing = {Path(a).resolve() for a in appendices}
-    for note in tex_notes:
-        if note.target in writing:
-            continue  # an appendix this very check writes, below
-        try:
-            where = note.file.relative_to(base).as_posix()
-        except ValueError:
-            where = str(note.file)
-        _say.note(f"{where}:{note.line}: {note.message}")
+    writing = {Path(a).resolve() for a in appendices}  # an appendix this very check writes, below, is no file to note
+    builds = bool(macro_manifest and (macro_manifest.get("scripts") or {}).get("build"))
+    # The files that a build has not written yet are one note, with the line that builds; --json has each
+    for said, each in claims_mod.notes_said([note for note in tex_notes if note.target not in writing], base, builds=builds):
+        if _answer:
+            _answer.warn(each)
+        else:
+            _say.note(said)
     from chartbook.replacing import write_whole
 
     for appendix_path in appendices:

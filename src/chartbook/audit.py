@@ -689,6 +689,9 @@ class AuditReport:
     not_pinned: frozenset = frozenset()
     #: Why no review was counted, where a review file cannot be read; it is among ``problems`` too
     reviews_not_read: str = ""
+    #: ``warnings`` with the files a paper reads in that are not written yet said once (:func:`chartbook.claims.notes_said`);
+    #: None where it is ``warnings`` as they are
+    warnings_said: Optional[list] = None
 
     @property
     def ok(self) -> bool:
@@ -1812,8 +1815,9 @@ def _audit(
                 inline_problems_by_claim.setdefault(cid, []).append(said)
                 if prob.fault is not None and (target is None or cid in target_ids):
                     numbers.append(prob)
-            elif prob.table == "tex" and prob.fault is None:
-                # A \cbval, \cbtable or \cbchart that names nothing, a macro that is not ChartBook's: no asset owns it
+            elif prob.table == "tex" and prob.fault in (None, "unlisted"):
+                # A \cbval, \cbtable or \cbchart that names nothing, a macro that is not ChartBook's, a file with
+                # citations that tex_files does not reach: no asset owns it
                 # (a \cbcheck that fails has its fault, and is said below, by the asset it cites)
                 tex_macro_problems.append(prob.format(base))
             elif prob.table != "tex":
@@ -2081,7 +2085,10 @@ def _audit(
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = list(tex_warned)
     # An \input not read (an export git ignores and the build has not written; a file outside the project)
-    report_warnings.extend(f"{_rel(note.file)}:{note.line}: {note.message}" for note in tex_notes)
+    # To a person, the files that a build has not written yet are one warning with the line that builds; --json has each
+    notes_said = claims_mod.notes_said(tex_notes, base, builds=bool((manifest.get("scripts") or {}).get("build")))
+    notes_each = [text for _, each in notes_said for text in each]
+    report_warnings.extend(notes_each)
     if is_pipeline:
         left_behind = reviews_mod.unread_old_reviews(manifest, base)
         if left_behind:
@@ -2232,7 +2239,18 @@ def _audit(
                 "skipped_sources": [],
             }
 
+    warnings_said: Optional[list] = None
+    if notes_each:
+        as_one = [said for said, _ in notes_said]
+        warnings_said = []
+        for said in report_warnings:
+            if said not in notes_each:
+                warnings_said.append(said)
+            elif as_one:
+                warnings_said.extend(as_one)
+                as_one = []
     return AuditReport(
+        warnings_said=warnings_said,
         numbers=sorted(check_mod.placed(numbers), key=check_mod.Problem.in_order),
         tex_checks_of_dependencies=tex_of_dependencies,
         root=root_id,
@@ -3265,7 +3283,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     for pr in report.plugin_results:
         lines.append((f"Auditor {pr.auditor}: {'OK' if pr.ok else 'FAILED'}. {pr.summary}", 0))
         lines += [(f"  [{f.severity}] ({f.code}) {f'{f.asset}: ' if f.asset else ''}{f.message}", 4) for f in pr.findings]
-    lines += _warnings_said(report.warnings, pinned_above=bool(report.no_lockfile))
+    lines += _warnings_said(report.warnings if report.warnings_said is None else report.warnings_said, pinned_above=bool(report.no_lockfile))
     return _folded(lines, wide)
 
 

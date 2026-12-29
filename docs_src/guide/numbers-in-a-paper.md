@@ -73,6 +73,7 @@ A number is checked only where its link names a value. A link that reads as a re
 | a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
 | anywhere | `[4.31%](cb:claim/forecast_band)`: the claim, and none of its values | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| a `.tex` file that git tracks | `\cbcheck{4.31\%}{claim/forecast_band\#ten_year}`, in a file that is not in `tex_files` and that no file there reads in | `tex_files = ["paper/outlook.tex"]` under `[project]` in `chartbook.toml` (step 4 below) |
 
 ```console
 $ chartbook run --check
@@ -226,6 +227,26 @@ Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and 
 $ chartbook claims check-tex
 OK: 54 \cbcheck citations verified.
 ```
+
+A `.tex` file that git tracks and that uses `\cbcheck`, `\cbval`, `\cbtable` or `\cbchart` has to be one of `tex_files`, or be read in by one. Otherwise nothing checks its numbers, and they would look checked. So `chartbook run --check`, `chartbook run` and `chartbook audit` fail on it, once for the file, with the line to write, and `chartbook snapshot` warns of it:
+
+```console
+$ chartbook run --check
+paper/outlook.tex:3: 2 \cbcheck citations here are not checked: the file is not in tex_files, and no file there reads it in. To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex"]
+```
+
+A paper may be put together by the build: git tracks `sections/intro.tex` and others, the build writes `_output/sections_01.tex` of them, and `paper/main.tex` reads that in. The sections need not be in `tex_files`. A citation of theirs that is also in a file that is read, the same macro with the same number and the same reference, is checked there. A section the build leaves out is said, once the build has run.
+
+In a clone that is not built yet, the files that the build writes are not there. That is a note and no failure, and until then no other `.tex` file fails for being outside `tex_files`:
+
+```console
+$ chartbook run --check
+Warning: paper/main.tex reads in 6 files that git ignores and the build has not written yet, so their citations are unchecked: _output/sections_01.tex, _output/sections_02.tex, _output/t1.tex, _output/t2.tex and 2 more.
+To build:
+  chartbook run
+```
+
+To keep an old draft out of the check, do not track it in git, or take the macros out of it. A macro in a comment or in a `\newcommand` is no use of it, and the file `chartbook export tex` writes is passed over. A project that is not in git is checked as far as `tex_files` reaches, as before.
 
 The check also fails where `paper/chartbook-values.tex` is older than the values it holds: run the build again.
 

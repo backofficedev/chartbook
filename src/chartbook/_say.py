@@ -258,6 +258,17 @@ def a_few(names: Iterable, most: int = 4) -> str:
     return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
 
 
+class AsOne(str):
+    """What a person is told once of many things, with ``each``: a text for every one of them, which ``--json`` lists in its place."""
+
+    each: list
+
+    def __new__(cls, said: str, each: Iterable[str]) -> "AsOne":
+        made = super().__new__(cls, said)
+        made.each = list(each)
+        return made
+
+
 def first(lines: Iterable[str], most: int = 10) -> list[str]:
     """A line for each of many things: the first ten, and ``  and 290 more``."""
     lines = list(lines)

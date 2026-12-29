@@ -404,6 +404,14 @@ class Reading:
     tex_results: list = _listed(default_factory=list)
 
 
+class UnreadInputs(UserWarning):
+    """What is said of the files a paper reads in that were not read: to a person the cause of many once, and ``each`` a text for every note, as ``--json`` lists them."""
+
+    def __init__(self, said: str, each: list):
+        super().__init__(said)
+        self.each = list(each)
+
+
 class Recommended(UserWarning):
     """A field that the policy recommends and an entry does not have: one warning each, which a person is shown an entry a line."""
 
@@ -3024,6 +3032,7 @@ def check_claims(
     tex_warnings: bool = True,
     tex: bool = True,
     reading: Optional["Reading"] = None,
+    built: bool = False,
 ) -> list[Problem]:
     """Validate claims: git-tracked invariant, TOML/CSV payloads & bounds, inline/cross-linked prose values, and ``tex_files``.
 
@@ -3033,6 +3042,8 @@ def check_claims(
         that holds (stars past p = 0.10) is warned; ``chartbook audit``,
         which reports those itself, says no, so each is said once.
     :param tex: Whether the LaTeX files are read; a site has none of their text.
+    :param built: Whether a run's build has just ended: a file that the paper reads in and that is not there
+        was not written by it, and the run is no line to type for it.
     """
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
@@ -3049,6 +3060,8 @@ def check_claims(
     # Cache loaded ClaimData per (pipeline_id, claim_name) so prose checks are fast
     loaded_claims: dict[tuple[str, str], claims_mod.ClaimData] = {}
     deps_by_pipe: dict[str, dict] = {}
+    #: What git tracks in each pipeline's folder, asked once for every check of it
+    git_of: dict[str, GitFileStatus] = {}
 
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
         pm = get_pipeline_manifest(manifest, pipeline_id)
@@ -3056,7 +3069,7 @@ def check_claims(
         claims_table = pm.get("claims") or {}
         toml_file = pipeline_dir / "chartbook.toml"
         in_git = not allow_untracked and _is_git_repo(pipeline_dir)
-        git_status = GitFileStatus(pipeline_dir)
+        git_status = git_of[pipeline_id] = GitFileStatus(pipeline_dir)
 
         # 1. Warn on empty [project] includes globs, and check git-tracked invariant on included manifest files
         source_map = pm.get("_source_map") or {}
@@ -3578,15 +3591,18 @@ def check_claims(
         # 4. \cbcheck verification in [project] tex_files and in .tex tables, in reading order
         if not tex:
             continue
+        tex_read: Optional[list] = []
+        #: What each citation of the files read is checked by, from the checks that read them
+        tex_cited: set = set()
         try:
             tex_files = claims_mod.tex_scan_paths(pm, pipeline_dir, source=str(toml_file))
         except ValueError as err:
             problems.append(Problem(toml_file, "project", "tex_files", str(err)))
-            tex_files = []
+            tex_files, tex_read = [], None  # what tex_files names is not known: no file is said to be outside it
         if tex_files:
             # \cbval, \cbtable and \cbchart: a name or a part that names nothing, which only pdflatex would say
             old_values: list = []
-            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm, stale=old_values):
+            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm, stale=old_values, cited=tex_cited):
                 problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             for said in old_values:
                 # A warning here, since `chartbook run` checks before the build that writes the file again;
@@ -3596,18 +3612,21 @@ def check_claims(
                 else:
                     problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             tex_notes: list = []
-            tex_read: list = []
             tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes, read=tex_read)
             if reading is not None:
-                reading.tex_files.extend(tex_read)
+                reading.tex_files.extend(tex_read or ())
                 reading.tex_results.extend((pipeline_id, one) for one in tex_results)
-            # An \input not read (an export not written yet, a file outside the project) is no failure: said
-            for note in tex_notes if tex_warnings else ():
-                warnings.warn(
-                    f"{display_path(note.file, base_dir)}: line {note.line}: {note.message}",
-                    UserWarning,
-                    stacklevel=2,
-                )
+            tex_cited.update(claims_mod.cbcheck_key(res.hit) for res in tex_results if res.hit.written or res.hit.raw_ref)
+            if any(note.unwritten for note in tex_notes) or any(res.hit.no_such_input for res in tex_results):
+                # A file that the paper reads in is not there: not written yet, as the sections a build puts together are
+                # in a fresh clone, or by a name misspelled. What is read is not known whole, so no file is said to be
+                # outside it: what is said of that \input stands
+                tex_read = None
+            # An \input not read (an export not written yet, a file outside the project) is no failure: said, and the
+            # files that a build has not written yet in one warning, with the one line that builds
+            builds = bool((pm.get("scripts") or {}).get("build"))
+            for said, each in claims_mod.notes_said(tex_notes, pipeline_dir, builds=builds, built=built) if tex_warnings else ():
+                warnings.warn(UnreadInputs(said, each), stacklevel=2)
             for res in tex_results:
                 # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
                 # One not checked for want of a pin: its dependency's warning says so once
@@ -3620,16 +3639,26 @@ def check_claims(
                     )
                 if not res.ok:
                     problems.append(tex_problem(res))
+        # 5. A paper that git tracks, with citations, that is none of those files: nothing checks its numbers, and
+        # every command would say OK. Asked of the one listing of git's that the checks above read. A citation that
+        # a file read has too (a section that the build copied into the file the paper reads in) is checked there
+        tracked = git_of[pipeline_id].tracked_names() if tex_read is not None else None
+        if tracked:
+            written = [text for text in (pm.get("project") or {}).get("tex_files") or [] if isinstance(text, str)]
+            for unread in claims_mod.unchecked_tex(tracked, pipeline_dir, tex_read, tex_cited):
+                problems.append(Problem(unread.file, "tex", "", unread.said(Path(pipeline_dir).resolve(), written), line=unread.line, fault="unlisted"))
 
     return problems
 
 
-def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = False) -> list[WrongNumber]:
+def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = False, unlisted: Optional[list] = None) -> list[WrongNumber]:
     """The numbers cited in a pipeline's pages that are not the stored ones, as ``chartbook run --check`` finds them; no other problem, and nothing said.
 
     :param tex: Whether the paper is read too (``[project] tex_files``, and
         each ``\\cbcheck`` in them): a site has none of its text, and a
         snapshot is of the paper as well.
+    :param unlisted: Given a list, with *tex*, it is added the problem of each ``.tex`` file that
+        git tracks whose citations nothing checks, since ``tex_files`` does not reach it.
     """
     from chartbook.refs import declared_in
     from chartbook.resolve import reads_only
@@ -3637,7 +3666,10 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
     base_dir = Path(base_dir).resolve()
     with reads_only(), declared_in(base_dir), warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return [p for p in check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=tex) if isinstance(p, WrongNumber)]
+        found = check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=tex)
+    if unlisted is not None:
+        unlisted.extend(p for p in found if p.fault == "unlisted")
+    return [p for p in found if isinstance(p, WrongNumber)]
 
 
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:

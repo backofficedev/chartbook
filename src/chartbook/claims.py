@@ -40,7 +40,7 @@ import re
 import sys
 import uuid
 import warnings
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -1704,6 +1704,8 @@ class TexCheckHit:
     problem: Optional[str] = None
     #: Whether the problem is that the file is no LaTeX source: a Word file, a PDF, a file that is not text
     not_latex: bool = False
+    #: Whether the problem is an ``\\input`` of a file of the project that is not there
+    no_such_input: bool = False
 
 
 #: Files a paper is written in that are no LaTeX source, by their ending: no number in them is read
@@ -2021,9 +2023,13 @@ class TexInput:
         return self.command not in ("input", "include", "InputIfFileExists")
 
 
-def read_tex(tex_path: Path) -> tuple[str, Optional[str]]:
-    """The text of a LaTeX file, and None; or no text and what the file is, where it is no LaTeX source (:func:`not_latex_source`)."""
-    raw = tex_path.read_bytes()
+def read_tex(tex_path: Path, raw: Optional[bytes] = None) -> tuple[str, Optional[str]]:
+    """The text of a LaTeX file, and None; or no text and what the file is, where it is no LaTeX source (:func:`not_latex_source`).
+
+    :param raw: The file's bytes, where they are read already.
+    """
+    if raw is None:
+        raw = tex_path.read_bytes()
     kind = not_latex_source(tex_path, raw[:8192])
     if kind is not None:
         return "", kind
@@ -2036,9 +2042,12 @@ def read_tex(tex_path: Path) -> tuple[str, Optional[str]]:
     return text.replace("\r\n", "\n"), None
 
 
-def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
-    """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
-    text, kind = read_tex(tex_path)
+def _scan_single_tex(tex_path: Path, raw: Optional[bytes] = None) -> list[tuple[str, Any]]:
+    """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``.
+
+    :param raw: The file's bytes, where they are read already.
+    """
+    text, kind = read_tex(tex_path, raw)
     if kind is not None:
         return [("not_latex", kind)]
     events: list[tuple[str, Any]] = []
@@ -2299,6 +2308,19 @@ class TexNote:
     message: str
     #: The file the ``\\input`` names, where it is one of the project's
     target: Optional[Path] = None
+    #: Why an ``\\input`` was not read: ``"ignored"`` (git ignores the file, and the build has not written it yet), ``"absent"``
+    #: (no git to say, and it is not there yet), ``"macro"`` (a path made of a macro), ``"outside"`` (a file outside the
+    #: project); empty for a note that is of no ``\\input``
+    cause: str = ""
+    #: The file as it is shown, by its path from the project
+    shown: str = ""
+    #: The ``\\input`` as the paper has it
+    written: str = ""
+
+    @property
+    def unwritten(self) -> bool:
+        """Whether it is of a file of the project that is not there yet, as one that the build writes is before the build: what the paper reads is not known whole."""
+        return self.cause in ("ignored", "absent")
 
 
 def _who_writes_it(shown: str) -> str:
@@ -2310,6 +2332,109 @@ def _who_writes_it(shown: str) -> str:
         f"the fact-checker's appendix, `chartbook claims check-tex --appendix {_quoted(shown)}` does. Either goes "
         f"in the build script, so `chartbook run` makes it."
     )
+
+
+#: Why a file that a paper reads in is not there (:attr:`TexNote.cause`): of one file, and of several; and the same once the build has run
+_NOT_WRITTEN = {
+    "ignored": ("git ignores and the build has not written yet",) * 2,
+    "absent": ("is not there yet", "are not there yet"),
+}
+_NOT_WRITTEN_BY_IT = {
+    "ignored": ("git ignores and the build did not write",) * 2,
+    "absent": ("is not there after the build", "are not there after the build"),
+}
+
+
+def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: bool, built: bool = False) -> list[tuple[str, list[str]]]:
+    """What a person is told of the notes of a paper, and with each text one text for every note it is of, as ``--json`` lists them.
+
+    A paper in a clone that is not built yet reads in a file for each table
+    and each section the build writes, and a note for each said the same
+    advice. Those of files not written yet are one text: the cause once,
+    the files (a few, then how many more), and one line to type. Where the
+    pipeline has a build script that line is ``chartbook run``, which
+    writes what a build writes, and each note's own text names it too; in
+    a run, whose build has just ended without writing them, it is the build
+    script or the path that has to change, and no line is given. One such
+    file in a pipeline with no build script keeps the commands that write
+    it, with its path. Every other note (a path made of a macro, a
+    file outside the project, a macro round ``\\cbcheck``) is said as it
+    is, after its file and line.
+
+    :param builds: Whether the pipeline has a ``[scripts] build``.
+    :param built: Whether the build has just run.
+    """
+    from chartbook import _say
+
+    base = Path(base_dir).resolve()
+
+    def shown(path: Path) -> str:
+        try:
+            return path.relative_to(base).as_posix()
+        except ValueError:
+            return str(path)
+
+    whys = _NOT_WRITTEN_BY_IT if built else _NOT_WRITTEN
+
+    def alone(note: TexNote) -> str:
+        """A note after its file and line; of a file that the build writes, what is not there, and no command."""
+        said = note.message
+        if builds and note.unwritten:
+            said = f"{note.written} names {note.shown}, which {whys[note.cause][0]}, so its citations are unchecked."
+        return f"{shown(note.file)}:{note.line}: {said}"
+
+    run = ""
+    if builds and any(note.unwritten for note in notes):
+        from chartbook.run import in_its_folder
+
+        run = f"chartbook run{in_its_folder(base)}"
+    said: list[tuple[str, list[str]]] = []
+    told: set[str] = set()
+    for note in notes:
+        if not note.unwritten:
+            said.append((alone(note), [alone(note)]))
+            continue
+        if note.cause in told:
+            continue
+        told.add(note.cause)
+        alike = [one for one in notes if one.cause == note.cause]
+        files = list(dict.fromkeys(one.shown for one in alike))
+        one_file = len(files) == 1
+        # Git says what a build writes, by what it ignores; with no git, a name that is not there may be misspelled
+        correct = "" if note.cause == "ignored" else f"correct the {'path' if one_file else 'paths'}"
+        lead = ""
+        if built:
+            lead = f"Have the build script write {'it' if one_file else 'them'}, or correct the {'path' if one_file else 'paths'}."
+            each = [f"{alone(one)} Have the build script write it, or correct the path." for one in alike]
+        elif builds:
+            lead = f"To build, where the build writes {'it' if one_file else 'them'} (else {correct}):" if correct else "To build:"
+            each = [f"{alone(one)} {lead} `{run}`" for one in alike]
+        else:
+            each = [alone(one) for one in alike]
+        if one_file and not builds:
+            said.append((each[0], each))
+            continue
+        if one_file:
+            what = alone(note)
+        else:
+            why = whys[note.cause][1] if builds else f"{'git ignores and ' if note.cause == 'ignored' else ''}are not there yet"
+            papers = list(dict.fromkeys(shown(one.file) for one in alike))
+            what = (
+                f"{_say.a_few(papers)} {'reads' if len(papers) == 1 else 'read'} in {len(files):,} files that {why}, so their citations "
+                f"are unchecked: {_say.a_few(files)}."
+            )
+        if built:
+            said.append((f"{what} {lead}", each))
+        elif builds:
+            said.append((f"{what}\n{lead}\n  {run}", each))
+        else:
+            said.append((
+                f"{what}\nchartbook.toml has no [scripts] build that would write them. The export of this pipeline's values is "
+                f"written by `chartbook export tex` and the fact-checker's appendix by `chartbook claims check-tex --appendix`, each with "
+                f"the file's path; either goes in a build script, so `chartbook run` makes it.{f' Else {correct}.' if correct else ''}",
+                each,
+            ))
+    return said
 
 
 def _as_written(path: Path) -> list[Path]:
@@ -2356,6 +2481,7 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
             including, line,
             f"\\input{{{target}}} has a path made of a macro, which is not followed, so its citations are unchecked. "
             f"List the file in [project] tex_files to have them checked.",
+            cause="macro",
         )
     if text.startswith("|"):
         return None  # a command's output, \\input{|"date"}: no file
@@ -2379,16 +2505,16 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
             # No git to say what the build writes: a file not there yet is noted, as an export before its build
             return TexNote(
                 including, line,
-                f"\\input{{{target}}} names {shown}, which is not there yet, so its citations are unchecked. "
+                f"\\input{{{target}}} names {shown}, which {_NOT_WRITTEN['absent'][0]}, so its citations are unchecked. "
                 f"{_who_writes_it(shown)} Else correct the path.",
-                written.resolve(),
+                written.resolve(), "absent", shown, f"\\input{{{target}}}",
             )
         if ignored is not None:
             return TexNote(
                 including, line,
-                f"\\input{{{target}}} names {shown}, which git ignores and the build has not written yet, so its "
-                f"citations are unchecked. {_who_writes_it(shown)}",
-                written.resolve(),
+                f"\\input{{{target}}} names {shown}, which {_NOT_WRITTEN['ignored'][0]}, so its citations are unchecked. "
+                f"{_who_writes_it(shown)}",
+                written.resolve(), "ignored", shown, f"\\input{{{target}}}",
             )
         return (
             f"\\input{{{target}}} names {shown}, which is not in the project, so its citations were not checked. "
@@ -2401,6 +2527,7 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
         return TexNote(
             including, line,
             f"\\input{{{target}}} names a file outside the project, which is never read, so its citations are unchecked.",
+            cause="outside",
         )
     return None
 
@@ -2454,7 +2581,7 @@ def scan_tex_cbchecks(
                         # or a file outside the project. Any other project file not there is one
                         note = _unread_input_note(target, resolved, at, folders, root)
                         if isinstance(note, str) and not payload.may_be_absent:
-                            hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="", problem=note))
+                            hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="", problem=note, no_such_input=True))
                         elif isinstance(note, TexNote) and notes is not None:
                             notes.append(note)
                     elif child not in active_stack:
@@ -2740,6 +2867,28 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
     return "".join(out)
 
 
+def cbcheck_key(hit: TexCheckHit) -> tuple:
+    """What a ``\\cbcheck`` is checked by, and nothing else: its reference, the reference's query, and the text written.
+
+    Two citations with one key hold or fail together, whichever file each
+    is in: a section that a build copies into the file the paper reads in
+    is checked there.
+    """
+    return ("cbcheck", hit.raw_ref, tuple(sorted(hit.query.items())), hit.written)
+
+
+def _value_key(found: "re.Match") -> tuple:
+    """What a ``\\cbval`` or ``\\cbvallink`` (a match of :data:`CBVAL_AT`) is checked by: the asset and the part, as the checker reads them."""
+    from chartbook.texir import unescape_ref
+
+    return ("cbvallink" if found.group(0).startswith("\\cbvallink") else "cbval", unescape_ref(found.group(1)), found.group(2).strip())
+
+
+def _exhibit_key(found: "re.Match") -> tuple:
+    """What a ``\\cbtable`` or ``\\cbchart`` (a match of :data:`_EXHIBIT_AT`) is checked by: the macro and the name."""
+    return (f"cb{found.group(1)}", found.group(2).strip())
+
+
 def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path]) -> list[tuple[Path, int, str, str]]:
     """Each ``\\cbval``, ``\\cbtable`` and ``\\cbchart`` of the paper's files and of those they read in: the file, the line, what is written, and the asset it names (``claim/fit``, ``table/t2``).
 
@@ -2771,7 +2920,7 @@ def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Pa
 
 def check_tex_macros(
     tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path], manifest: Mapping[str, Any],
-    *, follow_inputs: bool = True, stale: Optional[list] = None, seen: Optional[list] = None,
+    *, follow_inputs: bool = True, stale: Optional[list] = None, seen: Optional[list] = None, cited: Optional[set] = None,
 ) -> list[TexMacroProblem]:
     """Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files, and of those they read in.
 
@@ -2781,6 +2930,8 @@ def check_tex_macros(
     ``chartbook export tex`` writes is passed over.
 
     :param seen: Given a list, it is added each ``\\cbval``, ``\\cbtable`` and ``\\cbchart`` that was checked, as written.
+    :param cited: Given a set, it is added what each of them is checked by (the ``cited`` of :func:`unchecked_tex`),
+        from the one reading of each file that checks them.
     :param stale: Given a list, it is added each ``\\cbval`` whose value in
         that file is not the claim's or table's now: the paper prints the
         file's. It is often git-ignored, so a ``git pull`` brings the new
@@ -2849,6 +3000,8 @@ def check_tex_macros(
                     continue  # in a macro's definition: what it names is given where the macro is used
                 if seen is not None:
                     seen.append(found.group(0))
+                if cited is not None:
+                    cited.add(_value_key(found))
                 ref_text, part = unescape_ref(found.group(1)), found.group(2).strip()
                 said = _cbval_problem(ref_text, part, base_dir, loaded)
                 if said:
@@ -2862,6 +3015,8 @@ def check_tex_macros(
                     continue
                 if seen is not None:
                     seen.append(found.group(0))
+                if cited is not None:
+                    cited.add(_exhibit_key(found))
                 kind, name = found.group(1), found.group(2).strip()
                 macro, named = f"cb{kind}", f"{kind}/{name}"
                 section = f"{kind}s"
@@ -2888,6 +3043,143 @@ def check_tex_macros(
                         )
                     problems.append(TexMacroProblem(path, number, found.group(0), f"{kind}/{name}: {why}", macro, named))
     return problems
+
+
+@dataclass(frozen=True)
+class UncheckedTex:
+    """A ``.tex`` file of the project with citations that nothing checks: it is not in ``tex_files``, no file there reads it in, and no file that is read has them."""
+
+    file: Path
+    #: The line of the first of them
+    line: int
+    #: How many citations of it nothing checks: one that a file that is read has too is checked there, and is not counted
+    count: int
+    #: The macros they are written with, in the order of :data:`CB_MACROS`: ``("cbcheck", "cbval")``
+    macros: tuple[str, ...]
+    #: How many more citations it has that a file that is read has too: checked there, and not counted
+    elsewhere: int = 0
+
+    def said(self, base_dir: Path, patterns: Sequence[str] = ()) -> str:
+        """One sentence, with the line to write in chartbook.toml: *patterns* is what ``tex_files`` has now."""
+        try:
+            name = self.file.relative_to(base_dir).as_posix()
+        except ValueError:
+            name = self.file.as_posix()
+        names = [f"\\{macro}" for macro in self.macros]
+        with_ = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+        one = self.count == 1
+        # A TOML string, which JSON's is: a backslash and a quote of the name escaped
+        listed = ", ".join(jsonfile.dumps(text, ensure_ascii=False) for text in [*patterns, name])
+        if self.elsewhere:
+            # Sections that a build puts together, and this one, or this line of it, was left out
+            why = (
+                f"{'it is' if one else 'they are'} in no file that is read, as the file's {self.elsewhere:,} other "
+                f"{'citation is' if self.elsewhere == 1 else 'citations are'}"
+            )
+        else:
+            why = "no file there reads it in"
+        return (
+            f"{self.count:,} {with_} {'citation' if one else 'citations'} here {'is' if one else 'are'} not checked: the file is not in "
+            f"tex_files, and {why}. To check {'it' if one else 'them'}, under [project] in chartbook.toml: "
+            f"tex_files = [{listed}]"
+        )
+
+
+def _citations_used(path: Path) -> list[tuple[int, str, tuple]]:
+    """The line, the macro and the key of each citation that a file uses, as the checkers read it: ``\\cbcheck``, ``\\cbval``, ``\\cbtable``, ``\\cbchart``.
+
+    The key is what the citation is checked by (:func:`cbcheck_key`).
+
+    The file is read once. None in a comment, in a verbatim block, in a
+    macro's definition, in a file that is not text, or in the file that
+    ``chartbook export tex`` writes, which defines them.
+    """
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return []
+    # Each of the macros begins \cb: a file without those bytes, as most tables are, is not read through
+    if b"\\cb" not in raw or raw.startswith(b"% Written by `chartbook export tex`") or not_latex_source(path, raw[:8192]) is not None:
+        return []
+    found = [(payload.line, "cbcheck", cbcheck_key(payload)) for kind, payload in _scan_single_tex(path, raw) if kind == "cbcheck"]
+    text = _blank_tex_non_code(raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"))
+    for number, line in enumerate(text.split("\n"), start=1):
+        for value in CBVAL_AT.finditer(line):
+            if not _TEX_PARAMETER.search(value.group(1)) and not _TEX_PARAMETER.search(value.group(2)):
+                key = _value_key(value)
+                found.append((number, key[0], key))
+        for exhibit in _EXHIBIT_AT.finditer(line):
+            if not _TEX_PARAMETER.search(exhibit.group(2)):
+                found.append((number, f"cb{exhibit.group(1)}", _exhibit_key(exhibit)))
+    return sorted(found, key=lambda one: one[:2])
+
+
+def unchecked_tex(
+    tracked: Sequence[str], base_dir: Union[str, Path], read: Sequence[Path], cited: Collection[tuple] = (),
+) -> list[UncheckedTex]:
+    """The ``.tex`` files that git tracks in a project with a citation that nothing checks: none of the files that were checked, and none of them has it.
+
+    A paper written and committed, with ``tex_files`` never written or
+    naming another file, had every command say OK of numbers nobody
+    checked. A draft that git does not track is no one's paper yet, and is
+    passed over; so is a file of a project of its own in a folder below
+    (one with a tracked ``chartbook.toml``).
+
+    A citation that a file that was read has too is checked there: the
+    sections that a build puts together into the file the paper reads in
+    (``\\input{_output/sections_01}``) are tracked, are in no ``tex_files``,
+    and each of their numbers is checked in the file that was made of them.
+    Only a citation that no file read has is counted, and a file with none
+    left is passed over. The caller asks only where every ``\\input`` was
+    found: before the build has written such a file, what is read is not
+    known whole.
+
+    :param tracked: Every file that git tracks in *base_dir*, by its path from it (:meth:`chartbook.identity.GitFileStatus.tracked_names`).
+    :param read: The files that were checked: ``tex_files``, the tables in LaTeX, and what they read in
+        (the ``read`` of :func:`scan_tex_cbchecks`). None of them is opened again.
+    :param cited: What each citation of those files is checked by: :func:`cbcheck_key` of each hit, and the
+        ``cited`` of :func:`check_tex_macros`. The checks that read the files have them.
+    """
+    import unicodedata
+
+    def key(path: Union[str, Path]) -> str:
+        return unicodedata.normalize("NFC", os.path.normcase(str(path)))
+
+    base = Path(base_dir).resolve()
+    names = [name for name in tracked if name.lower().endswith(".tex")]
+    if not names:
+        return []
+    # Another project's folder below this one: its own tex_files say what is checked there
+    others = tuple(name[: -len("chartbook.toml")] for name in tracked if name.endswith("/chartbook.toml"))
+    checked = {key(path) for path in read}
+    same_files: Optional[set] = None
+    found: list[UncheckedTex] = []
+    for name in names:
+        if others and name.startswith(others):
+            continue
+        path = base / name
+        try:
+            resolved = path.resolve()
+            if key(resolved) in checked or not resolved.is_file() or hashing.escapes(path, base) is not None:
+                continue
+            # A name written in another case, where the system takes either: the same file, by what the system says
+            if same_files is None:
+                same_files = set()
+                for one in read:
+                    with contextlib.suppress(OSError):
+                        at = os.stat(one)
+                        same_files.add((at.st_dev, at.st_ino))
+            at = os.stat(resolved)
+            if same_files and at.st_ino and (at.st_dev, at.st_ino) in same_files:
+                continue
+        except (OSError, ValueError):
+            continue
+        every = _citations_used(resolved)
+        used = [one for one in every if one[2] not in cited]
+        if used:
+            macros = {macro for _, macro, _ in used}
+            found.append(UncheckedTex(path, used[0][0], len(used), tuple(macro for macro in CB_MACROS if macro in macros), len(every) - len(used)))
+    return found
 
 
 def _old_in_the_export(ref_text: str, part: str, data: Any, exported: Mapping[Path, list[str]], base_dir: Path) -> Optional[str]:

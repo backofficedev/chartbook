@@ -140,6 +140,9 @@ chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX c
                                              # 0 for tex_files); \cbchek and other near-miss macros fail
 chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
                                              # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link
+# A git-tracked .tex file that uses \cbcheck or \cbval must be in [project] tex_files or be read in by one of them (\input): else
+# `chartbook run --check`, `run` and `audit` fail with the tex_files line to write, since its numbers are not checked. Sections that a
+# build puts together into a file the paper reads in are checked in that file, and need not be listed
 chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
 chartbook ls tables         # Every pipeline's tables; this project's own first (`no data`: a file to show, with no value to cite)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows

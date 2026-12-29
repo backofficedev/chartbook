@@ -198,4 +198,6 @@ The line is printed while the words and numbers are the ones that were reviewed.
 
 `chartbook lineage --check` exits 1 when the store has lost the display file of a table you pinned, such as its `.tex`. So does `chartbook lock --check` if the pinned file can still be put back; otherwise it warns. The line names the file and what brings it back. A lockfile that 0.8.0 wrote may not name the file, and then only `chartbook lineage --check` says so. If you have another build of the same commit, its file is read instead, and the read says so. `chartbook run` prints a warning and goes on, since the table's data is there.
 
+`chartbook run --check`, `chartbook run` and `chartbook audit` fail on a `.tex` file that git tracks, that uses `\cbcheck`, `\cbval`, `\cbtable` or `\cbchart`, and that is neither in `[project] tex_files` nor read in by a file there: none of its numbers was checked. The message gives the `tex_files` line to write. Sections that your build puts together into a file the paper reads in are checked in that file, and need no change. An old draft stays out of it where git does not track it, or where it has no such macro ({doc}`guide/numbers-in-a-paper`).
+
 The {doc}`changelog` has the rest.
