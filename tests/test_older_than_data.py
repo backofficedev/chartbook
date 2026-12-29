@@ -249,7 +249,7 @@ def test_the_source_of_a_paper_is_prose(work):
 def test_what_is_to_stay_as_it_is_has_its_way_out(work):
     """A chart made by hand once a month, a model trained once a week, of data that is pulled each day."""
     left = work.builds(["raw", "cleaned", "prices", "level"], raw=[10, 90])
-    assert "mark it `keep = true` in chartbook.toml" in _text(left), left.output
+    assert "take data that it does not use out of `depends_on`, or mark it `keep = true`" in _text(left), left.output
     manifest = work.home / "chartbook.toml"
     _put(manifest, manifest.read_text(encoding="utf-8").replace("[models.fit]\n", "[models.fit]\nkeep = true\n"))
     assert "older than" not in work.builds(["raw", "cleaned", "prices", "level"], raw=[10, 95]).output

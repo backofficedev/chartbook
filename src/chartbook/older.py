@@ -605,7 +605,8 @@ def to_do(older: Iterable[Older], here: str = "") -> list[str]:
     it, file = ("it", "this file") if one else ("them", "these files")
     return [
         f"If the build writes {file}, delete {it}, so that it does so again. If not, add {it} to the build, or make {it} again by hand.",
-        f"If {'it is' if one else 'they are'} to stay as {'it is' if one else 'they are'} while the data changes, mark {it} `keep = true` in chartbook.toml. Then:",
+        f"If {'it is' if one else 'they are'} right as {'it is' if one else 'they are'}, say so in chartbook.toml: take data that {'it does' if one else 'they do'} not use out of `depends_on`, "
+        f"or mark {it} `keep = true`, to be left while the data changes. Then:",
         f"  chartbook run{here}",
     ]
 
