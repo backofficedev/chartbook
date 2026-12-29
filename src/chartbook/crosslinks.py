@@ -358,6 +358,100 @@ def _line_number(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
+#: Addresses of the web and of mail, which no pipeline is named as: ``mailto:claim/x`` is no reference
+_URL_SCHEMES = frozenset({"http", "https", "mailto", "ftp", "ftps", "sftp", "ssh", "git", "tel", "sms", "data", "javascript", "doi", "urn", "news", "irc"})
+#: A key of a claim written with no ``#``: ``year_ago``, ``ols/beta``, with or without ``?tol=``
+_BARE_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_\-]*(?:/[A-Za-z0-9_\-]+)*(?:\?[^\s]*)?")
+
+
+@dataclass(frozen=True)
+class NearLink:
+    """A Markdown link that is no ``cb:`` link, and whose address reads as one that was meant.
+
+    ``shape`` says how: ``"ref"`` is a reference with its kind and no
+    ``cb:`` (``claim/growth#latest``, ``rates:claim/curve#ten_year``);
+    ``"anchor"`` is ``#key`` outside a claim's body, where it is an anchor of
+    the page and no key; ``"word"`` is a bare word in a claim's body, where a
+    key takes ``#`` (``year_ago``). Whether it is a file that is there, a
+    heading of the page or a key of the claim is for the check to say.
+    """
+
+    label: str
+    raw_href: str
+    line: int
+    shape: str
+    style: str = "inline"
+
+
+def _shape_of_near_link(href: str, owner_claim: Optional[str]) -> Optional[str]:
+    raw = html.unescape(href).strip()
+    if not raw or raw.startswith(CB_SCHEME) or "://" in raw:
+        return None
+    if raw.startswith("#"):
+        return "anchor" if owner_claim is None and len(raw) > 1 else None
+    ref_text = raw.partition("?")[0]
+    if ref_text.partition(":")[0].lower() not in _URL_SCHEMES and "/" in ref_text:
+        try:
+            ref = parse_asset_ref(ref_text, require_kind=True)
+        except ValueError:
+            ref = None
+        # With its kind written: a bare `growth` is a dataframe to a reference, and a word to a reader
+        if ref is not None and re.match(rf"(?:[^:#]*:)?{re.escape(ref.kind)}/", ref_text):
+            return "ref"
+    if owner_claim is not None and _BARE_KEY_RE.fullmatch(raw):
+        return "word"
+    return None
+
+
+def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[NearLink]:
+    """The inline links of *markdown* that are no ``cb:`` links and read as if one was meant (:class:`NearLink`).
+
+    Read as :func:`extract_links` reads: nothing in a comment, in code or in
+    math, and only what a Markdown parser takes for a link.
+    """
+    if not markdown or "](" not in markdown:
+        return []
+    blanked = blank_non_prose(markdown)
+    found = []
+    for m in _INLINE_LINK_RE.finditer(blanked):
+        raw_href = (m.group("angle") or m.group("bare") or "").strip()
+        shape = _shape_of_near_link(raw_href, owner_claim)
+        if shape is not None:
+            found.append((m, raw_href, shape))
+    if not found:
+        return []
+    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT))
+    links = []
+    for m, raw_href, shape in found:
+        if html.unescape(raw_href).strip() not in ast_hrefs and raw_href not in ast_hrefs:
+            continue
+        label = re.sub(r"\\([\[\]\\])", r"\1", markdown[m.start("label") : m.end("label")])
+        links.append(NearLink(label=label, raw_href=raw_href, line=_line_number(markdown, m.start()), shape=shape))
+    return links
+
+
+_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(?P<text>.*?)[ \t#]*$", re.M)
+_SETEXT_RE = re.compile(r"^(?P<text>[^\n]+)\n[ \t]{0,3}(?:=+|-+)[ \t]*$", re.M)
+_ANCHOR_RE = re.compile(r"""\b(?:id|name)\s*=\s*["']?(?P<a>[^"'\s>]+)|^\((?P<b>[^()\n]+)\)=[ \t]*$|\{#(?P<c>[^}\s]+)""", re.M)
+
+
+def _as_anchor(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def anchors_of(markdown: str) -> set[str]:
+    """What ``#name`` can lead to on a page: its headings, the targets and ids written in it. Each without case or punctuation."""
+    heads = [m.group("text") for m in _HEADING_RE.finditer(markdown)] + [m.group("text") for m in _SETEXT_RE.finditer(markdown)]
+    named = [m.group("a") or m.group("b") or m.group("c") for m in _ANCHOR_RE.finditer(markdown)]
+    return {_as_anchor(re.sub(r"\{#[^}]*\}", "", one)) for one in heads} | {_as_anchor(one) for one in named}
+
+
+def is_anchor(fragment: str, anchors: set[str]) -> bool:
+    """Whether ``#fragment`` is one of *anchors* (:func:`anchors_of`): ``#growth``, and ``#growth-1`` of a second heading of that name."""
+    name = unquote(fragment.lstrip("#").partition("?")[0])
+    return _as_anchor(name) in anchors or _as_anchor(re.sub(r"-\d+\Z", "", name)) in anchors
+
+
 def _ast_verified_hrefs(blanked: str) -> set[str]:
     """Use ``markdown-it-py`` (CommonMark + tables) to confirm genuine Markdown link hrefs."""
     md = MarkdownIt("commonmark").enable("table")

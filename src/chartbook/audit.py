@@ -1573,9 +1573,9 @@ def _audit(
                 inline_problems_by_claim.setdefault(cid, []).append(said)
                 if prob.fault is not None and (target is None or cid in target_ids):
                     numbers.append(prob)
-            elif prob.table == "tex" and prob.message.startswith(("\\cbval", "\\cbtable", "\\cbchart")):
-                # A \cbval, \cbtable or \cbchart that names nothing: no asset owns it (its \cbcheck failures
-                # are said below, by the asset they cite)
+            elif prob.table == "tex" and prob.fault is None:
+                # A \cbval, \cbtable or \cbchart that names nothing, a macro that is not ChartBook's: no asset owns it
+                # (a \cbcheck that fails has its fault, and is said below, by the asset it cites)
                 tex_macro_problems.append(prob.format(base))
             elif prob.table != "tex":
                 # A wrong number in a note, a page or a chart's docs: `chartbook run --check` fails it, so this does

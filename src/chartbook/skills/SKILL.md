@@ -58,6 +58,11 @@ chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken pa
 # written the same way: `61 bps`, `4.37\%`, `March 31, 2026`). Put `expected` for `cited` at each place (from the right on a line),
 # READ every sentence you changed (a slope that changed sign needs new words; ChartBook rewrites none), and run the check again.
 # `expected` is null where no number would be right: `fault` and the message say why
+# A number is checked only where its link names a value: `[4.26%](#key)` in a claim's own body, `[4.26%](cb:claim/NAME#KEY)` in a note or
+# notebook, `[4.26%](cb:PIPELINE:claim/NAME#KEY)` for a dependency's (in a claim's body too). A link that reads as one and is none fails,
+# with the form to write: `[9.9%](year_ago)` (no #), `[9.9%](claim/growth#latest)` (no cb:), `[8.8%](#latest)` in a note.
+# A new claim: write its sentence with placeholders, `[0.0%](#key)` and `[January 1, 2000](#as_of)`; after the first `chartbook run`,
+# `chartbook run --check` says the value to write for each. A round figure takes a tolerance: `[2,300](#jobs?tol=50)` for 2344.
 chartbook trust             # Say this folder's pipeline is yours to build (at a terminal, the first `run` or `docs build` asks instead: y trusts, Enter stops; `docs build` also offers r, which renders without its code). Until then `docs` renders it as a store build (no query run, nothing read from outside the folder, a warning) and `run` REFUSES to run its script. A project `chartbook init` made is trusted already; CI trusts its checkout; CHARTBOOK_TRUST=all trusts every folder
 chartbook trust --render    # ...to render only: queries run and files it names are read, no build script
 chartbook path dataframe/<name>  # Print the path chartbook.toml declares for a dataframe (the kind is always named)
@@ -126,7 +131,9 @@ chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--t
 chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes
 chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
 chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
-chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
+chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH). LaTeX source only: a Word file or
+                                             # PDF is refused; a file with no \cbcheck answers "nothing was checked" (exit 1 when you named it,
+                                             # 0 for tex_files); \cbchek and other near-miss macros, and a bare # in a reference, fail
 chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
 chartbook ls tables         # List declared tables with tier and data format (--project-dir)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows

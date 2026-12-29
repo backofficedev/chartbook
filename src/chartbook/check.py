@@ -13,6 +13,7 @@ The checks are thin wrappers over machinery the build already uses:
 
 from __future__ import annotations
 
+import difflib
 import fnmatch
 import functools
 import glob
@@ -277,9 +278,38 @@ def _at(kind, file: Path, table: str, field: str, where, message: str, **more):
     line: Optional[int] = text_line if table == "site" or field in _WHOLE_FILE_FIELDS else None
     if line is None and snippet and file.suffix.lower() in (".toml", ".ipynb"):
         line = _line_of_text(file, table, field, text_line, snippet)
-    if more.get("cited") is not None:
-        more["snippet"] = snippet
+    more["snippet"] = snippet
     return kind(file, table, field, message, line=line, text_line=None if line is not None else text_line, **more)
+
+
+def without_repeats(problems: list) -> list:
+    """The same problems, one for each mistake.
+
+    A link to an asset that is not there is broken, and is not said again as a value that cannot be loaded. A claim
+    whose data file is not there (before the first build) is said once, and not again for each number of its sentence.
+    """
+    broken = [one for one in problems if one.fault is None and one.snippet and one.message.startswith("broken ")]
+    no_data = {
+        (one.file, one.table) for one in problems if one.field == "data_path" and one.message.startswith("file does not exist")
+    }
+    if not broken and not no_data:
+        return problems
+
+    def said_already(load) -> bool:
+        if (load.file, load.table) in no_data:
+            return True
+        return any(
+            (one.file, one.table, one.field, one.line, one.text_line) == (load.file, load.table, load.field, load.line, load.text_line)
+            and one.snippet in (load.snippet or "")
+            for one in broken
+        )
+
+    return [one for one in problems if not (one.fault == "load" and said_already(one))]
+
+
+def as_listed(problems: list) -> list:
+    """Problems as every command lists them: one for each mistake, in the order of the file, each number with its place on the line."""
+    return sorted(placed(without_repeats(problems)), key=Problem.in_order)
 
 
 def tex_problem(result) -> "Problem":
@@ -2644,9 +2674,10 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
             if target_pipe in declared_assets_by_pipe:
                 kind_names = declared_assets_by_pipe[target_pipe].get(qref.kind, set())
                 if qref.name not in kind_names:
+                    close = difflib.get_close_matches(qref.name, sorted(kind_names), n=1)
                     problems.append(
                         _at(Problem, source_file, table, field, (line, raw_href), f"broken {'live embed' if is_embed else 'cross-link'} '{raw_href}' — "
-                            f"{qref.kind} '{qref.name}' is not declared in pipeline '{target_pipe}'.",
+                            f"{qref.kind} '{qref.name}' is not declared in pipeline '{target_pipe}'" + (f"; did you mean '{close[0]}'?" if close else "."),
                         )
                     )
                     return
@@ -3200,6 +3231,91 @@ def check_claims(
                     )
                 )
 
+        for near in crosslinks.near_links(text, owner_claim=owner_claim):
+            said = _meant_as_a_link(near, source_file, text, pipeline_id, pipeline_dir, owner_claim)
+            if said is not None:
+                is_a_number = units_mod.parse_prose_value(crosslinks.text_shown(near.label)).kind in ("numeric", "date")
+                problems.append(
+                    _at(WrongNumber if is_a_number else Problem, source_file, table, field, near, f"[{near.label}]({near.raw_href}): {said}",
+                        cited=near.label, fault="link")
+                )
+
+    anchors_of_notebooks: dict[Path, set[str]] = {}
+
+    def _keys_of(pipeline_id: str, name: str, pipeline_dir: Path, key: str) -> Optional[bool]:
+        """Whether the claim *name* of this pipeline has a value at *key*; None where the claim cannot be read."""
+        try:
+            data = _load_target_claim(pipeline_id, name, pipeline_dir, AssetRef(kind="claim", name=name))
+            if data is None or data is _DISPLAY_ONLY:
+                return None
+            data.get_part(key)
+        except (KeyError, ValueError):
+            return False
+        except Exception:  # noqa: BLE001 - a claim that cannot be read is said where it is declared
+            return None
+        return True
+
+    def _meant_as_a_link(near, source_file: Path, text: str, pipeline_id: str, pipeline_dir: Path, owner_claim: Optional[str]) -> Optional[str]:
+        """What to say of a link that is no ``cb:`` link and reads as one, or None where it is a link of another kind.
+
+        A number in such a link looks checked and is not. A file that is
+        there, a heading of the page and an address of the web are links of
+        their own, and nothing is said of them.
+        """
+        from urllib.parse import unquote
+
+        href = near.raw_href
+        address, _, query = href.partition("?")
+        written = f"[{near.label}]"
+        label = units_mod.parse_prose_value(crosslinks.text_shown(near.label))
+        if near.shape in ("ref", "word"):
+            path = unquote(address.partition("#")[0])
+            if any((folder / path).exists() for folder in (source_file.parent, pipeline_dir)):
+                return None  # a file of the project, linked as a file
+        if near.shape == "ref":
+            return (
+                f"this reads as a reference, and without cb: it is no link to one: nothing is checked. "
+                f"Write {written}(cb:{href})."
+            )
+        if near.shape == "word":
+            assert owner_claim is not None
+            has = _keys_of(pipeline_id, owner_claim, pipeline_dir, address)
+            if has:
+                return f"{address} is a key of this claim, and a link to its value starts with #. Write {written}(#{href})."
+            if has is None or label.kind not in ("numeric", "date"):
+                return None
+            try:
+                keys = ", ".join(_load_target_claim(pipeline_id, owner_claim, pipeline_dir, AssetRef(kind="claim", name=owner_claim)).keys())
+            except Exception:  # noqa: BLE001
+                keys = ""
+            return (
+                f"a value linked to {address!r}, which is no key of this claim, no file and no address: nothing is checked. "
+                f"A value of this claim is linked as {written}(#KEY)" + (f"; its keys: {keys}." if keys else ".")
+            )
+        # #name outside a claim's body: an anchor of the page. One that the page has is a link within it
+        if label.kind not in ("numeric", "date"):
+            return None
+        if source_file.suffix.lower() == ".ipynb":
+            if source_file not in anchors_of_notebooks:
+                anchors_of_notebooks[source_file] = set().union(*(crosslinks.anchors_of(cell) for _, cell in crosslinks.extract_notebook_markdown(source_file)), set())
+            anchors = anchors_of_notebooks[source_file]
+        else:
+            anchors = crosslinks.anchors_of(text)
+        if crosslinks.is_anchor(address, anchors):
+            return None
+        key = address[1:]
+        claims_here = get_pipeline_manifest(manifest, pipeline_id).get("claims") or {}
+        holders = [name for name in claims_here if _keys_of(pipeline_id, name, pipeline_dir, key)]
+        # A whole number alone, [2](#methods), is as often a note or a section: said only where a claim has that key
+        if not holders and label.kind == "numeric" and label.unit is None and not label.decimals:
+            return None
+        named = f"cb:claim/{holders[0]}{href}" if len(holders) == 1 else f"cb:claim/NAME{href}"
+        among = f" ({', '.join('claim/' + one for one in holders)} have that key)" if len(holders) > 1 else ""
+        return (
+            f"{address} names a key only in a claim's own body. Here it is an anchor of the page, which has no such heading: nothing is checked. "
+            f"Name the claim: {written}({named}){among}."
+        )
+
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
         pm = get_pipeline_manifest(manifest, pipeline_id)
         toml_file = pipeline_dir / "chartbook.toml"
@@ -3486,7 +3602,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_sources(manifest, base_dir, skip_outputs=skip_outputs, not_built=not_built),
         *check_licenses(manifest, base_dir, within_days=within_days, today=today),
     ]
-    return sorted(placed(problems), key=Problem.in_order)
+    return as_listed(problems)
 
 
 def check_output_locks(

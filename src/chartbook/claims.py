@@ -1701,6 +1701,42 @@ class TexCheckHit:
     #: Set when the citation could not be read at all (a missing argument, an ``\input`` that
     #: names no file): reported as a failure, never passed over.
     problem: Optional[str] = None
+    #: Whether the problem is that the file is no LaTeX source: a Word file, a PDF, a file that is not text
+    not_latex: bool = False
+
+
+#: Files a paper is written in that are no LaTeX source, by their ending: no number in them is read
+_NOT_LATEX = {
+    ".docx": "a Word file", ".docm": "a Word file", ".doc": "a Word file", ".rtf": "a Rich Text file", ".odt": "an OpenDocument file",
+    ".pptx": "a PowerPoint file", ".ppt": "a PowerPoint file", ".xlsx": "an Excel file", ".xlsm": "an Excel file", ".xls": "an Excel file",
+    ".pdf": "a PDF",
+}
+
+
+def not_latex_source(path: Path, head: Optional[bytes] = None) -> Optional[str]:
+    """What *path* is, where it is no file of LaTeX source: ``a Word file``, ``a PDF``; None for a file of text.
+
+    By its ending, and by how it begins where *head*, its first bytes, is
+    given: a zip (which a Word file is), a PDF, or bytes that are no text.
+    A file of text is read whatever its ending: a README with an example.
+    """
+    kind = _NOT_LATEX.get(path.suffix.lower())
+    if kind is None and head is not None:
+        if head.startswith(b"%PDF-"):
+            kind = "a PDF"
+        elif head.startswith(b"PK\x03\x04"):
+            kind = "a zip file, as a Word, PowerPoint or Excel file is,"
+        elif b"\x00" in head[:8192]:
+            kind = "not a file of text"
+    return kind
+
+
+def not_latex_said(name: str, kind: str) -> str:
+    """One sentence for a file that is given to be checked and is no LaTeX source."""
+    return (
+        f"{name} is {kind} and what is checked is LaTeX source (.tex): no number in it was read. A number that is not in LaTeX "
+        f"goes in a note, as [4.26%](cb:claim/NAME#KEY), which `chartbook run --check` checks."
+    )
 
 
 @dataclass(frozen=True)
@@ -1987,6 +2023,9 @@ class TexInput:
 def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
     """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
     raw = tex_path.read_bytes()
+    kind = not_latex_source(tex_path, raw[:8192])
+    if kind is not None:
+        return [("not_latex", kind)]
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -2388,8 +2427,16 @@ def scan_tex_cbchecks(
         if read is not None:
             read.append(resolved)
         try:
-            for kind, payload in _scan_single_tex(resolved):
-                if kind == "cbcheck":
+            # A Word file by its name is not opened: nothing in it is LaTeX
+            named = not_latex_source(resolved)
+            for kind, payload in [("not_latex", named)] if named else _scan_single_tex(resolved):
+                if kind == "not_latex":
+                    try:
+                        shown = resolved.relative_to(root).as_posix()
+                    except ValueError:
+                        shown = resolved.name
+                    hits.append(TexCheckHit(file=resolved, line=1, written="", raw_ref="", problem=not_latex_said(shown, payload), not_latex=True))
+                elif kind == "cbcheck":
                     hits.append(payload)
                 elif kind == "input" and follow_inputs:
                     target, at = payload.target, payload.line
@@ -2477,6 +2524,69 @@ CBVAL_AT = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _EXHIBIT_AT = re.compile(r"\\cb(table|chart)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A macro's parameter (``#1``): an argument of a definition's body, which names nothing until the macro is used
 _TEX_PARAMETER = re.compile(r"#+\d")
+#: The macros a paper types, each with what it does; the file `chartbook export tex` writes defines them
+CB_MACROS = ("cbcheck", "cbval", "cbvallink", "cbtable", "cbchart", "cbchecklink", "cbclaimsappendix")
+#: What else begins with ``\cb`` and is no mistake: the switches of that file, and macros of LaTeX and of the changebar package
+_OTHER_CB_MACROS = frozenset({"cbLinkstrue", "cbLinksfalse", "cbexportrestoreat", "cbezier", "cbstart", "cbend", "cbdelete", "cbcolor"})
+_CB_MACRO_AT = re.compile(r"\\(cb[A-Za-z]+)(?![A-Za-z@])")
+_DEFINES_A_MACRO = re.compile(
+    r"\\(?:(?:re|provide)?newcommand|(?:re|provide)?newrobustcmd|DeclareRobustCommand|DeclareMathOperator|(?:New|Renew|Provide|Declare)(?:Expandable)?DocumentCommand"
+    r"|newlength|newsavebox|newcount|newdimen|newskip|newtoks|newbox|let|[egx]?def|chardef|mathchardef)\*?\s*\{?\s*\\(cb[A-Za-z]+)"
+    r"|\\newif\s*\\if(cb[A-Za-z]+)|\\(?:re)?newenvironment\*?\s*\{(cb[A-Za-z]+)\}"
+)
+_LOADS_A_PACKAGE = re.compile(r"\\(?:usepackage|RequirePackage|documentclass|LoadClass)\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
+#: A ``\cbcheck{written}{reference}`` on one line, the written value with braces of its own two deep
+_CBCHECK_AT = re.compile(r"\\cbcheck\s*\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}\s*\{([^{}]*)\}")
+_BARE_HASH = re.compile(r"(?<!\\)#(?!\d)")
+
+
+def _cb_macros_defined(text: str) -> set[str]:
+    """The ``\\cb...`` macros that *text* defines for itself: a paper's own ``\\cbnote`` is no mistake of ``\\cbcheck``."""
+    found: set[str] = set()
+    for one in _DEFINES_A_MACRO.finditer(text):
+        if one.group(2):
+            found |= {f"{one.group(2)}true", f"{one.group(2)}false"}
+        else:
+            found.add(one.group(1) or one.group(3))
+    return found
+
+
+def _arguments_after(line: str, at: int, most: int = 3) -> list[str]:
+    """The ``{...}`` arguments that follow position *at* of *line*, braces within them kept."""
+    found: list[str] = []
+    n = len(line)
+    while len(found) < most:
+        while at < n and line[at] in " \t":
+            at += 1
+        if at >= n or line[at] != "{":
+            break
+        depth, start = 0, at
+        while at < n:
+            if line[at] == "\\":
+                at += 2
+                continue
+            depth += {"{": 1, "}": -1}.get(line[at], 0)
+            at += 1
+            if depth == 0:
+                break
+        if depth:
+            break
+        found.append(line[start + 1 : at - 1])
+    return found
+
+
+def _reads_as_a_reference(text: str) -> bool:
+    """Whether a macro's argument is a reference with its kind: ``claim/fit#r2``, ``rates:table/t2``."""
+    from chartbook.texir import unescape_ref
+
+    ref_text = unescape_ref(text).partition("?")[0]
+    if "/" not in ref_text or " " in ref_text:
+        return False
+    try:
+        ref = parse_asset_ref(ref_text, require_kind=True)
+    except ValueError:
+        return False
+    return re.match(rf"(?:[^:#]*:)?{re.escape(ref.kind)}/", ref_text) is not None
 #: A conditional's start or its end, as an ``\\iffalse`` block counts them: ``\\ifx``, ``\\ifnum``, ``\\if`` … ``\\fi``
 _TEX_CONDITIONAL = re.compile(r"\\(if[A-Za-z@]*|fi)(?![A-Za-z@])")
 #: Commands that begin with "if" and are no conditional, so take no \fi
@@ -2600,7 +2710,7 @@ def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Pa
 
 def check_tex_macros(
     tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path], manifest: Mapping[str, Any],
-    *, follow_inputs: bool = True, stale: Optional[list] = None,
+    *, follow_inputs: bool = True, stale: Optional[list] = None, seen: Optional[list] = None,
 ) -> list[TexMacroProblem]:
     """Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files, and of those they read in.
 
@@ -2609,6 +2719,7 @@ def check_tex_macros(
     export tex`` writes it). Otherwise only pdflatex would say so. The file
     ``chartbook export tex`` writes is passed over.
 
+    :param seen: Given a list, it is added each ``\\cbval``, ``\\cbtable`` and ``\\cbchart`` that was checked, as written.
     :param stale: Given a list, it is added each ``\\cbval`` whose value in
         that file is not the claim's or table's now: the paper prints the
         file's. It is often git-ignored, so a ``git pull`` brings the new
@@ -2628,18 +2739,66 @@ def check_tex_macros(
             if export_tex._is_an_export(path):
                 with contextlib.suppress(OSError):
                     exported[path] = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    texts: dict[Path, str] = {}
+    its_own: set[str] = set()
     for path in files:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if text.startswith("% Written by `chartbook export tex`"):
-            continue
-        text = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
+        its_own |= _cb_macros_defined(text)
+        if not text.startswith("% Written by `chartbook export tex`"):
+            texts[path] = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
+    of_its_packages: Optional[set[str]] = None
+
+    def in_a_package_of_its_own(name: str) -> bool:
+        """Whether a package or a class of the paper's own, beside one of its files, defines the macro. Looked for once, and only when asked."""
+        nonlocal of_its_packages
+        if of_its_packages is None:
+            of_its_packages = set()
+            for path, text in texts.items():
+                for loaded in _LOADS_A_PACKAGE.finditer(text):
+                    for package in loaded.group(1).split(","):
+                        for ending in (".sty", ".cls"):
+                            with contextlib.suppress(OSError, ValueError):
+                                of_its_packages |= _cb_macros_defined((path.parent / (package.strip() + ending)).read_text(encoding="utf-8", errors="replace"))
+        return name in of_its_packages
+
+    for path, text in texts.items():
         for number, line in enumerate(text.split("\n"), start=1):
+            for found in _CB_MACRO_AT.finditer(line):
+                name = found.group(1)
+                if name in CB_MACROS or name in _OTHER_CB_MACROS or name in its_own or in_a_package_of_its_own(name):
+                    continue
+                given = _arguments_after(line, found.end())
+                close = difflib.get_close_matches(name, CB_MACROS, n=1, cutoff=0.8)  # \cbchek, \cbtabel; not \cbar
+                # A macro of some package is none of ChartBook's business: said only of one that is nearly ChartBook's, or is given a reference
+                if not close and not any(_reads_as_a_reference(one) for one in given):
+                    continue
+                problems.append(
+                    TexMacroProblem(
+                        path, number, found.group(0) + "".join(f"{{{one}}}" for one in given),
+                        f"\\{name} is no macro of ChartBook's, so nothing here is checked"
+                        + (f"; did you mean \\{close[0]}?" if close else f". Its macros: {', '.join(chr(92) + one for one in CB_MACROS[:5])}."),
+                        name,
+                    )
+                )
+            for found in _CBCHECK_AT.finditer(line):
+                if _TEX_PARAMETER.search(found.group(2)) or not _BARE_HASH.search(found.group(2)):
+                    continue
+                problems.append(
+                    TexMacroProblem(
+                        path, number, found.group(0),
+                        "the # of the reference is written \\# in LaTeX, which stops at a bare one: "
+                        f"\\cbcheck{{{found.group(1)}}}{{{_BARE_HASH.sub(lambda _: chr(92) + '#', found.group(2))}}}",
+                        "cbcheck", unescape_ref(found.group(2)),
+                    )
+                )
             for found in CBVAL_AT.finditer(line):
                 if _TEX_PARAMETER.search(found.group(1)) or _TEX_PARAMETER.search(found.group(2)):
                     continue  # in a macro's definition: what it names is given where the macro is used
+                if seen is not None:
+                    seen.append(found.group(0))
                 ref_text, part = unescape_ref(found.group(1)), found.group(2).strip()
                 said = _cbval_problem(ref_text, part, base_dir, loaded)
                 if said:
@@ -2651,6 +2810,8 @@ def check_tex_macros(
             for found in _EXHIBIT_AT.finditer(line):
                 if _TEX_PARAMETER.search(found.group(2)):
                     continue
+                if seen is not None:
+                    seen.append(found.group(0))
                 kind, name = found.group(1), found.group(2).strip()
                 macro, named = f"cb{kind}", f"{kind}/{name}"
                 section = f"{kind}s"
@@ -2769,13 +2930,15 @@ def check_tex_files(
     *,
     follow_inputs: bool = True,
     notes: Optional[list] = None,
+    read: Optional[list] = None,
 ) -> list[TexCheckResult]:
     """Verify every ``\\cbcheck{val}{ref}`` across *tex_paths* against resolved claims.
 
     :param notes: As for :func:`scan_tex_cbchecks`: what is said of an ``\\input`` not read.
+    :param read: As for :func:`scan_tex_cbchecks`: each file read, in reading order.
     """
     base_dir = Path(project_dir).resolve()
-    hits = scan_tex_cbchecks(tex_paths, root_dir=base_dir, follow_inputs=follow_inputs, notes=notes)
+    hits = scan_tex_cbchecks(tex_paths, root_dir=base_dir, follow_inputs=follow_inputs, notes=notes, read=read)
     results: list[TexCheckResult] = []
     loaded_cache: dict[str, ClaimData] = {}
 

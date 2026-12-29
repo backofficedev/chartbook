@@ -193,7 +193,7 @@ answer["result"]["path"]
 | `chartbook catalog open` | `catalog`, `site`, `url`, `opened`, `up_to_date`? |
 | `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `outputs_check`? {outputs_check} |
 | `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped` |
-| `chartbook claims check-tex` | `passed`, `citations` [citation], `appendices` |
+| `chartbook claims check-tex` | `passed`, `citation_count`, `citations` [citation], `tex_files`, `appendices` |
 | `chartbook claims get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
 | `chartbook claims show` | `id`, `kind`, `pipeline`?, `name`?, `description`?, `body`?, `data_format`?, `path`?, `spec_hash`?, `content_hash`?, `depends_on`, `tags`, `verified_by`?, `values`?, `table`? |
 | `chartbook claims write` | `id`, `path`, `changed` |
@@ -386,6 +386,7 @@ answer["result"]["path"]
 | `children` | a list of objects | What it was made from |
 | `ci` | any JSON | The confidence interval |
 | `ci_folder` | a path | The checkout that is trusted because `CI` is set |
+| `citation_count` | a whole number | How many `\cbcheck` citations were read; with none, nothing was checked, and `warnings` says so |
 | `citations` | a list of objects | Each citation in the LaTeX files |
 | `cited` | text | The value as the text writes it, character for character: `4.26%`, `4.26\%`, `December 31, 2025` |
 | `claims` | a list of objects | The claims |
@@ -436,7 +437,7 @@ answer["result"]["path"]
 | `expected` | text | What to write in place of `cited`: the stored value in the same unit, decimals and form; null where none would be right |
 | `expiration` | a day | The day the license ends |
 | `expired` | true or false | Whether that day has passed |
-| `fault` | text | What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, `key` or `load`; null for any other problem |
+| `fault` | text | What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, `link`, `key` or `load`; null for any other problem |
 | `field` | text | The key in the manifest or the index |
 | `fields` | any JSON | The fields the reviewer wrote |
 | `file` | a path | The file it is in |
@@ -615,6 +616,7 @@ answer["result"]["path"]
 | `target` | text | What it points at |
 | `target_hash` | text | The hash of what was reviewed |
 | `template_commit` | text | The commit of the project template; null where it is not known |
+| `tex_files` | a list of paths | The LaTeX files that were read, those the paper reads in among them |
 | `tex_check_count` | a whole number | How many times LaTeX files cite it |
 | `tex_errors` | a list of texts | The citations that are wrong |
 | `text` | text | The documentation, in Markdown |

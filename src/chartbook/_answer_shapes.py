@@ -76,6 +76,7 @@ KEYS = {
     "children": ("list", "What it was made from"),
     "ci": ("any", "The confidence interval"),
     "ci_folder": ("path", "The checkout that is trusted because `CI` is set"),
+    "citation_count": ("count", "How many `\\cbcheck` citations were read; with none, nothing was checked, and `warnings` says so"),
     "citations": ("list", "Each citation in the LaTeX files"),
     "cited": ("text", "The value as the text writes it, character for character: `4.26%`, `4.26\\%`, `December 31, 2025`"),
     "claims": ("list", "The claims"),
@@ -129,7 +130,7 @@ KEYS = {
     "fault": (
         "text",
         "What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, "
-        "`key` or `load`; null for any other problem",
+        "`link`, `key` or `load`; null for any other problem",
     ),
     "field": ("text", "The key in the manifest or the index"),
     "fields": ("any", "The fields the reviewer wrote"),
@@ -309,6 +310,7 @@ KEYS = {
     "target": ("text", "What it points at"),
     "target_hash": ("text", "The hash of what was reviewed"),
     "template_commit": ("text", "The commit of the project template; null where it is not known"),
+    "tex_files": ("paths", "The LaTeX files that were read, those the paper reads in among them"),
     "tex_check_count": ("count", "How many times LaTeX files cite it"),
     "tex_errors": ("texts", "The citations that are wrong"),
     "text": ("text", "The documentation, in Markdown"),
@@ -461,7 +463,7 @@ RESULTS = {
     "catalog open": "catalog site url opened up_to_date?",
     "claims audit": _AUDIT,
     "claims audit --impact": "id assets[impacted_asset] citations[impacted_citation] depth_capped",
-    "claims check-tex": "passed citations[citation] appendices",
+    "claims check-tex": "passed citation_count citations[citation] tex_files appendices",
     "claims get": _VALUE,
     "claims show": _VALUES.format("body?"),
     "claims write": _WROTE,

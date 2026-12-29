@@ -158,8 +158,15 @@ class Results:
     def wrote(self, kind: str, name: str, pipeline: Optional[str], path, changed: bool) -> None:
         self.give(id=asset_id(name, pipeline or "", kind), path=path, changed=changed)
 
-    def citations(self, results: list, macros: list, appendices) -> None:
-        """``claims check-tex``: every ``\\cbcheck``, and each other macro that names nothing."""
+    def citations(self, results: list, macros: list, appendices, read=(), nothing: Optional[str] = None, refused: bool = False) -> None:
+        """``claims check-tex``: every ``\\cbcheck``, and each other macro that names nothing.
+
+        :param read: Each file that was read, those read in among them.
+        :param nothing: What is said where the files hold no citation, which is no pass: a warning.
+        :param refused: Whether that fails: files typed to be checked, with nothing in them to check.
+        """
+        if nothing is not None:
+            self.warn([nothing])
         from chartbook.check import placed, tex_problem
 
         places = {id(one): at.position for one, at in zip(results, placed([tex_problem(one) for one in results]))}
@@ -177,7 +184,8 @@ class Results:
             "stored_value": one.stored_value, "stored_unit": one.stored_unit, "content_hash": one.content_hash, "warnings": list(one.warnings),
         } for one in results]
         self.give(
-            passed=not wrong and all(one["passed"] for one in checked), citations=wrong + checked, appendices=[Path(one) for one in appendices],
+            passed=not wrong and not refused and all(one["passed"] for one in checked), citation_count=sum(1 for one in results if one.hit.problem is None),
+            citations=wrong + checked, tex_files=[Path(one) for one in read], appendices=[Path(one) for one in appendices],
         )
 
     def impact(self, found: dict, base) -> None:

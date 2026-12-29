@@ -644,7 +644,7 @@ class MatchResult:
 FAULTS = {
     "value": "the number is not the stored one, to the places written",
     "date": "the date is not the stored one",
-    "sign": "a zero is written with the other sign than the value's",
+    "sign": "a zero is written with a minus for a value that is positive",
     "text": "the text is not the stored text",
     "type": "a number is written for what is not one, or a date for what is no date",
     "unit": "the unit written does not convert from the stored one",
@@ -652,6 +652,7 @@ FAULTS = {
     "form": "the way the value is written is not one that is read",
     "query": "the ?tol=, ?as= or ?scale= of the link is not one that can be used there",
     "ref": "the reference is not one that names a value",
+    "link": "the address is no link to a value, though it reads as one: nothing is checked",
     "key": "the claim has no such key, or the table no such row or column",
     "load": "the claim or the table could not be read",
 }
@@ -1452,11 +1453,16 @@ def _prose_match(
         as_shown = False
     if not as_shown or (src_spec.canonical if src_spec is not None else "") != disp_unit:
         more.append(f"stored {stored_hint}")
+    # A round figure, 2,000 for 2344, is meant to be near and not right to the last place: the tolerance says how near
+    if not meant and not parsed.decimals and number != 0 and number == int(number):
+        zeros = len(str(abs(int(number)))) - len(str(abs(int(number))).rstrip("0"))
+        if zeros and diff <= Fraction(10**zeros, 2):
+            meant = f" If {label!r} is a round figure, say how round it is: ?tol={10**zeros // 2} after the key."
     return MatchResult(
         ok=False,
         message=f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint}{' (' + ', '.join(more) + ')' if more else ''}.{meant}",
         expected_display=f"{rounded}{unit_hint}",
         # 5% for a stored 0.05 with no unit: the unit is what is missing, and no number in its place is right
-        fault="missing_unit" if meant else "value",
-        expected_written=None if meant else _number_as_written(label, rounded, parsed.decimals, latex=latex),
+        fault="missing_unit" if "is a share" in meant else "value",
+        expected_written=None if "is a share" in meant else _number_as_written(label, rounded, parsed.decimals, latex=latex),
     )

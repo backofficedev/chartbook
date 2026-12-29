@@ -49,6 +49,37 @@ After a refresh that moves many numbers, the run shows the first five that are w
 
 Only the number and its unit go inside the brackets, `[4.31%](#ten_year)`: the words around it, as in "4.31% a year", stay outside.
 
+A figure you round on purpose, `2,300` for a stored `2344`, says how round it is: `[2,300](#payrolls?tol=50)`. The message of the mismatch names the tolerance to write.
+
+### Before the first build: placeholders
+
+A sentence is written before its numbers exist, and a number that is not the stored one fails. So write the sentence with placeholders, in the form each number will have: `[0.0%](#ten_year)`, `[January 1, 2000](#as_of)`, `[0 bps](#half_width)`. Until the build has written the claim's data file, `chartbook run --check` says once that it is not there. The first `chartbook run` builds, and then stops on the placeholders; `chartbook run --check` lists each with the value to write, to the decimals of the placeholder:
+
+```console
+$ chartbook run --check
+chartbook.toml:10: [claims.growth] body: [0.0%](#latest): Value mismatch: prose wrote '0.0%', expected 2.5 pct (exact 2.4567 pct).
+chartbook.toml:10: [claims.growth] body: [January 1, 2000](#as_of): Date mismatch: prose wrote 'January 1, 2000', stored value is '2026-03-31'.
+```
+
+Write them in, as after a refresh below, and run again.
+
+### A link that only looks like one fails
+
+A number is checked only where its link names a value. A link that reads as a reference and is none was passed over in silence, and now fails with the form to write:
+
+| Where | Written | To write |
+|---|---|---|
+| a claim's body | `[4.31%](ten_year)`: the key, with no `#` | `[4.31%](#ten_year)` |
+| a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
+
+```console
+$ chartbook run --check
+notes/outlook.md:5: [9.9%](claim/growth#latest): this reads as a reference, and without cb: it is no link to one: nothing is checked. Write [9.9%](cb:claim/growth#latest).
+```
+
+A link to a file that is there, to a heading of the page (`[Growth](#growth)`), to a web address or a footnote is left alone. A name mistyped, `cb:claim/grwoth#latest`, is one problem, and names the claim you may have meant.
+
 A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.
 
 Fix the prose, not just the number—ChartBook never rewrites your sentences.
@@ -130,6 +161,14 @@ When a paper cites results from another pipeline whose underlying data you do no
 
 `chartbook lock inputs` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
 
+A number of that pipeline is linked with `cb:`, the pipeline's name and the claim, in a note, a notebook's Markdown and a claim's body alike:
+
+```markdown
+The 10-year yield ended the year at [4.26%](cb:us_treasury_curve:claim/curve_at_end#ten_year).
+```
+
+A table's cell is `cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse`. In LaTeX the same reference goes in `\cbcheck`, as in the next step.
+
 ## 4. Export values and check your LaTeX paper
 
 As the last step of your build, export macros for LaTeX:
@@ -164,6 +203,24 @@ FAIL [4] paper/main.tex:93: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_en
 
 1 of 54 \cbcheck citations failed.
 ```
+
+Two slips that LaTeX itself would not catch fail the check as well. A `\cb…` macro that is not ChartBook's and is close to one, `\cbchek{3.47\%}{…}`, checks nothing: the check names the one you meant. And the `#` of a reference is written `\#`:
+
+```console
+$ chartbook claims check-tex
+FAIL paper.tex:2: \cbchek{7.5\%}{claim/inflation_now\#peak}: \cbchek is no macro of ChartBook's, so nothing here is checked; did you mean \cbcheck?
+```
+
+A macro the paper defines itself, or one of a package such as `changebar`, is left alone.
+
+`chartbook claims check-tex` reads LaTeX source only. Given a Word file or a PDF, it stops and says that no number in it was checked. Given a file with no `\cbcheck` in it, it says so in place of `OK`:
+
+```console
+$ chartbook claims check-tex notes.tex
+notes.tex holds no \cbcheck citation: nothing was checked.
+```
+
+That is exit code 1 where you named the file, since the check you asked for was not made, and 0 for the files of `tex_files`, where a paper may have no citation yet.
 
 When `--catalog-url` is passed to `chartbook export tex`, every `\cbcheck` and `\cbvallink` in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting `\cbLinksfalse` produces a clean, unlinked print PDF from the exact same `main.tex` (as in `us-rates-outlook`, which builds both `paper/main.pdf` for print and `paper/main-proofread.pdf` for review):
 
