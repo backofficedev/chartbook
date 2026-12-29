@@ -683,6 +683,8 @@ class AuditReport:
     no_lockfile: int = 0
     #: The dependencies that nothing pins yet, by their ID: what is said of their assets follows from that
     not_pinned: frozenset = frozenset()
+    #: Why no review was counted, where a review file cannot be read; it is among ``problems`` too
+    reviews_not_read: str = ""
 
     @property
     def ok(self) -> bool:
@@ -2230,6 +2232,7 @@ def _audit(
         not_as_stored=not_as_stored if target is None else [],
         no_lockfile=no_lockfile,
         not_pinned=not_pinned,
+        reviews_not_read=next((said for whole, said in review_problems if whole), ""),
     )
 
 

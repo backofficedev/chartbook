@@ -145,3 +145,34 @@ def test_a_build_that_fails_says_nothing_of_reviews(tmp_path, monkeypatch):
     manifest.write_text(manifest.read_text(encoding="utf-8").replace("echo built", "exit 3"), encoding="utf-8", newline="\n")
     ran = _typed(base, "run")
     assert ran.exit_code == 3 and "review rule" not in ran.output and "chartbook audit" not in ran.output, ran.output
+
+
+def test_reviews_that_cannot_be_read_are_said_and_the_run_still_exits_0(tmp_path, monkeypatch):
+    """A review file with a merge's marks in it leaves no review counted: silence there would read as "all is well"."""
+    base = _pipeline(tmp_path / "paper", policy=True)
+    monkeypatch.chdir(base)
+    _reviewed(base)
+    one = next((base / "reviews").rglob("*.toml"))
+    one.write_text("<<<<<<< HEAD\n" + one.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    ran = _typed(base, "run")
+    assert ran.exit_code == 0, ran.output
+    lines = _lines(ran)
+    at = lines.index("The reviews could not be read. To see why:")
+    assert lines[at - 1] == "Built acme/paper." and lines[at + 1] == "  chartbook audit"
+    assert "review rule" not in ran.output, "no rule is said to be unmet for reviews that nobody could read"
+    step = json.loads((out := _typed(base, "run", "--json").output)[out.index('{\n  "schema"'):])["result"]["ran"][0]
+    assert step["reviews_out_of_date_count"] is None and step["review_rules_not_met_count"] is None and one.name in step["reviews_problem"]
+    audited = _typed(base, "audit")
+    assert audited.exit_code == 1 and one.name in audited.output
+
+
+def test_an_audit_that_cannot_be_made_is_said_too(tmp_path, monkeypatch):
+    base = _pipeline(tmp_path / "paper", policy=True)
+    monkeypatch.chdir(base)
+
+    def refuses(*args, **kwargs):
+        raise OSError("the disk said no")
+
+    monkeypatch.setattr(audit, "audit_assets", refuses)
+    ran = _typed(base, "run")
+    assert ran.exit_code == 0 and "The reviews could not be checked. To see why:" in _lines(ran), ran.output

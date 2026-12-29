@@ -6,7 +6,7 @@ import math
 import sys
 import warnings
 from pathlib import Path
-from typing import NoReturn
+from typing import NamedTuple, NoReturn
 
 import click
 
@@ -6356,7 +6356,7 @@ def _run_script(
         raise SystemExit(report.exit_code or 1)
     # How the reviews of what was built stand, as `chartbook audit` would say it now: a run builds, and the audit judges
     to_see = {step.id: _reviews_to_see(step.directory, report.manifests[step.id]) for step in report.ran if step.id in report.manifests}
-    to_see = {pipeline: counts for pipeline, counts in to_see.items() if counts is not None}
+    to_see = {pipeline: stand for pipeline, stand in to_see.items() if stand is not None}
     if _answer:
         _answer.ran(report, pinned, to_see)
     for step in report.to_snapshot:
@@ -6365,7 +6365,7 @@ def _run_script(
     if others:
         click.echo(f"{_say.good('Ran')} {script} in {_say.a_few(others)}.")
     for step in report.ran:
-        said = _reviews_said(*to_see.get(step.id, (0, 0)))
+        said = _reviews_said(to_see.get(step.id, _ReviewsStand()))
         if said:
             _say.to_type(f"{step.id}: {said}" if len(to_see) > 1 else said, f"chartbook audit{_in_its_folder(step.directory)}")
     if report.snapshots:
@@ -6414,15 +6414,26 @@ def _run_script(
             _say.to_type("For other pipelines to read it, commit, then:", f"chartbook snapshot{there}")
 
 
-def _reviews_to_see(folder, manifest) -> "tuple | None":
+class _ReviewsStand(NamedTuple):
+    """How the reviews of a pipeline stand after its build, as `chartbook audit` would say it."""
+
+    out_of_date: "int | None" = 0
+    rules_not_met: "int | None" = 0
+    problem: str = ""  # why neither is known
+    unreadable: bool = False  # whether that is a review file that cannot be read
+
+
+def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
     """After a build: how many reviews `chartbook audit` would say are out of date, and how many review rules it would say are not met; None where it has nothing to ask.
 
     The audit itself is asked (:func:`chartbook.audit.reviews_to_see`),
     with the policy it would be held to, so the run's line and the audit
     cannot differ. Not where the pipeline records no review and its policy
     asks for none: there is nothing to say, and nothing is read for it but
-    the policy. An audit that cannot be made says nothing here: the build
-    succeeded, and `chartbook audit` says what stops it.
+    the policy. Where no review can be counted, a review file with the marks
+    of a merge in it or a policy that cannot be read, that is what is said:
+    the build succeeded all the same, and `chartbook audit` says what is
+    wrong.
 
     :param manifest: The pipeline's manifest, as the check after the build loaded it.
     """
@@ -6438,16 +6449,20 @@ def _reviews_to_see(folder, manifest) -> "tuple | None":
             warnings.simplefilter("ignore")  # the audit's own warnings are the audit's to say
             # The outputs were held against chartbook.lock a moment ago, and an auditor of one's own is run by the audit
             found = audit_mod.audit_assets(folder, policy=policy, allow_auto_auditors=False, outputs=False)
-    except Exception:  # noqa: BLE001 - a line about reviews never fails a build that succeeded
-        return None
-    return audit_mod.reviews_to_see(found)
+    except Exception as error:  # noqa: BLE001 - it never fails a build that succeeded, and is said
+        return _ReviewsStand(None, None, _said(error) or type(error).__name__)
+    if found.reviews_not_read:
+        return _ReviewsStand(None, None, found.reviews_not_read, unreadable=True)
+    return _ReviewsStand(*audit_mod.reviews_to_see(found))
 
 
-def _reviews_said(out_of_date: int, rules: int) -> str:
+def _reviews_said(stand: _ReviewsStand) -> str:
     """The one line a run says of reviews after a build: ``2 reviews are out of date, and 1 review rule is not met. To see which:``; empty where all is well."""
+    if stand.problem:
+        return f"The reviews could not be {'read' if stand.unreadable else 'checked'}. To see why:"
     parts = [
-        f"{_counted(out_of_date, 'review is', 'reviews are')} out of date" if out_of_date else "",
-        f"{_counted(rules, 'review rule is', 'review rules are')} not met" if rules else "",
+        f"{_counted(stand.out_of_date, 'review is', 'reviews are')} out of date" if stand.out_of_date else "",
+        f"{_counted(stand.rules_not_met, 'review rule is', 'review rules are')} not met" if stand.rules_not_met else "",
     ]
     said = ", and ".join(filter(None, parts))
     return f"{said}. To see which:" if said else ""
