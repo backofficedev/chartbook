@@ -196,3 +196,11 @@ def test_a_run_says_it_after_its_build(project, monkeypatch):
     _commit(project)
     ran = _run("run")
     assert ran.exit_code == 1 and SAID in ran.output, ran.output
+
+
+def test_a_tex_files_that_is_refused_is_the_one_thing_said(project):
+    """What tex_files names is not known then: no file is said to be outside it."""
+    _put(project / "chartbook.toml", 'name = "Outlook"\n', 'name = "Outlook"\ntex_files = ["../outlook.tex"]\n')
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and "tex_files[0] = '../outlook.tex' is not a plain relative path" in checked.output, checked.output
+    assert "not checked" not in checked.output and "1 problem in chartbook.toml." in checked.output, checked.output
