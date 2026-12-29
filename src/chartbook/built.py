@@ -636,6 +636,20 @@ def read(directory: Union[str, Path]) -> Optional[dict]:
     return None
 
 
+def left(directory: Union[str, Path]) -> Optional[dict]:
+    """What the last build of a pipeline's folder left, where it ended well on this machine: each built file by its path in the folder, with its size and its time of last change; None where no note says.
+
+    For telling a costly output that lost some of its files since
+    (:func:`chartbook.snapshot.files_gone`). A build that did not end, or
+    another machine's, says nothing of what is there now.
+    """
+    note = read(directory)
+    if note is None or note.get("state") != "built" or note.get("machine") != _machine():
+        return None
+    outputs = note.get("outputs")
+    return {name: said for name, said in outputs.items() if isinstance(said, dict)} if isinstance(outputs, dict) else None
+
+
 def building_now(path: Union[str, Path]) -> bool:
     """Whether a build of the pipeline that holds *path* is running: ChartBook is running a script, or the pipeline's note says a build began.
 

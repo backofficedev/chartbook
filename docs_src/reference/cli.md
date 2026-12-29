@@ -39,7 +39,7 @@ Each takes `--json`, for a script or an agent: {doc}`json`.
 | `chartbook ls` | List the pipelines in your stores and every asset of each, or one kind (`ls dataframes`, `ls charts`), or a pipeline's versions, or the stores; `ls claims` and `ls tables` are of this pipeline. |
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
-| `chartbook restore` | Put missing `keep = true` outputs, or the ones you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
+| `chartbook restore` | Put missing `keep = true` outputs, the files that a kept folder has lost, or the outputs you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
 | `chartbook review` | Record append-only, hash-bound reviews on any asset (`review add ASSET --verdict approved`), and list how the reviews of each asset stand (`review ls`). |
 | `chartbook run` | Lock inputs and outputs, run the build script, and verify declared outputs (add `--check` for strict checks). |
 | `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
