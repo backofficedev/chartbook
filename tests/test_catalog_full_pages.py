@@ -260,13 +260,13 @@ class TestThePageOfAnAsset:
         assert "<iframe" in page and "Chart File" in page
         model = dict(
             chart, kind="Model", id="acme/upstream:model/m", ref={"name": "m", "kind": "model"}, inputs=[],
-            stored={"metrics": {"rmse": 0.5, "bad": "x"}, "versions": [{"version": "abc", "made_at": "2026-01-01T00:00:00Z", "commit": "a" * 40}],
+            stored={"metrics": {"rmse": 0.5, "best": "x"}, "versions": [{"version": "abc", "made_at": "2026-01-01T00:00:00Z", "commit": "a" * 40}],
                     "location": {"kind": "file", "path": "./m.json"}, "files": [{"path": "m.json", "size_bytes": 3}]},
         )
         page = html.unescape(SphinxWriter({**built, "records": [*built["records"], model]}, theme="catalog").page(model))
         for heading in ("## Scores", "## Versions", "## Trained On", "## Files", "## Model Manifest", "## History"):
             assert heading in page, heading
-        assert "| rmse | 0.5 |" in page and "bad" not in page.split("## Versions")[0].split("## Scores")[1]
+        assert "| rmse | 0.5 |" in page and "| best | x |" in page  # a score may be a word
         files = dict(
             chart, kind="File", id="acme/upstream:file/f", ref={"name": "f", "kind": "file"}, inputs=[],
             stored={"content_hash": "sha256:" + "0" * 64, "size_bytes": 4, "file_count": 1, "extensions": {".txt": 1},
