@@ -120,7 +120,7 @@ from chartbook.snapshot import asset_record as _asset_record
 from chartbook.store import LINKS as STORE_LINKS
 from chartbook.store import (
     COMPANIONS, record_companions, without_companions,
-    ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, TidyError, default_store, increment_note,
+    ObjectNotFoundError, ReadOnlyStoreError, Store, StoredObject, StoreError, StoreNotAvailableError, TidyError, default_store, increment_note,
     where_said,
 )
 from chartbook.utils import and_also
@@ -6921,6 +6921,8 @@ def _newer_in_store(
                 unpushed = unpushed or newest
             elif ask("merge-base", "--is-ancestor", newest.commit, commit) is None and ask("merge-base", "--is-ancestor", newest.commit, tip) is not None:
                 return newest, None
+    except StoreNotAvailableError:
+        raise  # as for a pin from the store: what it has is not known, and that is said
     except (StoreError, snapshot.SnapshotError, OSError, ValueError, AttributeError, TypeError):
         return nothing
 
