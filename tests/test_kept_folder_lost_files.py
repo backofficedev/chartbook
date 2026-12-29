@@ -114,6 +114,26 @@ class TestTheRunStops:
         assert "`chartbook restore` puts them back" in told.output
 
 
+class TestTheStoreGoesAway:
+    """What a version holds is asked of the store after the version was found in it: a store that went away between the two holds nothing that can be told."""
+
+    def test_the_run_stops(self, p, work, monkeypatch):
+        from chartbook import snapshot as snapshots
+        from chartbook.store import StoreNotAvailableError
+
+        def away(*args, **kwargs):
+            raise StoreNotAvailableError("the store does not answer")
+
+        _forgotten(work)
+        (p / "_o" / "shards" / "b.bin").unlink()
+        monkeypatch.setattr(snapshots, "files_where_whole", away)
+        told = _chartbook(p, "run")
+        assert told.exit_code == 1, told.output
+        assert " is kept, and whether it has lost some of its files cannot be told: the store does not answer" in told.output, told.output
+        assert "chartbook run --remake" in told.output
+        assert len(_made(p)) == 6, "the build ran, and made the lost file again"
+
+
 class TestNothingStops:
     def test_a_folder_that_is_whole(self, p):
         told = _chartbook(p, "run")

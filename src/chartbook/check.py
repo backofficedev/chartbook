@@ -331,7 +331,7 @@ def check_paths(
         from chartbook import built
         from chartbook.hashing import cut_short, find_files
         from chartbook.snapshot import cut_short_said, files_gone, gone_said
-        from chartbook.store import StoreError
+        from chartbook.store import PathTooLongError
 
         noted: dict = {}  # what the last build of each pipeline's folder left
 
@@ -356,8 +356,8 @@ def check_paths(
                     # And one that has lost some of the files the last build here left: the next build would make those again
                     try:
                         found = find_files(full_path)
-                    except (OSError, StoreError):
-                        continue  # too long a path, on Windows: said by what reads the output
+                    except (OSError, PathTooLongError):
+                        continue  # said by what reads the output
                     if found is None or not found.files or found.single:
                         continue
                     if pipeline_dir not in noted:

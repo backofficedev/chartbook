@@ -361,7 +361,13 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, now
             found, gone = partly[name]
             if gone is None and holder is not None:
                 # The last build's note does not say: fewer files than the version that would be put back, and those the same
-                gone = snapshots.files_gone(declared[name][1], found, None, snapshots.files_held(store, holder, name))
+                try:
+                    held_there = snapshots.files_held(store, holder, name)
+                except StoreError as error:  # the store went away since the version was found in it
+                    raise snapshots.SnapshotError(
+                        f"{name} is kept, and whether it has lost some of its files cannot be told: {str(error).rstrip('.')}"
+                    ) from None
+                gone = snapshots.files_gone(declared[name][1], found, None, held_there)
             if gone is None or not gone.files:
                 del partly[name]  # nothing of it is known to be gone
                 continue

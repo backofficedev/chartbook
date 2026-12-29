@@ -129,7 +129,7 @@ from chartbook.manifest import (
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
 from chartbook.store import (
-    COMPANIONS, OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store,
+    COMPANIONS, OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, StoreUnreachableError, declared_name, default_store,
     pipeline_folder, record_companions,
 )
 from chartbook.utils import is_glob_pattern
@@ -8841,11 +8841,17 @@ def files_gone(absolute: Path, found, left: Optional[Mapping], held: Optional[Ma
 
 
 def files_held(store: Store, holder: Snapshot, name: str) -> dict:
-    """The files of an asset as a snapshot holds it, by their paths inside the asset, each with its hash; none where the store does not give them."""
+    """The files of an asset as a snapshot holds it, by their paths inside the asset, each with its hash; none where the store does not give them.
+
+    :raises StoreNotAvailableError: If the store is away: what the version holds cannot be told then, which is not that it holds nothing.
+    :raises StoreUnreachableError: The same.
+    """
     try:
         kept = files_where_whole(store, holder.assets[name], holder.pipeline, None, (holder.commit, holder.made_at))
+    except (StoreNotAvailableError, StoreUnreachableError):
+        raise
     except (StoreError, KeyError, OSError):
-        return {}
+        return {}  # a file of it is a link, or not synced yet: putting it back says so
     return {file.relative: file.content_hash for file in kept.files}
 
 
