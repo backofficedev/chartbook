@@ -959,6 +959,15 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
     )
 
 
+def held_to_the_value(parsed: ParsedLabel) -> bool:
+    """Whether a link's text is held to the stored value it names: every text but words alone.
+
+    A number or a date is compared with the stored one; a text of digits
+    and letters (``AR(1)``, a CUSIP) must be the stored text itself.
+    """
+    return parsed.kind != "prose"
+
+
 def _coerce_stored_date(stored: Any) -> Optional[date]:
     """Coerce a stored TOML date, datetime, or ISO date string into a :class:`datetime.date`."""
     if isinstance(stored, datetime):
@@ -1063,7 +1072,7 @@ def check_prose_match(
         return MatchResult(ok=True, expected_display=stored_value)
 
     parsed = parse_prose_value(label, latex=latex)
-    if parsed.kind == "prose":
+    if not held_to_the_value(parsed):
         if q:
             return MatchResult(
                 ok=False,

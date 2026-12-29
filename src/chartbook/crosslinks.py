@@ -20,7 +20,7 @@ from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 
-from chartbook import jsonfile
+from chartbook import jsonfile, units
 from chartbook.identity import match_pipeline_ref
 from chartbook.refs import AssetRef, parse_asset_ref
 
@@ -92,6 +92,13 @@ class ProseLink:
     is_local_shorthand: bool = False
     style: str = "inline"  # "inline" | "reference" | "autolink"
     error: Optional[str] = None
+    #: Where the label is in the Markdown it was read from (-1 for ``<cb:...>``, whose label is its address)
+    label_start: int = -1
+    label_end: int = -1
+    #: For ``[label]`` and ``[label][]``, whose label is also the name of their definition ``[label]: ...``:
+    #: where that name is in the definition (-1 for every other link)
+    id_start: int = -1
+    id_end: int = -1
 
 
 @dataclass(frozen=True)
@@ -429,6 +436,8 @@ def extract_links(
                     href_end=m.end(href_group),
                     is_local_shorthand=is_local,
                     style="inline",
+                    label_start=m.start("label"),
+                    label_end=m.end("label"),
                 )
             )
         except CrosslinkError as err:
@@ -447,6 +456,8 @@ def extract_links(
                     is_local_shorthand=raw_href.startswith("#"),
                     style="inline",
                     error=str(err),
+                    label_start=m.start("label"),
+                    label_end=m.end("label"),
                 )
             )
 
@@ -504,14 +515,14 @@ def extract_links(
             )
 
     # 3. Reference-style definitions & uses: [label][id] + [id]: cb:...
-    ref_defs: dict[str, tuple[str, int, int, int]] = {}
+    ref_defs: dict[str, tuple[str, int, int, tuple[int, int]]] = {}
     for m in _REF_DEF_RE.finditer(blanked):
         raw_href = (m.group("angle") or m.group("bare") or "").strip()
         if not _is_cb_or_local(raw_href, owner_claim):
             continue
         href_group = "angle" if m.group("angle") is not None else "bare"
         key = m.group("id").strip().lower()
-        ref_defs.setdefault(key, (raw_href, m.start(href_group), m.end(href_group), _line_number(markdown, m.start())))
+        ref_defs.setdefault(key, (raw_href, m.start(href_group), m.end(href_group), m.span("id")))
 
     if ref_defs:
         for m in [*_REF_USE_RE.finditer(blanked), *_REF_SHORTCUT_RE.finditer(blanked)]:
@@ -520,8 +531,12 @@ def extract_links(
             ref_id = (given or label.strip()).lower()
             if ref_id not in ref_defs:
                 continue
-            raw_href, hs, he, _ = ref_defs[ref_id]
+            raw_href, hs, he, named_at = ref_defs[ref_id]
             line = _line_number(markdown, m.start())
+            # [label] and [label][] name their definition by their label: what is written there is the label again
+            spans = {"label_start": m.start("label"), "label_end": m.end("label")}
+            if not given:
+                spans.update(id_start=named_at[0], id_end=named_at[1])
             try:
                 parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
                 assert parsed is not None
@@ -540,6 +555,7 @@ def extract_links(
                         href_end=he,
                         is_local_shorthand=is_local,
                         style="reference",
+                        **spans,
                     )
                 )
             except CrosslinkError as err:
@@ -558,11 +574,56 @@ def extract_links(
                         is_local_shorthand=raw_href.startswith("#"),
                         style="reference",
                         error=str(err),
+                        **spans,
                     )
                 )
 
     links.sort(key=lambda item: (item.start, item.end))
     return links
+
+
+def names_a_value(link: ProseLink) -> bool:
+    """Whether *link* is to one value of a claim or a table: ``#key``, ``cb:claim/x#key``, ``cb:table/t#row/column``."""
+    return link.error is None and link.ref is not None and link.ref.kind in ("claim", "table") and link.ref.part is not None
+
+
+def is_its_own_label(link: ProseLink) -> bool:
+    """Whether *link* shows its address, as ``<cb:claim/fit#k10>`` does: the 10 in it is no value."""
+    return link.label.strip() == link.raw_href
+
+
+def label_is_checked(link: ProseLink) -> bool:
+    """Whether ``chartbook run --check`` holds what *link* shows to the stored value it names.
+
+    A link to one value whose text has a digit in it: a number, a date, a
+    name such as ``AR(1)``. That text is the value, as it was when it was
+    typed; the check refuses it when the stored value is another. Words
+    alone (``[the slope](#slope)``) are held to nothing.
+    """
+    return names_a_value(link) and not is_its_own_label(link) and units.held_to_the_value(units.parse_prose_value(text_shown(link.label)))
+
+
+def without_checked_text(markdown: str, *, owner_claim: Optional[str] = None) -> str:
+    """*markdown* with the text of each checked link left out: ``[4.26%](#ten_year)`` is ``[](#ten_year)``.
+
+    What a review of a definition covers (:func:`chartbook.hashing.definition_reviewed`):
+    the words and where each number comes from, never the number as it
+    was typed, which ``chartbook run --check`` holds to the stored value
+    (:func:`label_is_checked`) and which is typed again when the data is
+    refreshed. Every other link keeps its text, and so does everything
+    that is no link.
+    """
+    cuts: set[tuple[int, int]] = set()
+    for link in extract_links(markdown, owner_claim=owner_claim) if markdown else ():
+        if label_is_checked(link) and link.label_start >= 0:
+            cuts.add((link.label_start, link.label_end))
+            if link.id_start >= 0:
+                cuts.add((link.id_start, link.id_end))
+    kept, at = [], 0
+    for start, end in sorted(cuts):  # one inside another (a link in a label) is cut once
+        kept.append(markdown[at:max(at, start)])
+        at = max(at, end)
+    return "".join(kept) + markdown[at:]
 
 
 def _tracked_image(state, silent: bool) -> bool:

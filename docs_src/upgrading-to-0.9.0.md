@@ -142,6 +142,22 @@ uv tool install cruft
 
 Without uv: `pipx install cruft`.
 
+## If you have reviews
+
+A `--scope definition` review now stands when the data is refreshed: the text of a number that the check holds to the data, `4.26%` in `[4.26%](#ten_year)`, is no longer part of a definition's hash ({doc}`guide/audit-a-result`). So the hash is new for every claim whose body cites a number, and for a table, a chart or another asset whose write-up cites one. A review of such an asset recorded before 0.9.0 names the old hash and is out of date, once. That holds for a review of its numbers too, which records the definition it saw. An asset that cites no checked number keeps its hash and its reviews.
+
+`chartbook audit`, `chartbook review ls` and `chartbook run --check` name each such review and print the line that records it again:
+
+```text
+! the review by maya (approved) is out of date: it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. Nothing it reviewed has changed: record it again, `chartbook review add claim/error_growth --scope definition --verdict approved --set reviewer=maya --set reviewer_type=human`.
+```
+
+`chartbook review ls` shows the same lines. Each carries the verdict the review gave and every other field of it. A review that gave no verdict has a line without one, and the message says to add `--verdict`: what was found is its reviewer's to say. In `--json`, such a review has `"hashed_before": "0.9.0"`.
+
+The line is printed while the words and numbers are the ones that were reviewed. After the next refresh of the data, an old review is out of date like any other, and its reviewer looks again. So record them before you refresh.
+
+`chartbook.lock` holds as it is: no `content_hash` changed. The next `chartbook lock inputs --update` writes the new `spec_hash` of each claim and table you pin. With `[policy.dependencies] reviews = "adopt"`, a dependency's reviews count until then; after it, they count once the owner has recorded them again and you pin that commit. `chartbook index diff` between a site built with 0.8.0 and one built with 0.9.0 lists those assets as declared differently. ChartBook 0.8.0 reads a review recorded with 0.9.0 as out of date, so upgrade together with those you share reviews with.
+
 ## Tags, units and reviews
 
 - **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
