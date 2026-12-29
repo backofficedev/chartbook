@@ -3796,10 +3796,13 @@ def validate_depends_on(
                     except PipelineNotFoundError:
                         if stored_version:
                             continue
+                        from chartbook.missing import _quoted
+                        from chartbook.run import in_its_folder
+
                         raise ValueError(
                             f"{where}: depends_on names {text!r}, but pipeline {reference.pipeline_id!r} "
-                            f"is not declared in [dependencies]. Say where that pipeline is: add "
-                            f'"{reference.pipeline_id}" = {{ path = "../{reference.pipeline}" }} under [dependencies].'
+                            f"is not declared in [dependencies]. To declare it, and pin its newest snapshot:\n"
+                            f"  chartbook add {_quoted(reference.pipeline_id)}{in_its_folder(Path(default_source).parent)}"
                         ) from None
                     except KeyError as err:
                         raise ValueError(f"{where}: depends_on: {err.args[0]}") from None

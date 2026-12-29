@@ -375,11 +375,7 @@ class DependencyNotDeclaredError(LookupError):
         other = in_another_case([*self.declared, *known], pipeline)
         declared_as = other if other in self.declared else known.get(other) if other else None
         rest = reference[len(pipeline):] if reference.startswith(pipeline) else ""
-        if found_at:
-            key, where = found_at
-        else:
-            key = other or pipeline
-            where = f"../{key.rsplit('/', 1)[-1]}"
+        key = found_at[0] if found_at else other or pipeline
         lines = [
             f"{pipeline!r} is not declared in [dependencies] of {manifest_path}.",
         ]
@@ -399,19 +395,15 @@ class DependencyNotDeclaredError(LookupError):
         else:
             # What the lockfile pins or the store has a snapshot of is known with no declared key
             in_the_store = any(declared_key is None and (name == key or name.rsplit("/", 1)[-1] == key) for name, declared_key in known.items())
+            from chartbook.missing import _quoted
             from chartbook.run import in_its_folder
 
-            there = in_its_folder(Path(manifest_path).parent)
-            if in_the_store:
-                lines += ["To declare it, and pin its newest snapshot in your store:", f"  chartbook add {key}{there}"]
-            else:
-                lines += [
-                    "To declare it, say where it is:",
-                    "  [dependencies]",
-                    (f'  "{key}" = {{ id = "{key}" }}' if found_at and where is None else f'  "{key}" = {{ path = "{where}" }}'),
-                    "Then pin it:",
-                    f"  chartbook lock inputs{there}",
-                ]
+            lines += [
+                "To declare it, and pin its newest snapshot in your store:" if in_the_store
+                # Declared before there is one, it would stop every run at the pin
+                else "No snapshot of it was found in your stores: its owner makes one with `chartbook snapshot`. Then, to declare it and pin it:",
+                f"  chartbook add {_quoted(key)}{in_its_folder(Path(manifest_path).parent)}",
+            ]
         if self.declared:
             lines.append(f"Declared now: {_say.a_few(self.declared, 10)}")
         super().__init__("\n".join(lines))

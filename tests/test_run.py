@@ -257,6 +257,31 @@ class TestPlan:
             assert result.exit_code == 1
             assert f"It is inside the pipeline whose chartbook.toml is in {directory.resolve()}" in result.output
 
+    @pytest.mark.parametrize("command", [
+        "run", "run --check", "run --frozen", "snapshot --as-is", "lock --check", "lock inputs", "lock inputs --check", "lock inputs --update",
+        "lock outputs --as-is", "lineage", "restore", "publish", "upgrade", "create-data-glimpses",
+    ])
+    def test_every_command_finds_the_project_above(self, work, monkeypatch, command):
+        """Found by a review: `run` refused in src/, where `audit` and `review ls` went on. One command after another, and one rule."""
+        from chartbook.missing import _quoted
+
+        directory = _pipeline(work / "a", {"build": LOG}, files={"f": {"path": "f.txt"}})
+        (directory / "f.txt").write_text("one\n", encoding="utf-8", newline="\n")
+        (directory / "README.md").write_text("# A\n", encoding="utf-8", newline="\n")
+        inside = directory / "src" / "deep"
+        inside.mkdir(parents=True)
+        _commit(work)
+        assert CliRunner().invoke(main, ["trust", str(directory)]).exit_code == 0
+        monkeypatch.chdir(inside)
+        result = CliRunner().invoke(main, command.split())
+        assert result.exit_code == 0, result.output
+        assert result.stderr.count(f"Using the project in {_quoted(str(Path('..') / '..'))}, found above the current folder.") == 1, result.output
+        if command == "run":
+            assert _order(work) == ["a"]  # built in the project's folder
+        # The folder that is named is that one, and no other
+        named = CliRunner().invoke(main, [*command.split(), "--project-dir", str(inside)])
+        assert named.exit_code != 0 and "No chartbook.toml in " in named.output, named.output
+
     def test_a_malformed_table_names_the_file(self, work):
         directory = _pipeline(work / "a", {"build": "doit"}, {"x": "../x"})
         with pytest.raises(ValueError) as e:

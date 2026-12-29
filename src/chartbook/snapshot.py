@@ -183,6 +183,10 @@ class NotInARepository(SnapshotError):
     """A pipeline's folder is in no git repository (:func:`code_of`): a class of its own, as :class:`RepositoryNotTrusted` is, so that what has shorter words for it need not read the sentence."""
 
 
+class NoCommitYet(SnapshotError):
+    """A pipeline's folder is in a git repository with nothing committed (:func:`code_of`): a class of its own, for what then has the commands to type."""
+
+
 class NotRead(str):
     """Why a table or a query was not written out, where its DuckDB file is there and the engine could not read it.
 
@@ -1724,7 +1728,7 @@ def _code_of(directory: Union[str, Path]) -> Code:
     try:
         commit = _git(directory, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").strip()
     except SnapshotError:
-        raise SnapshotError(f"the repository at {top} has no commit yet") from None
+        raise NoCommitYet(f"the repository at {top} has no commit yet") from None
     listings: dict = {}
     top = _as_the_disk_names_it(top, listings)
     directory = _as_the_disk_names_it(directory, listings)
@@ -4103,6 +4107,20 @@ def require_acyclic(directory: Union[str, Path], pipeline: str, store: Optional[
         )
 
 
+def _first_commit_said(directory: Union[str, Path], error: SnapshotError) -> str:
+    """The commands that give a folder its first commit, each on a line of its own, where it has none; else empty."""
+    if not isinstance(error, (NotInARepository, NoCommitYet)):
+        return ""
+    from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
+
+    git = f"git -C {_quoted(directory)}" if in_its_folder(directory) else "git"
+    first = [f"{git} init"] if isinstance(error, NotInARepository) else []
+    return "\nTo commit the project's files, all but what .gitignore names:\n" + "\n".join(
+        f"  {line}" for line in [*first, f"{git} add .", f'{git} commit -m "First commit"']
+    )
+
+
 def require_committed(
     directory: Union[str, Path], pipeline: str, ignoring: tuple = ()
 ) -> Code:
@@ -4116,8 +4134,7 @@ def require_committed(
     try:
         code = code_of(directory)
     except SnapshotError as error:
-        start = " Type `git init` in the project's folder, then commit its files." if isinstance(error, NotInARepository) else ""
-        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.{start}") from None
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.{_first_commit_said(directory, error)}") from None
     if not _manifest_tracked(directory):
         on_disk = os.path.relpath(Path(directory).resolve(), Path(code.top).resolve()).replace(os.sep, "/")
         if code.subdirectory and on_disk != code.subdirectory and on_disk.casefold() == code.subdirectory.casefold():

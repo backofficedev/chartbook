@@ -118,13 +118,13 @@ class TestUpdate:
         _again(rates, store, _yields(48, revised=date(2025, 12, 14)))
         found = lock.update(report, store=store)
         assert found.rows_said == {
-            "acme/rates:treasury": "earlier rows changed: the rows of 2025-12-01 to 2025-12-31 differ; 16 new rows, through 2026-01-17"
+            "acme/rates:treasury": "earlier rows changed: some rows between 2025-12-01 and 2025-12-31 differ; 16 new rows, through 2026-01-17"
         }
 
     def test_a_row_gone_is_earlier_rows_changed(self, rates, report, store):
         _again(rates, store, _yields(40).filter(pl.col("ds") != date(2026, 1, 3)))
         found = lock.update(report, store=store)
-        assert found.rows_said["acme/rates:treasury"] == "earlier rows changed: the rows of 2026-01-01 to 2026-01-09 differ"
+        assert found.rows_said["acme/rates:treasury"] == "earlier rows changed: some rows between 2026-01-01 and 2026-01-09 differ"
 
     def test_the_same_rows_in_other_bytes(self, rates, report, store):
         _again(rates, store, _yields(40).reverse(), pandas=True)
@@ -205,7 +205,7 @@ class TestSnapshot:
     def test_a_number_that_changed(self, rates, store):
         made = _again(rates, store, _yields(41, revised=date(2025, 12, 14)))
         ((asset, told),) = made.rows_said
-        assert asset == "acme/rates:treasury" and told.startswith("earlier rows changed: the rows of 2025-12-01 to 2025-12-31 differ")
+        assert asset == "acme/rates:treasury" and told.startswith("earlier rows changed: some rows between 2025-12-01 and 2025-12-31 differ")
 
     def test_the_same_bytes_make_no_new_snapshot_and_say_so(self, rates, store):
         made = snapshot.make(rates, store=store)
@@ -441,7 +441,7 @@ class TestWhatIsSaidIsTrue:
         snapshot.make(rates, store=store)
         melted(48).to_parquet(rates / "_data" / "treasury.parquet", index=True)
         ((_, told),) = snapshot.make(rates, store=store).rows_said
-        assert told.startswith("earlier rows changed: the rows of 2025-12-01 to 2025-12-31 and 2026-01-01 to 2026-01-09 differ")
+        assert told.startswith("earlier rows changed: some rows between 2025-12-01 and 2025-12-31 and between 2026-01-01 and 2026-01-09 differ")
         assert told.endswith(
             ". It has the column pandas makes of an index with no name (__index_level_0__), which may be the whole difference"
         )

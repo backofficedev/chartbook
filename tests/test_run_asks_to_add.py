@@ -515,8 +515,8 @@ class TestTheReadsOwnError:
             data.path("Acme/Rates:out")
         assert "  chartbook add acme/rates" in str(raised.value).splitlines()
 
-    def test_does_not_name_it_for_a_pipeline_the_store_does_not_have(self, work, store, monkeypatch):
-        """Found by review: followed, `chartbook add acme/nowhere` left an entry that stopped every later run at the pin."""
+    def test_says_first_that_the_store_does_not_have_it(self, work, store, monkeypatch):
+        """Found by review: `chartbook add acme/nowhere` leaves an entry that stops every later run at the pin, so a snapshot comes first."""
         from chartbook import data
         from chartbook.errors import DependencyNotDeclaredError
 
@@ -526,4 +526,5 @@ class TestTheReadsOwnError:
         with pytest.raises(DependencyNotDeclaredError) as raised:
             data.path("acme/nowhere:out")
         said = str(raised.value)
-        assert "chartbook add" not in said and "Then pin it:\n  chartbook lock inputs" in said
+        assert "No snapshot of it was found in your stores: its owner makes one with `chartbook snapshot`. Then," in said
+        assert "\n  chartbook add acme/nowhere" in said

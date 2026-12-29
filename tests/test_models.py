@@ -761,7 +761,7 @@ class TestTrainedOnAnotherPipeline:
         message = str(e.value)
         assert "[models.m]: depends_on names 'rates:dataframe/treasury'" in message
         assert "is not declared in [dependencies]" in message
-        assert 'add "rates" = { path = "../rates" } under [dependencies]' in message
+        assert "To declare it, and pin its newest snapshot:\n  chartbook add rates" in message
 
     def test_alone_the_input_is_recorded_by_the_dependencys_name(self, pipeline_project):
         self._add_model(
@@ -831,7 +831,7 @@ class TestTrainedOnAnotherPipeline:
     def test_asking_for_a_model_in_an_undeclared_pipeline_says_what_to_add(
         self, pipeline_project
     ):
-        with pytest.raises(DependencyNotDeclaredError, match=r"Then pin it:\n  chartbook lock inputs"):
+        with pytest.raises(DependencyNotDeclaredError, match=r"to declare it and pin it:\n  chartbook add rates"):
             models.path("rates:m", project_dir=pipeline_project)
         with pytest.raises(DependencyNotDeclaredError):
             data.path("rates:treasury", project_dir=pipeline_project)

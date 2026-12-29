@@ -35,6 +35,7 @@ from chartbook.manifest import (
     validate_dependencies,
 )
 from chartbook.errors import AssetNotPinnedError
+from chartbook.run import in_its_folder
 from chartbook.resolve import (
     PipelineLocation,
     PipelineNotFoundError,
@@ -419,7 +420,7 @@ class TestTrainedOnADependency:
         message = str(e.value)
         assert "[models.m]: depends_on names 'acme/rates:dataframe/dataframe_0'" in message
         assert "is not declared in [dependencies]" in message
-        assert '"acme/rates" = { path = "../rates" }' in message
+        assert message.endswith(f"To declare it, and pin its newest snapshot:\n  chartbook add acme/rates{in_its_folder(downstream)}")
 
     @pytest.mark.parametrize("reference", ["rates:dataframe/dataframe_0", "acme/rates:dataframe/dataframe_0"])
     def test_a_declared_pipeline_loads_quietly(self, two_pipelines, recwarn, reference):

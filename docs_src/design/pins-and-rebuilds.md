@@ -129,7 +129,7 @@ a read stop with the same words. (Here one value of 2025-12-14 was changed by 0.
 ```text
 $ chartbook pin --check
 ftsfr/fed_yield_curve: your build of 79986dd, made 2026-11-17 09:21 UTC, does not match the pin
-  treasury_yields: the rows of 2025-09-26 to 2025-12-31 differ
+  treasury_yields: some rows between 2025-09-26 and 2025-12-31 differ
   To read your build instead: chartbook update ftsfr/fed_yield_curve
 1 problem(s): the pipeline cannot be built from its lockfile alone. Nothing written.
 ```
@@ -149,7 +149,7 @@ Wrote chartbook.lock.
 ```
 
 And after the source had revised one value of 2025-12-14, the third line was `earlier rows
-changed: the rows of 2025-09-26 to 2025-12-31 differ; 2 new rows, through 2026-11-12`.
+changed: some rows between 2025-09-26 and 2025-12-31 differ; 2 new rows, through 2026-11-12`.
 
 **5. An agent refactors an upstream.** `chartbook snapshot` compares with the snapshot before and
 says "earlier rows unchanged, 1 new row". The refactor changed no number, though a new day of data
@@ -597,7 +597,7 @@ with the snapshot before. `chartbook lineage` says which pins a build of yours s
 page had only the two phrases:*
 
 - **One line for each dataframe whose file changed:** `24 new rows, through 2026-11-11; earlier
-  rows unchanged`; `earlier rows changed: the rows of 2025-09-26 to 2025-12-31 differ; 2 new rows,
+  rows unchanged`; `earlier rows changed: some rows between 2025-09-26 and 2025-12-31 differ; 2 new rows,
   through 2026-11-12`; or `the same rows, in other bytes`, where another writer wrote what was
   there. Under the two hashes in `chartbook update`, and under `Beside the snapshot before it, of
   f321fcb, made …` in `chartbook snapshot`.

@@ -265,7 +265,7 @@ class TestASnapshotSaysATableIsNotReadAsOne:
 
 
 class TestOneRowIsARow:
-    """Found by the nineteenth audit: ``its rows changed (1 rows before, 1 now)``, of a table of one row with no ``date_col``; and ``and of 1 more periods``."""
+    """Found by the nineteenth audit: ``its rows changed (1 rows before, 1 now)``, of a table of one row with no ``date_col``; and ``and in 1 more period,s``."""
 
     def _record(self, frame: pl.DataFrame, content_hash: str, date_col=None) -> dict:
         import tempfile
@@ -289,9 +289,9 @@ class TestOneRowIsARow:
         periods = [f"{year}-01-01/{year}-12-31" for year in range(2020, 2025)]
         record = {"date_col": "d", "as_of": "2024-12-31"}
         four = rowhash.Compared(periods[:4], 0, 0, 10)
-        assert standins.said(four, record) == "the rows of 2020-01-01 to 2020-12-31, 2021-01-01 to 2021-12-31 and 2022-01-01 to 2022-12-31, and of 1 more period differ"
+        assert standins.said(four, record) == "some rows between 2020-01-01 and 2020-12-31, between 2021-01-01 and 2021-12-31 and between 2022-01-01 and 2022-12-31, and in 1 more period, differ"
         five = rowhash.Compared(periods, 0, 0, 10)
-        assert standins.said(five, record).endswith(", and of 2 more periods differ")
+        assert standins.said(five, record).endswith(", and in 2 more periods, differ")
 
 
 def _keyed(folder: Path, values: list, ending: str = "parquet", own=None) -> Path:
