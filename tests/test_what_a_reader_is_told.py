@@ -129,8 +129,9 @@ def told(tmp_path_factory):
         commits = history(root)
         cited = cli("audit", "--impact", "claim/now", "--json", folder=root / "rates")
         assert cited.exit_code == 0, cited.output
-        records = build_index(load_manifest(Path.home() / ".chartbook"))["records"]
-        yield {"records": {r["id"]: r for r in records}, "commits": commits, "impact": json.loads(cited.stdout)["result"]["assets"]}
+        index = build_index(load_manifest(Path.home() / ".chartbook"))
+        records = index["records"]
+        yield {"index": index, "records": {r["id"]: r for r in records}, "commits": commits, "impact": json.loads(cited.stdout)["result"]["assets"]}
 
 
 class TestTheCatalogsIndex:
@@ -153,3 +154,23 @@ class TestTheCatalogsIndex:
     def test_what_the_index_says_cites_a_claim_is_what_the_audit_says(self, told):
         linked = {one["id"] for one in told["impact"] if one["via"] == "cb_link"}
         assert linked == set(told["records"]["acme/rates:claim/now"]["cited_by"])
+
+
+class TestASphinxOrMkDocsCatalog:
+    def test_a_pipelines_page_lists_its_claims_and_tables_with_what_else_it_holds(self, told):
+        """No page of a Sphinx catalog led to a claim's or a table's: "What its newest snapshot holds" left them out."""
+        from chartbook.writers.sphinx import SphinxWriter
+
+        writer = SphinxWriter(told["index"], theme="catalog")
+        for pipeline, held in (("acme/rates", ["dataframes/acme--rates/daily", "claims/acme--rates/now"]), ("acme/model", ["tables/acme--model/forecast", "models/acme--model/forecaster"])):
+            said = writer.pipeline_page(pipeline).partition("What its newest snapshot holds:")[2]
+            for page in held:
+                assert f'href="../{page}.html"' in said, page
+
+    def test_a_models_versions_have_the_one_that_its_page_shows(self, told):
+        """The first snapshot to hold it was made after its index: the list had only the versions before, or was not there."""
+        from chartbook.writers.sphinx import SphinxWriter
+
+        page = SphinxWriter(told["index"], theme="catalog").model_page("acme/model:model/forecaster")
+        version = told["records"]["acme/model:model/forecaster"]["content_hash"].partition(":")[2][:12]
+        assert f"| `{version}` (this page) |" in page.partition("## Versions")[2] and told["commits"]["acme/model"][0] in page
