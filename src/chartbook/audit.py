@@ -907,7 +907,9 @@ def _extract_parents(
     return parents
 
 
-def made_before_the_pins(manifest: Mapping[str, Any], base: Path, records: Optional[Iterable[Any]] = None) -> dict[str, list[str]]:
+def made_before_the_pins(
+    manifest: Mapping[str, Any], base: Path, records: Optional[Iterable[Any]] = None, locked: Any = None,
+) -> dict[str, list[str]]:
     """The claims and tables of a pipeline whose numbers were written before its pins moved, each with the pins under it that have moved since, all by ID.
 
     After ``chartbook lock inputs --update`` and no build, the numbers in
@@ -924,7 +926,7 @@ def made_before_the_pins(manifest: Mapping[str, Any], base: Path, records: Optio
             declared = isinstance(entry, dict) and (entry.get("data_path") or (entry.get("path") if section == "tables" else None))
             if isinstance(declared, str) and declared.strip():
                 files[str(AssetRef(kind=section[:-1], name=name).in_pipeline(root))] = Path(os.path.normpath(base / declared))
-    moved = built.older_than_the_pins(base, files.values()) if files and manifest.get("dependencies") else set()
+    moved = built.older_than_the_pins(base, files.values(), locked) if files and manifest.get("dependencies") else set()
     if not moved:
         return {}
     by_id = {r["id"]: r for r in (index.build_index(manifest).get("records", []) if records is None else records) if isinstance(r, dict) and isinstance(r.get("id"), str)}
@@ -1749,6 +1751,7 @@ def _audit(
     lock_errors_global: list[str] = []
     #: For the text: whether there is no lockfile, and the dependencies nothing pins yet
     no_lockfile, not_pinned = 0, frozenset()
+    locked: Any = None
 
     if is_pipeline:
         pinned_recs, prov_map, co_deps = _load_pinned_claim_records(base, manifest, store=store, commits=pinned_commits)
@@ -1939,7 +1942,7 @@ def _audit(
         for review in adopted:
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
-    older = made_before_the_pins(manifest, base, all_records) if is_pipeline else {}
+    older = made_before_the_pins(manifest, base, all_records, locked) if is_pipeline else {}
     claim_reports: list[ClaimAuditReport] = []
     audited_ids: set[str] = set()
     for cid in target_ids:

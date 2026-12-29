@@ -371,6 +371,7 @@ answer["result"]["path"]
 | `after` | any JSON | The value in the second index |
 | `agents` | an object | The ChartBook section of the project's AGENTS.md; null where there is no project |
 | `already_there` | a list of objects | Snapshots that were there before, and are as they were |
+| `also_beside` | a list of objects | The citations of other values that are written as the number is: of which it is a copy cannot be told. One that the number differs from comes first, in `beside` |
 | `appendices` | a list of paths | The files that `\cbclaimsappendix` had written |
 | `arriving` | a list of texts | Pipelines whose snapshots a sync is still bringing |
 | `asset_ids` | a list of IDs | The assets |
@@ -378,7 +379,6 @@ answer["result"]["path"]
 | `auditor` | text | The name of an auditor of your own |
 | `auditors` | a list of objects | What the pipeline's own auditors found |
 | `before` | any JSON | The value in the first index |
-| `also_beside` | a list of objects | The citations of other values that are written as the number is: of which it is a copy cannot be told. One that the number differs from comes first, in `beside` |
 | `beside` | an object | The citation the number sits beside: one that writes the same number, or one whose unit it has and whose stored value it is within 5% of; null, with `--all`, for a number beside none |
 | `body` | text | What the claim says, as the manifest has it |
 | `bounds` | any JSON | The lowest and the highest that the value could be |
@@ -433,7 +433,6 @@ answer["result"]["path"]
 | `depth_capped` | true or false | Whether there is more than was followed |
 | `description` | text | The one-line description |
 | `detail` | text | More about the status, for a person |
-| `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do |
 | `details` | any JSON | What else the auditor gave with the finding |
 | `diff` | text | The changes as a unified diff; empty where there are none |
 | `disabled` | true or false | Whether the catalog hides the pipeline now |
@@ -681,6 +680,7 @@ answer["result"]["path"]
 | `via` | text | What leads to it |
 | `violations` | a list of objects | The rules in `[audit]` that are broken |
 | `warnings` | a list of texts | What is worth a look and is not wrong |
+| `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do |
 | `why` | text | Why the review is not current, where there is more to say than that it was changed |
 | `without_snapshot` | a list of objects | Pipelines of the old catalog with no snapshot in a store |
 | `written` | true or false | Whether the file was written |

@@ -58,7 +58,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Iterable, Optional, Union
+from typing import Any, Iterable, Optional, Union
 
 from chartbook import jsonfile
 
@@ -333,19 +333,22 @@ def _lock_inputs_digest(path: Path, companions: bool = True, lists: bool = False
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _pins_of(directory: Path) -> dict:
+def _pins_of(directory: Path, locked: Any = None) -> dict:
     """What each pin of a folder's ``chartbook.lock`` holds, by the asset's ID: a hash that differs where a build would read other values.
 
     Of a dataframe that is its rows, where they are hashed, and of a claim
     or a table its data: a file written again with the same rows, or a
     sentence worded otherwise, gives a build nothing new.
+
+    :param locked: The lockfile, where it has been read already.
     """
     from chartbook import lock
 
-    try:
-        locked = lock.read_lock(directory)
-    except (lock.LockError, OSError, ValueError):
-        return {}
+    if locked is None:
+        try:
+            locked = lock.read_lock(directory)
+        except (lock.LockError, OSError, ValueError):
+            return {}
     held = {}
     for name, record in locked.assets.items() if locked is not None else ():
         data = next((
@@ -354,13 +357,13 @@ def _pins_of(directory: Path) -> dict:
         ), None)
         rows = record.get("rows")
         if isinstance(rows, dict) and rows:
-            data = "rows:" + hashlib.sha256(json.dumps(rows, sort_keys=True).encode("utf-8")).hexdigest()
+            data = "rows:" + hashlib.sha256(json.dumps(rows, sort_keys=True, allow_nan=True).encode("utf-8")).hexdigest()
         if data or record.get("content_hash"):
             held[name] = data or record["content_hash"]
     return held
 
 
-def older_than_the_pins(directory: Union[str, Path], files: Iterable[Union[str, Path]]) -> set:
+def older_than_the_pins(directory: Union[str, Path], files: Iterable[Union[str, Path]], locked: Any = None) -> set:
     """The pins that hold other values now than when the build began that left *files*, by the IDs of their assets; none where that is not so, or cannot be told.
 
     ``chartbook lock inputs --update`` moves the pins, and the numbers
@@ -371,15 +374,17 @@ def older_than_the_pins(directory: Union[str, Path], files: Iterable[Union[str, 
         is not as the last build here left it, another build wrote it, a
         colleague's whose commit was pulled say, and nothing is known of
         what that one read.
+    :param locked: The lockfile, where it has been read already.
     """
     directory = Path(os.path.abspath(directory))
     note = read(directory)
-    if note is None or note.get("state") != "built" or note.get("machine") != _machine() or note.get("links") or not isinstance(note.get("pins"), dict):
+    if note is None or note.get("state") != "built" or note.get("links") or not isinstance(note.get("pins"), dict):
         return set()
-    now = _pins_of(directory)
+    now = _pins_of(directory, locked)
     moved = {name for name, was in note["pins"].items() if name in now and now[name] != was}
     left = note.get("outputs") if isinstance(note.get("outputs"), dict) else {}
-    if moved and all(_is_as_left(Path(file), left.get(_within(directory, Path(file)))) for file in files):
+    # Which computer this is, the system may have to be asked: only where there is something to say
+    if moved and note.get("machine") == _machine() and all(_is_as_left(Path(file), left.get(_within(directory, Path(file)))) for file in files):
         return moved
     return set()
 
