@@ -61,7 +61,7 @@ data_path = "./values/shown.toml"
 [tables.in_place]
 path = "./values/shown.tex"
 [tables.in_place.data]
-v = { value = VALUE, unit = "pct" }
+v = { value = CELL, unit = "pct" }
 """
 ONE = 'v = { value = VALUE, unit = "pct" }\n'
 FILES = {
@@ -73,20 +73,22 @@ FILES = {
     "values/body.toml": ONE,
     "values/several.toml": 'bare = VALUE\nday = "2026-12-DAY"\nbps = { value = BASIS, unit = "bps" }\nirf = { values = [0.0, VALUE], unit = "pct" }\n'
                            'fit = { value = 1.5, se = VALUE, unit = "pct" }\n[ols]\nbeta = VALUE\n',
-    "values/one key.csv": "k,x\na,VALUE\nb,1.0\n",
-    "values/two.csv": "k,j,x\na,1,VALUE\na,2,1.0\n",
-    "values/table.toml": ONE,
-    "values/shown.toml": ONE,
+    "values/one key.csv": "k,x\na,CELL\nb,1.0\n",
+    "values/two.csv": "k,j,x\na,1,CELL\na,2,1.0\n",
+    "values/table.toml": ONE.replace("VALUE", "CELL"),
+    "values/shown.toml": ONE.replace("VALUE", "CELL"),
     "values/shown.tex": "\\begin{tabular}{l}x\\end{tabular}\n",
 }
-#: Each way to store a number: where it is, and how a text writes it
+#: Each way to store a number: where it is, and how a text writes it. A table has another number than the claim of its
+#: name, so that one read for the other is seen
 STORED = {
-    **{f"{one}#v": "VALUE%" for one in ("claim/toml", "claim/json", "claim/inline", "claim/body_file", "claim/included", "table/toml", "table/shown", "table/in_place")},
+    **{f"{one}#v": "VALUE%" for one in ("claim/toml", "claim/json", "claim/inline", "claim/body_file", "claim/included")},
+    **{f"{one}#v": "CELL%" for one in ("table/toml", "table/shown", "table/in_place")},
     "claim/several#bare": "VALUE", "claim/several#day": "December DAY, 2026", "claim/several#bps": "BASIS bps",
     "claim/several#irf/1": "VALUE%", "claim/several#fit/se": "VALUE%", "claim/several#ols/beta": "VALUE",
-    "table/csv#a/x": "VALUE%", "table/keys#a/1/x": "VALUE%",
+    "table/csv#a/x": "CELL%", "table/keys#a/1/x": "CELL%",
 }
-BEFORE, AFTER = {"VALUE": "4.26", "BASIS": "426", "DAY": "17"}, {"VALUE": "4.31", "BASIS": "431", "DAY": "18"}
+BEFORE, AFTER = {"VALUE": "4.26", "BASIS": "426", "DAY": "17", "CELL": "6.52"}, {"VALUE": "4.31", "BASIS": "431", "DAY": "18", "CELL": "6.87"}
 
 OUTLOOK = """\
 [project]
@@ -249,7 +251,8 @@ def test_each_number_is_held_to_what_is_stored_in_each_text(how, tmp_path, monke
     assert built.exit_code == 0 and WRONG not in built.output, built.output
     pages = _pages(Path.home() / ".chartbook" / "docs")
     for asset in sorted({ref.partition("#")[0] for ref in STORED}):
-        new, old = ({field for field, shown in pages[f"acme/rates:{asset}"].items() if values["VALUE"] in shown} for values in (AFTER, BEFORE))
+        word = "CELL" if asset.startswith("table/") else "VALUE"
+        new, old = ({field for field, shown in pages[f"acme/rates:{asset}"].items() if values[word] in shown} for values in (AFTER, BEFORE))
         assert new - {"snapshots"} and old <= {"snapshots"}, (asset, new, old)  # the old number is in the list of snapshots alone
         reached = _typed(rates, "audit", "--impact", asset)
         assert reached.exit_code == 0 and "acme/outlook" in reached.output, (asset, reached.output)
