@@ -140,7 +140,7 @@ def test_such_a_link_is_a_fault_of_its_own_in_json_and_audit_fails_on_it(project
     _put(project / "notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[9.9%](claim/growth#latest)")
     (one,) = json.loads(_run("run", "--check", "--json").stdout)["result"]["problems"]
     assert (one["fault"], one["cited"], one["expected"], one["line"]) == ("link", "9.9%", None, 6)
-    audited = _run("audit", "--check")
+    audited = _run("audit")
     assert audited.exit_code == 1 and "notes/outlook.md:6: [9.9%](claim/growth#latest)" in audited.output, audited.output
 
 
@@ -154,7 +154,7 @@ def test_such_a_link_is_a_fault_of_its_own_in_json_and_audit_fails_on_it(project
 )
 def test_a_macro_that_is_nearly_chartbooks_fails_and_names_the_one_meant(project, right, wrong, says):
     _put(project / "paper.tex", right, wrong)
-    for words in (("claims", "check-tex"), ("run", "--check"), ("audit", "--check")):
+    for words in (("claims", "check-tex"), ("run", "--check"), ("audit",)):
         said = _run(*words)
         assert said.exit_code == 1 and says in said.output, (words, said.output)
     assert "OK:" not in _run("claims", "check-tex").output
