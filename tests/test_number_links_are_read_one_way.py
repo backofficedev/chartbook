@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -217,6 +218,29 @@ def test_an_html_anchor_is_the_markdown_link_to_every_reader_of_links():
     # What a review of the definition covers leaves the checked number out, as it does of [4.26%](#ten_year)
     assert crosslinks.without_checked_text(text, owner_claim="curve_slope") == 'The yield was <a href="#ten_year"></a>, see <a href="#ten_year">the yield</a>.'
     assert crosslinks.extract_links('In code `<a href="#k">1%</a>` and <a class="x">2%</a>.', owner_claim="curve_slope") == []
+
+
+def test_an_anchor_that_nothing_closes_does_not_hide_the_link_after_it():
+    text = '<a name="top">Start, <a href="#ten_year">4.26%</a> and <a href="#slope">57 bps <a href="#ten_year">4.27%</a>; <a href="#slope">never closed.'
+    found = crosslinks.extract_links(text, owner_claim="curve_slope")
+    assert [(link.raw_href, link.label) for link in found] == [("#ten_year", "4.26%"), ("#slope", "57 bps "), ("#ten_year", "4.27%")], found
+
+
+@pytest.mark.parametrize("text", ['A <a href="#k{0}">{0}%</a> b.\n\n', '<a href="#k{0}">{0}%</a>\n', '<p><a href="#k{0}">{0}%</a></p>\n', '<a href="#k{0}">{0}% '],
+                         ids=["paragraphs", "one paragraph", "one block", "none closed"])
+def test_reading_the_anchors_of_a_long_page_takes_time_in_proportion_to_it(text):
+    def seconds(count: int) -> float:
+        page = "".join(text.format(number) for number in range(count))
+        taken = []
+        for _ in range(3):
+            began = time.perf_counter()
+            found = crosslinks.extract_links(page, owner_claim="c")
+            taken.append(time.perf_counter() - began)
+        assert len(found) >= count - 1
+        return min(taken)
+
+    small, large = seconds(500), seconds(4000)
+    assert large < 8 * small * 3 + 0.2, (small, large)  # eight times the page
 
 
 def test_an_html_anchor_leads_where_the_markdown_link_does_on_a_page():

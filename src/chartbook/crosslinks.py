@@ -67,8 +67,9 @@ _REF_DEF_RE = re.compile(
 _REF_USE_RE = re.compile(
     r"(?<!!)\[(?P<label>" + _LABEL + r")\]\[(?P<id>[^\]\n]*)\]"
 )
-#: An HTML anchor, <a href="...">text</a>: its attributes (a quoted one may hold >), and its text up to the next </a>
-_HTML_ANCHOR_RE = re.compile(r"(?<!\\)<a(?=[\s>])(?P<attrs>(?:[^<>\"']|\"[^\"]*\"|'[^']*')*)>(?P<label>.*?)</a\s*>", re.S | re.I)
+#: An HTML anchor, <a href="...">text</a>: the tag that opens it, whose attributes may hold a quoted >, and the one that closes it
+_HTML_ANCHOR_RE = re.compile(r"(?<!\\)<a(?=[\s>])(?P<attrs>(?:[^<>\"']|\"[^\"]*\"|'[^']*')*)>", re.I)
+_HTML_ANCHOR_END_RE = re.compile(r"</a\s*>", re.I)
 _HREF_ATTR_RE = re.compile(r"""(?:^|\s)href\s*=\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\s"'=<>`]+))""", re.I)
 #: The tags that change how a number looks and not what it says: <b>4.26%</b> is read as 4.26%
 _HTML_MARKS_RE = re.compile(r"</?(?:b|strong|i|em|u|code|span|mark|small|tt|font)(?:\s[^<>]*)?>", re.I)
@@ -461,19 +462,19 @@ def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[Near
         return []
     blanked = blank_non_prose(markdown)
     links = [
-        (at.start(), NearLink(label=markdown[at.start("label") : at.end("label")], raw_href=raw_href, line=_line_number(markdown, at.start()),
-                              shape=shape, style="html", written=markdown[at.start() : at.end()]))
-        for at, raw_href, _span in _html_anchors(markdown, blanked)
-        if (shape := _shape_of_near_link(raw_href, owner_claim)) is not None
+        (found.start, NearLink(label=markdown[found.label_start : found.label_end], raw_href=found.raw_href,
+                               line=_line_number(markdown, found.start), shape=shape, style="html", written=markdown[found.start : found.end]))
+        for found in _html_anchors(markdown, blanked)
+        if (shape := _shape_of_near_link(found.raw_href, owner_claim)) is not None
     ]
-    found = []
+    inline = []
     for m in _INLINE_LINK_RE.finditer(blanked):
         raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
         shape = _shape_of_near_link(raw_href, owner_claim)
         if shape is not None:
-            found.append((m, raw_href, shape))
-    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT)) if found else set()
-    for m, raw_href, shape in found:
+            inline.append((m, raw_href, shape))
+    ast_hrefs = _ast_verified_hrefs(blank_non_prose(markdown, fill=_AS_TEXT)) if inline else set()
+    for m, raw_href, shape in inline:
         if html.unescape(raw_href).strip() not in ast_hrefs and raw_href not in ast_hrefs:
             continue
         label = re.sub(r"\\([\[\]\\])", r"\1", markdown[m.start("label") : m.end("label")])
@@ -524,56 +525,92 @@ def _ast_verified_hrefs(blanked: str) -> set[str]:
     return found
 
 
-def _ast_html(as_text: str) -> list[tuple[int, int, str]]:
-    """The HTML a Markdown parser finds in a text, each piece with the lines of its block (from, up to): a tag in a sentence, a block of HTML.
+def _ast_html(as_text: str) -> list[tuple[int, int, Optional[set[str]]]]:
+    """Where a Markdown parser finds HTML in a text: the lines of each block that has some (from, up to), and the tags in its sentences.
 
-    No code, indented or fenced, and no tag that a backslash makes text.
+    The tags are None for a block that is all HTML. No code is among them,
+    indented or fenced, and no tag that a backslash makes text. No two
+    blocks share a line but the cells of a table's row, which are one here.
     """
-    found: list[tuple[int, int, str]] = []
+    found: dict[tuple[int, int], Optional[set[str]]] = {}
     for tok in MarkdownIt("commonmark").enable("table").parse(as_text):
         if tok.map is None:
             continue
+        lines = (tok.map[0], tok.map[1])
         if tok.type == "html_block":
-            found.append((tok.map[0], tok.map[1], tok.content))
+            found[lines] = None
         for child in tok.children or ():
             if child.type == "html_inline":
-                found.append((tok.map[0], tok.map[1], child.content))
-    return found
+                tags = found.setdefault(lines, set())
+                if tags is not None:
+                    tags.add(child.content)
+    return sorted(((first, after, tags) for (first, after), tags in found.items()), key=lambda one: one[:2])
 
 
-def _html_anchors(markdown: str, blanked: str) -> Iterator[tuple["re.Match[str]", str, tuple[int, int]]]:
-    """Each HTML anchor of *markdown* that a reader can follow: its match in *blanked*, its address, and where that is written.
+@dataclass(frozen=True)
+class _HtmlAnchor:
+    """One HTML anchor of a text: its address, and where it, its address and what it shows are written."""
 
-    None in code, in a comment or behind a backslash, where it is text.
+    raw_href: str
+    start: int
+    end: int
+    href_start: int
+    href_end: int
+    label_start: int
+    label_end: int
+
+
+def _html_anchors(markdown: str, blanked: str) -> Iterator[_HtmlAnchor]:
+    """Each HTML anchor of *markdown* that a reader can follow: none in code, in a comment or behind a backslash, where it is text.
+
+    An anchor ends at its ``</a>``, or where the next one opens, as a
+    browser reads it: an old ``<a name="top">`` that nothing closes does
+    not hide the link after it.
     """
-    if "<a" not in blanked.lower():
+    opened = list(_HTML_ANCHOR_RE.finditer(blanked)) if "<a" in blanked.lower() else []
+    if not any(_HREF_ATTR_RE.search(m.group("attrs")) for m in opened):
         return
     as_text = blank_non_prose(markdown, fill=_AS_TEXT)
-    in_html = None
-    for m in _HTML_ANCHOR_RE.finditer(blanked):
+    blocks = _ast_html(as_text)
+    first_lines = [first for first, _after, _tags in blocks]
+    line_starts = [0, *(m.end() for m in re.finditer("\n", as_text))]
+    closed = [m.span() for m in _HTML_ANCHOR_END_RE.finditer(blanked)]
+    close_starts = [start for start, _end in closed]
+    for m, following in zip(opened, [*opened[1:], None]):
         attr = _HREF_ATTR_RE.search(m.group("attrs"))
         if attr is None:
             continue
-        if in_html is None:
-            in_html = _ast_html(as_text)
-        tag, at = as_text[m.start() : m.start("label")], as_text.count("\n", 0, m.start())
-        if not any(first <= at < after and tag in piece for first, after, piece in in_html):
+        line = bisect_right(line_starts, m.start()) - 1
+        k = bisect_right(first_lines, line) - 1
+        if k < 0 or line >= blocks[k][1]:
             continue
-        group = str(attr.lastgroup)
-        begin = m.start("attrs")
-        yield m, html.unescape(attr.group(group)).strip(), (begin + attr.start(group), begin + attr.end(group))
+        tags = blocks[k][2]
+        if tags is not None and as_text[m.start() : m.end()] not in tags:
+            continue
+        at = bisect_right(close_starts, m.end() - 1)
+        label_end, end = closed[at] if at < len(closed) else (len(blanked), len(blanked))
+        if following is not None and following.start() < label_end:
+            label_end = end = following.start()
+        elif at == len(closed):
+            continue  # nothing closes it: no text is known to be its own
+        group, begin = str(attr.lastgroup), m.start("attrs")
+        yield _HtmlAnchor(
+            raw_href=html.unescape(attr.group(group)).strip(), start=m.start(), end=end,
+            href_start=begin + attr.start(group), href_end=begin + attr.end(group), label_start=m.end(), label_end=label_end,
+        )
 
 
 def _html_links(markdown: str, blanked: str, owner_claim: Optional[str], require_kind: bool) -> list[ProseLink]:
     """The HTML anchors whose address is a ``cb:`` link (or ``#key`` in a claim's own text), each as the Markdown link of that address and text."""
     links = []
-    for m, raw_href, (href_start, href_end) in _html_anchors(markdown, blanked):
+    for found in _html_anchors(markdown, blanked):
+        raw_href = found.raw_href
         if not _is_cb_or_local(raw_href, owner_claim):
             continue
         common: dict[str, Any] = dict(
-            label=markdown[m.start("label") : m.end("label")], raw_href=raw_href, line=_line_number(markdown, m.start()),
-            start=m.start(), end=m.end(), href_start=href_start, href_end=href_end,
-            style="html", written=markdown[m.start() : m.end()], label_start=m.start("label"), label_end=m.end("label"),
+            label=markdown[found.label_start : found.label_end], raw_href=raw_href, line=_line_number(markdown, found.start),
+            start=found.start, end=found.end, href_start=found.href_start, href_end=found.href_end,
+            style="html", written=markdown[found.start : found.end], label_start=found.label_start, label_end=found.label_end,
         )
         try:
             parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
