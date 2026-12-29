@@ -40,10 +40,12 @@ CLOSE = Fraction(5, 100)
 
 #: A number as it is typed: 4.26, 1,250, 95
 _NUMBER = re.compile(r"(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?")
+#: A space in a line, or the end of one within a paragraph
+_SPACE = r"[ \t]*\n[ \t]*(?=\S)|[ \u00a0\u202f]"
 #: A unit after a number: a percent sign, or one or two words (``basis points``). In LaTeX a tie or a thin space may stand before it
 _UNIT = {
-    latex: re.compile(rf"{gap}{percent}|(?P<gap>{gap})(?P<first>[A-Za-z]+)(?P<second> [A-Za-z]+)?")
-    for latex, gap, percent in ((False, r"[ \u00a0\u202f]?", "%"), (True, r"(?:[ ~]|\\[,;: ])?", r"\\%"))
+    latex: re.compile(rf"(?:{gap})?{percent}|(?P<gap>(?:{gap})?)(?P<first>[A-Za-z]+)(?P<second>(?:{_SPACE})[A-Za-z]+)?")
+    for latex, gap, percent in ((False, _SPACE, "%"), (True, _SPACE + r"|~|\\[,;: ]", r"\\%"))
 }
 #: A length: 0.85\textwidth
 _LENGTH = re.compile(r"\\[a-z]*(?:width|height|skip|indent|sep)\b")
@@ -144,7 +146,7 @@ def _number_at(text: str, at: re.Match, latex: bool) -> Optional[Typed]:
         for stop in {unit.end(): None, (unit.end("first") if unit["first"] else unit.end()): None}:
             if text[start].isdigit() and unit["first"] and stop == unit.start("first") + 1:
                 break  # 2s10s: one letter is a unit only after a currency, $1.9T
-            read = units.parse_prose_value(text[start:stop], latex=latex)
+            read = units.parse_prose_value(" ".join(text[start:stop].split()), latex=latex)
             if read.kind == "numeric" and read.unit is not None:
                 parsed, end = read, stop
                 break
@@ -298,7 +300,7 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
             typed = text[number.start:number.end]
             cited = pool[min(ranked)[1]] if ranked else None
             matches = cited is not None and units.check_prose_match(
-                cited.stored_value, typed, stored_unit=cited.stored_unit, query=cited.query or None, latex=latex
+                cited.stored_value, " ".join(typed.split()), stored_unit=cited.stored_unit, query=cited.query or None, latex=latex
             ).ok
             report.numbers.append(Unlinked(file, table, field, *_placed(file, table, field, text, number), typed, cited, matches))
     report.numbers.sort(key=lambda one: (report.files.index(one.file), one.line or 0, one.position or 0))

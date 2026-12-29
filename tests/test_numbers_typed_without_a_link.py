@@ -164,6 +164,15 @@ def test_the_lines_are_in_the_order_of_the_file_and_a_file_that_two_entries_decl
     assert listed == ["chartbook.toml:12", f"chartbook.toml:{len((MANIFEST + more).splitlines())}", "shared.md:3"]
 
 
+def test_a_unit_on_the_next_line_is_the_unit_of_the_number(project):
+    """Text is wrapped where the line is full, and between a number and its unit as anywhere."""
+    note = "The slope is [95.2 bps](cb:claim/curve#slope).\n\n> Up to 95.2\n  basis points, or 95.3 basis\npoints.\n\nNo. 95.2\n\nbasis points\n"
+    (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
+    assert _listed("notes/outlook.md") == [
+        "notes/outlook.md:3: 95.2 basis points: matches claim/curve#slope", "notes/outlook.md:4: 95.3 basis points: differs from claim/curve#slope",
+    ]
+
+
 def test_a_number_with_no_unit_is_near_only_one_with_as_many_decimals(project):
     note = "The fit has [0.42](cb:claim/curve#r2), and 0.43 before; 0.425 of the days, and 0.42 in all.\n"
     (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")

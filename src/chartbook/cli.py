@@ -10414,7 +10414,7 @@ def claims_unlinked(paths, every, project_dir):
         return
     here = Path.cwd()
     for one in report.numbers:
-        said = one.typed
+        said = " ".join(one.typed.split())  # its unit may be on the next line
         if one.beside is not None:
             cited = one.beside
             stored = f"{cited.stored_value} {cited.stored_unit or ''}".strip()
