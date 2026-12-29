@@ -301,3 +301,8 @@ Found by reviews and by the first runs on Windows, and left for a later version:
   1,800 numbers and 3,800 citations.
 - A dependency that a manifest names by a key of its own can be cited by the last part of its ID
   in LaTeX, and not in a note.
+- `publish = false` holds a file back from every `[files]` entry that has it, and not from an entry
+  of another kind (`[dataframes.x]`) with the same path. A site names the files of a published
+  folder that are kept back, without their contents.
+- `chartbook trust` typed in a folder inside a project trusts that folder, and not the project
+  above it that `chartbook run` would build.
