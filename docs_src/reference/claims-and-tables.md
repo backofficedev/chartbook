@@ -88,8 +88,11 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 
 | `--scope` | Vouches for | Goes stale when |
 |---|---|---|
-| `value` (default) | these exact numbers | the data changes, or the definition changes (write-up included) |
+| `value` (default) | these exact numbers | the data changes, or the definition changes (write-up included), or a number is typed otherwise (`4.4%` for `4.37%`) |
 | `definition` | the method: text, lineage, units, and checks | the definition changes; a data refresh leaves it current |
+
+- **What a definition is:** the body and the write-up (`docs`), `depends_on`, `units`, `bounds`, `verified_by`, the format of the data and a table's key columns; for a chart, a dataframe or another asset, what its entry declares and its write-up. Never the data, a path, or `publish`, `keep` and `lock`.
+- **A checked number is not in it.** In the body and the write-up, the text of a link to one value, `[4.26%](#ten_year)` or `[4.26%](cb:claim/curve#ten_year)` or `[0.42](cb:table/fit#ar1/rmse)`, is left out of the definition's hash (`spec_hash`) when it has a digit in it: a number, a date, a name such as `AR(1)`. `chartbook run --check` holds that text to the stored value, and you type it again at each refresh. The link's key stays in, and so does a link whose text is words, a link to a whole claim or to a chart, and every word outside the links. The store's `definition.json` and a pin hold the text as typed; `content_hash` covers it.
 
 - **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
 - **Which review is a person's last word:** the one with the latest `reviewed_at`, whatever its time zone. One written by hand may leave its moment open, with no `reviewed_at`, a day alone, or a time with no zone. It is then after the reviews above it in its file and before those below, as far as their times allow. So a rejection added below an approval takes it back. Where that does not settle it, as between two files, the approval counts as the earlier: give both a time with a zone, `2026-12-01T10:00:00Z`.

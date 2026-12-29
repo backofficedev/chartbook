@@ -361,7 +361,8 @@ and stored as a **self-contained canonical staged directory** (`_chartbook/claim
 - `definition.json` — canonical sorted-key UTF-8 JSON (`\r\n` $\to$ `\n` normalized) of the claim's
   specification: `body` text (inlined from `body_path` if file-backed), `derived_from` (sorted),
   `data_format`, `key_col`, `units`, `bounds`, `verified_by`, and `docs` text.
-  Its SHA-256 **is `spec_hash`** (`"sha256:..."`). *(Named `spec_hash` rather than
+  Its SHA-256 **is `spec_hash`** (`"sha256:..."`), with the text of each checked number left out
+  first since 0.9.0 ({doc}`reviews-and-audit`, Section 2.3). *(Named `spec_hash` rather than
   `definition_hash` to avoid colliding with ChartBook v1's existing `definition_hash` on
   table/query Dataframes, which `sitefiles.py` and `build_docs.py` check to mean "source-backed
   with no local file".)*

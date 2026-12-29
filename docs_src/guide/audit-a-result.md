@@ -16,6 +16,10 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 - **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes.
 - **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes.
 
+A definition is the words and the method: the body and the write-up, the key each number comes from (`#ten_year`), `depends_on`, units, bounds and the tests it names. The text of a number that `chartbook run --check` holds to the data is no part of it. `[4.26%](#ten_year)` and `[4.37%](#ten_year)` are one definition, since you type the number again whenever the data moves. So after a refresh a `definition` review stands, and a `value` review is asked for again.
+
+What does make a `definition` review stale: a word changed outside the links, a link added or taken away, a number tied to another key, and a link whose text is words (`[the slope](#slope)`) reworded. The same value typed with another rounding, `4.4%` for `4.37%`, leaves it standing. A `value` review is of the claim as it reads, each number as typed, so that one goes stale.
+
 A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
 
 The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. To leave them out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.

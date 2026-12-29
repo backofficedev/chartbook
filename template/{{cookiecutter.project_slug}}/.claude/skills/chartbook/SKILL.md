@@ -129,6 +129,7 @@ chartbook tables write <name> --set k=v      # Atomically write a table's .toml 
 chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF)
 chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
 chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
+                                             # value: stale when a number moves; definition: stands through a data refresh, stale when a word, a link's key or depends_on changes
 chartbook get-docs <pipeline>                # A pipeline's README
 chartbook get-docs <pipeline>:<dataframe>    # A dataframe's page: sources, license, rows, dates, write-up, columns and types
 chartbook get-docs <pipeline>:chart/<name>   # Any other asset's page: name, ID, snapshot, write-up (a claim's values; a notebook's file), by the id `chartbook ls` prints

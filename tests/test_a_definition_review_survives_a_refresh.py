@@ -321,11 +321,11 @@ def test_what_a_pin_shows_is_the_text_as_typed(tmp_path):
     assert json.loads(bundle["definition.json"])["body"] == BODY
     spec_hash, content = hashing.stage_claim_bundle(load_manifest(paper)["claims"]["curve_slope"], paper, tmp_path / "staged")
     assert content.content_hash == hashing.hash_directory(tmp_path / "staged").content_hash
-    assert spec_hash == hashing.definition_hash((tmp_path / "staged" / "definition.json").read_bytes(), claim=True)
+    assert spec_hash == hashing.spec_hash_of_definition((tmp_path / "staged" / "definition.json").read_bytes(), claim=True)
     assert spec_hash == hashing.hash_asset_spec("claim", load_manifest(paper)["claims"]["curve_slope"], paper) == _spec(paper)
     # A definition that cites no checked number is hashed as the file it is, as every version has
     plain = hashing.claim_definition_bytes({"body": "The slope is the 10-year yield less the 2-year yield."})
-    assert hashing.definition_hash(plain, claim=True) == hashing.format_hash(__import__("hashlib").sha256(plain).hexdigest())
+    assert hashing.spec_hash_of_definition(plain, claim=True) == hashing.format_hash(__import__("hashlib").sha256(plain).hexdigest())
 
 
 # Reviews recorded before 0.9.0 ----------------------------------------------------------------------

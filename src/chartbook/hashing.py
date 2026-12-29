@@ -955,12 +955,13 @@ def definition_reviewed(definition: dict, *, claim: bool = False) -> dict:
     covered = dict(definition)
     for key in ("body", "docs"):
         text = covered.get(key)
-        if isinstance(text, str) and text:
+        # A link to a value is cb:... or, in a claim's own text, #key: most texts have neither
+        if isinstance(text, str) and (crosslinks.CB_SCHEME in text or (claim and "#" in text)):
             covered[key] = crosslinks.without_checked_text(text, owner_claim=_ANY_CLAIM if claim else None)
     return covered
 
 
-def definition_hash(definition: bytes, *, claim: bool = False) -> str:
+def spec_hash_of_definition(definition: bytes, *, claim: bool = False) -> str:
     """The ``spec_hash`` of a ``definition.json``: the SHA-256 of it as a review covers it (:func:`definition_reviewed`).
 
     Of the file's own bytes where it cites no checked number.
@@ -1142,7 +1143,7 @@ def _bundle_hashes(bundle: list[tuple[str, bytes]], *, claim: bool = False) -> t
     spec_hash = ""
     for rel_name, raw_bytes in bundle:
         if rel_name == "definition.json":
-            spec_hash = definition_hash(raw_bytes, claim=claim)
+            spec_hash = spec_hash_of_definition(raw_bytes, claim=claim)
         entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=format_hash(hashlib.sha256(raw_bytes).hexdigest())))
     return spec_hash, hash_listing(entries), entries
 
@@ -1198,7 +1199,7 @@ def hash_claim(
     """Compute ``(spec_hash, content_hash)`` for a claim.
 
     ``spec_hash`` is the SHA-256 of ``definition.json`` with the text of
-    its checked numbers left out (:func:`definition_hash`): the same
+    its checked numbers left out (:func:`spec_hash_of_definition`): the same
     before and after a refresh of the data.
     ``content_hash`` is the exact directory listing hash (:func:`hash_listing`)
     of the canonical staged bundle, matching ``hash_directory(staged_dir)``:
@@ -1416,8 +1417,7 @@ def spec_hash_as_typed(kind: str, entry: dict, base_dir: Optional[Union[str, Pat
     """
     try:
         if str(kind).lower() == "table" and table_is_structured(entry):
-            raw = dict(table_bundle_files(entry, base_dir))["definition.json"]
-            return format_hash(hashlib.sha256(raw).hexdigest())
+            return format_hash(hashlib.sha256(_definition_bytes(table_definition_dict(entry, base_dir))).hexdigest())
         return _spec_hash(kind, entry, base_dir, as_typed=True)
     except (OSError, ValueError, TypeError):
         return None
