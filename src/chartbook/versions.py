@@ -912,9 +912,12 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
     version's site is, and what the catalog shows, are the catalog's to
     say. A page that cannot be read or written is left as it is.
 
-    In a React catalog (*react*) every page leads to the pipeline's page,
-    ``index.html#/p/<pipeline>``: the catalog's pages are routes of its
-    shell, at no path a version's page has.
+    In a React catalog (*react*) the line leads to the pipeline's page,
+    ``index.html#/p/<pipeline>``, and the shell makes it lead to the page of
+    the asset that is open (``Shell.tsx``): its pages are routes, not files.
+    An earlier snapshot's line stays in view there however far the page is
+    scrolled: a link to one number (``?part=``) scrolls to it, and the number
+    was then read as the newest.
     """
     made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
     what = "the newest snapshot" if newest else "an earlier snapshot"
@@ -947,7 +950,7 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
         # In a React site the sidebar is fixed at the left from the top, over the line, from the width the
         # shell shows it at (Tailwind's lg, 1024px): the line starts to its right there
         beside = (
-            f"@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px}}}}" if react else ""
+            f"@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px}}.{_LED_BACK}[data-earlier]{{position:sticky;top:0;z-index:20}}}}" if react else ""
         )
         dark_css = (
             f":root[data-theme='dark'] .{_LED_BACK}{{background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important}}"
@@ -967,7 +970,7 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
             f'{style_tag}<div class="{_LED_BACK}"{"" if newest else f" data-earlier={chr(34)}{html.escape(taken.commit[:7])}{chr(34)}"} style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
             f'background:#f4f6f8;color:#1a1d21;font:14px/1.4 system-ui,sans-serif;">'
             f"This is {what} of <code>{html.escape(pipeline_id)}</code>: commit <code>{html.escape(taken.commit[:7])}</code>, "
-            f'made {html.escape(made)}. <a href="{up}{same}" style="color:#1f4f8f;">Back to {where}</a>'
+            f'made {html.escape(made)}. <a href="{up}{same}" data-back="" style="color:#1f4f8f;">Back to {where}</a>'
             f"{'' if newest else ', which shows its newest snapshot'}{catalog_home}.</div>"
         )
         try:

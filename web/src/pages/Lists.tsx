@@ -2,6 +2,7 @@ import { fmtScore } from "../claimValues";
 import { counted, dotted } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
 import { useMemo } from "react";
+import { movedInputs } from "../training";
 import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, hasPolicy, pipelineOf, pipelines, records, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
 import { Chip, Filters, FromPipeline, inView, SortHead, useListView } from "../components/listing";
 import { ChartCard, Lineage } from "../components/parts";
@@ -110,6 +111,12 @@ export function DataListPage() {
   );
 }
 
+/** Whether a model's data moved since; nothing where that is not known. */
+function ModelBadge({ m }: { m: Rec }) {
+  const moved = movedInputs(m, (id) => byId.get(id));
+  return moved ? <Badge tone={moved.length ? "warn" : "good"}>{moved.length ? "Out of date" : "Up to date"}</Badge> : null;
+}
+
 export function ModelsPage() {
   const [view, change] = useListView();
   const shown = models.filter((m) => inView(m, view));
@@ -125,7 +132,7 @@ export function ModelsPage() {
               <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
                 <Cpu className="size-4 text-ink-2" />
               </span>
-              {(m.stale_inputs ?? []).length ? <Badge tone="warn">Out of date</Badge> : <Badge tone="good">Up to date</Badge>}
+              <ModelBadge m={m} />
             </div>
             <h3 className="mt-4 text-[16px] font-semibold tracking-tight text-ink">{m.name}</h3>
             <p className="mt-1 text-[13.5px] text-ink-3">{m.description}</p>

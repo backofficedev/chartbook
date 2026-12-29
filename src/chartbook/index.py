@@ -1654,10 +1654,14 @@ def _add_trained_from(records: list[dict], by_pipeline: dict) -> None:
     model's pipeline that held the model's bytes; failing that, the newest
     snapshot holding those bytes made no later than that one. ``trained_from``
     is keyed as ``inputs`` are, by the input's ID in this build.
+
+    A snapshot's index is made before the snapshot is in the store, so that of
+    the first snapshot to hold a model's bytes has no ``trained_with``: it is
+    read here from that snapshot, which recorded it.
     """
     by_id = {record["id"]: record for record in records}
     for record in records:
-        if record.get("kind") != "Model" or not record.get("trained_with"):
+        if record.get("kind") != "Model":
             continue
         pipeline_id = record.get("pipeline")
         pipeline = by_id.get(pipeline_id) or {}
@@ -1675,6 +1679,12 @@ def _add_trained_from(records: list[dict], by_pipeline: dict) -> None:
             key=lambda t: t.made_at,
             default=None,
         )
+        if not record.get("trained_with"):
+            then = (held.assets.get(local_model) or {}).get("trained_on") if held is not None else None
+            then = {k: v for k, v in then.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(then, dict) else {}
+            if not then:
+                continue
+            record["trained_with"] = then
         pins_then = {
             entry.get("id"): ((entry.get("location") or {}).get("commit"), entry.get("snapshot"))
             for entry in (held.inputs if held is not None else [])

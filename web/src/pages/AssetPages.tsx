@@ -1,11 +1,12 @@
 import { own } from "../own";
 import { isGone } from "../gone";
 import { firstRows } from "../glimpse";
+import { movedInputs, trainedWith, trainingWords } from "../training";
 import { counted, dotted, kindsWords, paramText, publicationOf, shortDtype, yearOf, withoutTitle } from "../text";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, FileText, Quote, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
+import { ago, assetsOf, byId, earlierCommit, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, readEarlier, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
@@ -141,7 +142,8 @@ function Fingerprint({ r }: { r: Rec }) {
   return (
     <KV
       rows={[
-        ["Kind of location", r.location?.kind],
+        // a file in a folder or in the store has its path under it: only a query or a warehouse table is another kind of thing
+        ["Kept as", ["query", "table"].includes(r.location?.kind ?? "") ? r.location?.kind : undefined],
         ["File", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
         // a table's is of its file and definition together, which the file named here is not
         ["Size", r.kind === "Table" ? undefined : fmtBytes(r.size_bytes)],
@@ -316,7 +318,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
                       <span className="tnum block truncate text-[12px] text-ink-3">
-                        {rowsRead(r, d) ?? d.location?.kind}
+                        {rowsRead(r, d) ?? (d.location?.kind === "query" ? "query" : d.kind === "Dataframe" ? "Data" : d.kind)}
                         {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
                       </span>
                     </span>
@@ -808,19 +810,17 @@ function ModelVersions({ versions = [] }: { versions?: ModelVersion[] }) {
 export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Model");
   if (!r) return <Empty>No model is called “{name}”.</Empty>;
-  const stale: string[] = r.stale_inputs ?? [];
+  const get = (id: string) => byId.get(id);
+  const moved = movedInputs(r, get);
+  const trained = trainedWith(r, get);
   const metrics = Object.entries(r.metrics ?? {}) as [string, unknown][];
   return (
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
-        {stale.length ? (
-          <Badge tone="warn" icon={<AlertTriangle className="size-3" />}>
-            Out of date: {stale.length} input moved
-          </Badge>
-        ) : (
-          <Badge tone="good" icon={<CheckCircle2 className="size-3" />}>
-            Up to date with its data
+        {moved && (
+          <Badge tone={moved.length ? "warn" : "good"} icon={moved.length ? <AlertTriangle className="size-3" /> : <CheckCircle2 className="size-3" />}>
+            {trainingWords(moved)}
           </Badge>
         )}
         <HeadTags r={r} />
@@ -862,12 +862,14 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
               {(r.inputs ?? []).map((i) => {
                 const d = byId.get(i);
                 const from = r.trained_from?.[i];
+                const then = trained.get(i)?.[1];
                 return (
                   <div key={i} className="rounded-xl border border-line bg-surface p-4 shadow-card">
                     {d ? <RecLink r={d} className="text-[14px] font-medium text-ink hover:underline" /> : <Upstream id={i} />}
                     {d && <div className="mt-0.5 text-[12px] text-ink-3">{pipelineOf(d)?.name}</div>}
+                    {moved?.includes(i) && <div className="mt-1.5 text-[12px] text-warn">Changed since the model was trained</div>}
                     <div className="mt-3 space-y-1 font-mono text-[11.5px] text-ink-3 empty:hidden">
-                      {r.trained_with?.[i] && <div title={r.trained_with[i]}>hash {shortHash(r.trained_with[i])}</div>}
+                      {then && <div title={then}>hash {shortHash(then)}</div>}
                       {from && (
                         <div>
                           snapshot {from.commit.slice(0, 7)} · {fmtDate(from.made_at)}
@@ -1290,7 +1292,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
 }
 
 /** A list of assets as cards, under a heading that counts them: what a record is derived from, or what is derived from it. */
-function Related({ title, hint, inputs }: { title: string; hint: string; inputs: { id: string; rec?: Rec }[] }) {
+function Related({ title, hint, inputs, of }: { title: string; hint: string; inputs: { id: string; rec?: Rec }[]; of?: Rec }) {
   if (!inputs.length) return null;
   return (
     <section data-related={title}>
@@ -1306,6 +1308,7 @@ function Related({ title, hint, inputs }: { title: string; hint: string; inputs:
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-medium text-ink">{rec.name}</span>
                 <span className="block truncate font-mono text-[11.5px] text-ink-3">{rec.kind} · {id}</span>
+                {of && readEarlier(of, rec) && <span className="block text-[12px] text-ink-3">Read from an earlier snapshot: it has changed since</span>}
               </span>
               <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
             </RecLink>
@@ -1321,7 +1324,7 @@ function Related({ title, hint, inputs }: { title: string; hint: string; inputs:
 }
 
 /** What a record names in `depends_on`: the edges that lead to it in the lineage. */
-const DerivedFrom = ({ inputs }: { inputs: { id: string; rec?: Rec }[] }) => <Related title="Derived from" hint="What this is made from: the assets it names in depends_on" inputs={inputs} />;
+const DerivedFrom = ({ of, inputs }: { of: Rec; inputs: { id: string; rec?: Rec }[] }) => <Related of={of} title="Derived from" hint="What this is made from: the assets it names in depends_on" inputs={inputs} />;
 
 /**
  * What rests on a record: the claims, tables, charts and models, of this pipeline or another, that name it in
@@ -1467,7 +1470,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
             </section>
           )}
 
-          <DerivedFrom inputs={inputs} />
+          <DerivedFrom of={r} inputs={inputs} />
           <UsedBy r={r} />
 
           <ReviewTimeline reviews={r.reviews} />
@@ -1623,7 +1626,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
           ) : inputs.length === 0 && !usedBy.has(r.id) ? (
             <Empty>No write-up for this table yet.</Empty>
           ) : null}
-          <DerivedFrom inputs={inputs} />
+          <DerivedFrom of={r} inputs={inputs} />
           <UsedBy r={r} />
           <ReviewTimeline reviews={r.reviews} />
         </div>

@@ -3,7 +3,7 @@ import { sectionOf, writeUps } from "../sections";
 import { Link, Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Layers, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ago, charts, claims, dataframes, fileAssets, hasPolicy, notes, tables, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName } from "../data";
+import { ago, charts, claims, dataframes, earlierCommit, fileAssets, hasPolicy, notes, tables, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
 import { advancedSearch, type Found } from "../search";
 import { withoutFormulas } from "../text";
@@ -327,6 +327,22 @@ function useSection() {
   }, [router, href, at]);
 }
 
+/**
+ * On an earlier snapshot's site, the line at the top (chartbook.versions) leads back to the catalog's page of what is
+ * open here: a reader who followed a number to where it was read sees the newest of the same thing in one click.
+ */
+function useWayBack(path: string) {
+  useEffect(() => {
+    const back = document.querySelector<HTMLAnchorElement>("[data-earlier] a[data-back]");
+    const catalog = back?.getAttribute("href")?.split("#")[0];
+    if (!back || !catalog) return;
+    const asset = /^\/p\/[^/]+\/[^/]+\/./.test(path);
+    const pipeline = `/p/${pipelines[0]?.key ?? ""}`;
+    back.setAttribute("href", `${catalog}#${asset ? path : pipeline}`);
+    back.textContent = asset ? "Back to this page in the catalog" : "Back to this pipeline in the catalog";
+  }, [path]);
+}
+
 export function Shell({ children }: { children?: ReactNode }) {
   const [search, setSearch] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -359,6 +375,7 @@ export function Shell({ children }: { children?: ReactNode }) {
     window.scrollTo({ top: 0 });
   }, [path]);
   useSection();
+  useWayBack(path);
   useEffect(() => setMenu(false), [href]);
 
   return (
@@ -367,9 +384,9 @@ export function Shell({ children }: { children?: ReactNode }) {
         <Sidebar onSearch={() => setSearch(true)} />
       </aside>
 
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur lg:hidden print:hidden">
+      <div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur lg:hidden print:hidden">
         {/* a long name is cut short: it never pushes the search button off a phone's screen */}
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <button aria-label="Menu" onClick={() => setMenu(true)} className="-ml-1.5 shrink-0 rounded-lg p-2 text-ink-2">
             <Menu className="size-4" />
           </button>
@@ -380,6 +397,12 @@ export function Shell({ children }: { children?: ReactNode }) {
         <button aria-label="Search" onClick={() => setSearch(true)} className="shrink-0 rounded-lg p-2 text-ink-2">
           <Search className="size-4" />
         </button>
+        {/* the line at the page's top scrolls away under this bar, which stays */}
+        {earlierCommit && (
+          <div data-earlier-bar="" className="basis-full text-[12px] text-warn">
+            An earlier snapshot, <span className="font-mono">{earlierCommit}</span>: not the newest
+          </div>
+        )}
       </div>
       {menu && (
         <div className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setMenu(false)}>
