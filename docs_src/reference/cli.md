@@ -36,7 +36,7 @@ Each takes `--json`, for a script or an agent: {doc}`json`.
 | `chartbook lineage` | Show every upstream snapshot and commit this pipeline depends on. |
 | `chartbook link` | Temporarily read a dependency's local working folder while developing two pipelines together. |
 | `chartbook lock` | Lock, check, update, or clear upstream `inputs` and own `outputs` in `chartbook.lock`. |
-| `chartbook ls` | List the pipelines in your stores and every asset of each, or one kind (`ls dataframes`, `ls charts`), or a pipeline's versions, or the stores; `ls claims` and `ls tables` are of this pipeline. |
+| `chartbook ls` | List the pipelines in your stores and every asset of each, or one kind of every pipeline (`ls dataframes`, `ls claims`, and so for each kind; in a project, its own first), or a pipeline's versions, or the stores. |
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
 | `chartbook restore` | Put missing `keep = true` outputs, or the ones you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |

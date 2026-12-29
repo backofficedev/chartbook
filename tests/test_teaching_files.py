@@ -18,6 +18,7 @@ import pytest
 
 from chartbook import formats, manifest, multi_store
 from chartbook.cli import main
+from chartbook.refs import KIND_TABLES
 
 ROOT = Path(__file__).parent.parent
 SKILL = [ROOT / "src" / "chartbook" / "skills" / name for name in ("SKILL.md", "catalog_system.md", "manifest_files.md")]
@@ -202,8 +203,8 @@ def test_llms_txt_links_every_page_of_the_site(page):
 #: Commands that change nothing, so that a guide may leave them to the command reference
 ONLY_READS = {
     ("audit",), ("claims", "audit"), ("claims", "get"), ("claims", "show"), ("data", "get-docs"), ("data", "get-docs-path"),
-    ("data", "get-path"), ("get-docs",), ("index", "diff"), ("lineage",), ("ls",), ("ls", "charts"), ("ls", "claims"),
-    ("ls", "dataframes"), ("ls", "pipelines"), ("ls", "stores"), ("ls", "tables"), ("ls", "versions"), ("path",), ("search",),
+    ("data", "get-path"), ("get-docs",), ("index", "diff"), ("lineage",), ("ls",), *(("ls", table) for table in KIND_TABLES.values()),
+    ("ls", "pipelines"), ("ls", "stores"), ("ls", "versions"), ("path",), ("search",),
     ("store", "info"), ("store", "ls"), ("store", "verify"), ("tables", "get"), ("tables", "show"),
 }
 

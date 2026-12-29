@@ -111,9 +111,9 @@ chartbook catalog build       # Render the global catalog's site
 chartbook catalog open           # Open the global catalog's site in the browser. AT A TERMINAL it first asks `The catalog's site is behind your stores: N snapshots are not in it yet. Build it before opening? [Y/n]` when the stores have moved on since the last build (or `has not been built yet`); Enter builds then opens. Off a terminal it opens the site as it is and says how far behind on stderr; run `chartbook catalog build` first in a script
 chartbook ls                # List all pipelines, and every asset of each
 chartbook ls pipelines      # List pipelines only
-chartbook ls dataframes     # List dataframes only
-chartbook ls charts         # List charts only
-chartbook ls claims         # List declared claims in this pipeline (--project-dir)
+chartbook ls dataframes     # One kind, of every pipeline, as its newest snapshot has it. In a project its own come first, as chartbook.toml declares them now, marked `this folder`
+chartbook ls charts         # The same for each kind: chartbook ls notebooks, chartbook ls notes, chartbook ls models, chartbook ls files
+chartbook ls claims         # Every pipeline's claims, to cite; this project's own first
 # Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; what a command says on the way is on standard error; `ok` is true exactly where the exit code is 0, and nothing is asked
 chartbook ls --json         # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind, each with id, kind, pipeline, name, description, commit, made_at; `ls dataframes --json` has the columns too
 chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag)
@@ -122,7 +122,7 @@ chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with o
 chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
 chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
-chartbook ls tables         # List declared tables with tier and data format (--project-dir)
+chartbook ls tables         # Every pipeline's tables; this project's own first (`no data`: a file to show, with no value to cite)
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
 chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)

@@ -27,6 +27,7 @@ import click
 import pytest
 
 from chartbook.cli import main
+from chartbook.refs import KIND_TABLES
 from chartbook.writers import react
 from tests.test_cli_speed import HEAVY_MODULES, _build_catalog, _cli_env
 
@@ -276,10 +277,8 @@ BUDGETS = [
     Budget("ls", opens=53, each=7, stats=(380, 50)),
     Budget("ls --json", opens=53, each=7, stats=(380, 50)),
     Budget("ls pipelines", opens=33, each=4, stats=(95, 7)),
-    Budget("ls dataframes", opens=53, each=7, stats=(380, 50)),
-    Budget("ls charts", opens=53, each=7, stats=(380, 50)),
-    Budget("ls claims", opens=5, stats=(45, 0), git=(1, 0)),
-    Budget("ls tables", opens=5, stats=(45, 0), git=(1, 0)),
+    # One kind: the catalog, as `ls` reads it, and the project's own manifest; a claim's and a table's values are hashed
+    *(Budget(f"ls {kind}", opens=57, each=7, stats=(425, 50), git=(1, 0)) for kind in KIND_TABLES.values()),
     Budget("ls versions", opens=31, each=4, stats=(90, 12)),
     Budget("ls stores", opens=3, stats=(10, 0)),
     Budget("search returns", opens=61, each=7, stats=(620, 50)),

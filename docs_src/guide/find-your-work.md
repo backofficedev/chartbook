@@ -146,6 +146,17 @@ chartbook search curve --tag "Yield Curve"
 
 Each line gives the ID that `data.load()`, `chartbook add` and `chartbook get-docs` take. Capitals count in a tag, and nowhere else. To list everything every pipeline has instead, type `chartbook ls`.
 
+To list one kind, name it: `chartbook ls dataframes`, `ls charts`, `ls tables`, `ls notebooks`, `ls notes`, `ls models`, `ls files` or `ls claims`. Each lists that kind for every pipeline in the catalog, as its newest snapshot has it. In a project, the list begins with the project's own, as its `chartbook.toml` declares them now, whether or not a snapshot has them yet. Each of those is marked `this folder`, and they stand for that pipeline in the list:
+
+```console
+$ chartbook ls claims
+backofficedev/us_rates_outlook:claim/curve_slope     Yield curve level and 10y-2y slope         this folder
+backofficedev/us_rates_outlook:claim/forecast_band   A band around the twenty-day forecast      this folder
+backofficedev/us_treasury_curve:claim/curve_at_end   The yield curve at the end of the sample
+```
+
+So the same line answers "which claims are there to cite?" in a paper's project and in an empty folder. A table marked `no data` is a file to show, with no value to cite.
+
 ## Next
 
 - {doc}`catalogs-and-data` — share your built pipelines with your team in a single catalog

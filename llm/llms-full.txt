@@ -148,7 +148,13 @@ chartbook link ID FOLDER [--project-dir PATH]
 chartbook lock [--check] [--strict-dates] [--strict-bytes] [--project-dir PATH]
 chartbook lock inputs [NAMES] [-y, --update] [--check] [--project-dir PATH]
 chartbook lock outputs [NAMES] [-y, --update] [--clear] [--as-is] [--check] [--strict-dates] [--strict-bytes] [--project-dir PATH]
-chartbook ls [--catalog PATH]            # also `ls pipelines`, `ls dataframes`, `ls charts`, `ls stores`, `ls versions`
+chartbook ls [--catalog PATH]            # also `ls pipelines`, `ls stores`, `ls versions`, and one for each kind:
+chartbook ls dataframes [--project-dir PATH]
+chartbook ls charts [--project-dir PATH]
+chartbook ls notebooks [--project-dir PATH]
+chartbook ls notes [--project-dir PATH]
+chartbook ls models [--project-dir PATH]
+chartbook ls files [--project-dir PATH]
 chartbook path REF [--kind KIND] [--files] [--project-dir PATH]
 chartbook publish [--publish-dir DIR] [--allow-unpublished-links] [-v, --verbose] [--project-dir PATH]
 chartbook restore [NAMES] [--project-dir PATH]
@@ -359,14 +365,12 @@ chartbook ls [OPTIONS] [COMMAND]
 **Subcommands:**
 - `chartbook ls` - List each pipeline, and under it everything it declares: dataframes, charts, tables, notebooks, notes, models, files, claims. A kind it has none of takes no line
 - `chartbook ls pipelines` - List pipelines only
-- `chartbook ls dataframes` - List all dataframes across pipelines
-- `chartbook ls charts` - List all charts across pipelines
-- `chartbook ls tables`, `chartbook ls claims` - List the tables or claims
+- `chartbook ls dataframes`, `chartbook ls charts`, `chartbook ls tables`, `chartbook ls notebooks`, `chartbook ls notes`, `chartbook ls models`, `chartbook ls files`, `chartbook ls claims` - List one kind, of every pipeline in the catalog, as its newest snapshot has it. In a project (the current folder's, or `--project-dir`), its own come first, as `chartbook.toml` declares them now, whether or not a snapshot has them, each marked `this folder`; they stand for that pipeline in the list. A table marked `no data` is a file to show, with no value to cite
 - `chartbook ls stores`, `chartbook ls versions` - List the catalog's stores, or the stored snapshots
 
 **Options:**
 - `--catalog PATH`: Path to a `catalog.toml` (overrides default)
-- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name`, `description`, the snapshot they are read from (`commit`, `made_at`, `store`), `content_hash`; `ls dataframes` has each one's `row_count` and `columns` (`column`, `dtype`) too
+- `--json`: Print the answer as JSON, as every command does: `result` has a list for each kind (`pipelines`, `dataframes`, `charts`, `tables`, `notebooks`, `notes`, `models`, `files`, `claims`), of objects with `id`, `kind`, `pipeline`, `name`, `description`, the snapshot they are read from (`commit`, `made_at`, `store`), `content_hash`; `ls dataframes` has each one's `row_count` and `columns` (`column`, `dtype`) too. A list of one kind has `pipeline`, the project it was typed in (null outside one), and each of that project's own has the `folder` that declares it, with no `commit`
 
 **Examples:**
 ```bash
@@ -385,6 +389,10 @@ acme/sales
 $ chartbook ls dataframes
 acme/marketing:dataframe/campaigns   Campaign Data
 acme/sales:dataframe/transactions    Sales Transactions
+
+$ cd ~/projects/sales && chartbook ls dataframes
+acme/sales:dataframe/transactions    Sales Transactions   this folder
+acme/marketing:dataframe/campaigns   Campaign Data
 
 $ chartbook ls --catalog /path/to/other/catalog
 ```

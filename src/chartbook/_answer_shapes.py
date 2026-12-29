@@ -131,7 +131,7 @@ KEYS = {
     "file_count": ("count", "How many files there are"),
     "files": ("list", "The files that the manifests declare"),
     "findings": ("list", "What the auditor found"),
-    "folder": ("path", "A project's folder"),
+    "folder": ("path", "A project's folder; of an asset in a list, the folder whose `chartbook.toml` declares it, and null for one read from a snapshot"),
     "folders": ("list", "The folders that are trusted, each with the folders in it"),
     "forgotten": ("list", "The notes that are gone, or were to go"),
     "freed_bytes": ("bytes", "What moving all of it to the trash frees"),
@@ -224,7 +224,7 @@ KEYS = {
     "person": ("text", "Whose the note is, by their email in git"),
     "pin_count": ("count", "How many assets are pinned"),
     "pins": ("object", "What was pinned, as `chartbook lock inputs` says it"),
-    "pipeline": ("text", "The pipeline's ID"),
+    "pipeline": ("text", "The pipeline's ID; in a list of one kind, that of the project the command was typed in, and null outside one"),
     "pipeline_count": ("count", "How many pipelines there are"),
     "pipeline_ids": ("texts", "The pipelines with a snapshot in the store"),
     "pipelines": ("list", "The pipelines"),
@@ -342,11 +342,9 @@ KEYS = {
 
 OBJECTS = {
     "asset": "id kind pipeline? name? description?",
-    "listed_asset": "+asset commit? made_at? store? content_hash?",
+    "listed_asset": "+asset commit? made_at? store? content_hash? folder?",
     "listed_dataframe": "+listed_asset row_count? columns[column]?",
     "column": "column dtype",
-    "declared_claim": "+asset data_format? spec_hash? content_hash? tags",
-    "declared_table": "+declared_claim tier? key_cols",
     "match": "+asset tags snippet? collection? lead_id? note_count?",
     "changed_field": "field before? after?",
     "index_asset": "id kind",
@@ -438,6 +436,13 @@ _AUDIT = "pipeline passed assets[audited_asset] violations[violation] auditors[a
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
 
+
+
+def _ls_of(*lists: str) -> dict:
+    """`chartbook ls KIND`, the same for every kind: the catalog's, and the project's own with their ``folder``."""
+    return {f"ls {one}": f"catalog? pipeline? {one}[{'listed_dataframe' if one == 'dataframes' else 'listed_asset'}]" for one in lists}
+
+
 RESULTS = {
     "add": "pipeline dependency path pins{pins}",
     "audit": _AUDIT,
@@ -476,12 +481,10 @@ RESULTS = {
     "lock outputs": "lockfile written deleted up_to_date outputs[output] pending[output] skipped_sources requires_chartbook?",
     "lock outputs --check": _LOCK_CHECK,
     "ls": "catalog? " + " ".join(f"{one}[listed_asset]" for one in _LISTS),
-    "ls charts": "catalog? charts[listed_asset]",
-    "ls claims": "pipeline claims[declared_claim]",
-    "ls dataframes": "catalog? dataframes[listed_dataframe]",
+    **_ls_of("charts", "claims", "dataframes", "files", "models", "notebooks", "notes"),
     "ls pipelines": "catalog? pipelines[listed_asset]",
     "ls stores": "catalog? stores[store]",
-    "ls tables": "pipeline tables[declared_table]",
+    **_ls_of("tables"),
     "ls versions": "catalog? snapshots[snapshot]",
     "path": "path? paths?",
     "publish": "pipeline path file_count asset_ids not_staged reviews_not_staged dead_links[dead_link]",

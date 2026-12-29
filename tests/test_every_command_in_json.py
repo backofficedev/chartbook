@@ -28,6 +28,7 @@ from click.testing import CliRunner
 from chartbook import _answer_results, _answers, cli
 from chartbook._answer_shapes import CODES, FINDS, KEYS, OBJECTS, RESULTS, STATUSES, TYPES, as_page, fields, variants, wrong_with
 from chartbook.cli import JSON_HELP, main
+from chartbook.refs import KIND_TABLES
 from chartbook.snapshot import SCHEMA as SNAPSHOT
 from chartbook.store import FolderStore
 from tests.every_command import Line as Typed
@@ -143,10 +144,7 @@ def _a_manifest_with_a_mistake(world: World) -> None:
 LINES = [
     does("ls"), refused("ls --catalog nowhere"),
     does("ls pipelines"), refused("ls pipelines --catalog nowhere", 2),
-    does("ls dataframes"), refused("ls dataframes --catalog nowhere", 2),
-    does("ls charts"), refused("ls charts --catalog nowhere", 2),
-    does("ls claims"), refused("ls claims", folder="empty"),
-    does("ls tables"), refused("ls tables", folder="empty"),
+    *(line for kind in KIND_TABLES.values() for line in (does(f"ls {kind}"), does(f"ls {kind}", folder="empty"), refused(f"ls {kind} --catalog nowhere", 2))),
     does("ls versions"), refused("ls versions --catalog nowhere", 2),
     does("ls stores"), refused("ls stores --catalog nowhere", 2),
     does("search returns"), refused("search returns --type nothing", 2),
