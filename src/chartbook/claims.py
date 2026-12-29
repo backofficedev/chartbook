@@ -2644,6 +2644,15 @@ def tex_prose(text: str) -> str:
     return _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"), prose=True)
 
 
+#: A table of the paper, from its \\begin to its \\end
+_TEX_TABLE = re.compile(r"\\begin\s*\{(tabular\*?|tabularx|tabulary|longtable|array)\}.*?(?:\\end\s*\{\1\}|\Z)", re.S)
+
+
+def tex_tables(text: str) -> list[tuple[int, int]]:
+    """Where each table of *text* begins and ends: ``tabular`` and its kin."""
+    return [found.span() for found in _TEX_TABLE.finditer(text)]
+
+
 def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
     """*text* with what LaTeX never typesets blanked, newlines kept: comments, ``\\verb`` spans, verbatim environments, ``\\iffalse`` blocks.
 

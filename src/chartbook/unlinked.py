@@ -18,7 +18,9 @@ no code and no mathematics. Each is set beside the citations of its file
 - **close**: it has the unit of a citation and is within
   :data:`CLOSE` of the value stored for it, or of the value the citation
   writes. A number with no unit says less about what it is, and must have
-  as many decimals as the citation too.
+  as many decimals as the citation too. A cell of a table is never close:
+  a column sets like beside like, a yield of each year, and every one of
+  them would be near the one that is cited.
 
 What is beside none is given only where every number is asked for.
 """
@@ -97,6 +99,8 @@ class Unlinked:
     value: Decimal
     decimals: int
     unit: Optional[units.UnitSpec]
+    #: Whether it is a cell of a table, where only one written as a citation is sits beside it
+    in_table: bool = False
     #: The citation it sits beside, and whether it is written the same
     beside: Optional[Cited] = None
     same: bool = False
@@ -135,7 +139,8 @@ def _number_in(text: str, at: "re.Match", latex: bool) -> Optional[tuple]:
     if after[:1] == "-" and after[1:].isalpha():
         return None  # 2.5-year
     # A currency, and a sign before it or the number
-    if before in "$\u20ac\u00a3" and before:
+    currency = bool(before) and before in "$\u20ac\u00a3"
+    if currency:
         start -= 2 if latex and before == "$" and text[start - 2:start - 1] == "\\" else 1
         before = text[start - 1:start]
     if before and before in "-\u2212+":
@@ -156,8 +161,8 @@ def _number_in(text: str, at: "re.Match", latex: bool) -> Optional[tuple]:
         ends = [unit.end()] if unit.group("first") is None else [unit.end(), unit.end("first")] if unit.group("second") else [unit.end("first")]
         for one in ends:
             word = text[end:one].strip(" ~\u00a0\u202f\\,;:")
-            if len(word) < 2 and word != "%":
-                continue  # s, d and h are seconds, days and hours to the reader, and letters in a sentence
+            if len(word) < 2 and word != "%" and not currency:
+                continue  # s, d and h are seconds, days and hours to the reader, and letters in a sentence; $1.9T is 1.9 trillion
             found = units.parse_prose_value(text[start:one], latex=latex)
             if found.kind == "numeric" and found.unit is not None:
                 parsed, stop = found, one
@@ -216,7 +221,7 @@ def nearness(number: Unlinked, cited: Cited) -> Optional[Fraction]:
         return None
     if number.value == cited.value and number.decimals == cited.decimals:
         return Fraction(0)
-    if number.unit is None and number.decimals != cited.decimals:
+    if number.in_table or (number.unit is None and number.decimals != cited.decimals):
         return None
     typed = Fraction(number.value)
     gaps = []
@@ -307,10 +312,18 @@ def _cited_in_tex(results) -> list:
     return pool
 
 
+#: A row of a table in Markdown: a line that begins with a bar
+_ROW = re.compile(r"^[ \t]*\|[^\n]*$", re.M)
+
+
 def _in_text(file: Path, table: str, field: str, text: str, prose: str, latex: bool) -> list:
+    from chartbook import claims
+
+    # The tables are looked for in the text as it is typed: the prose has their \begin and \end blanked
+    tables = claims.tex_tables(text) if latex else [found.span() for found in _ROW.finditer(prose)]
     return [
         Unlinked(file, table, field, *_placed(file, table, field, text, start, end), typed=text[start:end], value=parsed.value,
-                 decimals=parsed.decimals or 0, unit=parsed.unit)
+                 decimals=parsed.decimals or 0, unit=parsed.unit, in_table=any(first <= start < last for first, last in tables))
         for start, end, parsed in numbers_in(prose, latex=latex)
     ]
 
