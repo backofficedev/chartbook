@@ -84,9 +84,10 @@ export function reviewStatusLabel(rev: { current?: boolean; status?: string; in_
   return "out of date";
 }
 
-/** A review's verdict as words: "changes_requested" is "Changes requested". */
+/** A review's verdict as words: "changes_requested" is "Changes requested", and any that is not one such word is as its reviewer wrote it. */
 export function verdictWords(verdict: string | undefined): string {
-  const said = (verdict ?? "").replace(/_/g, " ").trim();
+  const given = (verdict ?? "").trim();
+  const said = /^[a-z]+(_[a-z]+)+$/.test(given) ? given.replace(/_/g, " ") : given;
   return said ? said.charAt(0).toUpperCase() + said.slice(1) : "Reviewed";
 }
 
