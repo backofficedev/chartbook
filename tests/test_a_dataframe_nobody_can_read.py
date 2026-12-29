@@ -129,3 +129,13 @@ def test_a_table_with_no_rows_is_a_table(project):
     for words in (("run",), ("run", "--check", "--allow-untracked")):
         result = _typed(*words)
         assert result.exit_code == 0, result.output
+
+
+def test_a_file_that_git_lfs_has_not_fetched_is_no_damaged_table(project):
+    """It is said to be one that is not fetched, as before, and never that nobody can read it."""
+    home = project("prices.parquet")
+    (home / "prices.parquet").write_text(
+        f"version https://git-lfs.github.com/spec/v1\noid sha256:{'a' * 64}\nsize 123456\n", encoding="utf-8", newline="\n",
+    )
+    result = _typed("run", "--check")
+    assert "Git LFS" in result.output and "parquet: " not in result.output.lower() and "[dataframes.prices] path" not in result.output, result.output
