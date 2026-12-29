@@ -5176,6 +5176,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
 
 
 def _add_dependency_now(project_dir, pipeline, key, commit):
+    from chartbook import lock
     from chartbook.identity import validate_pipeline_id
     from chartbook.manifest import dependency_line, validate_dependencies, with_dependency
     from chartbook.missing import _quoted
@@ -5195,6 +5196,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
 
         if manifest_file.is_file():
             require_chartbook(_read_manifest_file(project_dir), str(manifest_file))
+            # An entry in an emptied file reads as "this project depends on that alone", and the other pins would go
+            lock._refuse_an_emptied_manifest(project_dir, lock.read_lock(project_dir))
         repository = None
         if "://" in pipeline or pipeline.startswith("git@"):
             from chartbook.identity import id_from_address, remote_to_web_url
@@ -5259,7 +5262,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         # A bare name left by an older `chartbook add`, which code naming the bare name reads instead
         bare = pipeline.rsplit("/", 1)[-1]
         stale = _unpinnable_bare_name(declared, bare, stored) if bare != pipeline and bare != key else None
-    except (ValueError, OSError, StoreError) as e:
+    except (ValueError, OSError, StoreError, lock.LockError) as e:
         _say.error(_explain_os_error(e))
         raise SystemExit(1)
     try:
