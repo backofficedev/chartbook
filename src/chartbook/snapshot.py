@@ -8235,7 +8235,7 @@ def _kept_otherwise_if_known(directory: Union[str, Path], store: Optional[Store]
 
     try:
         return kept_otherwise(directory, store)
-    except (SnapshotError, LockError, StoreError, OSError, ValueError):
+    except (SnapshotError, LockError, StoreError, OSError, ValueError):  # a store that is away stops the snapshot itself, made next, in its own words
         return []
 
 

@@ -1313,6 +1313,7 @@ class TestCommands:
             f"Snapshot made: acme/maker at {commit[:7]}",
             # The first of a pipeline is complete: its two assets, its manifest and its index
             f"  2 assets; 4 files, {_format_bytes(size)}",
+            "  Taken with --as-is: acme/maker has no build script, and declares files that are not committed: _data/rates.parquet, _output/curve.html.",
             f"There was no store at {_say.near(config.get_store_url())}, so a new one was made there.",
             "To see it in your catalog:",
             "  chartbook catalog open",
@@ -1336,7 +1337,7 @@ class TestCommands:
         assert result.exit_code == 0, result.output
         said = result.output.splitlines()
         assert said[0].startswith("Snapshot made: acme/maker at ") and said[1].startswith("  1 asset; ")
-        assert said[2] == "  not built: chart/curve (./_output/curve.html)"
+        assert said[3] == "  not built: chart/curve (./_output/curve.html)"
 
     def test_snapshot_with_uncommitted_changes_is_refused(self, maker, monkeypatch):
         (maker / "pull.py").write_text("print('new')\n", encoding="utf-8", newline="\n")

@@ -466,13 +466,13 @@ def test_f1_run_upstream_over_an_unmigrated_upstream_warns_and_goes_on(work, sto
 
     up = _pipeline(
         work / "up", {"build": LOG},
-        dataframes={"x": {"path": "./x.parquet", "docs": "d"}},
+        dataframes={"x": {"path": "./x.csv", "docs": "d"}},
         charts={"c": {"path": "./c.html", "docs": "c", "dataframe": "x"}},
     )
-    (up / "x.parquet").write_bytes(b"up")
+    (up / "x.csv").write_bytes(b"up")
     (up / "c.html").write_text("<p>c</p>\n", encoding="utf-8", newline="\n")
-    down = _pipeline(work / "down", {"build": LOG}, {"up": {"path": "../up"}}, dataframes={"x": {"path": "./x.parquet", "docs": "d"}})
-    (down / "x.parquet").write_bytes(b"down")
+    down = _pipeline(work / "down", {"build": LOG}, {"up": {"path": "../up"}}, dataframes={"x": {"path": "./x.csv", "docs": "d"}})
+    (down / "x.csv").write_bytes(b"down")
     _commit_all(work)
     said: list = []
     report = run.run(down, upstream=True, echo=said.append)
