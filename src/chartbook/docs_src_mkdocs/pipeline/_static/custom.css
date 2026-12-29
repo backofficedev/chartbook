@@ -43,3 +43,8 @@
 .md-typeset figure.cb-embed > iframe {
   border: 0;
 }
+
+/* The page's title waits, unseen, at the side of the bar at the top until the page is scrolled: a long one made the page scroll sideways */
+.md-header__title {
+  overflow-x: clip;
+}

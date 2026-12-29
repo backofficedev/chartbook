@@ -57,6 +57,8 @@ def _exhibits(folder):
     manifest.write_text(
         said
         + ('[charts.beside]\npath = "./_data/beside.html"\n'
+            # Longer than a line: MkDocs's theme keeps it, unseen, in the bar at the top, and the page scrolled sideways
+            f'name = "{"A Rate by Its Duration, Attainment and Reason, " * 5}Monthly"\n'
             '[charts.web]\npath = "./_data/web.html"\npreview_path = "./_data/web.png"\n'
             '[charts.drawing]\npath = "./_data/drawing.svg"\n'
             '[notebooks.old]\npath = "./_data/old.ipynb"\n'),
