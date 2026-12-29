@@ -107,6 +107,13 @@ tags = ["macro"]
     assert res2.exit_code == 0, res2.output
     assert "GDP Growth Chart" in res2.output
 
+    # Several words need no quotes: they are one search, in any order
+    quoted = runner.invoke(main, ["search", "growth gdp", "--project-dir", str(proj), "--json"])
+    bare = runner.invoke(main, ["search", "growth", "gdp", "--project-dir", str(proj), "--json"])
+    assert bare.exit_code == 0, bare.output
+    assert answer(bare)["results"] == answer(quoted)["results"] and answer(bare)["results"][0]["id"] == "demo/pipe:chart/gdp_growth"
+    assert answer(bare)["query"] == "growth gdp"
+
     # No match message
     res3 = runner.invoke(main, ["search", "nonexistent_xyz", "--project-dir", str(proj)])
     assert res3.exit_code == 0

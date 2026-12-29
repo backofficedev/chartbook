@@ -2886,7 +2886,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
 
 
 @main.command("search", short_help="Search the catalog, or this project")
-@click.argument("query", required=False, default="")
+@click.argument("query", nargs=-1)
 @click.option(
     "-t",
     "--type",
@@ -2930,7 +2930,8 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir)
     a claim says (its body, and the keys of its values), then tags,
     descriptions, IDs, a dataset's columns and the words of write-ups, with
     filters by asset type, pipeline and tag. Several words are found in any
-    order, each where it starts a word, and a word typed with a hyphen is
+    order, with quotes around them or without, each where it starts a word,
+    and a word typed with a hyphen is
     found written with an underscore or a space: `ten-year` finds the key
     `ten_year`. The words are those of the site as it was last built, and,
     for a pipeline snapshotted since, those of its newest snapshot.
@@ -2939,10 +2940,12 @@ def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir)
     Examples:
         chartbook search "capex" --type claim
         chartbook search --type data --pipeline edgar_fundamentals
-        chartbook search "cpi inflation" --tag Macro --json
+        chartbook search cpi inflation --tag Macro --json
     """
     from pathlib import Path
     from chartbook.manifest import load_manifest
+
+    query = " ".join(query)  # `search term premium` is `search "term premium"`
     from chartbook.search import search_records, tags_in_other_capitals
 
     if project_dir is not None:

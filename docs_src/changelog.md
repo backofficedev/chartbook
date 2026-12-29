@@ -141,6 +141,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - `chartbook run` fails where a declared output is still a Git LFS pointer, and says `git lfs pull`. It ended well and named `chartbook snapshot`, which refused it. `chartbook run --check` names each.
 - `chartbook run --check` with git's conflict marks in `chartbook.lock` says that the problem is in `chartbook.lock`. It said `chartbook.toml`.
 - **`chartbook restore` puts back this branch's version** of an output that `chartbook.lock` does not lock, a model say. It took the newest of any branch, so a side branch's model could come back on `main` and go into `main`'s snapshot. It says so where another branch, or one that is gone, has a newer one.
+- **`chartbook search term premium` needs no quotes.** A second word was refused as an argument too many. Several words are one search, quoted or not.
 - **`chartbook search` finds what the newest snapshots say.** Its texts came from the last built site, so it printed a claim's old number and found assets by tags they no longer have. It refuses a `--type` that does not exist.
 - **`chartbook search` finds the words of write-ups and the names of columns**, as the site's Search page does. A dataset whose write-up alone had the word was found on the site and not in the terminal.
 - `chartbook ls` and `chartbook search` take about half the time where the snapshots were made by 0.8.0: the tags of each are kept in the cache.

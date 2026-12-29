@@ -139,13 +139,13 @@ A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embed
 Once a pipeline has a snapshot, `chartbook search` finds its assets from any folder, by name, by what a claim says, by the words of a write-up, or by the name of a column:
 
 ```bash
-chartbook search "term premium"
+chartbook search term premium
 chartbook search "10-year yield"
 chartbook search SVENY10 --type dataframe
 chartbook search curve --tag "Yield Curve"
 ```
 
-The results come in the order the site's search gives them: one rule, in the terminal and in the browser.
+Several words are one search, with quotes around them or without. The results come in the order the site's search gives them: one rule, in the terminal and in the browser.
 
 1. Names first: a name that says what you typed, then a name that has each of its words.
 2. Then claims. A claim's body is what it says, so `10-year yield` brings up the claim whose body states the 10-year yield, before any description or write-up that mentions it. A claim is also found by the keys of its values: `ten-year`, `ten year` and `ten_year` all find the claim with the key `ten_year`.
