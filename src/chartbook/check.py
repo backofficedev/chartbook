@@ -859,8 +859,8 @@ def check_tables_are_read(manifest: dict, base_dir: Path, skip_outputs: bool = F
             full, found = os.path.normpath(os.path.join(pipeline_dir, path)), None
             try:
                 found = hashing.find_files(Path(full))
-                if found is None or not found.files or hashing.lfs_pointer(found.files) is not None:
-                    continue  # not built, or not fetched: said elsewhere
+                if found is None or not found.files:
+                    continue  # not built: said elsewhere
                 reading = formats.declared(entry)
                 if formats.unread(full, reading.get("format")) is not None:
                     continue  # another program's (a workbook, a pickle), which that program may read
@@ -879,6 +879,8 @@ def check_tables_are_read(manifest: dict, base_dir: Path, skip_outputs: bool = F
                 continue  # not a word of the table: its footer is very large, or the entry is wrong
             else:
                 continue
+            if hashing.lfs_pointer(found.files) is not None:
+                continue  # not fetched: said elsewhere
             problems.append(Problem(Path(pipeline_dir) / "chartbook.toml", f"dataframes.{name}", "path", said))
     return problems
 

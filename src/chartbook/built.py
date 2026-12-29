@@ -1386,9 +1386,12 @@ def not_to_be_shown_as_built(directory: Union[str, Path]) -> str:
 
     directory = Path(os.path.abspath(directory))
     note = read(directory)
-    if os.environ.get(RUN_DIR_ENV_VAR) or note is None or note.get("machine") != _machine():
+    if os.environ.get(RUN_DIR_ENV_VAR) or note is None:
         return ""
+    # Which computer this is, the system may have to be asked: only where there is something to say, as older.found() does
     if note.get("state") != "built":
+        if note.get("machine") != _machine():
+            return ""
         refusal = NotHeld("began", detail=str(note.get("began_at") or ""))
     else:
         left = older.found(directory, note)
