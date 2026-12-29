@@ -2920,10 +2920,14 @@ def _search_records_from_manifest(manifest, base_dir=None):
 def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir):
     """Fuzzy and full-text search across catalog or pipeline assets.
 
-    Finds what the site's Search page finds: names, descriptions, tags, IDs, a
-    dataset's columns and the words of write-ups, with filters by asset type,
-    pipeline and tag. The words are those of the site as it was last built,
-    and, for a pipeline snapshotted since, those of its newest snapshot.
+    Finds what the site's search finds, in its order: names first, then what
+    a claim says (its body, and the keys of its values), then tags,
+    descriptions, IDs, a dataset's columns and the words of write-ups, with
+    filters by asset type, pipeline and tag. Several words are found in any
+    order, each where it starts a word, and a word typed with a hyphen is
+    found written with an underscore or a space: `ten-year` finds the key
+    `ten_year`. The words are those of the site as it was last built, and,
+    for a pipeline snapshotted since, those of its newest snapshot.
 
     \b
     Examples:

@@ -365,7 +365,7 @@ def test_each_word_has_to_start_a_word_and_a_common_word_is_not_asked_for():
     record = {"kind": "note", "id": "p:note/n", "name": "Corporate bonds", "docs_text": text}
     (found,) = search_records([record], query="bonds at the end")["items"]
     assert "has an end" in found["snippet"] and found["snippet"].startswith("…")
-    assert search_records([record], query="at end")["items"][0]["snippet"] == found["snippet"]
+    assert "has an end" in search_records([{**record, "name": "Bonds"}], query="at end sample")["items"][0]["snippet"]  # and not "Maturities", for its "at"
     assert search_records([{**record, "name": "Bonds"}], query="rate bonds")["items"]  # "rate" is a word of the text
     assert not search_records([{**record, "name": "Bonds", "docs_text": "Corporate maturities."}], query="rate bonds")["items"]  # and in "Corporate" it is none
     assert not search_records([record], query="bonds at the start")["items"]

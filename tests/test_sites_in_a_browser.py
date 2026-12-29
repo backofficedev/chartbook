@@ -512,3 +512,87 @@ def test_a_catalog_says_what_was_reviewed_and_what_was_not(found, browser, tmp_p
         assert not reader.look()
     finally:
         reader.context.close()
+
+
+# --- what a reader who typed the words of a number found, 2026-12-29 -------------------------------
+
+CURVE = "The curve on the last day of the sample"
+
+
+@pytest.fixture(scope="module")
+def searched(tmp_path_factory):
+    """A site whose claim states a number in its body and under a key, beside more datasets whose descriptions have the words than the search's box shows."""
+    import polars as pl
+
+    from tests.fixtures import kept_out_of_home
+
+    root = tmp_path_factory.mktemp("searched")
+    with kept_out_of_home(root / "home"):
+        folder = root / "curve"
+        folder.mkdir()
+        pl.DataFrame({"day": ["2025-12-31"], "sveny10": [4.2568]}).write_parquet(folder / "yields.parquet")
+        (folder / "yields.md").write_text("Yields of all maturities, calculated at the end of each day.\n", encoding="utf-8")
+        (folder / "end.toml").write_text('ten_year = {value = 4.2568, unit = "pct"}\ntwo_year = {value = 3.4717, unit = "pct"}\n', encoding="utf-8")
+        (folder / "README.md").write_text("# Curve\n", encoding="utf-8")
+        (folder / ".gitignore").write_text("docs/\n_docs*/\n", encoding="utf-8")
+        spreads = "".join(f'[dataframes.spread_{i:02}]\nname = "A spread, {i:02}"\ndescription = "The 10-year yield less another, {i}."\npath = "./yields.parquet"\n' for i in range(13))
+        (folder / "chartbook.toml").write_text(
+            '[project]\nid = "acme/curve"\n[scripts]\nbuild = "echo built"\n'
+            '[dataframes.yields]\nname = "Daily yield curve"\npath = "./yields.parquet"\ndocs_path = "./yields.md"\n'
+            f'[claims.curve_at_end]\nname = "{CURVE}"\nbody = "On the last day, the 10-year zero-coupon yield was above the 2-year."\ndata_path = "./end.toml"\n' + spreads,
+            encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+        _commit(folder, "first")
+        _chartbook(folder, "docs build")
+        yield folder / "docs"
+
+
+def test_a_search_finds_a_claim_by_what_it_says_and_marks_whole_words(searched, browser):
+    """``10-year yield`` did not show the claim that states it among the twelve of the box, ``ten-year yield`` found it nowhere, and "at" was marked in "maturities"."""
+    from chartbook.search import STOP_WORDS
+
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    rows = page.locator("[role=dialog] ul li button")
+
+    def typed(words):
+        page.locator("[role=dialog] input").fill(words)
+        page.wait_for_timeout(150)
+        return rows.locator(".font-medium").all_inner_texts()
+
+    def marked(within):
+        """Each mark there: the letter before it, its words, and the line it is in."""
+        return page.evaluate(f"""() => [...document.querySelectorAll('{within} mark')].map((mark) => {{
+            const before = document.createRange();
+            before.setStart(mark.parentElement, 0);
+            before.setEndBefore(mark);
+            return [before.toString().slice(-1), mark.textContent, mark.parentElement.textContent]; }})""")
+
+    def whole_words(marks):
+        assert {words.lower() for _, words, _ in marks} == {"yield", "end"}, marks
+        assert not [mark for mark in marks if mark[0].isalnum() or mark[1].lower() in STOP_WORDS], marks
+        assert [words for _, words, line in marks if "maturities, calculated at the" in line] == ["Yield", "end"], marks
+
+    try:
+        reader.open(searched, "/")
+        page.keyboard.press("/")
+        names = typed("10-year yield")
+        assert len(names) == 12 and names[0] == CURVE, names
+        assert typed("10-year zero-coupon yield")[0] == CURVE
+        assert typed("yield curve at the end") == ["Daily yield curve", CURVE]
+        whole_words(marked("[role=dialog]"))
+        assert typed("ten-year yield") == [CURVE] and "Value ten_year" in rows.first.inner_text()
+        page.keyboard.press("Enter")  # to the claim, at the value of that key
+        page.wait_for_function("/claim\\/curve_at_end\\?.*part=ten_year/.test(decodeURIComponent(location.hash))", timeout=5_000)
+        reader.settle()
+        assert "ten_year" in page.locator("main [data-part-hit]").inner_text()
+        assert not reader.look()
+        # the page of the search finds, and marks, as the box does
+        reader.open(searched, "/search?q=" + quote("10-year yield"))
+        assert page.locator("main a.font-medium").first.inner_text() == CURVE
+        reader.open(searched, "/search?q=" + quote("yield curve at the end"))
+        assert page.locator("main a.font-medium").all_inner_texts() == ["Daily yield curve", CURVE]
+        whole_words(marked("main"))
+        assert not reader.look()
+    finally:
+        reader.context.close()
