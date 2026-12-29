@@ -679,7 +679,7 @@ class AuditReport:
     #: Every reviewed asset of the project that no audited claim or table rests on, those above among them
     reviewed_besides: list[AssetReviewSummary] = field(default_factory=list)
     # For what a person reads; ``--json`` has none of these:
-    #: Those of ``problems`` that are a value written in the text that is not the stored one
+    #: Those of ``problems`` that are a value written in the text that is not the stored one, in the order they are listed
     not_as_stored: list[str] = field(default_factory=list)
     #: Whether there is no chartbook.lock while the manifest declares dependencies, and how many it declares
     no_lockfile: int = 0
@@ -1619,23 +1619,20 @@ def _project_relative(path, base: Path) -> str:
         return str(path)
 
 
-def _links_not_read(manifest: dict, base: Path, of_claims: Sequence[Any]) -> list:
-    """The problems of the links in a claim's or a table's own text that name nothing that can be read.
+def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) -> list:
+    """The problems of the project's links and numbers as ``chartbook run --check`` lists them: one for each mistake, in its order.
 
-    A kind misspelled (``cb:claims/peak#latest``), a pipeline that is no
-    dependency, a part that is none: ``chartbook run --check`` fails each
+    *of_claims* (:func:`chartbook.check.check_claims`) with the ``cb:``
+    links that name nothing that can be read, wherever the project has
+    text: a claim's or a table's own, a note, a page, the README, a
+    notebook, an asset's write-up. A kind misspelled
+    (``cb:claims/peak#latest``), a pipeline that is no dependency, a part
+    that is none: ``chartbook run --check`` fails each
     (:func:`chartbook.check.check_crosslinks`), and the number behind such
-    a link was held to nothing, so the claim's numbers are not known to
-    match. A link to an asset that is not there is left to *of_claims*,
-    the claims' own problems, where they say it as a value that cannot be
-    loaded.
+    a link was held to nothing, so the numbers are not known to match. A
+    link to an asset that is not there is said once, as the check says it.
     """
-    loads = {(one.file, one.table, one.field, one.line, one.text_line) for one in of_claims if one.fault == "load"}
-    return [
-        one for one in check_mod.check_crosslinks(manifest, base)
-        if one.table.partition(".")[0] in ("claims", "tables")
-        and not (one.message.startswith("broken ") and (one.file, one.table, one.field, one.line, one.text_line) in loads)
-    ]
+    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *of_claims])
 
 
 def _audit(
@@ -1783,12 +1780,14 @@ def _audit(
     prose_problems: list[str] = []
     #: Those of the report's problems that are a value written in the text that is not the stored one
     not_as_stored: list[str] = []
+    #: Where each of them stands in the order every command lists problems in (:meth:`chartbook.check.Problem.in_order`)
+    order_of: dict[str, tuple] = {}
     #: Each number cited in the text that is not the stored one, as `chartbook run --check` gives it
     numbers: list[check_mod.Problem] = []
     if is_pipeline:
         # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
         of_claims = check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False)
-        for prob in (*_links_not_read(manifest, base, of_claims), *of_claims):
+        for prob in _as_the_check_finds(manifest, base, of_claims):
             # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
             section, _, cname = prob.table.partition(".")
             if section in ("claims", "tables") and cname:
@@ -1797,6 +1796,7 @@ def _audit(
                     said = prob.format(base)
                     if prob.fault in _NOT_AS_STORED:
                         not_as_stored.append(said)
+                        order_of.setdefault(said, prob.in_order())
                 else:
                     said = f"{prob.field}: {prob.told()}" if section == "tables" and prob.field else prob.told()
                 inline_problems_by_claim.setdefault(cid, []).append(said)
@@ -1811,14 +1811,18 @@ def _audit(
                 # Under the claim or table it cites, as one in the paper is, where that is one of those audited
                 link = re.search(r"\]\(cb:([^)\s#?]+)", prob.message)
                 owner = _cited(link[1]) if link else ""
+                if prob.ref and prob.ref.partition("#")[0] in target_ids:  # the value it cites, however the link is written
+                    owner = prob.ref.partition("#")[0]
                 if prob.line is not None and owner in target_ids and Path(prob.file).suffix != ".toml":
                     inline_problems_by_claim.setdefault(owner, []).append(prob.format(base))
                     if prob.fault in _NOT_AS_STORED:
                         not_as_stored.append(prob.format(base))
+                        order_of.setdefault(not_as_stored[-1], prob.in_order())
                 else:
                     prose_problems.append(prob.format(base))
                     if prob.fault in _NOT_AS_STORED:
                         not_as_stored.append(prose_problems[-1])
+                        order_of.setdefault(not_as_stored[-1], prob.in_order())
                 if prob.fault is not None and (target is None or owner in target_ids):
                     numbers.append(prob)
         try:
@@ -1938,6 +1942,7 @@ def _audit(
                 numbers.append(check_mod.tex_problem(tr))
                 if numbers[-1].fault in _NOT_AS_STORED:
                     not_as_stored.append(c_tex_errs[-1])
+                    order_of.setdefault(not_as_stored[-1], numbers[-1].in_order())
             # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
             tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
 
@@ -2029,6 +2034,9 @@ def _audit(
     # What fails and no audited asset owns: a \cbcheck of no declared claim or table (a typo), one not read,
     # a tex_files pattern refused. Said and failed, as `chartbook run --check` fails them
     report_problems: list[str] = [f"tex_files: {said}" for said in inline_problems_by_claim.get("*", ())]
+    if target is None:
+        # In the order every command lists them: chartbook.toml and the notes (as the check sorted them), then the paper below
+        report_problems.extend(prose_problems)
     # Reviews that cannot be read are of every asset; one of an asset that is not declared is of the whole pipeline
     report_problems.extend(said for whole, said in review_problems if whole or target is None)
     tex_of_dependencies = 0
@@ -2054,11 +2062,11 @@ def _audit(
                     numbers.append(check_mod.tex_problem(tr))
                     if numbers[-1].fault in _NOT_AS_STORED:
                         not_as_stored.append(report_problems[-1])
+                        order_of.setdefault(not_as_stored[-1], numbers[-1].in_order())
                 tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
         report_problems.extend(_tex_said(tr) for tr in tex_unattributed)
         numbers.extend(check_mod.tex_problem(tr) for tr in tex_unattributed if tr.hit.problem is None)
         report_problems.extend(tex_macro_problems)
-        report_problems.extend(prose_problems)
 
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = list(tex_warned)
@@ -2226,7 +2234,7 @@ def _audit(
         output_locks=output_locks_data,
         reviews_out_of_date=lapsed,
         reviewed_besides=besides,
-        not_as_stored=not_as_stored if target is None else [],
+        not_as_stored=sorted(dict.fromkeys(not_as_stored), key=order_of.__getitem__) if target is None else [],
         no_lockfile=no_lockfile,
         not_pinned=not_pinned,
     )
@@ -3163,9 +3171,9 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         lines += [(line, 4) for line in _output_locks_said(report.output_locks)]
 
     # What to do, the most urgent first. A value in the text that is not the stored one: each line says what to write
-    wrong = list(dict.fromkeys(
-        said for said in (*(one for c in report.claims for one in (*c.inline_errors, *c.tex_errors)), *report.problems) if said in moved
-    ))
+    # In one order in every command: chartbook.toml, then the notes and pages, then the paper, each in the order of the file
+    listed_above = {*(one for c in report.claims for one in (*c.inline_errors, *c.tex_errors)), *report.problems}
+    wrong = [said for said in dict.fromkeys(report.not_as_stored) if said in listed_above]
     if wrong:
         lines.append((f"{_say.count(len(wrong), 'value')} written in the text {'is not the stored one' if len(wrong) == 1 else 'are not the stored ones'}:", 0))
         lines += [(f"  ✗ {said}", 4) for said in wrong]

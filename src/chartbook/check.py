@@ -176,8 +176,15 @@ class Problem:
         return f"line {self.text_line}: {self.message}" if self.line is None and self.text_line is not None else self.message
 
     def in_order(self) -> tuple:
-        """What problems are sorted by: the file, then what has no line by its table, then each line as a number and each place on it."""
-        return (str(self.file), self.line is not None, self.line or 0, self.position or 0, self.table, self.field, self.text_line or 0)
+        """What problems are sorted by, in every command: chartbook.toml, then the notes and pages, then the paper, each in the order of the file.
+
+        ``chartbook.toml`` first, then the manifests it includes and the
+        other TOML files; then every other file by its path; then the
+        LaTeX files of the paper. Within a file: what has no line by its
+        table, then each line as a number and each place on it.
+        """
+        part = 3 if self.table == "tex" else 2 if self.file.suffix.lower() != ".toml" else 0 if self.file.name == "chartbook.toml" else 1
+        return (part, str(self.file), self.line is not None, self.line or 0, self.position or 0, self.table, self.field, self.text_line or 0)
 
 
 #: The fields whose text is a whole file, so that a line of the text is a line of the file
@@ -251,6 +258,8 @@ def _line_of_text(path: Path, table: str, field: str, text_line: int, snippet: s
     names = [part.strip("\"' ") for part in table.split(".", 1)]
     found = []
     opens: Optional[int] = None
+    #: The line of a text written on one line, `body = "..."`: where the snippet is, however TOML's escapes write it
+    on_one_line: Optional[int] = None
     inside = False
     for number, line in enumerate(lines, start=1):
         header = _TOML_HEADER.fullmatch(line)
@@ -264,8 +273,13 @@ def _line_of_text(path: Path, table: str, field: str, text_line: int, snippet: s
             if opened is not None and opens is None:
                 # A text of several lines: its first line is the one after the quotes, where nothing follows them
                 opens = number - 1 if opened.group(2).strip() else number
+            elif opens is None and on_one_line is None and re.match(rf"\s*{re.escape(field)}\s*=\s*[\"']", line):
+                on_one_line = number
     if len(found) > 1 and opens is not None:
         found = [number for number in found if number == opens + text_line]
+    if not found and on_one_line is not None:
+        # The text has the snippet and the line does not: a string with escapes (\" for a quote, \\ for a backslash). Its line is known
+        return on_one_line
     return found[0] if len(found) == 1 else None
 
 
@@ -281,6 +295,7 @@ def _at(kind, file: Path, table: str, field: str, where, message: str, **more):
         text_line = where.line
         label = getattr(where, "label", None)
         snippet = f"[{label}]({where.raw_href})" if label is not None and getattr(where, "style", "inline") == "inline" else where.raw_href
+        snippet = getattr(where, "written", "") or snippet  # an HTML anchor, as the text has it
     line: Optional[int] = text_line if table == "site" or field in _WHOLE_FILE_FIELDS else None
     if line is None and snippet and file.suffix.lower() in (".toml", ".ipynb"):
         line = _line_of_text(file, table, field, text_line, snippet)
@@ -2649,6 +2664,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     """
     from chartbook import crosslinks
     from chartbook.refs import KIND_TABLES
+    from chartbook.reviews import with_pinned_ids
 
     problems: list[Problem] = []
 
@@ -2668,9 +2684,12 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     unpublished_by_pipe: dict[str, set[tuple[str, str]]] = {}
     declared_series_by_pipe: dict[str, dict[str, set[str]]] = {}
     deps_by_pipe: dict[str, dict] = {}
+    #: The same with each dependency's pipeline ID, which a link may name it by as well as by its key
+    named_by_pipe: dict[str, dict] = {}
     for pid, pdir in pipeline_dirs.items():
         pm = get_pipeline_manifest(manifest, pid)
         deps_by_pipe[pid] = pm.get("dependencies") or {}
+        named_by_pipe[pid] = with_pinned_ids(deps_by_pipe[pid], pdir)
         by_kind: dict[str, set[str]] = {}
         unpub: set[tuple[str, str]] = set()
         for kind, table in KIND_TABLES.items():
@@ -2699,7 +2718,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     ) -> None:
         def _validate_target(ref, raw_href: str, line: int, *, is_embed: bool) -> None:
             qref, qerr = crosslinks.qualify_ref(
-                ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids
+                ref, pipeline_id, named_by_pipe.get(pipeline_id), known_pipeline_ids
             )
             if qerr or qref is None:
                 problems.append(_at(Problem, source_file, table, field, (line, raw_href), str(qerr)))
@@ -2992,9 +3011,11 @@ def check_claims(
     """
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
+    from chartbook.errors import AssetNotDeclaredError, AssetNotPinnedError
     from chartbook.refs import AssetRef
     from chartbook.identity import GitFileStatus
     from chartbook.resolve import ClaimLocation, resolve
+    from chartbook.reviews import with_pinned_ids
 
     problems: list[Problem] = []
     pipeline_dirs = get_pipeline_dirs(manifest)
@@ -3006,7 +3027,7 @@ def check_claims(
 
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
         pm = get_pipeline_manifest(manifest, pipeline_id)
-        deps_by_pipe[pipeline_id] = pm.get("dependencies") or {}
+        deps_by_pipe[pipeline_id] = with_pinned_ids(pm.get("dependencies") or {}, pipeline_dir)  # for naming alone
         claims_table = pm.get("claims") or {}
         toml_file = pipeline_dir / "chartbook.toml"
         in_git = not allow_untracked and _is_git_repo(pipeline_dir)
@@ -3192,6 +3213,38 @@ def check_claims(
             return cdata
         return None
 
+    def _no_key_said(link, ref: AssetRef, qref: AssetRef, pipeline_dir: Path) -> Optional[str]:
+        """What to say of a number linked to a whole claim (*qref*), with no key: the claim's keys, and the link to write.
+
+        None for a claim that is not there: the link is broken, and check_crosslinks says that.
+        """
+        shown = crosslinks.text_of(link)
+        keys: list[str] = []
+        meant = None
+        try:
+            data = _load_target_claim(str(qref.pipeline_id), qref.name, pipeline_dir, ref)
+            keys = [str(key) for key in data.keys()] if data is not None and data is not _DISPLAY_ONLY else []
+        except AssetNotDeclaredError:
+            return None
+        except Exception as err:  # noqa: BLE001 - the keys are a help in the message; a claim that cannot be read is said where it is declared, or by its link
+            if isinstance(err, AssetNotPinnedError) and err.reason == "not_in_lockfile":
+                return None
+            data = None
+        for key in keys:
+            try:  # the key whose value the number is, where one is: the link to write names it
+                value = data.get_part(key)
+                if units_mod.check_prose_match(value.value, shown, stored_unit=value.unit, query=None, latex=False).ok:
+                    meant = key
+                    break
+            except Exception:  # noqa: BLE001 - a key that holds a group of values, or a value that is no number
+                continue
+        address = link.raw_href.partition("#")[0]
+        label = link.label if link.style != "html" else shown
+        said = "a number linked to a whole claim is checked against nothing: name the value it is, with #KEY after the claim's name."
+        if keys:
+            said += f" Its keys: {', '.join(keys[:10])}{', ...' if len(keys) > 10 else ''}."
+        return f"{said} Write [{label}]({address}#{meant or 'KEY'})."
+
     def _check_prose_claim_values(
         source_file: Path,
         table: str,
@@ -3205,12 +3258,20 @@ def check_claims(
         for link in crosslinks.extract_links(text, owner_claim=owner_claim):
             if link.error or link.ref is None:
                 continue
-            ref = link.ref
+            # A dependency is named by its key in [dependencies] or by its pipeline ID: read as the key, which the lockfile has
+            ref = crosslinks.by_its_key(link.ref, deps_by_pipe.get(pipeline_id))
+            written = crosslinks.as_written(link)
             if not crosslinks.names_a_value(link):
+                if crosslinks.is_a_number_of_no_key(link) and not link.query:
+                    # A number linked to a whole claim looks checked, and is held to nothing
+                    whole, _ = crosslinks.qualify_ref(ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids)
+                    said = _no_key_said(link, ref, whole, pipeline_dir) if whole is not None else None
+                    if said is not None:
+                        problems.append(_at(WrongNumber, source_file, table, field, link, f"{written}: {said}", ref=str(whole), cited=link.label, fault="link"))
                 if link.query:
                     given = ", ".join(f"?{key}" for key in link.query)
                     problems.append(
-                        _at(Problem, source_file, table, field, link, f"[{link.label}]({link.raw_href}): {given} "
+                        _at(Problem, source_file, table, field, link, f"{written}: {given} "
                             + ("check" if len(link.query) > 1 else "checks")
                             + " a claim's or a table's value against its label, so it belongs on a link to one value "
                             "(cb:claim/<name>#<key> or cb:table/<name>#<row>/<column>); on this link it would check nothing.",
@@ -3242,7 +3303,7 @@ def check_claims(
             if target_data is _DISPLAY_ONLY:
                 shown_ref = whole_href[3:] if whole_href.startswith("cb:") else whole_href
                 problems.append(
-                    _at(Problem, source_file, table, field, link, f"[{link.label}]({link.raw_href}): {shown_ref} is a display file alone; "
+                    _at(Problem, source_file, table, field, link, f"{written}: {shown_ref} is a display file alone; "
                         f"it has no rows or cells to address: link {whole_href}",
                     )
                 )
@@ -3252,15 +3313,15 @@ def check_claims(
                 # A part naming a row is a place on the table's page; a row holds many values, so none is checked
                 if qref.part not in rows:
                     problems.append(
-                        _at(Problem, source_file, table, field, link, f"[{link.label}]({link.raw_href}): the table has no row {qref.part!r}; "
+                        _at(Problem, source_file, table, field, link, f"{written}: the table has no row {qref.part!r}; "
                             f"its rows: {', '.join(list(rows.keys())[:10])}.",
                         )
                     )
                 # a label that is a value alone ([0.42], [2019-01-31]) means to be checked; "Model 2" or "2SLS" names the row
-                elif units_mod.parse_prose_value(crosslinks.text_shown(link.label)).kind in ("numeric", "date") or link.query:
+                elif units_mod.parse_prose_value(crosslinks.text_of(link)).kind in ("numeric", "date") or link.query:
                     column = next((c for c in rows.columns if c not in (rows.key_cols or [rows.key_col])), "<column>")
                     problems.append(
-                        _at(Problem, source_file, table, field, link, f"[{link.label}]({link.raw_href}): #{qref.part} names a row, which holds "
+                        _at(Problem, source_file, table, field, link, f"{written}: #{qref.part} names a row, which holds "
                             f"many values, so a number in its label is checked against none. To check a value, name "
                             f"a cell: {whole_href}#{qref.part}/{column}.",
                         )
@@ -3272,12 +3333,12 @@ def check_claims(
                 # A KeyError's str is its repr, in quotes: its message is its first argument
                 said = str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err)
                 problems.append(
-                    _at(Problem, source_file, table, field, link, f"[{link.label}]({link.raw_href}): {said}", ref=str(qref), cited=link.label, fault="key")
+                    _at(Problem, source_file, table, field, link, f"{written}: {said}", ref=str(qref), cited=link.label, fault="key")
                 )
                 continue
             if crosslinks.is_its_own_label(link):
                 continue  # <cb:claim/fit#k10>: the label is the address, and the 10 in it no value
-            shown = crosslinks.text_shown(link.label)
+            shown = crosslinks.text_of(link)
             match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False)
             if not match.ok:
                 # What to write in its place, in the label's own marks: **4.37%** for a written **4.26%**
@@ -3286,7 +3347,7 @@ def check_claims(
                     expected = link.label[:found] + expected + link.label[found + len(shown):] if found >= 0 else None
                 problems.append(
                     _at(
-                        WrongNumber, source_file, table, field, link, f"[{link.label}]({link.raw_href}): {match.message}",
+                        WrongNumber, source_file, table, field, link, f"{written}: {match.message}",
                         ref=str(qref), cited=link.label, expected=expected, stored_value=cv.value,
                         stored_unit=str(cv.unit) if cv.unit is not None else None, fault=match.fault,
                     )
@@ -3295,9 +3356,9 @@ def check_claims(
         for near in crosslinks.near_links(text, owner_claim=owner_claim):
             said = _meant_as_a_link(near, source_file, text, pipeline_id, pipeline_dir, owner_claim)
             if said is not None:
-                is_a_number = units_mod.parse_prose_value(crosslinks.text_shown(near.label)).kind in ("numeric", "date")
+                is_a_number = units_mod.parse_prose_value(crosslinks.text_of(near)).kind in ("numeric", "date")
                 problems.append(
-                    _at(WrongNumber if is_a_number else Problem, source_file, table, field, near, f"[{near.label}]({near.raw_href}): {said}",
+                    _at(WrongNumber if is_a_number else Problem, source_file, table, field, near, f"{crosslinks.as_written(near)}: {said}",
                         cited=near.label, fault="link")
                 )
 
@@ -3327,8 +3388,8 @@ def check_claims(
 
         href = near.raw_href
         address, _, query = href.partition("?")
-        written = f"[{near.label}]"
-        label = units_mod.parse_prose_value(crosslinks.text_shown(near.label))
+        written = f"[{near.label if near.style != 'html' else crosslinks.text_of(near)}]"
+        label = units_mod.parse_prose_value(crosslinks.text_of(near))
         if near.shape in ("ref", "word"):
             path = unquote(address.partition("#")[0])
             # os.path.exists answers False for a name no folder could hold; Path.exists raises for one before Python 3.12

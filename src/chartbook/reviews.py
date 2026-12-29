@@ -957,6 +957,21 @@ def with_pinned_ids(dependencies: Optional[Mapping[str, Any]], base_dir: Union[s
     return found
 
 
+def ids_of_a_dependency(entry: Any) -> list[str]:
+    """The names a dependency goes by besides its key, as its entry says them: its pipeline ID first.
+
+    *entry* is one of ``[dependencies]`` (:func:`with_pinned_ids` fills in
+    the ID a ``path`` or ``git`` one does not say), or a dependency of an
+    index record, which has the pipeline ID in ``pinned_from`` or in its
+    location, and in ``key`` the key where its ``id`` is another.
+    """
+    if not isinstance(entry, Mapping):
+        return []
+    location = entry.get("location")
+    named = (entry.get("id"), entry.get("pinned_from"), location.get("pipeline") if isinstance(location, Mapping) else None, entry.get("key"))
+    return list(dict.fromkeys(name for name in named if isinstance(name, str) and name))
+
+
 def as_the_lock_names_it(asset_id: str, dependencies: Optional[Mapping[str, Any]]) -> str:
     """*asset_id* with a dependency's pipeline ID put back as the name ``[dependencies]`` gives it.
 
@@ -964,11 +979,13 @@ def as_the_lock_names_it(asset_id: str, dependencies: Optional[Mapping[str, Any]
     ``[dependencies]`` (``fred:claim/yields``); a review of the whole
     dependency, or one an index recorded, may name it by the dependency's
     pipeline ID (``finm/fred_public:claim/yields``). The two are the same.
+
+    :param dependencies: Each dependency by its key (:func:`ids_of_a_dependency` reads its entry).
     """
     for key, entry in (dependencies or {}).items():
-        dep_id = str(entry.get("id") or key) if isinstance(entry, Mapping) else key
-        if dep_id != key and (asset_id == dep_id or asset_id.startswith(f"{dep_id}:")):
-            return key + asset_id[len(dep_id):]
+        for dep_id in ids_of_a_dependency(entry):
+            if dep_id != key and (asset_id == dep_id or asset_id.startswith(f"{dep_id}:")):
+                return key + asset_id[len(dep_id):]
     return asset_id
 
 

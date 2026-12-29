@@ -1323,6 +1323,7 @@ def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
     its ``preview_path``, if it has one.
     """
     from chartbook import texir
+    from chartbook.units import as_stored
 
     display = entry.get("path")
     if not isinstance(display, str) or not display.lower().endswith(".tex"):
@@ -1365,7 +1366,7 @@ def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
                 result = next((r for r in ref_results if not r.ok), ref_results[0])
             if result.resolved_ref is not None and result.stored_value is not None:
                 unit = f" {result.stored_unit}" if result.stored_unit else ""
-                said = f"{result.resolved_ref} = {result.stored_value}{unit}"
+                said = f"{result.resolved_ref} = {as_stored(result.stored_value)}{unit}"
                 tip = f"{said} (checked)" if result.ok else f"{said}: {result.message}"
             else:
                 tip = result.message

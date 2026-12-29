@@ -31,8 +31,11 @@ range = { min = 0, max = 25 }
 
 - Inside a claim's own `body`, `#key` names one of its values.
 - Everywhere else (notes, site pages, write-ups, notebook Markdown), use `cb:` with the asset kind: `cb:dataframe/yields`, `cb:claim/peak_10y#peak`, `cb:table/fit#ols/beta`.
-- Another pipeline's value takes the pipeline's name first, in a claim's body too: `[4.26%](cb:rates:claim/curve_at_end#ten_year)`, or with its scope, `cb:acme/rates:claim/curve_at_end#ten_year`. The pipeline is one of `[dependencies]`.
+- Another pipeline's value takes the pipeline's name first, in a claim's body too: `[4.26%](cb:rates:claim/curve_at_end#ten_year)`, or with its scope, `cb:acme/rates:claim/curve_at_end#ten_year`. The pipeline is one of `[dependencies]`, named by its key there or by its own ID: after `chartbook add acme/rates --as rates`, `cb:rates:claim/...` and `cb:acme/rates:claim/...` are the same.
+- An HTML anchor is read as the Markdown link of the same address and text: `<a href="#ten_year">4.26%</a>` in a claim's own `body`, `<a href="cb:claim/peak_10y#peak">4.98%</a>` elsewhere. One in code or in a comment is no link.
 - A link that reads as a reference and is none fails `chartbook run --check`, with the form to write. In a claim's body: a key with no `#` (`[9.9%](year_ago)`), and a link to a number that is no key, no file and no address. Anywhere: a reference with no `cb:` (`[9.9%](claim/growth#latest)`, `[9.9%](rates:claim/curve_at_end#ten_year)`). In a note or a notebook: a number linked to `#latest`, where the page has no such heading. A link to a file that is there, a heading of the page, a web or mail address or a footnote is not touched. An address is read as Markdown reads it: a backslash before `#` or `_` (`[9.9%](#year\_ago)`, `[9.9%](cb:claim/growth\#latest)`) is no part of it, and the number is checked.
+- A number linked to a whole claim fails, since it is held to nothing: `[4.26%](cb:claim/curve)`. The message lists the claim's keys and has the link to write, `[4.26%](cb:claim/curve#ten_year)`. Words linked to a claim (`[the slope](cb:claim/curve)`) are a reference to it. In LaTeX, `\cbcheck{4.26\%}{claim/curve}` fails too.
+- `chartbook audit` fails each link that `chartbook run --check` fails, wherever it is written: a claim, a note, a page of the site, the README, a notebook.
 - A name that is not declared is one problem, with the nearest name: `broken cross-link 'cb:claim/grwoth#latest' — claim 'grwoth' is not declared in pipeline 'acme/p'; did you mean 'growth'?`
 - `?tol=0.05` widens the numeric match tolerance.
 - `?as=bps` checks against a converted value when the stored value has a unit.
@@ -85,13 +88,13 @@ What `chartbook run --check` makes of each way to write a value in a Markdown li
 
 A value stored with no unit, as `4.3` is here, is matched as the bare number under any unit written. `[policy.units] require_units = true` (below) refuses a claim or a table without units.
 
-A number that is wrong is named by its file and line, in the same words by `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`:
+A number that is wrong is named by its file and line, in the same words by `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`. They are listed in one order, in `--json` too: `chartbook.toml` (and the files it includes), then the notes and pages by the names of their files, then the paper, each from its first line to its last.
 
 ```text
 notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope_10y_2y): Value mismatch: prose wrote '79 bps', expected 61 bps (exact 60.73 bps, stored 0.6073 pp).
 ```
 
-`expected` is the stored value in the unit and to the decimals written, `exact` the same in full where it has more digits, and `stored` the value as it is kept where its unit is another. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
+`expected` is the stored value in the unit and to the decimals written, `exact` the same in full where it has more digits, and `stored` the value as it is kept where its unit is another. A stored number is shown without the noise of binary arithmetic: `3.5746`, where a script left `3.5746000000000007`. `chartbook claims get` and `--json` give it with every digit. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
 
 ## Tables: display, data, and `.tex` limits
 
