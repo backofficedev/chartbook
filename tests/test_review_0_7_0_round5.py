@@ -198,7 +198,7 @@ class TestA5ABareNameIsSaidWithTheKindItIsDeclaredAs:
         assert "write 'claim/fitc#r2'" in tex and "dataframe/fitc" not in tex
         audit = _cli("audit", "fitc", "--project-dir", str(folder)).output
         assert "write 'claim/fitc'" in audit and "dataframe/fitc" not in audit
-        review = _cli("review", "add", "fitc", "--project-dir", str(folder)).output
+        review = _cli("review", "add", "fitc", "--verdict", "approved", "--set", "reviewer=ann", "--project-dir", str(folder)).output
         assert "write 'claim/fitc'" in review
 
     def test_a_part_offers_only_a_claim_or_a_table(self, work, store):
@@ -350,7 +350,7 @@ def test_a3_review_add_writes_in_the_folder_the_setting_names(work, store):
         '[project]\n', '[project]\nreviews = ["./audit/*.toml"]\n', 1
     )
     _write(folder / "chartbook.toml", text)
-    result = _cli("review", "add", "claim/fitc", "--project-dir", str(folder))
+    result = _cli("review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann", "--project-dir", str(folder))
     assert result.exit_code == 0, result.output
     assert list((folder / "audit").glob("*.toml")) and not (folder / "reviews").exists()
 

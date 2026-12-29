@@ -10525,16 +10525,34 @@ def review_group():
     metavar="KEY=TOML_LITERAL",
     help="Add a free-form TOML-typed field, e.g. score=95 or tags=[\"ivv\"] (repeatable)",
 )
+@click.option(
+    "--verdict",
+    default=None,
+    metavar="WORD",
+    help="What the reviewer found: approved, rejected, or a word of your own. Every review has one",
+)
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
-def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
+def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, project_dir):
     """Append one hash-bound [[review]] entry for ASSET_REF.
 
     ASSET_REF names an asset, or one of the pipeline's dependencies: a review of the whole dependency at the
     commit chartbook.lock pins, which vouches for every asset of it.
+
+    A review says who it is by and what they found. --verdict is required. The reviewer is the name git has
+    for you (`git config user.name`), unless --set reviewer=NAME names another; typed at a terminal, a review
+    in git's name is also marked reviewer_type = "human".
+
+    Examples:
+        chartbook review add claim/peak --verdict approved
+        chartbook review add table/fit --scope definition --verdict rejected --set note="wrong sample"
+        chartbook review add acme/rates --verdict approved --set reviewer=desk --set reviewer_type=ai
     """
+    from chartbook import config
     from chartbook import reviews as reviews_mod
     from chartbook import tomlfile
+    from chartbook.missing import _quoted
 
+    typed_folder, typed_file = project_dir, file_path
     base = _enclosing_project(project_dir)
     if file_path is not None and not Path(file_path).is_absolute():
         # Named from the current folder, as every other file a command is given
@@ -10555,6 +10573,41 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
         except Exception as err:  # noqa: BLE001
             raise click.UsageError(f"--set-toml {raw!r}: invalid TOML literal: {err}") from None
         extra[key] = parsed["v"]
+
+    def to_type(*more: str) -> str:
+        """The command as it was typed, with *more*: one line that can be pasted."""
+        words = ["chartbook", "review", "add", asset_ref]
+        words += ["--scope", scope] if scope else []
+        words += ["--file", str(typed_file)] if typed_file else []
+        words += [word for raw in set_strings for word in ("--set", raw)]
+        words += [word for raw in set_toml for word in ("--set-toml", raw)]
+        words += ["--project-dir", str(typed_folder)] if typed_folder else []
+        return "  " + " ".join(_quoted(word) for word in [*words, *more])
+
+    if verdict is not None:
+        if "verdict" in extra and extra["verdict"] != verdict:
+            raise click.UsageError(f"--verdict {verdict} and --set verdict={extra['verdict']} say two things: give one.")
+        extra["verdict"] = verdict
+    if not (isinstance(extra.get("verdict"), str) and extra["verdict"].strip()):
+        raise click.ClickException(
+            "A review says what its reviewer found, and this one has no verdict. Give one:\n"
+            + to_type("--verdict", "approved")
+            + "\n`--verdict rejected`, or a word of your own, says otherwise."
+        )
+    named = [("--verdict", extra["verdict"])] if verdict is not None else []
+    if not (isinstance(extra.get("reviewer"), str) and extra["reviewer"].strip()):
+        name = config.get_person_name(base)
+        if not name:
+            raise click.ClickException(
+                "A review says who it is by, and git has no name for you here (`git config user.name`). Name the reviewer:\n"
+                + to_type(*(word for pair in named for word in pair), "--set", "reviewer=NAME")
+            )
+        extra["reviewer"] = name
+        # In git's name and typed by hand: a person. A script or an agent that runs the command says what it is
+        if "reviewer_type" not in extra and _can_ask():
+            extra["reviewer_type"] = "human"
+    first = [key for key in ("reviewer", "reviewer_type", "role", "verdict") if key in extra]
+    extra = {**{key: extra[key] for key in first}, **{key: value for key, value in extra.items() if key not in first}}
 
     try:
         entry = reviews_mod.add_review(
@@ -10586,6 +10639,29 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
             id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash,
             path=base / entry.source_path, changed=not getattr(entry, "already", False),
         )
+
+
+@review_group.command("ls", short_help="List how the reviews of each asset stand")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
+def review_ls(project_dir):
+    """List each asset this pipeline declares with how its reviews stand.
+
+    First those with a review that is out of date (marked !), then those nobody
+    has reviewed (·), then those whose reviews hold (✓). It reads, and changes
+    nothing; `chartbook audit` also says how the reviews of what a claim rests
+    on stand, in other pipelines too.
+    """
+    from chartbook import audit as audit_mod
+
+    base = _enclosing_project(project_dir)
+    try:
+        root, assets, problems = audit_mod.reviews_of(base)
+    except (FileNotFoundError, ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+    if _answer:
+        _answer.reviews(root, assets, problems)
+        return
+    click.echo(audit_mod.format_reviews(root, assets, problems))
 
 
 @main.command("link", short_help="Read a dependency's working folder in place of its pin")

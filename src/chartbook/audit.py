@@ -42,7 +42,7 @@ from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
 from chartbook.hashing import escapes
 from chartbook.manifest import load_manifest
-from chartbook.refs import AssetRef, parse_asset_ref
+from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.snapshot import safe_relative
 
 #: Entry-point group for optional third-party or experimental claim auditors.
@@ -999,6 +999,14 @@ def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
     return [r for position, r in enumerate(revs) if not withdrawn(r, position)]
 
 
+def _counts_but_for_its_verdict(review: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:
+    """Whether a rule would count *review* had its verdict been an approval: it rejects, says a word of its own, or says nothing."""
+    fields = review.get("fields") or {}
+    if "verdict" in (rule.get("match") or {}) or reviews_mod.approves(fields.get("verdict")):
+        return False
+    return reviews_mod.match_review_rule({**review, "fields": {**fields, "verdict": "approved"}}, rule)
+
+
 def evaluate_review_policies(
     records: Sequence[Mapping[str, Any]],
     policy: Optional[Mapping[str, Any]],
@@ -1066,6 +1074,11 @@ def evaluate_review_policies(
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
+                # Reviews the rule would count but for their verdict: said, with how a rule counts a word of one's own
+                no_approval = [
+                    r for r in _by_reviewer(_without_withdrawn([*reviews_by_asset.get(aid, ()), *covering]))
+                    if _counts_but_for_its_verdict(r, rule)
+                ]
                 violations.append(
                     PolicyViolation(
                         rule=label,
@@ -1078,6 +1091,11 @@ def evaluate_review_policies(
                             + (f" ({len(matched)} reviews, by {_say.count(len(reviewers), 'reviewer')}; min_count counts "
                                f"distinct reviewers)" if len(matched) > len(reviewers) else "")
                             + "."
+                            + (
+                                f" Not counted: {_format_review_tags(no_approval)}. A rule counts approvals; to count "
+                                f"another verdict, name it in the rule: match = {{ verdict = \"...\" }}."
+                                if no_approval else ""
+                            )
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
                         ),
                     )
@@ -1987,6 +2005,62 @@ def _audit(
     )
 
 
+def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSummary], list[str]]:
+    """How the reviews of each asset a pipeline declares stand, as an audit reads them.
+
+    :return: The pipeline's ID, a summary for each of its own assets in the
+        order they are declared, and what is wrong with a review file.
+    :raises ValueError: A review file cannot be read: no review is counted until it can be.
+    """
+    base = Path(project_dir).resolve()
+    manifest = load_manifest(base)
+    root_id = manifest["project"]["id"]
+    with warnings.catch_warnings(record=True) as index_said:
+        warnings.simplefilter("always")
+        records = [rec for rec in index.build_index(manifest).get("records", []) if isinstance(rec, dict)]
+    for one in index_said:
+        if "reviews skipped in index" not in str(one.message):
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
+    problems = _review_file_problems(manifest, base, root_id, records)
+    unreadable = [said for whole, said in problems if whole]
+    if unreadable:
+        raise ValueError("\n".join(unreadable))
+    reviews_by_asset: dict[str, list[dict[str, Any]]] = {}
+    for rec in records:
+        if rec.get("kind") == "Review" and isinstance(rec.get("asset"), str):
+            reviews_by_asset.setdefault(reviews_mod.as_the_lock_names_it(rec["asset"], manifest.get("dependencies")), []).append(rec)
+    kinds = {_record_kind(kind) for kind in KIND_TABLES}
+    own = [rec for rec in records if rec.get("kind") in kinds and str(rec.get("id", "")).startswith(f"{root_id}:")]
+    return root_id, [_summarize_reviews(rec["id"], rec, reviews_by_asset) for rec in own], [said for _, said in problems]
+
+
+def review_state(of: AssetReviewSummary, scope: str) -> str:
+    """``current``, ``out of date`` or ``none``: how the reviews of an asset's numbers (``value``) or of its definition stand."""
+    current, stale = (of.current_value, of.stale_value) if scope == "value" else (of.current_definition, of.stale_definition)
+    return "current" if current else "out of date" if stale else "none"
+
+
+def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Sequence[str] = ()) -> str:
+    """What ``chartbook review ls`` prints: first what has a review out of date, then what has none, then the rest."""
+
+    def mark(of) -> str:
+        return "!" if _lapsed(of) or _not_approved(of) else "✓" if of.current_value or of.current_definition else "·"
+
+    if not assets:
+        return f"{root} declares no asset to review."
+    behind, none = sum(1 for of in assets if _lapsed(of)), sum(1 for of in assets if _reviews_said(of) == "not reviewed")
+    counts = [f"{behind:,} with a review out of date" if behind else "", f"{none:,} not reviewed" if none else ""]
+    lines = [f"Reviews of {root}: {', '.join([_say.count(len(assets), 'asset'), *filter(None, counts)])}"]
+    names = {of.asset_id: _here(of.asset_id, root) for of in assets}
+    widest = max(len(name) for name in names.values())
+    for which in "!·✓":
+        lines += [f"  {which} {names[of.asset_id].ljust(widest)}   {_reviews_said(of)}" for of in assets if mark(of) == which]
+    if problems:
+        lines.append(f"{_say.count(len(problems), 'review')} of nothing {root} declares:")
+        lines += [f"  ! {said}" for said in problems]
+    return "\n".join(lines)
+
+
 def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str, records: Sequence[Any]) -> list[tuple[bool, str]]:
     """What is wrong with a pipeline's review files, as ``chartbook run --check`` fails it: ``(of every asset, what to say)``.
 
@@ -2211,9 +2285,10 @@ def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
     parts: list[str] = []
     for r in _by_reviewer(revs):
         f = r.get("fields") or {}
-        who = f.get("reviewer") or "reviewer"
-        # What they concluded, or "Bob" would read as an approval where Bob rejected it
-        more = [str(f[key]) for key in ("role", "verdict") if f.get(key)]
+        # A file written by hand may name nobody: said as that, never by a word that reads as a name
+        who = f.get("reviewer") if isinstance(f.get("reviewer"), str) and f["reviewer"].strip() else "someone unnamed"
+        # What they concluded, or "Bob" would read as an approval where Bob rejected it, or said nothing
+        more = [str(f[key]) for key in ("role", "verdict") if f.get(key)] + ([] if f.get("verdict") else ["no verdict"])
         parts.append(f"{who} ({', '.join(more)})" if more else str(who))
     return ", ".join(parts)
 
@@ -2241,6 +2316,44 @@ def _reviews_said(of) -> str:
     if of.stale_definition and not of.current_definition:
         said.append("the review of its definition is out of date: it changed since")
     return "; ".join(said) or "not reviewed"
+
+
+def _not_approved(of) -> bool:
+    """Whether a current reviewer's last word on an asset is no approval: a rejection, a word of their own, or no verdict."""
+    current = _by_reviewer([*of.current_value, *of.current_definition])
+    return any(not reviews_mod.approves((r.get("fields") or {}).get("verdict")) for r in current)
+
+
+def _lapsed(of) -> list[tuple]:
+    """Each review of an asset that is out of date with none current in its place: of its numbers, of its definition, of the whole dependency."""
+    said = [(of.asset_id, "value")] if of.stale_value and not of.current_value else []
+    said += [(of.asset_id, "definition")] if of.stale_definition and not of.current_definition else []
+    if not of.current_value and not of.current_definition:
+        # One review of a whole dependency is one review, under however many of its assets it is said
+        said += [(r.get("asset"), _reviewer_of(r), r.get("target_hash")) for r in of.stale_pipeline]
+    return said
+
+
+def _mark(c) -> str:
+    """The mark a claim's or a table's line starts with.
+
+    A tick says that its checks pass and that it is reviewed, by reviews
+    that hold and approve. ``!`` says the checks pass and a review does not
+    hold, or is no approval; ``·`` that they pass and nobody reviewed it: a
+    tick beside either read as "reviewed and fine".
+    """
+    own = c.own_reviews
+    if not c.ok:
+        return "✗"
+    if own is None or _lapsed(own) or _not_approved(own):
+        return "!"
+    return "✓" if own.current_value or own.current_definition else "·"
+
+
+def _out_of_date(report: "AuditReport") -> int:
+    """How many reviews the report says are out of date, each counted once."""
+    of_each = [of for c in report.claims for of in (c.own_reviews, *c.cone_assets) if of is not None]
+    return len({one for of in (*of_each, *report.reviews_out_of_date) for one in _lapsed(of)})
 
 
 def _here(asset_id: str, root: str) -> str:
@@ -2280,7 +2393,7 @@ def _of_one_audited(c, root: str = "") -> list[str]:
         shown = _here(a.asset_id, root)
         stale = _stale_pipeline_said(a.stale_pipeline) if not a.current_value and not a.current_definition else []
         lines += [f"! {shown}: {said}" for said in stale]
-        if (a.stale_value and not a.current_value) or (a.stale_definition and not a.current_definition):
+        if (a.stale_value and not a.current_value) or (a.stale_definition and not a.current_definition) or _not_approved(a):
             lines.append(f"! {shown}: {_reviews_said(a)}")
         elif a.open_hole and not stale:
             not_reviewed.append(shown)
@@ -2314,14 +2427,17 @@ def format_audit_report(report: AuditReport, there: str = "") -> str:
         has = ", ".join(_say.count(number, kind) for kind, number in kinds.items())
         cited = sum(c.tex_checks_total for c in report.claims) + report.tex_checks_of_dependencies
         has += f", {_say.count(cited, f'{chr(92)}cbcheck citation')}" if cited else ""
-        lines.append(f"Audit of {report.root}: {_say.good('OK') if report.ok else _say.bad('FAILED')} ({has})")
+        # A bare OK beside a review that no longer holds read as "all reviewed": whether that fails is the policy's to say
+        lapsed = _out_of_date(report)
+        behind = f", {_say.count(lapsed, 'review')} out of date" if report.ok and lapsed else ""
+        lines.append(f"Audit of {report.root}: {_say.good('OK') if report.ok else _say.bad('FAILED')}{behind} ({has})")
         shown = [(_shown(c.claim_id).removeprefix(f"{report.root}:"), c) for c in report.claims]
         widest = max(len(name) for name, _ in shown)
         for name, c in shown:
-            # The tick is for its checks, said in words beside who reviewed it: a tick by `not reviewed` read as an approval
+            # What the checks found is said in words beside who reviewed it, and the mark is for both (:func:`_mark`)
             passes = [] if not c.ok else ["numbers match" if c.to_dict()["kind"] in ("claim", "table") else "checks pass"]
             said = "; ".join([*passes, *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
-            lines.append(f"  {'✓' if c.ok else '✗'} {name.ljust(widest) if said else name}{'   ' + said if said else ''}")
+            lines.append(f"  {_mark(c)} {name.ljust(widest) if said else name}{'   ' + said if said else ''}")
             lines += [f"      {said}" for said in _of_one_audited(c, report.root)]
         pins = list(dict.fromkeys(said for c in report.claims for said in c.lock_errors))
         if pins:

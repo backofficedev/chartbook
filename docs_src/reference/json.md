@@ -79,7 +79,7 @@ A command that was killed, or whose reader or disk could not take the answer, le
 A check that finds something wrong did what you asked: `ok` is false, and there is a `result`, which says what it found. Most have `passed`:
 
 ```bash
-chartbook audit --check --json | jq '.result | {passed, violations}'
+chartbook audit --json | jq '.result | {passed, violations}'
 ```
 
 A new version may add a key, a `code` or a word of `status`: take one you do not know as you would take `failed`. `schema` changes where one goes, or means something else.
@@ -231,6 +231,7 @@ answer["result"]["path"]
 | `chartbook push` | always an `error` |
 | `chartbook restore` | `restored` [restored_asset], `not_restored` [about_asset], `arriving` |
 | `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `path`, `changed` |
+| `chartbook review ls` | `pipeline`, `assets` [review_state], `problems` [message] |
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
 | `chartbook search` | `query`, `match_count`, `results` [match], `by_kind`, `by_pipeline` |
@@ -314,6 +315,7 @@ answer["result"]["path"]
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |
 | review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `fields` |
+| review_state | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `value_review`, `definition_review` |
 | reviews | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced` |
 | shared_source | `id`, `shared_by` |
 | skill | `path`, `version`?, `changed`, `version_before`?, `paths`? |
@@ -409,6 +411,7 @@ answer["result"]["path"]
 | `date_col_drift` | a list of objects | Dataframes whose `date_col` is not the lockfile's |
 | `dead_links` | a list of objects | Links in the staged pages that lead nowhere |
 | `declared_path` | text | Where the manifest says its file is |
+| `definition_review` | text | How the reviews of its definition stand: `current`, `out of date` or `none` |
 | `deleted` | true or false | Whether the lockfile was deleted, as nothing is left to lock |
 | `dependencies` | a list of objects | Each pipeline this one depends on, by its key in `[dependencies]` |
 | `dependency` | text | The key in `[dependencies]` |
@@ -636,6 +639,7 @@ answer["result"]["path"]
 | `value` | any JSON | The value, in `unit` |
 | `value_count` | a whole number | How many values the file has |
 | `value_refreshed_since_review` | true or false | Whether its definition is reviewed and its value has changed since |
+| `value_review` | text | How the reviews of its numbers stand: `current`, `out of date` or `none` |
 | `values` | any JSON | The values, by their keys |
 | `verified_by` | any JSON | The verifiers the manifest names |
 | `verifiers` | a list of objects | What each verifier said |

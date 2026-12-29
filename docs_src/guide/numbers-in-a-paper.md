@@ -164,7 +164,7 @@ chartbook claims check-tex \
 ```
 
 - **`notes/fact-check.md`** (declared under `[notes.fact_check]`): renders as an HTML table inside your ChartBook site alongside the HTML note counterpart (`notes/yield_outlook.md`) of your report.
-- **`paper/fact-check.xlsx`** (optional): contains two sheets—**`Document Citations`** (every `\cbcheck` and `\cbval` with file, line, written text, stored value, status, and `"Open in Catalog"` link, and every `\cbtable` and `\cbchart`) and **`Assets & Lineage`** (content hashes, current reviews, and upstream cone).
+- **`paper/fact-check.xlsx`** (optional): contains two sheets—**`Document Citations`** (every `\cbcheck` and `\cbval` with file, line, written text, stored value, status, and `"Open in Catalog"` link, and every `\cbtable` and `\cbchart`) and **`Assets & Lineage`** (content hashes, how the reviews stand in the audit's words, and upstream cone).
 
 For units, `?tol`/`?as`/`?scale` modifiers, regression-table decorations (`\sym{***}`, standard errors in parentheses), `.tex` rendering limits, and `chartbook claims check-tex --appendix`, see {doc}`../reference/claims-and-tables`.
 

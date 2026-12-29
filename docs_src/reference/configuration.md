@@ -225,7 +225,7 @@ ignored: whoever gathers the pipelines together decides what they must say.
 **Review and unit rules.** `[[policy.reviews]]` says which current reviews a kind of asset needs,
 and `[policy.units] require_units = true` asks for a unit on every numeric claim and table value
 and declared series (a list, `["claims", "tables", "series"]`, picks which). Like a required field,
-a rule a policy writes is a requirement: `chartbook run --check` and `chartbook audit --check` fail
+a rule a policy writes is a requirement: `chartbook run --check` and `chartbook audit` fail
 on any finding.
 
 ```toml
@@ -238,6 +238,9 @@ label = "Human sign-off on the current numbers"
 ```
 
 `match` compares the free-form fields of current reviews: equal values, or any entry of a list. A
+rule counts approvals: a review that rejects, or has no verdict, meets no rule, and the finding names
+it as not counted. A rule whose `match` has a `verdict` counts the verdicts it names, a word of your
+own included. A
 rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.
 
 **Reviews of a dependency.** `[policy.dependencies] reviews` says whose reviews count for a
@@ -254,7 +257,7 @@ against the pinned assets. A review of the whole dependency (`chartbook review a
 counts under either setting. See {doc}`claims-and-tables`.
 
 **Output lock rules.** `[policy.locks] require_outputs = true` makes `chartbook run --check`,
-`chartbook run --frozen`, `chartbook audit --check`, `chartbook lock --check`,
+`chartbook run --frozen`, `chartbook audit`, `chartbook lock --check`,
 `chartbook lock outputs --check`, and `chartbook snapshot` fail when any eligible output asset is missing from the `outputs`
 half of `chartbook.lock` (even if `[project] lock_outputs = false`). An asset with `lock_output = false` is exempt.
 

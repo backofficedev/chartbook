@@ -1,6 +1,6 @@
 """Whether a review still holds is said in many places, and they have to say the same.
 
-`chartbook audit` in text and in JSON, a `[[policy.reviews]]` rule under
+`chartbook audit` in text and in JSON, `chartbook review ls`, a `[[policy.reviews]]` rule under
 `chartbook run --check` and `chartbook audit`, `index.json`, the page of the
 site, and the fact-check workbook. One asset of every kind is reviewed,
 changed one way at a time, and changed back: each place says the review of
@@ -213,6 +213,13 @@ def places(folder: Path, tmp_path: Path) -> dict[str, dict[str, tuple[str, str]]
             # What no claim rests on is listed only when a review of it lapsed
             assert said["audit ASSET --json"][ref] == ("current", "current"), f"{ref}: a lapsed review the whole audit does not say"
 
+    # `chartbook review ls`, which lists every asset
+    listed = _result(_run(folder, "review", "ls", "--json"))["assets"]
+    lines = _run(folder, "review", "ls").output
+    said["review ls --json"] = {ref: (one["value_review"], one["definition_review"]) for ref in ASSETS for one in listed if _same(one["id"], ref)}
+    said["review ls"] = {ref: _of_words(_row(lines, ref)) for ref in ASSETS}
+    assert len(said["review ls --json"]) == len(ASSETS)
+
     # A policy that asks for both reviews of every kind, under the two commands that hold a pipeline to one
     policy = str(folder / "policy.toml")
     found = {
@@ -377,3 +384,237 @@ def test_the_audit_and_the_index_read_the_same_reviews(paper):
         for r in (*of.current_value, *of.current_definition, *of.stale_value, *of.stale_definition)
     }
     assert in_audit <= in_index and len(in_index) == 2 * len(ASSETS)
+
+
+# The mark at the start of a line ----------------------------------------------------------------------
+
+
+def _row(text: str, ref: str) -> str:
+    return next(line for line in text.splitlines() if line.split()[1:2] == [ref])
+
+
+def test_the_mark_of_a_line_is_a_tick_only_where_the_reviews_hold(paper):
+    """`✓ table/fit   the review of its numbers is out of date` under `OK`: a tick and a bare OK beside a review that no longer held.
+
+    And `✓ table/x   not reviewed` read as an approval. The tick is for checks
+    that pass and reviews that hold; the headline counts the reviews that do not.
+    """
+    ran = _run(paper, "audit")
+    assert ran.exit_code == 0 and f"Audit of {PIPELINE}: OK (1 claim, 1 table, " in ran.output, ran.output
+    assert _row(ran.output, "table/fit") == "  ✓ table/fit        numbers match; numbers reviewed by maya (approved); definition reviewed by maya (approved)"
+    # A reviewed number changes
+    _replace(paper / "tables/fit.csv", "23.8", "23.9")
+    _replace(paper / "paper/main.tex", "23.8", "23.9")
+    ran = _run(paper, "audit")
+    assert f"Audit of {PIPELINE}: OK, 1 review out of date (1 claim, 1 table, " in ran.output, ran.output
+    assert _row(ran.output, "table/fit") == (
+        "  ! table/fit        numbers match; definition reviewed by maya (approved); the review of its numbers is out of date: they changed since"
+    )
+    assert ran.exit_code == 0  # whether a review out of date fails is for a policy to say
+    assert _run(paper, "audit", "--policy", str(paper / "policy.toml")).exit_code == 1
+    # Nobody reviewed it
+    (paper / "reviews" / "fit.toml").unlink()
+    ran = _run(paper, "audit")
+    assert _row(ran.output, "table/fit") == "  · table/fit        numbers match; not reviewed"
+    assert f"Audit of {PIPELINE}: OK (1 claim, " in ran.output and ran.exit_code == 0
+    # Its one reviewer rejected it
+    assert _run(paper, "review", "add", "table/fit", "--verdict", "rejected", "--set", "reviewer=bob").exit_code == 0
+    assert _row(_run(paper, "audit").output, "table/fit") == "  ! table/fit        numbers match; numbers reviewed by bob (rejected)"
+    # A check that fails
+    _replace(paper / "paper/main.tex", "23.9", "99.9")
+    ran = _run(paper, "audit")
+    assert ran.exit_code == 1 and _row(ran.output, "table/fit").startswith("  ✗ table/fit ") and ": FAILED (" in ran.output
+
+
+def test_a_review_counted_out_of_date_is_counted_once(paper):
+    """The headline's count is of reviews: the dataframe's, under the claim that rests on it and nowhere else."""
+    _rates(paper / "_data" / "rates.parquet", last=15.0)
+    ran = _run(paper, "audit")
+    assert f"Audit of {PIPELINE}: OK, 1 review out of date (" in ran.output, ran.output
+    assert "      ! dataframe/rates: definition reviewed by maya (approved); the review of its numbers is out of date: they changed since" in ran.output
+
+
+#: A line of an audit with the names taken out: its mark, and its words
+_NAMES = [(r"by \w+ \(\w+\)(, \w+ \(\w+\))*", "by WHO"), (r"^  (\S) \S+ +", r"\1 "), (r"^Audit of \S+: ", ""), (r" \(\d.*\)$", ""), (r"\d+ reviews?", "N reviews")]
+
+
+def _shape(line: str) -> str:
+    import re
+
+    for old, new in _NAMES:
+        line = re.sub(old, new, line)
+    return line
+
+
+def test_the_guide_shows_lines_the_audit_prints(paper):
+    """The guide said the audit "flags any `value` review as `STALE`", a word it never printed, above a tick beside `not reviewed`."""
+    import re
+
+    printed = set()
+    steps = [
+        lambda: None,
+        lambda: _replace(paper / "tables/fit.csv", "23.8", "23.9") or _replace(paper / "paper/main.tex", "23.8", "23.9"),
+        lambda: (paper / "reviews" / "fit.toml").unlink(),
+        lambda: (paper / "reviews" / "headline.toml").unlink(),
+        lambda: _run(paper, "review", "add", "claim/headline", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=maya"),
+        lambda: _run(paper, "review", "add", "claim/headline", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=ana"),
+    ]
+    for step in steps:
+        step()
+        printed |= {_shape(line) for line in _run(paper, "audit").output.splitlines()}
+    page = (Path(__file__).parent.parent / "docs_src" / "guide" / "audit-a-result.md").read_text(encoding="utf-8")
+    assert "STALE" not in page and "exits 0 whatever it finds" not in page
+    shown = [
+        line for block in re.findall(r"```console\n(.*?)```", page, flags=re.S) if block.startswith("$ chartbook audit\n")
+        for line in block.splitlines() if re.match(r"  \S (claim|table)/|Audit of ", line)
+    ]
+    assert len(shown) >= 4, "the guide shows an audit"
+    assert not [line for line in shown if _shape(line) not in printed], printed
+
+
+# Who a review is by, and what they found -----------------------------------------------------------------
+
+
+def _reviews_of(folder: Path, name: str) -> list:
+    import tomli
+
+    path = folder / "reviews" / f"{name}.toml"
+    return tomli.loads(path.read_text(encoding="utf-8"))["review"] if path.is_file() else []
+
+
+@pytest.fixture
+def named_by_git(tmp_path, monkeypatch) -> str:
+    """Git has a name for the user: Ann Example."""
+    settings = tmp_path / "git-with-a-name"
+    settings.write_text("[user]\n\tname = Ann Example\n\temail = ann@example.invalid\n", encoding="utf-8", newline="\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    return "Ann Example"
+
+
+def test_a_review_with_no_verdict_is_refused_with_the_line_to_type(paper, named_by_git, monkeypatch):
+    """`chartbook review add claim/x --scope definition` wrote a review by nobody that found nothing, and the audit said `definition reviewed by reviewer`."""
+    import shlex
+
+    (paper / "reviews" / "headline.toml").unlink()
+    monkeypatch.chdir(paper)
+    ran = CliRunner().invoke(main, ["review", "add", "claim/headline", "--scope", "definition", "--set", "note=two words"])
+    assert ran.exit_code == 1 and "this one has no verdict" in ran.output, ran.output
+    assert not _reviews_of(paper, "headline"), "nothing is written"
+    (line,) = [one.strip() for one in ran.output.splitlines() if one.startswith("  chartbook ")]
+    assert line.endswith("--verdict approved") and "--scope definition" in line
+    again = CliRunner().invoke(main, shlex.split(line)[1:])
+    assert again.exit_code == 0, again.output
+    (review,) = _reviews_of(paper, "headline")
+    assert (review["reviewer"], review["verdict"], review["note"], review["scope"]) == (named_by_git, "approved", "two words", "definition")
+    # A command that a script runs is not said to be a person's: only one typed at a terminal is
+    assert "reviewer_type" not in review
+    assert "definition reviewed by Ann Example (approved)" in _run(paper, "audit").output
+
+
+def test_a_review_typed_at_a_terminal_in_gits_name_is_a_persons(paper, named_by_git, monkeypatch):
+    from chartbook import cli
+
+    monkeypatch.setattr(cli, "_can_ask", lambda: True)
+    assert _run(paper, "review", "add", "table/fit", "--verdict", "approved").exit_code == 0
+    assert _run(paper, "review", "add", "chart/curve", "--verdict", "approved", "--set", "reviewer=desk").exit_code == 0
+    mine, named = _reviews_of(paper, "fit")[-1], _reviews_of(paper, "curve")[-1]
+    assert (mine["reviewer"], mine["reviewer_type"]) == (named_by_git, "human")
+    assert named["reviewer"] == "desk" and "reviewer_type" not in named, "a reviewer who is named says what they are"
+
+
+def test_a_review_by_nobody_is_refused_where_git_has_no_name(paper):
+    ran = _run(paper, "review", "add", "table/fit", "--verdict", "rejected")
+    assert ran.exit_code == 1 and "git has no name for you" in ran.output, ran.output
+    (line,) = [one.strip() for one in ran.output.splitlines() if one.startswith("  chartbook ")]
+    assert line.startswith("chartbook review add table/fit ") and "--verdict rejected --set reviewer=NAME" in line
+    assert len(_reviews_of(paper, "fit")) == 2, "nothing is written"
+
+
+def test_two_verdicts_on_one_line_are_refused(paper):
+    ran = _run(paper, "review", "add", "table/fit", "--verdict", "approved", "--set", "verdict=rejected", "--set", "reviewer=bob")
+    assert ran.exit_code == 2 and "say two things" in ran.output, ran.output
+    assert _run(paper, "review", "add", "table/fit", "--verdict", "approved", "--set", "verdict=approved", "--set", "reviewer=bob").exit_code == 0
+
+
+ONE_RULE = '[[policy.reviews]]\nkinds = ["table"]\nscope = "value"\nlabel = "numbers"\n'
+
+
+def _by_hand(paper: Path, *fields: str) -> None:
+    """The table's one review of its numbers, as a file written by hand holds it: with *fields* and nothing else of the reviewer's."""
+    path = paper / "reviews" / "fit.toml"
+    (review,) = [one for one in _reviews_of(paper, "fit") if one["scope"] == "value"]
+    kept = "".join(f'{key} = "{review[key]}"\n' for key in ("asset", "target_hash", "scope", "spec_hash"))
+    _write(path, "[[review]]\n" + kept + "".join(f"{one}\n" for one in fields))
+
+
+@pytest.mark.parametrize(
+    ("fields", "said", "not_counted"),
+    [
+        ((), "numbers reviewed by someone unnamed (no verdict)", "someone unnamed (no verdict)"),
+        (('reviewer = "bob"',), "numbers reviewed by bob (no verdict)", "bob (no verdict)"),
+        (('reviewer = "bob"', 'verdict = "rejected"'), "numbers reviewed by bob (rejected)", "bob (rejected)"),
+        (('reviewer = "bob"', 'verdict = "needs work"'), "numbers reviewed by bob (needs work)", "bob (needs work)"),
+    ],
+    ids=["nobody, nothing", "no verdict", "rejected", "a word of their own"],
+)
+def test_a_review_that_does_not_approve_is_never_said_as_an_approval(paper, tmp_path, fields, said, not_counted):
+    """A review with no verdict, or a rejection, met a rule that asks for a review, and a review by nobody read `reviewed by reviewer`."""
+    _by_hand(paper, *fields)
+    _write(paper / "one-rule.toml", ONE_RULE)
+    # The audit: its words, its mark, and the line under the claim that rests on the table
+    ran = _run(paper, "audit")
+    assert _row(ran.output, "table/fit") == f"  ! table/fit        numbers match; {said}", ran.output
+    assert f"      ! table/fit: {said}" in ran.output and "by reviewer" not in ran.output
+    # A rule that asks for a review asks for an approval, under both commands that hold a pipeline to a policy
+    held = _run(paper, "audit", "--policy", str(paper / "one-rule.toml"))
+    assert held.exit_code == 1 and f"found 0. Not counted: {not_counted}. A rule counts approvals" in held.output, held.output
+    checked = _run(paper, "run", "--check", "--policy", str(paper / "one-rule.toml"))
+    assert checked.exit_code == 1 and f"Not counted: {not_counted}." in checked.output, checked.output
+    # The workbook says what the audit says
+    book = tmp_path / "fact-check.xlsx"
+    _run(paper, "claims", "check-tex", "--appendix", str(book))
+    rows = list(openpyxl.load_workbook(book)["Assets & Lineage"].iter_rows(values_only=True))
+    (cell,) = [dict(zip(rows[0], row))["Reviews"] for row in rows[1:] if row[0] == f"{PIPELINE}:table/fit"]
+    assert cell == said
+    # In JSON the review is listed with what it says, and nothing that it does not
+    (review,) = _result(_run(paper, "audit", "table/fit", "--json"))["assets"][0]["own_reviews"]["current_value"]
+    wrote = dict(one.replace('"', "").split(" = ") for one in fields)
+    assert {key: review["fields"].get(key) for key in ("reviewer", "verdict")} == {"reviewer": wrote.get("reviewer"), "verdict": wrote.get("verdict")}
+
+
+def test_a_rule_that_names_a_verdict_counts_it(paper):
+    """A rule counts approvals unless it says which verdicts it counts: then a word of the team's own is counted."""
+    _by_hand(paper, 'reviewer = "bob"', 'verdict = "needs work"')
+    _write(paper / "one-rule.toml", ONE_RULE + 'match = { verdict = ["approved", "needs work"] }\n')
+    assert _run(paper, "audit", "--policy", str(paper / "one-rule.toml")).exit_code == 0
+    _write(paper / "one-rule.toml", ONE_RULE + 'match = { verdict = "approved" }\n')
+    held = _run(paper, "audit", "--policy", str(paper / "one-rule.toml"))
+    assert held.exit_code == 1 and "Not counted" not in held.output, held.output
+
+
+# `chartbook review ls` ---------------------------------------------------------------------------------
+
+
+def test_review_ls_says_first_what_needs_a_review(paper):
+    """Nothing answered "what here still needs a review, or has one out of date?": the audit lists claims and tables, and what they rest on."""
+    ran = _run(paper, "review", "ls")
+    assert ran.exit_code == 0 and ran.output.splitlines()[0] == f"Reviews of {PIPELINE}: 8 assets", ran.output
+    assert all(line.startswith("  ✓ ") for line in ran.output.splitlines()[1:])
+    _replace(paper / "tables/fit.csv", "23.8", "23.9")
+    (paper / "reviews" / "curve.toml").unlink()
+    lines = _run(paper, "review", "ls").output.splitlines()
+    assert lines[:3] == [
+        f"Reviews of {PIPELINE}: 8 assets, 1 with a review out of date, 1 not reviewed",
+        "  ! table/fit         definition reviewed by maya (approved); the review of its numbers is out of date: they changed since",
+        "  · chart/curve       not reviewed",
+    ]
+    assert len(lines) == 9 and all(line.startswith("  ✓ ") for line in lines[3:])
+    # A list changes nothing and fails nothing: the audit and a policy are what hold a pipeline to its reviews
+    assert _run(paper, "review", "ls").exit_code == 0
+
+
+def test_review_ls_stops_where_a_review_file_cannot_be_read(paper):
+    with open(paper / "reviews" / "fit.toml", "a", encoding="utf-8", newline="\n") as file:
+        file.write(CONFLICT)
+    ran = _run(paper, "review", "ls")
+    assert ran.exit_code == 1 and "reviews/fit.toml: could not parse review TOML" in ran.output and "not reviewed" not in ran.output, ran.output

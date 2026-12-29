@@ -191,9 +191,9 @@ def test_a5_a_toml_date_in_a_rule_matches_and_true_is_not_one(tmp_path):
     )
     rule = get_active_policy(load_manifest(folder))["reviews"][0]
     assert rule["match"]["on"] == "2026-12-08"
-    review = {"current": True, "scope": "definition", "fields": {"on": "2026-12-08", "signed": 1}}
+    review = {"current": True, "scope": "definition", "fields": {"on": "2026-12-08", "signed": 1, "verdict": "approved"}}
     assert reviews.match_review_rule(review, rule)
-    assert not reviews.match_review_rule({**review, "fields": {"on": "2026-12-08", "signed": True}}, rule)
+    assert not reviews.match_review_rule({**review, "fields": {**review["fields"], "signed": True}}, rule)
     assert not reviews.match_review_rule(review, {"scope": "definition", "match": {"signed": True}})
     assert not reviews.match_review_rule(review, {"scope": "definition", "match": {"signed": [True, 2]}})
     assert reviews.match_review_rule(review, {"scope": "definition", "match": {"on": dt.date(2026, 12, 8)}})
@@ -253,7 +253,7 @@ def _claim_record() -> dict:
 
 
 def _review(rid: str, who: str) -> dict:
-    return {"kind": "Review", "id": rid, "asset": "acme/rates:claim/n", "scope": "value", "current": True, "fields": {"reviewer": who}}
+    return {"kind": "Review", "id": rid, "asset": "acme/rates:claim/n", "scope": "value", "current": True, "fields": {"reviewer": who, "verdict": "approved"}}
 
 
 def test_a10_min_count_counts_reviewers_not_reviews():
@@ -268,7 +268,7 @@ def test_a10_min_count_counts_reviewers_not_reviews():
 
 
 def test_a12_a_stale_whole_dependency_review_is_listed_with_why():
-    stale = {"scope": reviews.PIPELINE_SCOPE, "current": False, "status": "stale", "fields": {"reviewer": "desk"},
+    stale = {"scope": reviews.PIPELINE_SCOPE, "current": False, "status": "stale", "fields": {"reviewer": "desk", "verdict": "approved"},
              "why": "refreshed since review: chartbook.lock pins snapshot B of the commit, the review is of snapshot A."}
     summary = audit._summarize_reviews("acme/rates:claim/peak", {"kind": "Claim"}, {"acme/rates": [stale]})
     assert summary.open_hole and summary.stale_pipeline == [stale]
@@ -277,7 +277,7 @@ def test_a12_a_stale_whole_dependency_review_is_listed_with_why():
         cone_assets=[summary],
     )])
     text = audit.format_audit_report(report)
-    assert "! acme/rates:claim/peak: the review of t" in text and "desk is out of date: refreshed since review" in text
+    assert "! acme/rates:claim/peak: the review of t" in text and "desk (approved) is out of date: refreshed since review" in text
 
 
 # A13, A20 --------------------------------------------------------------------------------------

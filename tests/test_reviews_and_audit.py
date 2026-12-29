@@ -447,6 +447,8 @@ class TestReviews:
                 "review",
                 "add",
                 "claim/headline",
+                "--verdict",
+                "approved",
                 "--set",
                 "target_hash=sha256:00000000",
                 "--project-dir",

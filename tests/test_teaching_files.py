@@ -202,7 +202,7 @@ def test_llms_txt_links_every_page_of_the_site(page):
 #: Commands that change nothing, so that a guide may leave them to the command reference
 ONLY_READS = {
     ("audit",), ("claims", "audit"), ("claims", "get"), ("claims", "show"), ("data", "get-docs"), ("data", "get-docs-path"),
-    ("data", "get-path"), ("get-docs",), ("index", "diff"), ("lineage",), ("ls",), ("ls", "charts"), ("ls", "claims"),
+    ("data", "get-path"), ("get-docs",), ("index", "diff"), ("lineage",), ("ls",), ("review", "ls"), ("ls", "charts"), ("ls", "claims"),
     ("ls", "dataframes"), ("ls", "pipelines"), ("ls", "stores"), ("ls", "tables"), ("ls", "versions"), ("path",), ("search",),
     ("store", "info"), ("store", "ls"), ("store", "verify"), ("tables", "get"), ("tables", "show"),
 }

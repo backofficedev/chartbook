@@ -7,7 +7,7 @@
 ## 1. Record a review
 
 ```console
-$ chartbook review add claim/error_growth --scope definition --set reviewer=maya --set reviewer_type=human --set verdict=approved
+$ chartbook review add claim/error_growth --scope definition --verdict approved
 Added a review of the definition of backofficedev/us_rates_outlook:claim/error_growth, at c0d4acf: reviews/error_growth.toml
 ```
 
@@ -15,6 +15,8 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
 - **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes.
 - **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes.
+
+A review says who it is by and what they found. `--verdict` is required: `approved`, `rejected`, or a word of your own. The reviewer is the name git has for you (`git config user.name`), and a review typed at a terminal in that name is marked `reviewer_type = "human"`. To name another reviewer, add `--set reviewer=NAME`; an agent adds `--set reviewer=NAME --set reviewer_type=ai`. Any other field is yours to add: `--set role=lead`.
 
 A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
 
@@ -24,20 +26,50 @@ The asset's page on your site and in a catalog shows its reviews, with the names
 
 ```console
 $ chartbook audit
-Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, 15 \cbcheck citations)
-  ✓ claim/band_asymmetry_check      definition reviewed by jeremy (approved)
+Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, 54 \cbcheck citations)
+  ✓ claim/band_asymmetry_check      numbers match; definition reviewed by jeremy (approved)
   …
-  ✓ claim/error_growth              definition reviewed by jeremy (approved), maya (approved)
+  ✓ claim/error_growth              numbers match; definition reviewed by jeremy (approved), maya (approved)
   …
-  ✓ table/rmse_by_horizon           not reviewed
+  · table/rmse_by_horizon           numbers match; not reviewed
 ```
 
-It counts the citations of this project's own claims and tables. `chartbook claims check-tex` counts those of other pipelines' too, 54 in this paper.
+Each line starts with a mark:
 
-A claim or table that fails has a line below it for each thing that is wrong: a number in its text, a citation in the paper, a review, a license, or something it is made from.
+| Mark | What it says |
+|---|---|
+| `✓` | Its checks pass, and its reviews hold. |
+| `!` | Its checks pass, and a review of it is out of date, or is not an approval. |
+| `·` | Its checks pass, and nobody has reviewed it. |
+| `✗` | A check failed. A line below says each thing that is wrong: a number in its text, a citation in the paper, a license, or something it is made from. |
 
-If a data refresh changes the numbers, `chartbook audit` immediately flags any `value` review as `STALE` while `definition` reviews hold.
-The audit reports, and exits 0 whatever it finds. In CI, type `chartbook audit --check`, which exits 1 where a check or a policy fails.
+If a data refresh changes the numbers, a review of them (`--scope value`) is out of date, while a review of the definition holds. Say the numbers of `claim/forecast_band` were reviewed too, and then changed. Its line says so, and the first line counts the reviews that no longer hold:
+
+```console
+$ chartbook audit
+Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 tables, 54 \cbcheck citations)
+  …
+  ! claim/forecast_band             numbers match; definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since
+  …
+```
+
+The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, or a finding of a policy. That is what CI needs, with no option.
+A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review ({doc}`../reference/claims-and-tables`).
+
+To see only how the reviews stand, of every asset the pipeline declares, charts and notes too:
+
+```console
+$ chartbook review ls
+Reviews of backofficedev/us_rates_outlook: 18 assets, 1 with a review out of date, 8 not reviewed
+  ! claim/forecast_band             definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since
+  · chart/rmse_by_horizon           not reviewed
+  …
+  ✓ claim/curve_slope               definition reviewed by jeremy (approved)
+  …
+```
+
+Those with a review out of date come first, then those nobody reviewed. `chartbook review ls --json` has the same, with `value_review` and `definition_review` for each: `current`, `out of date` or `none`.
+
 If the project locks its outputs, it ends with whether the data on disk is the data in `chartbook.lock`:
 
 ```console

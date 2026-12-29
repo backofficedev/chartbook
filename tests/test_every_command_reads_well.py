@@ -32,7 +32,7 @@ LINES_AT_MOST = {
     "data get-docs": 15, "data get-docs-path": 1, "data get-path": 1, "docs build": 2, "docs open": 1, "export tex": 3, "get-docs": 15, "index diff": 15,
     "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 3, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
     "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls pipelines": 3, "ls stores": 3, "ls tables": 1, "ls versions": 7, "path": 1, "publish": 10,
-    "push": 3, "restore": 1, "review add": 1, "run": 8, "search": 3, "snapshot": 4, "store add": 1, "store export": 5, "store forget": 3, "store gc": 15,
+    "push": 3, "restore": 1, "review add": 1, "review ls": 9, "run": 8, "search": 3, "snapshot": 4, "store add": 1, "store export": 5, "store forget": 3, "store gc": 15,
     "store import": 2, "store info": 12, "store ls": 18, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,
     "tables get": 1, "tables show": 6, "tables write": 1, "trust": 3, "upgrade": 23,
 }
@@ -47,14 +47,14 @@ REFUSED = (
     *(Line(args, where="out", code=1) for args in (
         "run", "run --check", "lock inputs", "lock outputs", "lock --check", "snapshot", "add acme/up", "audit", "docs build", "docs open",
         "restore", "publish", "link acme/up ../up", "claims get claim/slope#slope", "tables get table/fit#ols/beta", "export tex out.tex",
-        "create-data-glimpses", "review add claim/slope", "path dataframe/copy",
+        "create-data-glimpses", "review add claim/slope --verdict approved", "path dataframe/copy",
     )),
     Line("lineage", where="out", code=2), Line("trust", where="out"),
     # A name that is nothing here
     *(Line(args, code=1) for args in (
         "path dataframe/cpy", "path acme/up:dataframe/return", "path acme/nobody:dataframe/x", "path nonsense", "get-docs acme/nobody", "get-docs acme/up:dataframe/return",
         "add acme/nobody", "claims get claim/slope#other", "claims get claim/none#slope", "claims show claim/none", "tables get table/fit#ols/gamma", "tables show table/none",
-        "claims write claim/none --set a=1", "audit claim/none", "review add claim/none", "restore file/none", "run nothing",
+        "claims write claim/none --set a=1", "audit claim/none", "review add claim/none --verdict approved", "restore file/none", "run nothing",
         "data get-path --pipeline acme/up --dataframe none", "data get-path --pipeline acme/nobody --dataframe x", 
         "store own nowhere", "store remove nowhere", "store ls --store nowhere", "store move acme/nobody --to team",
         "store move acme/up --to nowhere", "store forget nobody@example.edu", "store export acme/nobody --latest --to {here}/sent", "store import {here}/study",
@@ -70,7 +70,7 @@ REFUSED = (
     Line("search nothing-has-this-word"), Line("run", where="lone", code=1), Line("snapshot", where="lone"), Line("snapshot", where="up"),
     Line("lock --check", where="lone"), Line("lock outputs --check", where="lone"), Line("run", where="old", code=1), Line("add acme/up", code=1), Line("ls", where="out"),
     Line("store gc --yes"), Line("restore"), Line("store add team {here}/team", code=1),
-    Line("path acme/up:dataframe/other", code=1), Line("review add acme/lone:dataframe/few", code=1), Line("link acme/lone {here}/lone", code=1),
+    Line("path acme/up:dataframe/other", code=1), Line("review add acme/lone:dataframe/few --verdict approved", code=1), Line("link acme/lone {here}/lone", code=1),
 )
 
 #: In a project of a few hundred dataframes, how many lines a command may print: on stdout and stderr together, as at a terminal
@@ -244,7 +244,7 @@ def test_a_manifest_that_cannot_be_read_is_said_one_way(computer, said_by):
 
 
 def test_a_review_of_a_pipeline_says_its_commit(computer, said_by):
-    (_, ended, said), = said_by([Line("review add acme/up")])
+    (_, ended, said), = said_by([Line("review add acme/up --verdict approved")])
     at = re.search(r", at (\S+): ", said)
     commits = subprocess.run(["git", "rev-list", "--all"], cwd=computer.up, capture_output=True, text=True, check=True).stdout
     assert ended.code == 0 and at and re.search(rf"(?m)^{re.escape(at[1])}", commits) and len(at[1]) == 7, said

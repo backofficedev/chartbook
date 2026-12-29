@@ -1336,6 +1336,10 @@ def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> boo
         return False
     match_spec = rule.get("match") or {}
     fields = review.get("fields") or {}
+    # A rule that asks for a review asks for an approval: a rejection, or a review with no verdict, vouches for
+    # nothing. A rule that names the verdicts it counts (`match = { verdict = ... }`) is taken at its word
+    if "verdict" not in match_spec and not approves(fields.get("verdict")):
+        return False
     for key, expected in match_spec.items():
         if key not in fields:
             return False
