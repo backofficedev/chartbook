@@ -2638,11 +2638,13 @@ def _before_said(version: str, old: Sequence, there_too: bool = False) -> list[s
     which = " and ".join(filter(None, [
         "leaves the checked numbers out of a definition's hash" if hashed or not scores else "", "keeps a model's scores with a review of it" if scores else "",
     ]))
-    first = f"{n} {were} recorded before 0.9.0, which {which}."
     if not scores:
-        return [first, f"Nothing {they} reviewed has changed. To record {it} again:"]
+        return [f"{n} {were} recorded before 0.9.0, which {which}.", f"Nothing {they} reviewed has changed. To record {it} again:"]
     if not hashed:
-        return [first, f"The model's file has not changed. If its scores are the ones reviewed, to record {it} again:"]
+        none = "it has none" if one else "they have none"
+        file = "The model's file has not changed" if one else "No model's file has changed"
+        return [f"{n} {were} recorded before 0.9.0, which {which}, and {none}.", f"{file}. If its scores are the ones reviewed, to record {it} again:"]
+    first = f"{n} {were} recorded before 0.9.0, which {which}."
     return [first, "No file they reviewed has changed. To record them again (a model's, if its scores are the ones reviewed):"]
 
 
@@ -2705,6 +2707,11 @@ def _folded(lines: Sequence, wide: Optional[int]) -> str:
 def _to_look_at(summaries: Sequence, root: str, listed: Sequence[Mapping[str, Any]]) -> list:
     """The reviews that are out of date because what they reviewed changed: how many, and of what. Someone has to look.
 
+    Said where the report also lists reviews to record again as they are,
+    so that the two are told apart, and where a review of a whole
+    dependency is out of date, which no line above says why. Otherwise the
+    line of each asset has said it, and the first line how many.
+
     :param summaries: Each asset's reviews, once.
     :param listed: The reviews :func:`_to_record_again` lists, which are not these.
     """
@@ -2723,9 +2730,10 @@ def _to_look_at(summaries: Sequence, root: str, listed: Sequence[Mapping[str, An
         if not of.current_value and not of.current_definition:
             # One review of a whole dependency is one review, under however many of its assets it stands
             for r in of.stale_pipeline:
-                whole.setdefault((r.get("asset"), _reviewer_of(r), r.get("target_hash")), r)
+                of_what = r.get("asset") or of.asset_id.partition(":")[0]
+                whole.setdefault((of_what, _reviewer_of(r), r.get("target_hash")), (of_what, r))
     many += len(whole)
-    if not many:
+    if not many or not (whole or listed):
         return []
     lines = [(
         f"{_say.count(many, 'review')} {'is' if many == 1 else 'are'} out of date because what {'it' if many == 1 else 'they'} reviewed changed. "
@@ -2733,7 +2741,7 @@ def _to_look_at(summaries: Sequence, root: str, listed: Sequence[Mapping[str, An
     )]
     if of_each:
         lines.append((f"  {_say.a_few(of_each, 8)}", 2))
-    lines += [(f"  {r.get('asset')}: {said}", 4) for r in whole.values() for said in _stale_pipeline_said([r])]
+    lines += [(f"  {of_what}: {said}", 4) for of_what, r in whole.values() for said in _stale_pipeline_said([r])]
     return lines
 
 
@@ -2832,7 +2840,7 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
     :param root: The audited pipeline, whose own assets are named without it.
     :param rows: The assets that have a line of their own in the report, which says how their reviews stand.
     :param settled: Whether all that the policy asks of it is a review that is listed with the line that records it again.
-    :param reviewed: Whether the report has a review of anything: where it has none, "not reviewed" upstream says nothing new.
+    :param reviewed: Whether the report has a review of anything: where it has none, what is upstream and not reviewed is said once, below every line.
     """
     lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors)]
     if c.fails_policy and not settled:
@@ -2963,10 +2971,18 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             # What the checks found is said in words beside who reviewed it, and the mark is for both (:func:`_mark`)
             said = "; ".join([*_checks_said(c, report.not_pinned), *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
             lines.append((f"  {_mark(c)} {name.ljust(widest) if said else name}{'   ' + said if said else ''}", widest + 7))
-            under = _of_one_audited(c, root, rows=rows, settled=c.claim_id not in open_to, reviewed=reviewed)
+            under = _of_one_audited(c, root, rows=rows, settled=c.claim_id not in open_to, reviewed=reviewed or drawn)
             lines += [(f"      {said}", 8) for said in under]
         for c in report.claims:
             lines += [(line, None) for line in _chain_said(c, root)]
+        if not reviewed and not drawn:
+            # With no review of anything, what is upstream is not reviewed either: once, and not under each line
+            bare = list(dict.fromkeys(
+                _here(a.asset_id, root) for c in report.claims for a in c.cone_assets
+                if a.open_hole and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
+            ))
+            if bare:
+                lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed either: {_say.a_few(bare, 6)}", 2))
     else:
         lines.append((f"Nothing to audit: {root} declares no claim and no table.", 0))
 

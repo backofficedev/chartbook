@@ -363,10 +363,10 @@ def _reasons(folder: Path, tmp_path: Path) -> dict[str, str]:
     (problem,) = [one for one in _result(_run(folder, "run", "--check", "--policy", policy, "--json"))["problems"] if _same(one["field"], "model/ar1")]
     (finding,) = [one for one in _result(_run(folder, "audit", "--policy", policy, "--json"))["violations"] if _same(one["id"], "model/ar1")]
     return {
-        "audit": "\n".join(line for line in _run(folder, "audit").output.splitlines() if "model/ar1" in line),
+        "audit": _run(folder, "audit").output,
         "audit ASSET": _run(folder, "audit", "model/ar1").output,
         "audit ASSET --json": _result(_run(folder, "audit", "model/ar1", "--json"))["assets"][0]["own_reviews"]["stale_value"][0]["why"],
-        "review ls": "\n".join(_run(folder, "review", "ls").output.partition("model/ar1")[2].splitlines()[:2]),
+        "review ls": _run(folder, "review", "ls").output,
         "review ls --json": next(one for one in _result(_run(folder, "review", "ls", "--json"))["assets"] if _same(one["id"], "model/ar1"))["stale_value"][0]["why"],
         "run --check": problem["message"],
         "audit, of a policy": finding["message"],
@@ -391,10 +391,18 @@ def test_every_place_says_that_a_review_has_no_record_of_the_scores(paper, tmp_p
     why = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
     again = "if its scores are the ones reviewed, record it again, `chartbook review add model/ar1 --verdict approved --set reviewer=maya`."
     said = _reasons(paper, tmp_path)
-    assert not [place for place, text in said.items() if why not in text and place not in ("audit", "the workbook")], said
-    # The line to type is said where its owner works, and not to a reader of the site or of the workbook
+    # What a person reads says it once, below the lines of the assets, and the line to type on a line of its own
+    read = ("audit", "audit ASSET", "review ls")
+    below = (
+        "\n1 review was recorded before 0.9.0, which keeps a model's scores with a review of it, and it has none.\n"
+        "The model's file has not changed. If its scores are the ones reviewed, to record it again:\n"
+        "  chartbook review add model/ar1 --verdict approved --set reviewer=maya --project-dir "
+    )
+    assert not [place for place in read if said[place].count(below) != 1 or "`" in said[place]], said
+    assert not [place for place, text in said.items() if why not in text and place not in (*read, "the workbook")], said
+    # The answers a program reads have the sentence whole, with the line in it; a reader of the site or of the workbook is not told to type
     typed = {place for place, text in said.items() if again in text}
-    assert typed == {"audit ASSET", "audit ASSET --json", "review ls", "review ls --json", "run --check", "audit, of a policy", "index.json"}, said
+    assert typed == {"audit ASSET --json", "review ls --json", "run --check", "audit, of a policy", "index.json"}, said
     assert said["the workbook"] == "definition reviewed by maya (approved); the review of its numbers is out of date"
     # Typed, it records the review again, and every place says it holds
     ran = _run(paper, "review", "add", "model/ar1", "--verdict", "approved", "--set", "reviewer=maya")
@@ -527,7 +535,10 @@ def test_a_review_counted_out_of_date_is_counted_once(paper):
     _rates(paper / "_data" / "rates.parquet", last=15.0)
     ran = _run(paper, "audit")
     assert f"Audit of {PIPELINE}: OK, 1 review out of date (" in ran.output, ran.output
-    assert "      ! dataframe/rates: definition reviewed by maya (approved); the review of its numbers is out of date: they changed since" in ran.output
+    # Each line that rests on it names it, and how its reviews stand is said once, below them
+    assert ran.output.count("      ! upstream, with a review out of date: dataframe/rates\n") == 2
+    below = "1 other asset has a review that is out of date:\n  ! dataframe/rates   definition reviewed by maya (approved); the review of its numbers is out of date: they changed since\n"
+    assert ran.output.endswith(below) and ran.output.count("they changed since") == 1
 
 
 #: A line of an audit with the names taken out: its mark, and its words
@@ -704,7 +715,7 @@ def test_review_ls_says_first_what_needs_a_review(paper):
         "  ! table/fit         definition reviewed by maya (approved); the review of its numbers is out of date: they changed since",
         "  · chart/curve       not reviewed",
     ]
-    assert len(lines) == 9 and all(line.startswith("  ✓ ") for line in lines[3:])
+    assert len(lines) == 9 and all(line.startswith("  ✓ ") for line in lines[3:])  # the lines say it all: nothing is counted again below
     # A list changes nothing and fails nothing: the audit and a policy are what hold a pipeline to its reviews
     assert _run(paper, "review", "ls").exit_code == 0
 

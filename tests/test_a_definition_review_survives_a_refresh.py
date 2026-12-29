@@ -382,6 +382,17 @@ def _recorded_before_0_9(folder: Path, asset: str = "claim/curve_slope", **said)
     _commit(folder, "Reviews, recorded with 0.8")
 
 
+def _typed(printed: str) -> list[str]:
+    """The lines a report prints that record a review again: each on a line of its own, and none inside a sentence."""
+    assert "record it again, `" not in printed and "`chartbook review add" not in printed
+    return sorted({re.sub(r" --project-dir .*$", "", words) for words in re.findall(r"^  chartbook (review add .+)$", printed, re.M)})
+
+
+#: Said once of all the reviews recorded before 0.9.0, above the lines that record them again
+ONE_BEFORE = "1 review was recorded before 0.9.0, which leaves the checked numbers out of a definition's hash.\nNothing it reviewed has changed. To record it again:\n"
+TWO_BEFORE = "2 reviews were recorded before 0.9.0, which leaves the checked numbers out of a definition's hash.\nNothing they reviewed has changed. To record them again:\n"
+
+
 def test_a_review_recorded_before_0_9_is_out_of_date_and_says_what_to_type(tmp_path):
     paper = _project(tmp_path / "paper")
     more = {"notes": "Read against the source; it's right.", "score": 95, "tags": ["method", "units"], "blind": True}
@@ -390,20 +401,24 @@ def test_a_review_recorded_before_0_9_is_out_of_date_and_says_what_to_type(tmp_p
 
     said = _check(paper)
     assert said.exit_code != 0
-    line = " ".join(said.output.split())
-    assert "requires >= 1 current definition review matching reviewer_type='human', found 0." in line
-    assert "The review by ann (approved) is out of date: it was recorded before ChartBook 0.9.0" in line
-    assert "Nothing it reviewed has changed: record it again, `chartbook review add claim/curve_slope --scope definition" in line
+    # The problem names the review in a few words; why, once, and the line to paste are below the problems
+    asks = "requires >= 1 current definition review matching reviewer_type='human', found 0."
+    assert f"{asks} The review by ann (approved) was recorded before 0.9.0: see below.\n{ONE_BEFORE}  chartbook review add claim/curve_slope --scope definition" in said.output
+    (rule,) = _typed(said.output)
     report = audit.format_audit_report(audit.audit_claims(paper))
     assert "changed since" not in report  # nothing did
-    # a line to type for the review of its numbers, and one for the review of its definition
-    typed = sorted(set(re.findall(r"record it again, `chartbook (review add [^`]+)`", report)))
-    assert len(typed) == 2 and sum("--scope definition" in words for words in typed) == 1
+    # a line to type for the review of its numbers, and one for the review of its definition, under why, said once
+    typed = _typed(report)
+    assert report.count(TWO_BEFORE) == 1 and report.count("recorded before") == 1
+    assert len(typed) == 2 and sum("--scope definition" in words for words in typed) == 1 and rule in typed
+    # what the policy asks is met once they are recorded again: counted, and not said again in full
+    assert "\n1 finding of the policy, which those reviews meet once they are recorded again:\n  ✗ " in report
+    assert report.endswith(": requires >= 1 current definition review matching reviewer_type='human' (1 claim)") and "found 0" not in report
     # each with the verdict the review gave, as `chartbook review add` asks for it
     assert all(" --verdict approved " in words and "verdict=" not in words for words in typed)
     # `chartbook review ls` says the same lines, and each review says in a field why it is out of date
     listed = CliRunner().invoke(main, ["review", "ls", "--project-dir", str(paper)], catch_exceptions=False).output
-    assert sorted(set(re.findall(r"record it again, `chartbook (review add [^`]+)`", listed))) == typed
+    assert _typed(listed) == typed and listed.count(TWO_BEFORE) == 1
     answer = json.loads(CliRunner().invoke(main, ["audit", "--json", "--project-dir", str(paper)]).stdout)["result"]["assets"][0]["own_reviews"]
     assert [r["hashed_before"] for r in (*answer["stale_definition"], *answer["stale_value"])] == ["0.9.0", "0.9.0"]
     records = [r for r in index.build_index(load_manifest(paper))["records"] if r["kind"] == "Review"]
@@ -434,9 +449,10 @@ def test_an_old_review_that_gave_no_verdict_is_said_to_need_one(tmp_path):
     _write(path, {"review": [{key: value for key, value in review.items() if key != "verdict"} for review in tomli.loads(path.read_text(encoding="utf-8"))["review"]]})
 
     report = audit.format_audit_report(audit.audit_claims(paper))
-    typed = sorted(set(re.findall(r"record it again, `chartbook (review add [^`]+)`", report)))
+    typed = _typed(report)
     assert len(typed) == 2 and not any("verdict" in words for words in typed)
-    assert "It gave no verdict, and a review now says what was found: add `--verdict` and the word for it" in report
+    # said once, under the two lines that lack it
+    assert report.count("It gave no verdict, and a review now says what was found: add `--verdict` and the word for it") == 1
     for words in typed:
         refused = CliRunner().invoke(main, [*shlex.split(words), "--project-dir", str(paper)])
         assert refused.exit_code != 0 and "this one has no verdict" in refused.output
@@ -475,7 +491,7 @@ def test_an_older_review_of_another_text_hides_no_line_to_type(tmp_path):
 
     report = audit.format_audit_report(audit.audit_claims(paper))
     assert "changed since" not in report
-    typed = sorted(set(re.findall(r"record it again, `chartbook (review add [^`]+)`", report)))
+    typed = _typed(report)
     assert len(typed) == 2 and sum("--scope definition" in words for words in typed) == 1
 
 
@@ -492,9 +508,10 @@ def test_a_chart_reviewed_before_0_9_says_so_too(tmp_path):
     paper = _with_a_write_up(tmp_path / "paper")
     _reviewed(paper)
     _recorded_before_0_9(paper, "chart/curve")
-    line = " ".join(_check(paper).output.split())
-    assert "ann/rates:chart/curve" in line and "recorded before ChartBook 0.9.0" in line
-    assert "`chartbook review add chart/curve --scope definition" in line
+    said = _check(paper).output
+    assert "ann/rates:chart/curve: " in said and "The review by ann (approved) was recorded before 0.9.0: see below.\n" in said
+    assert f"\n{ONE_BEFORE}  chartbook review add chart/curve --scope definition" in said
+    assert len(_typed(said)) == 1
 
 
 def test_a_claim_with_no_number_keeps_its_hash_and_its_reviews():

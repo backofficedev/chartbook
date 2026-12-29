@@ -278,7 +278,9 @@ def test_a12_a_stale_whole_dependency_review_is_listed_with_why():
         cone_assets=[summary],
     )])
     text = audit.format_audit_report(report)
-    assert "! acme/rates:claim/peak: the review of t" in text and "desk (approved) is out of date: refreshed since review" in text
+    # the claim names what upstream has it, and why is said once below, of the dependency
+    assert "! upstream, with a review out of date: acme/rates:claim/peak" in text
+    assert "\n  acme/rates: the review of the whole dependency by desk (approved) is out of date: refreshed since review" in text
 
 
 # A13, A20 --------------------------------------------------------------------------------------

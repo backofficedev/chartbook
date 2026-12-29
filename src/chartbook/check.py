@@ -318,6 +318,37 @@ def as_listed(problems: list) -> list:
     return sorted(placed(without_repeats(problems)), key=Problem.in_order)
 
 
+def as_read(problems: list, relative_to: Optional[Path] = None) -> list[str]:
+    """The lines of problems as a person reads them (:meth:`Problem.format`), what a rule of the policy says alike of several assets as one line.
+
+    Ten claims whose reviews were all recorded before 0.9.0 were ten lines
+    that differed by a name. They are one, which names the ten, where the
+    first of them stood: ``chartbook.toml: [rule] acme/paper: each of 10
+    assets (claim/a, claim/b, ...): requires ...``. ``--json`` has a
+    problem for each.
+    """
+    import dataclasses
+
+    lines: list = []
+    alike: dict = {}
+    for problem in problems:
+        if problem.again is None or problem.line is not None or not problem.field:
+            lines.append(problem.format(relative_to))
+            continue
+        pipeline, _, name = problem.field.rpartition(":")
+        at, names = alike.setdefault((problem.file, problem.table, pipeline, problem.read), (len(lines), []))
+        if not names:
+            lines.append(problem)
+        names.append(name)
+    for at, names in alike.values():
+        first = lines[at]
+        if len(names) > 1:
+            pipeline = first.field.rpartition(":")[0]
+            first = dataclasses.replace(first, field=f"{pipeline}{': ' if pipeline else ''}each of {len(names):,} assets ({', '.join(names)})")
+        lines[at] = first.format(relative_to)
+    return lines
+
+
 def tex_problem(result) -> "Problem":
     """A ``\\cbcheck`` that does not hold (:class:`chartbook.claims.TexCheckResult`), as the problem every command says and gives."""
     hit = result.hit

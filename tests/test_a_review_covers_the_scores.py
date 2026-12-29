@@ -166,11 +166,24 @@ def test_names_and_texts_of_any_kind_are_read_back(model):
     assert _reviews(model)[0]["scores"] == odd and _reviews(model)[0]["current"]
 
 
-AGAIN = "record it again, `chartbook review add model/net --verdict approved --set reviewer=ann`."
+TYPED = "chartbook review add model/net --verdict approved --set reviewer=ann"
+AGAIN = f"record it again, `{TYPED}`."
 OLD = (
     "the review by ann (approved) is out of date: it was recorded before ChartBook 0.9.0, which keeps a model's scores "
     f"with a review of it, and it has none. The model's file has not changed; if its scores are the ones reviewed, {AGAIN}"
 )
+#: What a person reads of it: the row says that it is out of date, and below the rows why, once, and the line to paste on a line of its own
+BELOW = [
+    "1 review was recorded before 0.9.0, which keeps a model's scores with a review of it, and it has none.",
+    "The model's file has not changed. If its scores are the ones reviewed, to record it again:",
+]
+
+
+def _said_below(printed: str, above: list) -> None:
+    """The lines under the first are ``above``, then why the review is out of date, then the line that records it again."""
+    *lines, typed = printed.splitlines()[1:]
+    assert lines == [*above, *BELOW]
+    assert typed.startswith(f"  {TYPED} --project-dir ") and "`" not in typed
 
 
 def test_a_review_with_no_record_of_the_scores_is_out_of_date_and_says_what_to_type(model):
@@ -180,11 +193,14 @@ def test_a_review_with_no_record_of_the_scores_is_out_of_date_and_says_what_to_t
     (review,) = _reviews(model)
     assert (review["current"], review["status"], review["hashed_before"]) == (False, "stale", "0.9.0")
     assert f"the review by ann (approved) is out of date: {review['why']}" == OLD
-    lines = ["  ! model/net   checks pass; the review of its numbers is out of date", f"      ! {OLD}"]
-    assert _run(model, "audit", "model/net").splitlines()[1:] == lines
-    assert _run(model, "review", "ls").splitlines()[1:] == [lines[0].replace("checks pass; ", ""), lines[1]]
+    row = "  ! model/net   checks pass; the review of its numbers is out of date"
+    _said_below(_run(model, "audit", "model/net"), [row])
+    _said_below(_run(model, "review", "ls"), [row.replace("checks pass; ", "")])
     # No claim rests on it: said by the audit of the pipeline too, which fails for nothing here
-    assert _run(model, "audit").splitlines()[1:] == ["1 other asset has a review that is out of date:", lines[0].replace("checks pass; ", ""), lines[1]]
+    _said_below(_run(model, "audit"), ["1 other asset has a review that is out of date:", row.replace("checks pass; ", "")])
+    # The JSON answer has the sentence whole, with the line in it
+    (held,) = json.loads(_run(model, "audit", "model/net", "--json"))["result"]["assets"][0]["own_reviews"]["stale_value"]
+    assert f"the review by ann (approved) is out of date: {held['why']}" == OLD
     # The line it prints records the review again, of the scores that are there
     _run(model, "review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann")
     assert [r["current"] for r in _reviews(model)] == [False, True]
@@ -232,10 +248,20 @@ def test_a_policy_says_the_line_that_records_an_old_review_again(model):
     _manifest(model, raw)
     _add(model, "reviewer=ann", "verdict=approved")
     _without_the_record(model)
-    said = " ".join(_run(model, "run", "--check", code=1).split())
-    assert f"requires >= 1 current value review matching verdict='approved', found 0. T{OLD[1:]}" in said
+    asks = "requires >= 1 current value review matching verdict='approved'"
+    said = _run(model, "run", "--check", code=1)
+    # The problem names the review in a few words; why, and the line to paste, are below the problems, once
+    assert f"{asks}, found 0. The review by ann (approved) was recorded before 0.9.0: see below.\n{BELOW[0]}\n{BELOW[1]}\n  {TYPED} --project-dir " in said
+    assert said.count(TYPED) == 1 and f"`{TYPED}" not in said
     said = _run(model, "audit", "model/net", code=1)
-    assert f"found 0. T{OLD[1:]}\n" in said
+    assert f"{BELOW[0]}\n{BELOW[1]}\n  {TYPED} --project-dir " in said and said.count(TYPED) == 1
+    assert f"1 finding of the policy, which that review meets once it is recorded again:\n  ✗ policy.reviews[0] (value): {asks} (1 model)\n" in said
+    # The JSON answer of each has the finding whole
+    answered = _run(model, "run", "--check", "--json", code=1)  # what is for a person is on the other stream, and before it here
+    (problem,) = json.loads(answered[answered.index('{\n  "schema"'):])["result"]["problems"]
+    assert f"{asks}, found 0. T{OLD[1:]}" in problem["message"]
+    (finding,) = json.loads(_run(model, "audit", "model/net", "--json", code=1))["result"]["violations"]
+    assert finding["message"] == f"{asks}, found 0. T{OLD[1:]}"
 
 
 def test_the_policy_says_that_the_scores_are_others(model):

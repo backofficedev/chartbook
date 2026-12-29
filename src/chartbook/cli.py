@@ -1724,7 +1724,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, display_path, not_built_hint, nothing_is_built, run_checks
+    from chartbook.check import Recommended, as_read, display_path, not_built_hint, nothing_is_built, run_checks
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1799,8 +1799,8 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     if _answer:
         _answer.warn([str(one) for one in recommended])
         _answer.checked(manifest_path, problems, not_built)
-    for problem in problems:
-        click.echo(problem.format(relative_to=Path.cwd()))
+    for line in as_read(problems, relative_to=Path.cwd()):
+        click.echo(line)
     again = list(dict.fromkeys(problem.again for problem in problems if problem.again is not None))
     if again:
         # The reviews recorded before 0.9.0 that those lines name: the cause once, and the lines that record them again
