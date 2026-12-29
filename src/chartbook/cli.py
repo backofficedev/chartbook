@@ -4959,7 +4959,7 @@ def _explain_os_error(error, snapshot: bool = False):
         `run --frozen`, which builds and writes nothing, is no way on, and is not named.
     """
     from chartbook import lock
-    from chartbook.store import ReadOnlyStoreError, default_store
+    from chartbook.store import ReadOnlyStoreError, StoreError, default_store
 
     way_on = (
         "A snapshot is made only in a store that can be written." if snapshot else
@@ -4971,22 +4971,30 @@ def _explain_os_error(error, snapshot: bool = False):
             f"{str(error).rstrip('.')}. This had to write it: a git dependency's first pin and a "
             f"snapshot both put files into the store. {way_on}"
         )
-    if isinstance(error, OSError) and lock.is_read_only(error):
+    refused = error.__cause__ if isinstance(error, StoreError) else error  # a file that could not be put in the store has why
+    if isinstance(refused, OSError) and lock.is_read_only(refused):
         try:
             the_store = default_store()
             root = str(getattr(the_store, "root", ""))
         except Exception:  # noqa: BLE001 - the store path is unreadable
             the_store, root = None, ""
-        place = str(getattr(error, "filename", "") or "")
+        place = str(getattr(refused, "filename", "") or "")
         if root and place.startswith(root):
             import os
 
             try:
                 os.listdir(place)
             except PermissionError:  # it was not to be written: it may not be read
-                return _said(f"The folder {place}, in your store, cannot be listed: its permissions keep you out ({error.strerror})")
+                return _said(f"The folder {place}, in your store, cannot be listed: its permissions keep you out ({refused.strerror})")
             except OSError:
                 pass
+            if snapshot:
+                # A colleague who may read the team's store and not write to it: whom to ask, and the way on without them
+                mine = (
+                    "or set CHARTBOOK_STORE to the folder of a store of yours." if os.environ.get("CHARTBOOK_STORE", "").strip()  # no other is seen
+                    else "or make the snapshot in a store of yours:\n  chartbook store add NAME FOLDER\n  chartbook snapshot --store NAME"
+                )
+                return _said(f"The store at {root} is read-only for you. No snapshot was made. Ask its owner to let you write to it, {mine}")
             return _said(
                 f"The store at {the_store} is read-only for you, and this had to write "
                 f"it: a git dependency's first pin and a snapshot "

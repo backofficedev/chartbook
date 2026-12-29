@@ -1123,6 +1123,7 @@ def _link(source: str, destination: str, links: Iterable[str]) -> str:
     """
     failures = []
     full = False
+    refused = None
     for kind in links:
         try:
             if kind == "reflink":
@@ -1136,6 +1137,8 @@ def _link(source: str, destination: str, links: Iterable[str]) -> str:
         except (OSError, NotImplementedError, AttributeError) as error:
             failures.append(f"{kind}: {error}")
             full = full or getattr(error, "errno", None) in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
+            if getattr(error, "errno", None) in (errno.EACCES, errno.EPERM, errno.EROFS) and str(getattr(error, "filename", "")) == str(destination):
+                refused = error
             # A failed attempt may leave part of a file behind
             if os.path.lexists(destination):
                 os.remove(destination)
@@ -1151,7 +1154,7 @@ def _link(source: str, destination: str, links: Iterable[str]) -> str:
         raise StoreError(f"Could not store {source}: the disk that holds the store is full ({destination}).")
     raise StoreError(
         f"Could not store {source}. Tried " + "; ".join(failures) + "."
-    )
+    ) from refused  # the store may not be written: the command says so, from this
 
 
 def _new_marker() -> dict:

@@ -1,5 +1,6 @@
 """Two branches of one project that each moved a pin, and the merge of the two."""
 
+import os
 import shlex
 import subprocess
 from pathlib import Path
@@ -295,7 +296,7 @@ def test_a_pinned_commit_that_nobody_pushed_has_a_next_step(work, monkeypatch):
     folder = _reader(work, ("a",))
     monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "mine"))
     said = _say_in(folder, monkeypatch, "run", code=1)
-    asks = "If git does not know the commit after the fetch, it is not in that repository: ask whoever made the snapshot to push it"
+    asks = "If git does not know the commit after the fetch, ask whoever made the snapshot to push it"
     assert f"checkout {unpushed[:7]}" in said and said.count(asks) == 1, said
     _git(ann / "a", "push", "-q", "origin", "main")
     _git(work / "a", "fetch", "-q")
@@ -325,3 +326,36 @@ def test_the_audit_of_a_report_that_cites_its_dependencies_alone(work, monkeypat
     assert said.startswith(f"Audit of acme/r: {answer} (1 \\cbcheck citation, and no claim or table of its own)"), said
     done = CliRunner().invoke(main, ["audit", "--json"])
     assert json.loads(done.stdout)["result"]["citation_count"] == 1
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a folder that its own user may not write in")
+def test_a_snapshot_into_a_store_that_may_only_be_read_says_so(work, monkeypatch):
+    """`Tried reflink: [Errno 13] Permission denied: ....part; copy: [Errno 13] ...`, and nothing to do about it."""
+    _upstream(work, "a", 1)
+    folder = work / "a"
+    pl.DataFrame({"a": [2]}).write_parquet(folder / "_o" / "d.parquet")
+    from chartbook import backends
+
+    home = work / "home"
+    home.mkdir()
+    for module in (config, backends):
+        monkeypatch.setattr(module, "get_global_config_dir", lambda: home)
+    team = {"project": {"name": "Catalog"}, "stores": {"team": {"url": str(work / "store")}}}
+    (home / "catalog.toml").write_text(tomli_w.dumps(team), encoding="utf-8")
+    folders = [work / "store", *(one for one in (work / "store").rglob("*") if one.is_dir())]
+    for one in folders:
+        one.chmod(0o555)
+    try:
+        alone = _say_in(folder, monkeypatch, "snapshot --as-is", code=1)
+        monkeypatch.delenv(config.STORE_ENV_VAR)
+        said = _say_in(folder, monkeypatch, "snapshot --as-is", code=1)
+    finally:
+        for one in folders:
+            one.chmod(0o755)
+    for one in (alone, said):
+        assert f"The store at {work / 'store'} is read-only for you." in " ".join(one.split()) and "Errno" not in one
+    assert "or set CHARTBOOK_STORE to the folder of a store of yours." in alone and not _typed(alone), "a store added is not seen while it is set"
+    assert _typed(said) == ["chartbook store add NAME FOLDER", "chartbook snapshot --store NAME"]
+    (work / "mine").mkdir()
+    _say_in(folder, monkeypatch, f"store add mine {shlex.quote(str(work / 'mine'))}")
+    assert "Snapshot made: acme/a" in _say_in(folder, monkeypatch, "snapshot --as-is --store mine")
