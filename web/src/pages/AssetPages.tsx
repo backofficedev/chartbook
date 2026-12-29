@@ -1184,17 +1184,21 @@ export function NoteCollectionSide({ r }: { r: Rec }) {
 /**
  * The claims and tables a text cites a number of, with how many numbers of each: its links with a part
  * (`claim/band#low`, `table/errors#12/rmse`), as the writer lists them in `links_out`, each number once.
+ * And how many are of claims and tables that this site does not show: a dependency's, on a pipeline's own site.
  */
-function numbersCited(r: Rec): { rec: Rec; numbers: number }[] {
+function numbersCited(r: Rec): { cited: { rec: Rec; numbers: number }[]; elsewhere: number } {
   const of = new Map<string, number>();
   for (const link of r.links_out ?? []) {
     const at = link.indexOf("#");
     if (at > 0 && at < link.length - 1) of.set(link.slice(0, at), (of.get(link.slice(0, at)) ?? 0) + 1);
   }
-  return [...of].flatMap(([id, numbers]) => {
+  let elsewhere = 0;
+  const cited = [...of].flatMap(([id, numbers]) => {
     const rec = byId.get(id);
+    if (!rec && /:(claim|table)\//.test(id)) elsewhere += numbers;
     return rec && (rec.kind === "Claim" || rec.kind === "Table") ? [{ rec, numbers }] : [];
   });
+  return { cited, elsewhere };
 }
 
 /** Under a note's text: each claim and table it cites a number of, with how its reviews stand. Where the line under the title leads. */
@@ -1238,7 +1242,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
           .replace(/<code>([^<\n]+)<\/code>/g, "`$1`")
       : r.docs_text
     : "";
-  const cited = numbersCited(r);
+  const { cited, elsewhere } = numbersCited(r);
   const toCited = (state: string) =>
     (document.querySelector(`#numbers-cited [data-review="${state}"]`) ?? document.getElementById("numbers-cited"))?.scrollIntoView({ block: "center" });
   return (
@@ -1247,7 +1251,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
         <HeadTags r={r} />
         <StandingLine
-          states={cited.flatMap((c) => Array<string | undefined>(c.numbers).fill(c.rec.review?.state))}
+          states={[...cited.flatMap((c) => Array<string | undefined>(c.numbers).fill(c.rec.review?.state)), ...Array<undefined>(elsewhere).fill(undefined)]}
           lead={(n) => (n === 1 ? "The one number it cites from a claim or table:" : `Of the ${n} numbers it cites from claims and tables:`)}
           to={toCited}
         />

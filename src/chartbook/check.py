@@ -2318,10 +2318,16 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
                 f"{key} was {found.trained_with[key][:19]}… and is {found.now[key][:19]}…"
                 for key in found.stale
             )
+            # A build leaves a kept file that is there, so a plain run does not retrain it
+            again = (
+                "It is kept (`keep = true`). To retrain it, delete its file and run `chartbook run --remake`"
+                if model.get("keep") is True
+                else "`chartbook run` retrains it"
+            )
             warnings.warn(
                 f"{display_path(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
                 f"depends_on: out of date: version {found.version} was trained on inputs that "
-                f"have since moved ({moved}). `chartbook run` retrains it; if that gives the same "
+                f"have since moved ({moved}). {again}; if that gives the same "
                 f"bytes, the version keeps the inputs it was first made with.",
                 stacklevel=2,
             )

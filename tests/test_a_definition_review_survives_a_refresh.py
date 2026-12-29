@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -532,6 +533,32 @@ def test_a_chart_reviewed_before_0_9_says_so_too(tmp_path):
     assert "ann/rates:chart/curve: " in said and "The review by ann (approved) was recorded before 0.9.0: see below.\n" in said
     assert f"\n{ONE_BEFORE}  chartbook review add chart/curve --scope definition" in said
     assert len(_typed(said)) == 1
+
+
+def test_the_page_of_a_snapshot_made_before_0_9_says_of_its_reviews_what_the_catalog_says(tmp_path):
+    """A catalog called a claim reviewed, from the snapshot's record, and the snapshot's own page called the review
+    out of date, from a definition hashed again. In a finished snapshot nobody can record it again."""
+    from chartbook.identity import VERSION_FILE
+
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    typed = hashing.spec_hash_as_typed("claim", load_manifest(paper)["claims"]["curve_slope"], paper)
+    kept = index.build_index(load_manifest(paper))["records"]
+    for record in kept:
+        if record["id"] == "ann/rates:claim/curve_slope":
+            record["spec_hash"] = typed  # as the snapshot made with 0.8 has it
+    assert _standing(paper) == {"definition": False, "value": False}  # a project says so, and what to type
+    laid_out = tmp_path / "laid-out"
+    shutil.copytree(paper, laid_out, ignore=shutil.ignore_patterns(".git"))
+    (laid_out / VERSION_FILE).write_text(json.dumps({"pipeline": "ann/rates"}), encoding="utf-8")
+    (laid_out / "_chartbook").mkdir()
+    (laid_out / "_chartbook" / "index.json").write_text(json.dumps({"records": kept}), encoding="utf-8")
+    assert _standing(laid_out) == {"definition": True, "value": True}
+    # A review of other numbers was out of date in the snapshot, and is still
+    held = laid_out / "reviews" / "curve_slope.toml"
+    old = tomli.loads(held.read_text(encoding="utf-8"))["review"]
+    _write(held, {"review": [{**one, "target_hash": "sha256:" + "0" * 64} for one in old]})
+    assert _standing(laid_out) == {"definition": False, "value": False}
 
 
 def test_a_claim_with_no_number_keeps_its_hash_and_its_reviews():

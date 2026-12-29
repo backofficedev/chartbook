@@ -266,6 +266,25 @@ def test_reviews_of_0_8_are_one_cause_and_five_lines(made, tmp_path):
     assert "found 0" not in said and "see below" not in said
 
 
+def test_a_dependencys_claim_reviewed_here_with_0_8_has_one_line_to_type(made, tmp_path):
+    """The policy's finding gave a second line for the same review, without the reviewer's fields that the rule asks for."""
+    folder = _copy(made, tmp_path)
+    raw = tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8"))
+    del raw["policy"]["dependencies"]  # what is read is reviewed here
+    _toml(folder / "chartbook.toml", raw)
+    up = made / "curve"
+    typed = hashing.spec_hash_as_typed("claim", load_manifest(up)["claims"]["curve_at_end"], up)
+    _toml(folder / "reviews" / "curve_at_end.toml", {"review": [
+        {"asset": "curve:claim/curve_at_end", "target_hash": typed, "scope": "definition", **PERSON, "reviewed_at": "2026-12-14T05:34:17Z"},
+    ]})
+    said = _said(folder, "audit")
+    lines = _typed(said)
+    assert len(lines) == len(set(lines)) == 6 and "To review it here" not in said, said
+    assert "\n5 findings of the policy, which those reviews meet once they are recorded again:\n" in said, said
+    _paste(folder, lines)
+    assert _run(folder, "audit").exit_code == 0
+
+
 def test_run_check_says_a_rule_once_for_the_claims_it_fails_alike(made, tmp_path):
     folder = _copy(made, tmp_path)
     said = _said(folder, "run --check")

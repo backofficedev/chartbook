@@ -708,6 +708,15 @@ class TestPathCommand:
         assert "must include an explicit asset kind" in result.stderr
         assert "dataframe/dataframe_0" in result.stderr
 
+    def test_a_name_of_two_kinds_gives_each_line_to_type_alone(self, project, monkeypatch):
+        """Both stood on one line with a semicolon between: pasted whole, a shell runs the two."""
+        monkeypatch.chdir(project)
+        with (project / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as more:
+            more.write('\n[claims.dataframe_0]\nname = "One"\nbody = "A claim of the same name."\n')
+        result = self._invoke("dataframe_0")
+        assert result.exit_code == 1
+        assert result.stderr.splitlines()[-2:] == ["  chartbook path dataframe/dataframe_0", "  chartbook path claim/dataframe_0"], result.stderr
+
     def test_a_chart_asked_for_as_a_dataframe(self, project, monkeypatch):
         monkeypatch.chdir(project)
         result = self._invoke("chart_0_0", "--kind", "dataframe")

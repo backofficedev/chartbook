@@ -147,10 +147,13 @@ _OBJECTS = (
 )
 
 
-#: What a verdict may say with a ``no`` and still approve: that it asks for nothing. Read before the two below
+#: What a verdict may say with a ``no`` or an ``error`` and still approve: that it asks for nothing and found nothing,
+#: and the errors that are no mistakes (``within rounding error``, ``standard errors``). Read before the two below
 _ASKS_NOTHING = (
     r"(^| )(with no|without|no)( any| further| more| other)?"
-    r" (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?)(?= |$)"
+    r" (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?"
+    r"|discrepanc(y|ies)|differences?|mismatch(es)?|bugs?)(?= |$)"
+    r"|(^| )(within (the |a )?(rounding|margin of)|standard) errors?(?= |$)"
 )
 #: After a word of approval, a word that negates it, wherever it stands: in the verdict or in a comment behind a
 #: colon, a dash or a comma, or in brackets. A site reads a verdict by the same (web/src/snapshotWords.ts), and
@@ -1500,20 +1503,28 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
     # The snapshot names its assets by its own pipeline ID; here they go by the dependency's name
     upstream = taken.pipeline or dep_id
     found: list[ReviewEntry] = []
-    for record in snapshot.stored_index(taken, store)[0]:
+    recorded = snapshot.stored_index(taken, store)[0]
+    defined = {one.get("id"): one.get("spec_hash") or one.get("definition_hash") for one in recorded if isinstance(one, Mapping)}
+    for record in recorded:
         if not isinstance(record, Mapping) or record.get("kind") != "Review" or record.get("scope") not in REVIEW_SCOPES:
             continue
         asset, target_hash, scope = record.get("asset"), record.get("target_hash"), record.get("scope")
         if not (isinstance(asset, str) and isinstance(target_hash, str) and isinstance(record.get("id"), str)):
             continue
+        definition = defined.get(asset)
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
+        target = records_by_id.get(asset)
+        if target is not None and scope == "definition" and isinstance(definition, str) and not (target.get("spec_hash") or target.get("definition_hash")):
+            target = {**target, "spec_hash": definition}  # chartbook.lock has the definition's hash of claims and tables alone
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
         scored = record.get("scores_hash") if scope == "value" and isinstance(record.get("scores_hash"), str) else None
         scores = record.get("scores") if scored and isinstance(record.get("scores"), Mapping) else None
-        now = judged({"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores}, records_by_id.get(asset))
+        now = judged({"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores}, target)
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
-        why, before = why_out_of_date(now, scope, target_hash, seen, records_by_id.get(asset), asset.rpartition(":")[2], dep_id, True, fields=fields)
+        # What the owner's own build said of it: hashed as before 0.9.0, of the words that are there
+        typed = target_hash if scope == "definition" and record.get("hashed_before") == BEFORE_0_9 else None
+        why, before = why_out_of_date(now, scope, target_hash, seen, target, asset.rpartition(":")[2], dep_id, True, typed, fields)
         found.append(
             ReviewEntry(
                 id=record["id"],

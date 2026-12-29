@@ -160,6 +160,8 @@ The line of each asset says only that its review is out of date. Each line to ty
 
 The line is printed while the words and numbers are the ones that were reviewed. After the next refresh of the data, an old review is out of date like any other, and its reviewer looks again. So record them before you refresh.
 
+Reviews you keep of a dependency's claims go out of date in the same way, when you pin a snapshot of it that 0.9.0 made. If its owner makes a snapshot right after the upgrade, as this page says, it has the same data as the last one before it: pin that one with `chartbook lock inputs --update` and record the lines the audit prints, before you take new data from it. Snapshots made before 0.9.0 stay as they are: their pages in a catalog show the reviews of claims and tables as they stood.
+
 `chartbook.lock` holds as it is: no `content_hash` changed. The next `chartbook lock inputs --update` writes the new `spec_hash` of each claim and table you pin. With `[policy.dependencies] reviews = "adopt"`, a dependency's reviews count until then; after it, they count once the owner has recorded them again and you pin that commit. `chartbook index diff` between a site built with 0.8.0 and one built with 0.9.0 lists those assets as declared differently. ChartBook 0.8.0 reads a review recorded with 0.9.0 as out of date, so upgrade together with those you share reviews with.
 
 ## Tags, units and reviews

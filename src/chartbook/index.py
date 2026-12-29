@@ -1863,6 +1863,7 @@ def build_index(
         _add_snapshots(records, manifest.get("stores"), manifest.get("pipeline_notes"))
         _describe_from_the_store(records, manifest.get("stores"))
 
+    by_id: dict = {}
     if project["type"] == "pipeline":
         # A version laid out from the store: each asset keeps the time its
         # file was written, which this folder's copies do not have
@@ -1910,6 +1911,11 @@ def build_index(
         if isinstance(rec, dict) and rec.get("kind") == "Review" and rec.get("scope") != reviews_mod.PIPELINE_SCOPE:
             target = all_by_id.get(rec.get("asset", ""))
             if target is not None:
+                kept = by_id.get(rec["asset"], {}).get("spec_hash")
+                if rec.get("hashed_before") and kept:
+                    # A snapshot made before 0.9.0 is held to the hashes of its own record, as the catalog
+                    # reads it: nobody can record a review again in it, and nothing reviewed has changed
+                    target = {**target, "spec_hash": kept}
                 now = reviews_mod.judged(rec, target)
                 rec["current"], rec["status"] = now["current"], now["status"]
                 if now["current"]:
