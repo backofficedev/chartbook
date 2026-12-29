@@ -102,7 +102,7 @@ def _one_way(text: str) -> str:
 
 def _as_shown(text: str) -> str:
     """A text as a page made for anyone's text has it: one line, HTML's own characters as their look-alikes."""
-    return _one_way("".join(map(_without_html, plain_line(text, 100_000))))
+    return _one_way("".join(map(_without_html, plain_line(text, 100_000)))).replace("( ", "(")  # a text in brackets that begins with a mark nobody sees
 
 
 def _rendered(text: str) -> str:
@@ -127,7 +127,13 @@ class _Words:
         return said
 
     def filled(self, text: str) -> str:
-        return re.sub("q[a-z]+q", lambda word: self.text.get(word[0], word[0]), text)
+        def own(word) -> str:
+            if word[0][0] == "q":
+                return self.text.get(word[0], word[0])
+            verdict = plain_line(self.text.get(word[0].lower(), word[0]), 100_000)  # begins a sentence of its review: changes_requested is "Changes requested"
+            return (verdict[:1].upper() + verdict[1:]).replace("_", " ")
+
+        return re.sub("[qQ][a-z]+q", own, text)
 
 
 def _made_twice(root: Path, writer: str, own: bool) -> tuple:

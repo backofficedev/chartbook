@@ -196,9 +196,9 @@ def _all_kinds(folder, n):
     _text(folder / "paper.txt", str(n))
 
 
-#: Of an asset's page: what the value its code loads is, read as a reader's script would
+#: Of an asset's page: what the value its code loads is, read as a reader's script would. Not the whole table: its hash may have any two digits
 LOADS = {
-    "data/daily?tab=use": "frame.collect().item()", "claim/now": 'c["n"]', "table/fit": "str(t)",
+    "data/daily?tab=use": "frame.collect().item()", "claim/now": 'c["n"]', "table/fit": "t.table['a']['n'].value",
     "model/net": "open(path).read()", "file/paper": "open(paths[0]).read()",
 }
 
@@ -268,7 +268,8 @@ class TestTheCodeOnAnEarlierSnapshotsPage:
             _text(folder / "daily.csv", f"n\n{n}\n")
             assert cli("snapshot", "--as-is", folder=folder).exit_code == 0
         chartbook(folder, "catalog build")
-        newest, old = sorted((Path.home() / ".chartbook" / "docs" / "versions" / "acme--again").glob("*-*"), reverse=True)
+        # Of two made in one second, the later has the fraction in its name: 05.918204Z is after 05Z
+        old, newest = sorted((Path.home() / ".chartbook" / "docs" / "versions" / "acme--again").glob("*-*"), key=lambda one: one.name.rstrip("Z"))
         _open(page, old, "/p/acme--again/data/daily?tab=use")
         said = page.locator("main").inner_text()
         assert "the code below reads a later one" in said and "[dependencies]" not in said
