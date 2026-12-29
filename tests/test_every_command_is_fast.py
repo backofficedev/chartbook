@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple, Optional
@@ -49,13 +50,16 @@ where = json.loads(os.environ["PROBE_WHERE"])
 counts = {name: 0 for name in where}
 counts.update(programs=0, git=0, stats=0)
 started = []
+opened = []
 opening = [None]
-def place(path):
+def whole(path):
     try:
-        path = os.path.normcase(os.path.abspath(os.fsdecode(path)))
+        return os.path.normcase(os.path.abspath(os.fsdecode(path)))
     except (TypeError, ValueError):
         return None
-    return next((name for name, folder in where.items() if path.startswith(folder)), None)
+def place(path):
+    path = whole(path)
+    return path and next((name for name, folder in where.items() if path.startswith(folder)), None)
 def hook(event, args):
     if event in ("open", "os.listdir", "os.scandir") and args and not isinstance(args[0], int):
         # An open() that is given an opener tells of two: itself, and the opener's os.open, whose mode is None. It is one
@@ -64,6 +68,8 @@ def hook(event, args):
         name = place(args[0] if args[0] is not None else ".")
         if name and not again:
             counts[name] += 1
+            # Which one, for the message of a budget that is passed: the place's name, then the path inside it
+            opened.append(("" if event == "open" else "list ") + name + ":" + whole(args[0] if args[0] is not None else ".")[len(where[name]):].replace(os.sep, "/"))
     elif event == "subprocess.Popen":
         words = args[1] if isinstance(args[1], (list, tuple)) else re.findall(r'"[^"]*"|\\S+', str(args[1]))  # Windows gives one line
         first = os.path.basename(str(words[0]).strip('"')).lower()
@@ -87,7 +93,7 @@ try:
 except SystemExit as stop:
     code = stop.code or 0
 with open(os.environ["PROBE_OUT"], "w", encoding="utf-8") as f:
-    json.dump({"code": code, **counts, "started": started, "modules": [m for m in json.loads(os.environ["PROBE_HEAVY"]) if m in sys.modules]}, f)
+    json.dump({"code": code, **counts, "started": started, "opened": opened, "modules": [m for m in json.loads(os.environ["PROBE_HEAVY"]) if m in sys.modules]}, f)
 sys.exit(code)
 """
 
@@ -372,7 +378,11 @@ COUNTED = {"opens": "opened files and folders", "stats": "looked at files", "git
 
 
 def _asked(what: str, cost: dict) -> str:
-    """The commands behind a count of programs, a line each."""
+    """What is behind a count, a line each: the commands that were started, or the files that were opened and how often."""
+    if what == "opens":
+        often = Counter(cost["opened"])
+        lines = [f"{times} x {name}" if times > 1 else name for name, times in sorted(often.items(), key=lambda one: (-one[1], one[0]))]
+        return ":" + "".join(f"\n    {line}" for line in lines)
     lines = [line for line in cost["started"] if (what == "git") == line.lower().lstrip('"').startswith("git")] if what in ("git", "programs") else []
     return ":" + "".join(f"\n    {line}" for line in lines) if lines else ""
 
