@@ -1,7 +1,8 @@
 """What a mismatch says was expected is what the check takes.
 
 A forecast band's low end came out at -0.0205 percent. The prose said -0.3%, and the check answered
-"expected 0.0 pct". Written so, 0.0%, it was refused again: a zero for a negative value keeps its minus.
+"expected 0.0 pct". Written so, 0.0%, it was refused again: a zero for a negative value had to keep its
+minus. It need not: 0.0% and -0.0% are both right for it, and the message expects the one a person writes.
 The number a message expects is the number to write, for any value and any way of writing it.
 """
 
@@ -47,10 +48,16 @@ def test_the_number_a_mismatch_expects_is_taken_when_written(value, written, uni
     assert second.ok, f"{first.message}\nthen, written as {corrected!r}: {second.message}"
 
 
-def test_a_negative_value_that_rounds_to_zero_is_expected_with_its_minus():
+def test_a_negative_value_that_rounds_to_zero_is_expected_without_its_minus_and_taken_with_it_too():
     result = units.check_prose_match(-0.0205, "-0.3%", stored_unit="pct")
-    assert "expected -0.0 pct (exact -0.0205 pct" in result.message
-    assert result.expected_display == "-0.0 pct"
+    assert "expected 0.0 pct (exact -0.0205 pct" in result.message
+    assert result.expected_display == "0.0 pct" and result.expected_written == "0.0%"
+    assert units.check_prose_match(-0.0205, "0.0%", stored_unit="pct").ok and units.check_prose_match(-0.0205, "-0.0%", stored_unit="pct").ok
+
+
+def test_a_zero_with_a_minus_is_not_taken_for_a_positive_value():
+    result = units.check_prose_match(0.0205, "-0.0%", stored_unit="pct")
+    assert not result.ok and "Sign mismatch" in result.message and "write '0.0%'" in result.message and result.expected_written == "0.0%"
 
 
 def test_a_positive_value_that_rounds_to_zero_is_expected_without_one():

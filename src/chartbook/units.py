@@ -1017,7 +1017,7 @@ def _coerce_stored_year_month(stored: Any) -> Optional[tuple[int, int]]:
 def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str) -> Decimal:
     """Round an exact :class:`Fraction` to *decimals* places using *rounding* (exact, no float drift).
 
-    A negative value that rounds to zero is -0.0, with its minus: that is how the check asks for it to be written.
+    A negative value that rounds to zero is 0.0, with no minus: that is how it is offered to be written.
     """
     scale = 10**decimals
     scaled = value * scale
@@ -1035,9 +1035,7 @@ def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str
         elif rounding == ROUND_HALF_EVEN:
             if q % 2 == 1:
                 q += 1
-    rounded = Decimal(q).scaleb(-decimals)
-    # An int has no -0, so the sign is put on the Decimal, which does
-    return rounded.copy_negate() if neg else rounded
+    return Decimal(-q if neg else q).scaleb(-decimals)  # an int has no -0, so a zero comes without a minus
 
 
 def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
@@ -1408,18 +1406,17 @@ def _prose_match(
     # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
     half_ulp = Fraction(1, 2 * (10**parsed.decimals))
     diff = abs(number - expected)
-    # A zero written for a value that rounds to it keeps the value's sign: 0.0 for -0.04 hides that the
-    # estimate is negative, and -0.0 for 0.03 says it is when it is not
-    if parsed.value == 0 and expected != 0 and diff <= half_ulp:
-        written_negative = parsed.value.is_signed()
-        if written_negative != (expected < 0):
-            wanted = _zero_with_sign(label, negative=expected < 0, latex=latex)
+    # A zero written for a value that rounds to it never gains a minus: -0.0 for 0.03 says the estimate is
+    # negative when it is not. It may drop one: 0.0 and -0.0 are both right for -0.04, and no style
+    # guide wants an outlook to print -0.0%
+    if parsed.value == 0 and expected > 0 and diff <= half_ulp:
+        if parsed.value.is_signed():
+            wanted = _zero_with_sign(label, negative=False, latex=latex)
             unit_hint = f" {disp_unit}" if disp_unit else ""
             return MatchResult(
                 ok=False,
                 message=(
-                    f"Sign mismatch: prose wrote '{label}' for a "
-                    f"{'negative' if expected < 0 else 'positive'} value (exact {_display_number(expected)}{unit_hint}); "
+                    f"Sign mismatch: prose wrote '{label}' for a positive value (exact {_display_number(expected)}{unit_hint}); "
                     f"write '{wanted}', which keeps its sign."
                 ),
                 # the suggestion keeps the unit written; a bare number gets the value's

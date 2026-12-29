@@ -35,13 +35,13 @@ range = { min = 0, max = 25 }
 - `?as=bps` checks against a converted value when the stored value has a unit.
 - `?scale=100` checks a unitless value multiplied by that factor (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`). A value with a unit ChartBook converts takes `?as=`, never `?scale=`; one whose unit is a label takes `?scale=`.
 - Only digits are checked; a label with no digit (`[the peak](#peak)`) checks only that the key exists. Mixing digits and words (`[about 5 percent](#peak)`) is refused, except where the stored value is that very text: a stored `"AR(1)"` is cited as `[AR(1)](#model)`. A label is read as its reader sees it: `[**5%**](#peak)` is `5%`.
-- A number is checked to the decimals you wrote: `[4.3%](#peak)` passes for a stored `4.312`, and `[4.31%](#peak)` too. A zero keeps the sign of the value it rounds: a stored `-0.02` is `[-0.0%](#low)`, never `[0.0%](#low)`, which would hide that it is negative. The message of a number that does not match says the one to write, `expected -0.0 pct`. For a number rounded further, `[2,300](#jobs?tol=50)` for a stored `2344`, give the tolerance.
+- A number is checked to the decimals you wrote: `[4.3%](#peak)` passes for a stored `4.312`, and `[4.31%](#peak)` too. A negative value that rounds to zero is written with its minus or without: a stored `-0.02` is `[0.0%](#low)` or `[-0.0%](#low)`. A positive one never takes a minus. The message of a number that does not match says the one to write, `expected 0.0 pct`. For a number rounded further, `[2,300](#jobs?tol=50)` for a stored `2344`, give the tolerance.
 - `chartbook run --check` lists the numbers that do not match. `chartbook docs build` builds the site all the same, and warns of how many there are.
 - A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
 
 ## How a number is written
 
-A written number is right when the stored value, in the unit written, is within half a unit of the last place written: `4.26%`, `4.3%` and `4%` are all right for a stored `4.2568 pct`. A value exactly half way is right both ways, since programs differ on it: for `2.675`, a person and Excel write `2.68`, and Python, R and Stata `2.67`. A zero keeps the sign of the value it rounds: `-0.0%` for `-0.04 pct`.
+A written number is right when the stored value, in the unit written, is within half a unit of the last place written: `4.26%`, `4.3%` and `4%` are all right for a stored `4.2568 pct`. A value exactly half way is right both ways, since programs differ on it: for `2.675`, a person and Excel write `2.68`, and Python, R and Stata `2.67`. A value that rounds to zero is `0.0%`, and where it is negative `-0.0%` is right too: both for `-0.04 pct`, and only `0.0%` for `0.04 pct`.
 
 What `chartbook run --check` makes of each way to write a value in a Markdown link (in `\cbcheck`, `%` is `\%` and `$` is `\$`). "Refused" is a way of writing that is not read, whatever is stored: put the words outside the brackets. "Not checked" has no digit, so only the key is looked for.
 
@@ -60,8 +60,9 @@ What `chartbook run --check` makes of each way to write a value in a Markdown li
 | `-0.3`, `−0.3`, `- 0.3`, `-0.30` | `-0.3` | right |
 | `0.3`, `+0.3` | `-0.3` | wrong |
 | `(0.3)`, `–0.3`, `-.3` | `-0.3` | refused |
-| `-0.0%`, `-0%` | `-0.04 pct` | right |
-| `0.0%`, `0%` | `-0.04 pct` | wrong |
+| `0.0%`, `0%`, `-0.0%`, `-0%` | `-0.04 pct` | right |
+| `0.0%`, `0%` | `0.04 pct` | right |
+| `-0.0%`, `-0%` | `0.04 pct` | wrong |
 | `0.001`, `0.0010`, `0.00` | `0.001` | right |
 | `1e-3`, `.001`, `1×10^-3` | `0.001` | refused |
 | `3`, `3.0`, `3.00` | `3` | right |

@@ -249,7 +249,8 @@ normalized; leading `+` is accepted; leading `~` or `≈` is permitted only with
     `2.68` by hand, in Excel and by `ROUND_HALF_UP`, and `2.67` from Python's `round()` and
     `f"{x:.2f}"`, from R, Stata and C, which round the binary number that is a hair under it.
     (Until 0.9.0 only the half-up and the half-to-even neighbour passed, which refused what Python
-    prints of `2.675` and of `0.155`.) A written zero still keeps the sign of the value.
+    prints of `2.675` and of `0.155`.) A written zero never gains a minus (`-0.0` is
+    refused for `0.03`) and may drop one (`0.0` and `-0.0` both pass for `-0.04`).
   - Outside: **FAIL**, printing stored value, stored unit, converted value, written value, and exact
     difference.
 - **Explicit tolerance (`?tol=<t>`):**

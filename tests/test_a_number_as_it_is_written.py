@@ -164,9 +164,10 @@ def test_a_half_is_right_both_ways_and_no_further():
     assert not check_prose_match(2.675, "2.66").ok and not check_prose_match(2.675, "2.69").ok
     assert check_prose_match(3.5, "3").ok and check_prose_match(3.5, "4").ok and not check_prose_match(3.5, "2").ok
     assert not check_prose_match(2.6751, "2.67").ok  # past the half: one way only
-    # a zero written for a half still keeps the sign
-    assert check_prose_match(-0.5, "-0").ok and not check_prose_match(-0.5, "0").ok
-    assert check_prose_match(-0.05, "-0.0%", stored_unit="pct").ok and not check_prose_match(-0.05, "0.0%", stored_unit="pct").ok
+    # a zero written for a negative half is right with its minus and without, and for a positive one only without
+    assert check_prose_match(-0.5, "-0").ok and check_prose_match(-0.5, "0").ok
+    assert check_prose_match(-0.05, "-0.0%", stored_unit="pct").ok and check_prose_match(-0.05, "0.0%", stored_unit="pct").ok
+    assert check_prose_match(0.05, "0.0%", stored_unit="pct").ok and not check_prose_match(0.05, "-0.0%", stored_unit="pct").ok
 
 
 # -- A snapshot of numbers that are not the stored ones -----------------------------------------
