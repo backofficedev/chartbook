@@ -395,7 +395,10 @@ def pins_written(directory: Union[str, Path], locked: Any) -> None:
     from chartbook import older
 
     directory = Path(os.path.abspath(directory))
-    path = note_path(directory)
+    try:
+        path = note_path(directory)
+    except ValueError:
+        return  # a `[cache]` setting that names no folder: the pins are written, and there is no place for a note
     note = _read(path)
     if note is None or not note.get("made_with"):
         return
