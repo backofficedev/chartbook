@@ -352,6 +352,20 @@ def text_shown(label: str) -> str:
     return "".join(" " if tok.type.endswith("break") else tok.content for tok in tokens)
 
 
+#: A backslash before a sign of punctuation, which Markdown takes for the sign alone
+_ESCAPED_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
+
+
+def _as_markdown_reads(href: str) -> str:
+    r"""The address of a link as Markdown reads it: ``#ten\_year`` and ``\#ten_year`` are ``#ten_year``.
+
+    A backslash before a sign of punctuation is no part of an address, and
+    a page links where the address then leads. So it is read without them
+    here too: a link that a reader sees is one that the check holds.
+    """
+    return _ESCAPED_RE.sub(r"\1", href) if "\\" in href else href
+
+
 def _is_cb_or_local(href: str, owner_claim: Optional[str]) -> bool:
     raw = html.unescape(href).strip()
     if raw.startswith(CB_SCHEME):
@@ -421,7 +435,7 @@ def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[Near
     blanked = blank_non_prose(markdown)
     found = []
     for m in _INLINE_LINK_RE.finditer(blanked):
-        raw_href = (m.group("angle") or m.group("bare") or "").strip()
+        raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
         shape = _shape_of_near_link(raw_href, owner_claim)
         if shape is not None:
             found.append((m, raw_href, shape))
@@ -501,7 +515,7 @@ def extract_links(
 
     # 1. Inline links: [label](href)
     for m in _INLINE_LINK_RE.finditer(blanked):
-        raw_href = (m.group("angle") or m.group("bare") or "").strip()
+        raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
         if not _is_cb_or_local(raw_href, owner_claim):
             continue
         unescaped_href = html.unescape(raw_href).strip()
@@ -611,7 +625,7 @@ def extract_links(
     # 3. Reference-style definitions & uses: [label][id] + [id]: cb:...
     ref_defs: dict[str, tuple[str, int, int, tuple[int, int]]] = {}
     for m in _REF_DEF_RE.finditer(blanked):
-        raw_href = (m.group("angle") or m.group("bare") or "").strip()
+        raw_href = _as_markdown_reads((m.group("angle") or m.group("bare") or "").strip())
         if not _is_cb_or_local(raw_href, owner_claim):
             continue
         href_group = "angle" if m.group("angle") is not None else "bare"
