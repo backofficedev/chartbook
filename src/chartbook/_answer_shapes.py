@@ -139,7 +139,7 @@ KEYS = {
     "file_count": ("count", "How many files there are"),
     "files": ("list", "The files that the manifests declare"),
     "findings": ("list", "What the auditor found"),
-    "folder": ("path", "A project's folder"),
+    "folder": ("path", "A project's folder; of an asset in a list, the folder whose `chartbook.toml` declares it, and null for one read from a snapshot"),
     "folders": ("list", "The folders that are trusted, each with the folders in it"),
     "forgotten": ("list", "The notes that are gone, or were to go"),
     "freed_bytes": ("bytes", "What moving all of it to the trash frees"),
@@ -148,7 +148,7 @@ KEYS = {
     "gc": ("object", "The answer of `chartbook store gc`, where `--gc` ran it"),
     "git": ("flag", "Whether it is a git repository with one commit"),
     "going": ("list", "The snapshots that go to the trash, or would"),
-    "hashed_before": ("text", "`0.9.0` where the review is out of date only because it was recorded before that version, and nothing it reviewed has changed; else null"),
+    "hashed_before": ("text", "`0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null"),
     "help": ("text", "The help, as a person reads it"),
     "hint": ("text", "What to do about it, a command to type on a line of its own; null where the message says it"),
     "holds": ("list", "The pipelines with a snapshot in the store"),
@@ -234,8 +234,8 @@ KEYS = {
     "person": ("text", "Whose the note is, by their email in git"),
     "pin_count": ("count", "How many assets are pinned"),
     "pins": ("object", "What was pinned, as `chartbook lock inputs` says it"),
-    "pipeline": ("text", "The pipeline's ID"),
-    "pipeline_count": ("count", "How many pipelines there are"),
+    "pipeline": ("text", "The pipeline's ID; in a list of one kind and of `audit --impact`, that of the project the command was typed in, and null outside one"),
+    "pipeline_count": ("count", "How many pipelines there are; of `audit --impact`, how many others of the catalog were looked at"),
     "pipeline_ids": ("texts", "The pipelines with a snapshot in the store"),
     "pipelines": ("list", "The pipelines"),
     "position": ("count", "Where on the line `cited` starts, counted from 1 in characters; null where the line does not have it as written"),
@@ -272,6 +272,8 @@ KEYS = {
     "said": ("texts", "What changed, as a person is told it"),
     "same": ("flag", "Whether the two are the same"),
     "scope": ("text", "What was reviewed: `definition`, `value` or `pipeline`"),
+    "scores": ("any", "A model's scores when it was reviewed, by name; null where the review does not list them"),
+    "scores_hash": ("text", "The hash of a model's scores when it was reviewed; null for a review that has no record of them"),
     "script": ("text", "The name of the script, as `build`"),
     "se": ("any", "The standard error"),
     "section": ("text", "The table in the manifest, as `dataframes.returns`; `tex` for a LaTeX file"),
@@ -286,7 +288,7 @@ KEYS = {
     "skill": ("object", "The skill for Claude Code"),
     "skipped": ("list", "Pipelines whose script did not run, and why"),
     "skipped_sources": ("texts", "What was not checked, as its data is in a source and not in a file"),
-    "snapshot": ("object", "The snapshot that is read; null where the working folder is, or there is none"),
+    "snapshot": ("object", "The snapshot that is read, or that it is known from; null where the working folder is, or there is none"),
     "snapshot_count": ("count", "How many snapshots there are"),
     "snapshots": ("list", "The snapshots"),
     "snippet": ("text", "The words around the match"),
@@ -348,7 +350,7 @@ KEYS = {
     "via": ("text", "What leads to it"),
     "violations": ("list", "The rules in `[audit]` that are broken"),
     "warnings": ("texts", "What is worth a look and is not wrong"),
-    "why": ("text", "Why the review is not current"),
+    "why": ("text", "Why the review is not current, where there is more to say than that it was changed"),
     "without_snapshot": ("list", "Pipelines of the old catalog with no snapshot in a store"),
     "written": ("flag", "Whether the file was written"),
     "yours": ("flag", "Whether the store is yours"),
@@ -356,11 +358,9 @@ KEYS = {
 
 OBJECTS = {
     "asset": "id kind pipeline? name? description?",
-    "listed_asset": "+asset commit? made_at? store? content_hash?",
+    "listed_asset": "+asset commit? made_at? store? content_hash? folder?",
     "listed_dataframe": "+listed_asset row_count? columns[column]?",
     "column": "column dtype",
-    "declared_claim": "+asset data_format? spec_hash? content_hash? tags",
-    "declared_table": "+declared_claim tier? key_cols",
     "match": "+asset tags snippet? collection? lead_id? note_count?",
     "changed_field": "field before? after?",
     "index_asset": "id kind",
@@ -418,7 +418,7 @@ OBJECTS = {
     "notebook": "path name",
     # Claims, tables, an audit, a lineage
     "citation": "macro number? file line position? cited? ref? passed unchecked message? fault? expected? stored_value? stored_unit? content_hash? warnings",
-    "impacted_asset": "id kind via? depth",
+    "impacted_asset": "id kind via? depth snapshot{snapshot}?",
     "impacted_citation": "file line macro cited? id",
     "message": "message",
     "violation": "id? rule severity message",
@@ -432,7 +432,7 @@ OBJECTS = {
         "id kind spec_hash? content_hash? current_definition[review] current_value[review] stale_definition[review] stale_value[review]"
         " unbuilt[review] stale_pipeline[review] open_hole value_refreshed_since_review unprovenanced"
     ),
-    "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? fields",
+    "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? fields",
     "review_state": "+reviews value_review definition_review",
     "shared_source": "id shared_by",
     "verifier": "tool target? status message? exit_code? stdout? stderr? note?",
@@ -456,10 +456,17 @@ _AUDIT = (
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
 
+
+
+def _ls_of(*lists: str) -> dict:
+    """`chartbook ls KIND`, the same for every kind: the catalog's, and the project's own with their ``folder``."""
+    return {f"ls {one}": f"catalog? pipeline? {one}[{'listed_dataframe' if one == 'dataframes' else 'listed_asset'}]" for one in lists}
+
+
 RESULTS = {
     "add": "pipeline dependency path pins{pins}",
     "audit": _AUDIT,
-    "audit --impact": "id assets[impacted_asset] citations[impacted_citation] depth_capped",
+    "audit --impact": "id assets[impacted_asset] citations[impacted_citation] depth_capped catalog? pipeline_count pipeline?",
     "catalog build": "catalog site url gc{gc}?",
     "catalog disable": "catalog pipeline disabled changed",
     "catalog enable": "catalog pipeline disabled changed",
@@ -467,7 +474,7 @@ RESULTS = {
     "catalog migrate": "catalog without_snapshot[unmoved]",
     "catalog open": "catalog site url opened up_to_date?",
     "claims audit": _AUDIT,
-    "claims audit --impact": "id assets[impacted_asset] citations[impacted_citation] depth_capped",
+    "claims audit --impact": "id assets[impacted_asset] citations[impacted_citation] depth_capped catalog? pipeline_count pipeline?",
     "claims check-tex": "passed citation_count citations[citation] tex_files appendices",
     "claims get": _VALUE,
     "claims show": _VALUES.format("body?"),
@@ -494,18 +501,16 @@ RESULTS = {
     "lock outputs": "lockfile written deleted up_to_date outputs[output] pending[output] skipped_sources requires_chartbook?",
     "lock outputs --check": _LOCK_CHECK,
     "ls": "catalog? " + " ".join(f"{one}[listed_asset]" for one in _LISTS),
-    "ls charts": "catalog? charts[listed_asset]",
-    "ls claims": "pipeline claims[declared_claim]",
-    "ls dataframes": "catalog? dataframes[listed_dataframe]",
+    **_ls_of("charts", "claims", "dataframes", "files", "models", "notebooks", "notes"),
     "ls pipelines": "catalog? pipelines[listed_asset]",
     "ls stores": "catalog? stores[store]",
-    "ls tables": "pipeline tables[declared_table]",
+    **_ls_of("tables"),
     "ls versions": "catalog? snapshots[snapshot]",
     "path": "path? paths?",
     "publish": "pipeline path file_count asset_ids not_staged reviews_not_staged dead_links[dead_link]",
     "push": None,  # it was removed, and says so: always an error
     "restore": "restored[restored_asset] not_restored[about_asset] arriving",
-    "review add": "id review scope target_hash path changed",
+    "review add": "id review scope target_hash scores_hash? path changed",
     "review ls": "pipeline assets[review_state] problems[message]",
     "run": "script ran[step] skipped[skipped_step] inputs[pipeline_pins] outputs[output] snapshots[made_snapshot]",
     "run --check": "path passed problems[manifest_problem] not_built[manifest_problem]",

@@ -4431,7 +4431,7 @@ def _load_catalog_manifest(raw_manifest):
     from chartbook.snapshot import readable_snapshots
     notes = raw_manifest.get("pipelines", {})
     if not isinstance(notes, dict):
-        raise ValueError("[pipelines] must be a table of optional notes")
+        raise ValueError(f"{source}: [pipelines] must be a table of optional notes")
     for key, note in notes.items():
         try:
             validate_pipeline_id(key)

@@ -270,13 +270,17 @@ class TestTheCommandLine:
 
         return CliRunner().invoke(main, list(args), catch_exceptions=False)
 
-    def test_ls_tables_says_each_tier(self, paper):
+    def test_ls_tables_says_which_has_no_data_and_show_says_each_tier(self, paper):
         said = self._run("ls", "tables", "--project-dir", str(paper), "--json")
         assert said.exit_code == 0, said.output
         rows = {row["id"]: row for row in answer(said)["tables"]}
-        assert rows["acme/paper:table/display"]["data_format"] == "display"
-        assert rows["acme/paper:table/returns"]["key_cols"] == ["size", "bm"]
+        assert rows["acme/paper:table/display"]["content_hash"] is None and rows["acme/paper:table/display"]["folder"] == str(paper)
         assert rows["acme/paper:table/t2"]["content_hash"].startswith("sha256:")
+        listed = self._run("ls", "tables", "--project-dir", str(paper)).stdout.splitlines()
+        assert [line.endswith("this folder, no data") for line in listed if line.startswith("table/display ")] == [True], listed
+        assert [line.endswith("this folder") for line in listed if line.startswith("table/t2 ")] == [True], listed
+        shown = lambda name: answer(self._run("tables", "show", name, "--project-dir", str(paper), "--json"))  # noqa: E731
+        assert shown("table/returns")["key_cols"] == ["size", "bm"]
 
     def test_show_get_and_write(self, paper):
         shown = self._run("tables", "show", "table/t2", "--project-dir", str(paper))

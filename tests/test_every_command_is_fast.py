@@ -27,6 +27,7 @@ import click
 import pytest
 
 from chartbook.cli import main
+from chartbook.refs import KIND_TABLES
 from chartbook.writers import react
 from tests.test_cli_speed import HEAVY_MODULES, _build_catalog, _cli_env
 
@@ -278,10 +279,8 @@ BUDGETS = [
     Budget("ls", opens=53, each=7, stats=(380, 50)),
     Budget("ls --json", opens=53, each=7, stats=(380, 50)),
     Budget("ls pipelines", opens=33, each=4, stats=(95, 7)),
-    Budget("ls dataframes", opens=53, each=7, stats=(380, 50)),
-    Budget("ls charts", opens=53, each=7, stats=(380, 50)),
-    Budget("ls claims", opens=5, stats=(45, 0), git=(1, 0)),
-    Budget("ls tables", opens=5, stats=(45, 0), git=(1, 0)),
+    # One kind: the catalog, as `ls` reads it, and the project's own manifest; a claim's and a table's values are hashed
+    *(Budget(f"ls {kind}", opens=54, each=7, stats=(385, 50), git=(1, 0)) for kind in KIND_TABLES.values()),
     Budget("ls versions", opens=31, each=4, stats=(90, 12)),
     Budget("ls stores", opens=3, stats=(10, 0)),
     Budget("search returns", opens=61, each=7, stats=(620, 50)),
@@ -297,6 +296,8 @@ BUDGETS = [
     Budget("audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
     Budget("audit claim/slope", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
     Budget("claims audit", opens=49, stats=(285, 0), git=(4, 0), imports=READS, seconds=4),
+    # What rests on it: the project, as `audit` reads it, and then the catalog, as `ls` reads it. Plain `audit` reads no catalog
+    Budget("audit --impact claim/slope", opens=66, each=7, stats=(420, 50), git=(1, 0), imports=READS, seconds=4),
     Budget("claims show claim/slope", opens=6, stats=(20, 0)),
     Budget("claims get claim/slope#slope", opens=6, stats=(20, 0)),
     Budget("claims check-tex paper.tex", opens=12, stats=(85, 0), git=(1, 0)),

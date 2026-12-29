@@ -102,6 +102,8 @@ export interface ReviewRecord {
   current: boolean;
   status: "fresh" | "stale" | "unbuilt" | "unmatched";
   source_path?: string;
+  /** Why it is out of date, where there is more to say than that: which scores of a model changed, or that it was recorded before 0.9.0 */
+  why?: string;
   fields: Record<string, any>;
 }
 

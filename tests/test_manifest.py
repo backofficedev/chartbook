@@ -772,3 +772,12 @@ class TestWhatTheReleaseReviewFound:
         (catalog / "catalog.toml").write_text('[pipelines]\n"acme/rates@v1" = { path = "../p" }\n', encoding="utf-8", newline="\n")
         with pytest.raises(ValueError, match=re.escape(f"{catalog / 'catalog.toml'}: [pipelines] 'acme/rates@v1': Invalid pipeline id 'acme/rates@v1'")):
             load_manifest(catalog)
+
+
+def test_a_catalog_whose_pipelines_is_no_table_is_named(tmp_path):
+    """`chartbook ls` and `chartbook search` said what was wrong and not in which file."""
+    from chartbook.manifest import load_manifest
+
+    (tmp_path / "catalog.toml").write_text('pipelines = true\n[project]\ntype = "catalog"\nname = "c"\n', encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match=r"catalog\.toml: \[pipelines\] must be a table of optional notes"):
+        load_manifest(base_dir=tmp_path)

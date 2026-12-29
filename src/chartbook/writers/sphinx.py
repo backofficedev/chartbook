@@ -1122,7 +1122,7 @@ class SphinxWriter:
         ]
         if not matched:
             return ""
-        from chartbook.reviews import newest_first
+        from chartbook.reviews import newest_first, why_in_short
 
         lines = ["", "## Reviews", ""]
         for rev in newest_first(matched):
@@ -1144,7 +1144,10 @@ class SphinxWriter:
                 if val is not None:
                     summary_parts.append(f"{_as_text(key)}: {_as_text(val)}")
             details = " · ".join(summary_parts) if summary_parts else "(no metadata)"
-            lines.append(f"- **[{scope} · {badge}]** {_code(short_h)} — {details}")
+            # Why it is out of date, as a model scored again, without the line that records it again
+            about = None if rev.get("current") else why_in_short(rev)
+            said = f" ({_as_text(about)})" if about else ""
+            lines.append(f"- **[{scope} · {badge}]**{said} {_code(short_h)} — {details}")
         return "\n".join(lines) + "\n"
 
     def link_to_dataframe(self, record: dict, from_kind: str = "Dataframe") -> str:

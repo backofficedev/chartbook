@@ -489,8 +489,9 @@ class TestAMarkThatABranchGives:
         _git(marked, "branch", "-D", "side")
         assert "first" not in self._kept()
 
-    def test_and_until_it_is_taken_out_where_it_was_merged(self, marked):
-        """A branch left behind after its merge holds nothing: the mark was taken out since."""
+    def test_a_branch_left_behind_after_its_merge_holds_its_own_until_it_is_gone(self, marked):
+        """``main`` took the mark out after the merge, and the branch still has it at its end: it says what its own versions
+        cost while it is there, as ``main`` does for a branch that comes after it. Until 2026-12-29 the merge let them go."""
         _git(marked, "merge", "-q", "-X", "theirs", "side")
         _manifest(marked)
         _trained(marked, "merged")
@@ -500,7 +501,9 @@ class TestAMarkThatABranchGives:
         _git(marked, "checkout", "-q", "main")
         _manifest(marked, keep=None)
         _trained(marked, "after")
-        assert "first" not in self._kept() and "second" not in self._kept()
+        assert {"first", "second"} <= self._kept()
+        _git(marked, "branch", "-D", "side")
+        assert not {"first", "second"} & self._kept()
 
 
 def test_a_kept_table_whose_picture_no_snapshot_has_stops_the_build_for_its_data(work):
