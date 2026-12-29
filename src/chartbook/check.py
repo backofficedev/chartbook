@@ -175,10 +175,34 @@ _TOML_HEADER = re.compile(r"\s*\[\[?\s*([A-Za-z0-9_.\"'\- ]+?)\s*\]\]?\s*(?:#.*)
 
 def _lines_of(path: Path) -> list[str]:
     """The lines of a file of text, as an editor counts them; none of a file that cannot be read."""
+    return _lines_and_tables(path)[0]
+
+
+def _lines_and_tables(path: Path) -> tuple[list[str], dict]:
+    """The lines of a file, and where the lines of each table of a manifest are.
+
+    Read once for as long as the file is as it was: each number of a manifest is looked for in it, and a manifest of 800 claims
+    was read and gone through 1600 times, which took ``chartbook claims unlinked`` half a minute.
+    """
     try:
-        return [line.rstrip("\r") for line in path.read_bytes().decode("utf-8").split("\n")]
+        now = os.stat(path)
+        return _lines_and_tables_of(path, now.st_mtime_ns, now.st_size, now.st_ino)
     except (OSError, UnicodeDecodeError):
-        return []
+        return [], {}
+
+
+@functools.lru_cache(maxsize=8)
+def _lines_and_tables_of(path: Path, *_as_it_is) -> tuple[list[str], dict]:
+    """The lines of *path*; and by the first part of a header, and by the first two, the spans of lines below such headers."""
+    lines = [line.rstrip("\r") for line in path.read_bytes().decode("utf-8").split("\n")]
+    spans: dict = {}
+    if path.suffix.lower() == ".toml":
+        headers = [(number, header) for number, line in enumerate(lines, start=1) if (header := _TOML_HEADER.fullmatch(line)) is not None]
+        for (number, header), (after, _) in zip(headers, [*headers[1:], (len(lines) + 1, None)]):
+            parts = tuple(part.strip("\"' ") for part in header.group(1).split("."))
+            for names in {parts[:1], parts[:2]}:
+                spans.setdefault(names, []).append((number + 1, after))
+    return lines, spans
 
 
 def placed(problems: list) -> list:
@@ -237,7 +261,7 @@ def _line_of_text(path: Path, table: str, field: str, text_line: int, snippet: s
     opens in the manifest, or from where the cell's source does in the
     notebook. None unless the snippet is there.
     """
-    lines = _lines_of(path)
+    lines, tables = _lines_and_tables(path)
     if path.suffix.lower() == ".ipynb":
         import json
 
@@ -250,18 +274,13 @@ def _line_of_text(path: Path, table: str, field: str, text_line: int, snippet: s
             which = int(cell.group(1))
             found = [number for number in found if 0 < which <= len(sources) and number == sources[which - 1] + text_line]
         return found[0] if len(found) == 1 else None
-    names = [part.strip("\"' ") for part in table.split(".", 1)]
+    names = tuple(part.strip("\"' ") for part in table.split(".", 1))
     found = []
     opens: Optional[int] = None
     #: The line of a text written on one line, `body = "..."`: where the snippet is, however TOML's escapes write it
     on_one_line: Optional[int] = None
-    inside = False
-    for number, line in enumerate(lines, start=1):
-        header = _TOML_HEADER.fullmatch(line)
-        if header is not None:
-            parts = [part.strip("\"' ") for part in header.group(1).split(".")]
-            inside = parts[: len(names)] == names
-        elif inside:
+    for first, last in tables.get(names, ()):
+        for number, line in enumerate(lines[first - 1:last - 1], start=first):
             if snippet in line:
                 found.append(number)
             opened = re.match(rf"\s*{re.escape(field)}\s*=\s*(\"\"\"|\'\'\')(.*)", line)

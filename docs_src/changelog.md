@@ -223,6 +223,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **More numbers linked to a claim are checked.** `chartbook run --check` and `chartbook audit` passed over a linked number in a notebook of the site folder, in a table that is a Markdown file, in Markdown that a notebook's cell printed, in the title of an admonition or a table, and where the address stands on the line after the bracket.
 - **A link written as a reference, `[4.26%][peak]`, leads to its claim on a Sphinx site.** It led nowhere.
 - **`chartbook docs build --publish-dir` is gone (breaking for a script that has it).** It did nothing. `chartbook publish --publish-dir` is the one that stages files.
+- **`chartbook claims unlinked --all` in a project of 800 claims takes 2.5 s, and not half a minute.**
 - **`--auditor-opt` for an auditor that is not run is refused,** with the `--auditor` to add. It was passed over without a word.
 - On Windows, a file of the project is named in one way in every message, `notes/outlook.md`. Some had `notes\outlook.md`, beside a last line with `notes/outlook.md`.
 - **A review of a dependency that nothing pins is not called out of date.** With no `chartbook.lock`, `chartbook audit` said of each review of a dependency's claim that its numbers `changed since`, though it had nothing to compare them with. It says that the review cannot be checked until the claim is built or pinned, and counts it as neither held nor out of date.

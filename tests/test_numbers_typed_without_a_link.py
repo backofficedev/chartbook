@@ -17,7 +17,7 @@ import re
 import pytest
 from click.testing import CliRunner
 
-from chartbook import claims, crosslinks, unlinked
+from chartbook import claims, crosslinks, units, unlinked
 from chartbook.cli import main
 
 MANIFEST = """\
@@ -410,3 +410,23 @@ def test_what_is_no_notebook_is_said(project, content):
     assert "Warning: work.ipynb cannot be read, so its numbers are not listed." in _run().output
     if content is not None:  # and the check fails it, as one that is cut short
         assert "work.ipynb" in (checked := CliRunner().invoke(main, ["run", "--check"])).output and "no whole notebook" in checked.output, checked.output
+
+
+def test_the_citations_a_number_may_sit_beside_are_found_by_value():
+    """As holding it to each of them finds them, which took half a minute in a project of 800 claims."""
+    from pathlib import Path
+
+    written = [f"{sign}{size * near:.{places}f}{unit}" for sign in ("", "-") for size in (0, 1, 9.5, 95) for near in (0.94, 1, 1.05)
+               for places in (1, 2) for unit in ("", "%", " bps")]
+    pool = [
+        unlinked.Cited(Path("a.md"), 1, text, "r", stored * float(number.value), unit, query, number)
+        for text in written for number in [units.parse_prose_value(text)]
+        for stored, unit, query in ((1, number.unit and number.unit.canonical, None), (1 / 1.05, "bps", None), (7, None, {"scale": "100"}))
+    ]
+    near, pairs = unlinked._Near(pool), 0
+    for number in (one for text in written for one in unlinked.numbers_in(f"was {text} then")):
+        for in_table in (False, True):
+            beside = [at for at, cited in enumerate(pool) if unlinked._rank(number, in_table, cited)]
+            assert [at for at in near.to(number) if unlinked._rank(number, in_table, pool[at])] == beside, number
+            pairs += len(beside)
+    assert pairs > 500
