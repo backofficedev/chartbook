@@ -1799,8 +1799,9 @@ def _audit(
                 inline_problems_by_claim.setdefault(cid, []).append(said)
                 if prob.fault is not None and (target is None or cid in target_ids):
                     numbers.append(prob)
-            elif prob.table == "tex" and prob.fault is None:
-                # A \cbval, \cbtable or \cbchart that names nothing, a macro that is not ChartBook's: no asset owns it
+            elif prob.table == "tex" and prob.fault in (None, "unlisted"):
+                # A \cbval, \cbtable or \cbchart that names nothing, a macro that is not ChartBook's, a file with
+                # citations that tex_files does not reach: no asset owns it
                 # (a \cbcheck that fails has its fault, and is said below, by the asset it cites)
                 tex_macro_problems.append(prob.format(base))
             elif prob.table != "tex":

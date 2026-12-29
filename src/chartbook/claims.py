@@ -2021,9 +2021,13 @@ class TexInput:
         return self.command not in ("input", "include", "InputIfFileExists")
 
 
-def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
-    """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
-    raw = tex_path.read_bytes()
+def _scan_single_tex(tex_path: Path, raw: Optional[bytes] = None) -> list[tuple[str, Any]]:
+    """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``.
+
+    :param raw: The file's bytes, where they are read already.
+    """
+    if raw is None:
+        raw = tex_path.read_bytes()
     kind = not_latex_source(tex_path, raw[:8192])
     if kind is not None:
         return [("not_latex", kind)]
@@ -2826,6 +2830,115 @@ def check_tex_macros(
                         )
                     problems.append(TexMacroProblem(path, number, found.group(0), f"{kind}/{name}: {why}", macro, named))
     return problems
+
+
+@dataclass(frozen=True)
+class UncheckedTex:
+    """A ``.tex`` file of the project whose citations nothing checks: it is not in ``tex_files``, and no file there reads it in."""
+
+    file: Path
+    #: The line of its first citation
+    line: int
+    #: How many citations it has
+    count: int
+    #: The macros they are written with, in the order of :data:`CB_MACROS`: ``("cbcheck", "cbval")``
+    macros: tuple[str, ...]
+
+    def said(self, base_dir: Path, patterns: Sequence[str] = ()) -> str:
+        """One sentence, with the line to write in chartbook.toml: *patterns* is what ``tex_files`` has now."""
+        try:
+            name = self.file.relative_to(base_dir).as_posix()
+        except ValueError:
+            name = self.file.as_posix()
+        names = [f"\\{macro}" for macro in self.macros]
+        with_ = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+        one = self.count == 1
+        # A TOML string, which JSON's is: a backslash and a quote of the name escaped
+        listed = ", ".join(jsonfile.dumps(text, ensure_ascii=False) for text in [*patterns, name])
+        return (
+            f"{self.count:,} {with_} {'citation' if one else 'citations'} here {'is' if one else 'are'} not checked: the file is not in "
+            f"tex_files, and no file there reads it in. To check {'it' if one else 'them'}, under [project] in chartbook.toml: "
+            f"tex_files = [{listed}]"
+        )
+
+
+def _citations_used(path: Path) -> list[tuple[int, str]]:
+    """The line and the macro of each citation that a file uses, as the checkers read it: ``\\cbcheck``, ``\\cbval``, ``\\cbtable``, ``\\cbchart``.
+
+    The file is read once. None in a comment, in a verbatim block, in a
+    macro's definition, in a file that is not text, or in the file that
+    ``chartbook export tex`` writes, which defines them.
+    """
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return []
+    if raw.startswith(b"% Written by `chartbook export tex`") or not_latex_source(path, raw[:8192]) is not None:
+        return []
+    found = [(payload.line, "cbcheck") for kind, payload in _scan_single_tex(path, raw) if kind == "cbcheck"]
+    text = _blank_tex_non_code(raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"))
+    for number, line in enumerate(text.split("\n"), start=1):
+        for value in CBVAL_AT.finditer(line):
+            if not _TEX_PARAMETER.search(value.group(1)) and not _TEX_PARAMETER.search(value.group(2)):
+                found.append((number, "cbvallink" if value.group(0).startswith("\\cbvallink") else "cbval"))
+        for exhibit in _EXHIBIT_AT.finditer(line):
+            if not _TEX_PARAMETER.search(exhibit.group(2)):
+                found.append((number, f"cb{exhibit.group(1)}"))
+    return sorted(found)
+
+
+def unchecked_tex(tracked: Sequence[str], base_dir: Union[str, Path], read: Sequence[Path]) -> list[UncheckedTex]:
+    """The ``.tex`` files that git tracks in a project and that use a citation macro, yet are none of the files that were checked.
+
+    A paper written and committed, with ``tex_files`` never written or
+    naming another file, had every command say OK of numbers nobody
+    checked. A draft that git does not track is no one's paper yet, and is
+    passed over; so is a file of a project of its own in a folder below
+    (one with a tracked ``chartbook.toml``).
+
+    :param tracked: Every file that git tracks in *base_dir*, by its path from it (:meth:`chartbook.identity.GitFileStatus.tracked_names`).
+    :param read: The files that were checked: ``tex_files``, the tables in LaTeX, and what they read in
+        (the ``read`` of :func:`scan_tex_cbchecks`). None of them is opened again.
+    """
+    import unicodedata
+
+    def key(path: Union[str, Path]) -> str:
+        return unicodedata.normalize("NFC", os.path.normcase(str(path)))
+
+    base = Path(base_dir).resolve()
+    names = [name for name in tracked if name.lower().endswith(".tex")]
+    if not names:
+        return []
+    # Another project's folder below this one: its own tex_files say what is checked there
+    others = tuple(name[: -len("chartbook.toml")] for name in tracked if name.endswith("/chartbook.toml"))
+    checked = {key(path) for path in read}
+    same_files: Optional[set] = None
+    found: list[UncheckedTex] = []
+    for name in names:
+        if name.startswith(others) if others else False:
+            continue
+        path = base / name
+        try:
+            resolved = path.resolve()
+            if key(resolved) in checked or not resolved.is_file() or hashing.escapes(path, base) is not None:
+                continue
+            # A name written in another case, where the system takes either: the same file, by what the system says
+            if same_files is None:
+                same_files = set()
+                for one in read:
+                    with contextlib.suppress(OSError):
+                        at = os.stat(one)
+                        same_files.add((at.st_dev, at.st_ino))
+            at = os.stat(resolved)
+            if same_files and at.st_ino and (at.st_dev, at.st_ino) in same_files:
+                continue
+        except (OSError, ValueError):
+            continue
+        used = _citations_used(resolved)
+        if used:
+            macros = {macro for _, macro in used}
+            found.append(UncheckedTex(path, used[0][0], len(used), tuple(macro for macro in CB_MACROS if macro in macros)))
+    return found
 
 
 def _old_in_the_export(ref_text: str, part: str, data: Any, exported: Mapping[Path, list[str]], base_dir: Path) -> Optional[str]:
