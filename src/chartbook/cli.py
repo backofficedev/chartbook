@@ -4210,6 +4210,13 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
             if event.status == "renamed":
                 click.echo(f"  It was {event.detail} in {report.lockfile.name}: the pins are the ones it had.")
+            if event.status == "other_side":
+                click.echo(f"  From the other side of the merge, which alone changed it: now at {_short_hash(event.detail)}.")
+            if event.status == "both_sides":
+                kept, flag, other = event.detail.removeprefix("kept at ").replace("; ", " ").replace(" has ", " ").split(" ")
+                click.echo(f"  Both sides of the merge changed it: kept at {_short_hash(kept)}, and the other side has {_short_hash(other)}. To take that one:")
+                for line in lock.other_side_lines(report.lockfile.parent, flag):
+                    click.echo(f"    {line}")
             if event.status == "relocated":
                 click.echo(f"  [dependencies] now says {event.detail}, and it stays pinned where it was. To follow it:")
                 click.echo(f"    chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}")
@@ -5523,7 +5530,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
                 _say.to_type("Or, for this one snapshot:", f"chartbook snapshot --store {other}{here}", err=True)
         marks = _a_merge_left_marks(project_dir)
         if marks is not None:
-            click.echo(f"  {marks}", err=True)
+            click.echo(marks, err=True)
         elif _only_the_lockfile_is_uncommitted(project_dir, e):
             # A run wrote it. Its owner commits it. At a commit somebody else pinned, a commit would be one
             # nobody else has, and a snapshot of that meets no pin: there the run that passes over the lockfile
@@ -5725,13 +5732,8 @@ def _a_merge_left_marks(project_dir) -> "str | None":
     """What to do about a lockfile that holds a git merge's conflict marks; None where it holds none."""
     from chartbook import lock
 
-    path = Path(project_dir or ".") / lock.LOCK_FILE
-    try:
-        if not any(line.startswith("<<<<<<< ") for line in path.read_text(encoding="utf-8", errors="replace").splitlines()):
-            return None
-    except OSError:
-        return None
-    return f"{lock.LOCK_FILE}: {lock._not_json_remedy(path)}."
+    marks = lock.merge_marks_said(Path(project_dir or ".") / lock.LOCK_FILE)
+    return f"{lock.LOCK_FILE}: {marks}" if marks else None
 
 
 def _only_the_lockfile_is_uncommitted(project_dir, error) -> bool:

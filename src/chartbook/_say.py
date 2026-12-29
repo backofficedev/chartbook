@@ -258,6 +258,17 @@ def a_few(names: Iterable, most: int = 4) -> str:
     return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
 
 
+def advice_once(problems: Iterable[str]) -> list[str]:
+    """Problems of one cause, each on its line, and what to do about them once, below the last of them.
+
+    Four numbers of a paper whose dependency is not in the store each
+    came with the same four lines of what to type.
+    """
+    parted = [str(problem).partition("\n") for problem in problems]
+    last = {advice: at for at, (_, _, advice) in enumerate(parted) if advice}
+    return [f"{said}\n{advice}" if advice and last[advice] == at else said for at, (said, _, advice) in enumerate(parted)]
+
+
 class AsOne(str):
     """What a person is told once of many things, with ``each``: a text for every one of them, which ``--json`` lists in its place."""
 

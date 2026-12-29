@@ -3247,7 +3247,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     wrong = [said for said in dict.fromkeys(report.not_as_stored) if said in listed_above]
     if wrong:
         lines.append((f"{_say.count(len(wrong), 'value')} written in the text {'is not the stored one' if len(wrong) == 1 else 'are not the stored ones'}:", 0))
-        lines += [(f"  ✗ {said}", 4) for said in wrong]
+        lines += [(f"  ✗ {said}", 4) for said in _say.advice_once(wrong)]
     # An asset upstream that nothing describes, once, however many claims rest on it
     unread: dict = {}
     for c in report.claims:
@@ -3265,7 +3265,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     rest = [said for said in report.problems if said not in wrong]
     if rest:
         lines.append((f"{_say.count(len(rest), 'problem')} of no one claim or table:", 0))
-        lines += [(f"  ✗ {said}", 4) for said in rest]
+        lines += [(f"  ✗ {said}", 4) for said in _say.advice_once(rest)]
     # Reviews: those to look at, since what they reviewed changed; then those to record again as they are
     lines += _to_look_at(list(summaries.values()), root, listed)
     lines += _to_record_again(listed, there)
