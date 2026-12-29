@@ -39,6 +39,32 @@ def test_every_command_has_a_line():
     assert not set(NEW_EACH_TIME) - every
 
 
+#: Those that look above the folder that --project-dir names, as their --help says
+LOOKS_ABOVE = {"path"}
+
+
+def test_a_folder_that_is_named_is_that_folder_and_no_other(computer):
+    """Found by a review: `chartbook claims write claim/x --set v=1 --project-dir FOLDER`, of a folder inside a project, wrote that project's file."""
+    inside = next(folder.name for folder in sorted(computer.study.iterdir()) if folder.is_dir() and not folder.name.startswith("."))
+    wrong, tried = [], 0
+    for line in LINES:
+        name = _command(line)
+        command = main
+        for word in name.split():
+            command = command.commands[word]
+        if name in LOOKS_ABOVE or line.args == "lock" or not any(parameter.name == "project_dir" for parameter in command.params):
+            continue
+        tried += 1
+        ended = computer.run(line._replace(args=f"{line.args} --project-dir {{here}}/study/{inside}"))
+        if ended.crash or not ended.code or "No chartbook.toml in " not in ended.said:
+            wrong.append(f"chartbook {line.args} --project-dir FOLDER: exit {ended.code}, {ended.crash or ended.said[-300:]}")
+        if computer.changed():
+            wrong.append(f"chartbook {line.args} --project-dir FOLDER: changed {computer.changed()[:5]}")
+        computer.put_back()
+    assert not wrong, "\n".join(wrong)
+    assert tried > 30
+
+
 def test_each_changes_only_what_it_may(computer):
     wrong = []
     for line in LINES:

@@ -4,7 +4,7 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 
 Each takes `--json`, for a script or an agent: {doc}`json`.
 
-Type a command in the project's folder or in any folder inside it. In one inside, the command finds the project above and says which: `Using the project in .., found above the current folder.` With `--project-dir FOLDER` it is that folder and no other.
+Type a command in the project's folder or in any folder inside it. In one inside, the command finds the project above and says which: `Using the project in .., found above the current folder.` A path that you type is from the folder you are in, also an output folder: `chartbook docs build ../site` in `src/` writes `site/` in the project. With `--project-dir FOLDER` it is that folder and no other, and an output folder is inside it. (`chartbook path` alone looks above the folder that `--project-dir` names.)
 
 ## The everyday commands
 

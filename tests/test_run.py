@@ -282,6 +282,40 @@ class TestPlan:
         named = CliRunner().invoke(main, [*command.split(), "--project-dir", str(inside)])
         assert named.exit_code != 0 and "No chartbook.toml in " in named.output, named.output
 
+    def test_an_output_folder_typed_in_a_folder_inside_is_from_that_folder(self, work, monkeypatch):
+        """Found by a review: `chartbook publish --publish-dir ../out`, typed in src/, staged beside the project and not in it, where `export tex` and `link` went by the current folder."""
+        directory = _pipeline(work / "a", {}, files={"f": {"path": "f.txt"}})
+        monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "react")
+        monkeypatch.setenv("CHARTBOOK_SITE_THEME", "mono")
+        for name in ("f.txt", "README.md"):
+            (directory / name).write_text("one\n", encoding="utf-8", newline="\n")
+        inside = directory / "src"
+        inside.mkdir()
+        assert CliRunner().invoke(main, ["trust", str(directory)]).exit_code == 0
+        before = {path.name for path in work.iterdir()}
+        monkeypatch.chdir(inside)
+        for typed in (["publish", "--publish-dir", "../out"], ["docs", "build", "../site"], ["docs", "build", "here"]):
+            result = CliRunner().invoke(main, typed)
+            assert result.exit_code == 0, result.output
+        assert (directory / "out" / "a" / "chartbook.toml").is_file() and (directory / "site" / "index.html").is_file() and (inside / "here" / "index.html").is_file()
+        assert {path.name for path in work.iterdir()} == before  # nothing beside the project
+        # What the next line names is found from here as well, and a default is the project's
+        missing = CliRunner().invoke(main, ["docs", "open", "../other"])
+        assert "\n  chartbook docs build ../other" in missing.output and str(directory / "other") in missing.output, missing.output
+        assert CliRunner().invoke(main, ["docs", "build"]).exit_code == 0 and (directory / "docs" / "index.html").is_file()
+        # Beside --project-dir, a folder is of the project that is named
+        assert CliRunner().invoke(main, ["docs", "build", "named", "--project-dir", ".."]).exit_code == 0 and (directory / "named" / "index.html").is_file()
+
+    def test_a_damaged_project_is_not_passed_over_for_one_above(self, work, monkeypatch):
+        """Found by a review: with a chartbook.toml that is a folder, `run` said that the pipeline is the one further up, and to run it there."""
+        _pipeline(work / "a", {"build": LOG})
+        inside = work / "a" / "inner" / "src"
+        inside.mkdir(parents=True)
+        (work / "a" / "inner" / "chartbook.toml").mkdir()
+        monkeypatch.chdir(inside)
+        result = CliRunner().invoke(main, ["run"])
+        assert result.exit_code == 1 and "is a folder, not a file." in result.output and "run the command there" not in result.output, result.output
+
     def test_a_malformed_table_names_the_file(self, work):
         directory = _pipeline(work / "a", {"build": "doit"}, {"x": "../x"})
         with pytest.raises(ValueError) as e:
