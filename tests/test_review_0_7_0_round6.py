@@ -458,7 +458,7 @@ def test_f1_a_commit_with_keys_from_before_070_is_snapshotted_without_its_index(
     assert len(lines) == len(set(lines)), result.output
 
 
-@pytest.mark.skipif(__import__("os").name == "nt", reason="the scripts here are POSIX shell")
+@pytest.mark.posix
 def test_f1_run_upstream_over_an_unmigrated_upstream_warns_and_goes_on(work, store):
     from chartbook import run, snapshot
     from chartbook.store import default_store
