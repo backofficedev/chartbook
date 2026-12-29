@@ -294,11 +294,11 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         tables = [found.span() for found in _TABLE[latex].finditer(prose)]
         for number in numbers_in(prose, latex=latex):
             in_table = any(first <= number.start < last for first, last in tables)
-            ranked = [(rank, at) for at, cited in enumerate(pool) if (rank := _rank(number, in_table, cited))]
+            ranked = [(*rank, cited.file != file, at) for at, cited in enumerate(pool) if (rank := _rank(number, in_table, cited))]
             if not ranked and not every:
                 continue
             typed = text[number.start:number.end]
-            cited = pool[min(ranked)[1]] if ranked else None
+            cited = pool[min(ranked)[-1]] if ranked else None
             matches = cited is not None and units.check_prose_match(
                 cited.stored_value, " ".join(typed.split()), stored_unit=cited.stored_unit, query=cited.query or None, latex=latex
             ).ok

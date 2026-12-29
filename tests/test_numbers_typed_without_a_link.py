@@ -290,6 +290,8 @@ def test_with_files_only_those_are_listed(project):
 
 def test_a_latex_file_the_manifest_does_not_name_is_read_and_another_file_is_refused(project):
     (project / "draft.tex").write_text("A slope of 95.2 basis points, linked: \\cbcheck{95.2 basis points}{claim/curve\\#slope}.\n", encoding="utf-8", newline="\n")
+    assert "beside a cited value: none differs from it (1 file read, 2 cited numbers)." in _run("draft.tex").output
+    assert "(linked on line 1)" in _run("draft.tex").output  # its own, before the one of the paper
     assert "(2 files read, 2 cited numbers)" in _run("draft.tex", "paper.tex").output
     assert _listed("draft.tex") == ["draft.tex:1: 95.2 basis points: matches claim/curve#slope"]
     (project / "draft.md").write_text("A slope of 95.2 basis points.\n", encoding="utf-8", newline="\n")

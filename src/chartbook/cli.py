@@ -10432,7 +10432,7 @@ def claims_unlinked(paths, every, project_dir):
     click.echo("")
     differ = sum(1 for one in beside if not one.matches)
     said = f"{len(beside)} beside a cited value" if every else "beside a cited value"
-    click.echo(f"{_counted(len(report.numbers), 'number')} typed without a link{', ' if every else ' '}{said}: {differ} {'differs' if differ == 1 else 'differ'} from it {read}.")
+    click.echo(f"{_counted(len(report.numbers), 'number')} typed without a link{', ' if every else ' '}{said}: {differ or 'none'} {'differ' if differ > 1 else 'differs'} from it {read}.")
     if beside:
         click.echo("Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.")
 
