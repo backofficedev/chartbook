@@ -2011,7 +2011,7 @@ def _kindless_ref_said(text, start_dir, command):
     said = f"Reference {text!r} must include an explicit asset kind."
     if not kinds and bare.part:
         lines = [command(replace(bare, kind=kind).explicit_str()) for kind in allowed]
-        return f"{said} A #part names a value, which a claim or a table holds; write one of: " + "; ".join(lines)
+        return f"{said} A #part names a value, which a claim or a table holds. Write one of:" + "".join(f"\n  {line}" for line in lines)
     if not kinds:
         prefix = f"{pipeline_text}:" if pipeline_text else ""
         return (
@@ -2021,7 +2021,7 @@ def _kindless_ref_said(text, start_dir, command):
     lines = [command(replace(bare, kind=kind).explicit_str()) for kind in kinds]
     if len(lines) == 1:
         return f"{said} Write: {lines[0]}"
-    return f"{said} {bare.name!r} is declared as {len(lines)} kinds; write one of: " + "; ".join(lines)
+    return f"{said} {bare.name!r} is declared as {len(lines)} kinds. Write one of:" + "".join(f"\n  {line}" for line in lines)
 
 
 @main.command("path", short_help="Print the path of an asset's file")
