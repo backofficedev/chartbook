@@ -626,6 +626,20 @@ def test_f7_after_a_nested_iffalse_block_the_paper_is_checked_again(work, store)
     assert result.exit_code == 1 and "nope" in result.output, result.output
 
 
+@pytest.mark.parametrize("wrong", ["\\cbcheck{9.99}{claim/fitc#r2}", "\\cbval{claim/nope}{x}"])
+@pytest.mark.parametrize("tex", [
+    "\\iffalse the old text \\else WRONG \\fi\n",
+    "\\iffalse \\ifx\\a\\b x\\else y\\fi \\else WRONG \\fi\n",
+    # its \\fi is its own: what ends the file on the outer condition does not end it for the scan
+    "\\ifdraft \\iffalse x \\else y \\fi \\endinput \\fi WRONG\n",
+])
+def test_the_other_branch_of_an_iffalse_is_typeset_and_is_checked(work, store, tex, wrong):
+    """LaTeX prints what stands after the \\\\else; the check passed over the whole block, and a wrong number in it was OK."""
+    folder = _paper(work, tex=tex.replace("WRONG", wrong) + "R2 \\cbval{claim/fitc}{r2}.\n")
+    result = _cli("claims", "check-tex", "--project-dir", str(folder))
+    assert result.exit_code == 1 and ("9.99" in result.output or "nope" in result.output), result.output
+
+
 def test_c18_a_link_naming_this_pipeline_in_full_leaves_no_name():
     from chartbook import publish
 

@@ -1921,6 +1921,25 @@ class _Nesting:
             elif text[after] == "{":
                 self.unsure = True
 
+    def past_iffalse(self, text: str, start: int) -> int:
+        """Past what an ``\\iffalse`` whose body begins at *start* leaves out: past its ``\\fi``, or past its ``\\else``, after which LaTeX typesets until the ``\\fi``."""
+        depth = 1
+        for found in _TEX_CONDITIONAL.finditer(text, start):
+            if _is_escaped(text, found.start()):
+                continue  # \\fi: a line break, then letters
+            word = found.group(1)
+            if word == "else":
+                if depth == 1:
+                    self.conditionals += 1  # its \fi is still to come
+                    return found.end()
+            elif word == "fi":
+                depth -= 1
+                if depth == 0:
+                    return found.end()
+            elif word not in _NOT_CONDITIONALS:
+                depth += 1
+        return len(text)
+
     def ends_the_file(self, text: str, cmd: str, cmd_end: int) -> bool:
         """Whether LaTeX reads nothing after this command: ``\\end{document}`` or ``\\endinput``, on no condition and in no group."""
         if cmd != "endinput" and not (cmd == "end" and _END_DOCUMENT.match(text, cmd_end)):
@@ -1934,7 +1953,7 @@ class _Nesting:
         """Whether a ``\\fi`` after *start* closes a condition begun before it."""
         depth = 0
         for found in _TEX_CONDITIONAL.finditer(text, start):
-            if _is_escaped(text, found.start()):
+            if _is_escaped(text, found.start()) or found.group(1) == "else":
                 continue
             if found.group(1) == "fi":
                 if depth == 0:
@@ -2111,9 +2130,9 @@ def _scan_single_tex(tex_path: Path, raw: Optional[bytes] = None) -> list[tuple[
             i = cmd_end
             continue
 
-        # Skip \iffalse ... \fi, which LaTeX never typesets
+        # Skip \iffalse ... \fi, which LaTeX never typesets, up to its \else where it has one
         if cmd == "iffalse":
-            i = _iffalse_end(text, cmd_end)
+            i = nesting.past_iffalse(text, cmd_end)
             continue
 
         # Skip verbatim / listing / minted / comment environments
@@ -2742,26 +2761,10 @@ def _reads_as_a_reference(text: str) -> bool:
     except ValueError:
         return False
     return re.match(rf"(?:[^:#]*:)?{re.escape(ref.kind)}/", ref_text) is not None
-#: A conditional's start or its end, as an ``\\iffalse`` block counts them: ``\\ifx``, ``\\ifnum``, ``\\if`` … ``\\fi``
-_TEX_CONDITIONAL = re.compile(r"\\(if[A-Za-z@]*|fi)(?![A-Za-z@])")
+#: A conditional's start, its other branch or its end, as an ``\\iffalse`` block counts them: ``\\ifx``, ``\\ifnum``, ``\\if`` … ``\\else`` … ``\\fi``
+_TEX_CONDITIONAL = re.compile(r"\\(if[A-Za-z@]*|else|fi)(?![A-Za-z@])")
 #: Commands that begin with "if" and are no conditional, so take no \fi
 _NOT_CONDITIONALS = frozenset({"iff", "ifthenelse"})
-
-
-def _iffalse_end(text: str, start: int) -> int:
-    """Where the ``\\iffalse`` block whose body begins at *start* ends: past its own ``\\fi``, counting the conditionals nested in it."""
-    depth = 1
-    for found in _TEX_CONDITIONAL.finditer(text, start):
-        if _is_escaped(text, found.start()):
-            continue  # \\fi: a line break, then letters
-        word = found.group(1)
-        if word == "fi":
-            depth -= 1
-            if depth == 0:
-                return found.end()
-        elif word not in _NOT_CONDITIONALS:
-            depth += 1
-    return len(text)
 
 
 #: Environments that typeset mathematics or draw, and the list of references: no number in them is one of the prose
@@ -2872,7 +2875,7 @@ def _blank_tex_non_code(text: str, *, prose: bool = False) -> str:
             i = end
             continue
         if cmd == "iffalse":
-            end = _iffalse_end(text, cmd_end)
+            end = nesting.past_iffalse(text, cmd_end)
             blank(i, end)
             i = end
             continue
