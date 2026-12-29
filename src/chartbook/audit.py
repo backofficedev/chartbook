@@ -497,13 +497,19 @@ class AssetReviewSummary:
     current_value: list[dict[str, Any]] = field(default_factory=list)
     stale_definition: list[dict[str, Any]] = field(default_factory=list)
     stale_value: list[dict[str, Any]] = field(default_factory=list)
-    #: Of what is not there to compare with: not built, or of a dependency that nothing pins
+    #: Of what is not there to compare with: not built, or of a dependency that nothing pins (:attr:`not_here`). Of a
+    #: definition, also where ``chartbook.lock`` pins the asset and has no hash of its definition, as of a dataframe
     unbuilt: list[dict[str, Any]] = field(default_factory=list)
     #: Reviews of the whole dependency that are not current, each with why (``why``)
     stale_pipeline: list[dict[str, Any]] = field(default_factory=list)
     open_hole: bool = False
     value_refreshed_since_review: bool = False
     unprovenanced: bool = False
+
+    @property
+    def not_here(self) -> bool:
+        """Whether it has reviews, and neither a build nor a pin to hold them to."""
+        return bool(self.unbuilt) and not self.content_hash
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -2650,7 +2656,7 @@ def _reviews_said(of: AssetReviewSummary) -> str:
         said.append("the review of its numbers is out of date" + _what_changed(of.stale_value, "its definition" if same else "they"))
     if of.stale_definition and not of.current_definition:
         said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "it"))
-    if not said and of.unbuilt:
+    if not said and of.not_here:
         return f"the review by {_format_review_tags(of.unbuilt)} cannot be checked until this is built or pinned"
     return "; ".join(said) or "not reviewed"
 
@@ -3084,7 +3090,7 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
             behind.append(shown)  # how, its own line says: among those audited, or among the other assets below
         elif _not_approved(a):
             lines.append(f"! {shown}: {_reviews_said(a)}")
-        elif a.unbuilt and not a.current_value and not a.current_definition:
+        elif a.not_here and not a.current_value and not a.current_definition:
             not_here.append(shown)
         elif a.open_hole:
             not_reviewed.append(shown)
@@ -3223,7 +3229,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             # With no review of anything, what is upstream is not reviewed either: once, and not under each line
             bare = list(dict.fromkeys(
                 _here(a.asset_id, root) for c in report.claims for a in c.cone_assets
-                if a.open_hole and not a.unbuilt and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
+                if a.open_hole and not a.not_here and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
             ))
             if bare:
                 lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed either: {_say.a_few(bare, 6)}", 2))
