@@ -50,6 +50,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A tag is kept as you write it, and its capitals count (breaking).** `GDP` became `Gdp`, and a site showed `#gdp`. `chartbook run --check` names tags that differ only in capitals, and so does `chartbook search --tag`. A review of an asset holds when its tags' capitals change.
 - **`chartbook docs build --publish-dir` is gone (breaking for a script that has it).** It did nothing. `chartbook publish --publish-dir` is the one that stages files.
 - **For a store plugin (breaking):** `Store.listing` takes one more argument, `pipeline=None`: only that pipeline's own snapshots are asked. A store whose `listing` does not take it raises `TypeError` at a pin, and at a read through a catalog.
+- **A key in braces in a claim's body fails the check (breaking).** `The yield is {ten_year}.` had no value put there, and the claim's page showed the braces. `chartbook run --check` says the link to write: `[0.0](#ten_year)`, with the number.
 
 ### Changed
 
@@ -245,7 +246,6 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 - **A claim whose values are in a `.json` file can be read from a snapshot.** Every command of its own project read it, and a project that cites it got `cannot load ... is not valid TOML`; the catalog had none of its numbers. Snapshots made before are read too. `claims.write` writes JSON into such a file, and wrote TOML.
 - **`chartbook audit` of a report whose numbers are all its dependencies' says how it stands.** An outlook that is a note, with no claim of its own, got `Nothing to audit`, though each linked number was compared, and with a wrong one listed below. It says `Audit of acme/outlook: OK (3 numbers linked in its text, and no claim or table of its own)`, or `FAILED`.
-- `chartbook run --check` fails on a claim whose body has one of its keys in braces, `The yield is {ten_year}.`: no value is put there, and the claim's page showed the braces. It says the link to write.
 - `chartbook run --check` says of a dependency that is not pinned yet: `Until then, no number that the text cites from it is checked.` It ended in `OK`. So it says of a repository not fetched here.
 - **A dependency that `chartbook lock inputs` could not pin is still said to be unpinned.** The command lists it in `chartbook.lock` with nothing of it pinned, where it has no snapshot yet. From then on `chartbook run --check` said `OK` and no word of it, whatever numbers the text cited from it.
 - **`chartbook audit` says which linked numbers it did not compare.** A note that cites a dependency added after the last `chartbook lock inputs` got `OK`, of the other numbers alone; one with nothing pinned got `Nothing to audit`. The first line has `1 more not compared` now, or `nothing checked` where that is all of them, and a warning names each by its file and line. `chartbook claims unlinked` counts them too.
