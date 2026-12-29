@@ -22,6 +22,7 @@ chartbook
 ../apidocs/chartbook/chartbook.factcheck_xlsx
 ../apidocs/chartbook/chartbook.units
 ../apidocs/chartbook/chartbook.crosslinks
+../apidocs/chartbook/chartbook.unlinked
 ../apidocs/chartbook/chartbook.reviews
 ../apidocs/chartbook/chartbook.audit
 ../apidocs/chartbook/chartbook.env

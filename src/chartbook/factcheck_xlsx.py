@@ -76,7 +76,7 @@ def _format_reviews(summary: Optional[dict[str, Any]]) -> str:
 
     from chartbook.audit import _reviews_said, _stale_pipeline_said
 
-    lists = ("current_definition", "current_value", "stale_definition", "stale_value", "stale_pipeline")
+    lists = ("current_definition", "current_value", "stale_definition", "stale_value", "stale_pipeline", "unbuilt")
     of = SimpleNamespace(
         content_hash=summary.get("content_hash"),
         **{key: [e for e in summary.get(key) or [] if isinstance(e, dict)] for key in lists},
