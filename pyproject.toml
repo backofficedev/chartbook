@@ -314,6 +314,9 @@ markers = [
     "posix: its build line is read by a POSIX shell alone, so it is skipped on Windows (tests/conftest.py)",
     "a_dead_link(*texts): the project of this test has a link that leads nowhere, on purpose (tests/conftest.py)",
 ]
-addopts = "--doctest-modules"
+# A mark that is misspelt, or a test given a list with nothing in it, looks at nothing and would pass
+addopts = "--doctest-modules --strict-markers"
+empty_parameter_set_mark = "fail_at_collect"
+xfail_strict = true
 pythonpath = ["."]
 testpaths = ["tests"]

@@ -152,6 +152,37 @@ def _a_page_names_only_files_its_site_has():
 _dead_on_purpose: list = []
 
 
+#: Whether this run is CI's, read before a test sets the variable otherwise
+_IN_CI = os.environ.get("CI", "").strip().lower() in ("1", "true")
+
+
+def skipped_for_what_ci_should_have(reason: str) -> bool:
+    """Whether a test was skipped because a library or a program is missing that uv.lock or a runner brings.
+
+    A dependency that is dropped, or renamed, skips its tests on every
+    computer from then on, and the run stays green. LaTeX is on no runner,
+    and Playwright on one job's, which stops without it (``tests/browsing.py``).
+    """
+    return bool(re.search(r"could not import|\bnot installed", reason)) and not re.search(r"playwright|latex", reason, re.IGNORECASE)
+
+
+def _not_skipped_unseen(report):
+    if _IN_CI and report.skipped and isinstance(report.longrepr, tuple) and skipped_for_what_ci_should_have(report.longrepr[2]):
+        report.outcome = "failed"
+        report.longrepr = f"{report.longrepr[2]}\nCI has to have it: a test skipped there looks at nothing, on every change from now on."
+    return report
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector):
+    return _not_skipped_unseen((yield))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    return _not_skipped_unseen((yield))
+
+
 #: Whether the running test says that its build line is for a POSIX shell alone (``@pytest.mark.posix``)
 _for_posix: list = []
 
