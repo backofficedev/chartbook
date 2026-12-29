@@ -2203,8 +2203,12 @@ def _reviews_said(of) -> str:
 
 
 def _what_changed(stale: Sequence[Mapping[str, Any]], what: str) -> str:
-    """What changed since reviews that are out of date; nothing where it was ChartBook's hashing, which each says for itself."""
-    return "" if all(_from_before_0_9(r) for r in stale) else f": {what} changed since"
+    """What changed since reviews that are out of date; nothing where it was ChartBook's hashing, which the review says for itself.
+
+    One review from before 0.9.0 is enough: it names what is there now, so nothing has changed since it, whatever
+    older reviews beside it saw.
+    """
+    return "" if any(_from_before_0_9(r) for r in stale) else f": {what} changed since"
 
 
 def _from_before_0_9(review: Mapping[str, Any]) -> bool:
@@ -2225,7 +2229,7 @@ def _of_one_audited(c) -> list[str]:
         # And one recorded before 0.9.0, of its numbers and of its definition: each has its own line to type
         old += [
             r for stale, current in ((own.stale_value, own.current_value), (own.stale_definition, own.current_definition))
-            for r in stale[:1] if not current and _from_before_0_9(r) and r not in old
+            for r in [r for r in stale if _from_before_0_9(r)][-1:] if not current and r not in old
         ]
         lines += [f"! the review by {_format_review_tags([r])} is out of date: {r['why']}" for r in old]
         if own.open_hole:

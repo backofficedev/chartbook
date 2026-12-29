@@ -427,6 +427,23 @@ def test_a_field_no_shell_of_windows_takes_is_left_to_be_copied(monkeypatch):
     assert missing.NOT_TEXT not in said and said.endswith("Its tags cannot be typed in every shell: copy from the review above it in the file.")
 
 
+def test_an_older_review_of_another_text_hides_no_line_to_type(tmp_path):
+    """A project reviewed twice before 0.9.0, of two texts: the later review is of what is there, and its line is shown."""
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    path = paper / "reviews" / "curve_slope.toml"
+    later = tomli.loads(path.read_text(encoding="utf-8"))["review"]
+    gone = "sha256:" + "e" * 64  # the definition as it was at the first review
+    first = [{**review, "reviewed_at": "2026-12-01T00:00:00Z", **{key: gone for key in ("target_hash", "spec_hash") if review.get(key) == later[0]["target_hash"]}} for review in later]
+    _write(path, {"review": [*first, *later]})
+    _commit(paper, "An earlier review")
+
+    report = audit.format_audit_report(audit.audit_claims(paper))
+    assert "changed since" not in report
+    typed = sorted(set(re.findall(r"record it again, `chartbook (review add [^`]+)`", report)))
+    assert len(typed) == 2 and sum("--scope definition" in words for words in typed) == 1
+
+
 def test_after_a_refresh_an_old_review_is_out_of_date_like_any_other(tmp_path):
     """Its numbers were typed again since: nothing says it is of the definition there is now."""
     paper = _project(tmp_path / "paper")
