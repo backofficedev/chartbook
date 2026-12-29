@@ -874,6 +874,9 @@ def claim_definition_dict(
 
     Excludes data payload bytes, ``publish``/``keep``/``lock``, and machine-local
     paths so routine data refreshes do not invalidate ``scope = "definition"`` reviews.
+    The body and the write-up are as typed, numbers and all: the file is
+    what a pin shows. Its ``spec_hash`` is of :func:`definition_reviewed`,
+    which leaves the checked numbers' text out.
     """
     base = Path(base_dir) if base_dir is not None else None
     if body_text is not None:
@@ -914,6 +917,11 @@ def claim_definition_dict(
     return defn
 
 
+def _definition_bytes(definition: dict) -> bytes:
+    """A definition as it is written and hashed: sorted keys, UTF-8, one line."""
+    return (json.dumps(definition, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8")
+
+
 def claim_definition_bytes(
     entry: dict,
     base_dir: Optional[Union[str, Path]] = None,
@@ -922,8 +930,44 @@ def claim_definition_bytes(
     docs_text: Optional[str] = None,
 ) -> bytes:
     """Canonical UTF-8 bytes of a claim's ``definition.json``."""
-    defn = claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text)
-    return (json.dumps(defn, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8")
+    return _definition_bytes(claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text))
+
+
+#: The name a claim's own ``#key`` links are read under where a definition is hashed: they read alike under any
+_ANY_CLAIM = "claim"
+
+
+def definition_reviewed(definition: dict, *, claim: bool = False) -> dict:
+    """*definition* as a ``scope = "definition"`` review covers it: its words and its method, not its checked numbers.
+
+    The ``body`` and the ``docs`` without the text of each link that
+    ``chartbook run --check`` holds to a stored value
+    (:func:`chartbook.crosslinks.without_checked_text`): ``[4.26%](#ten_year)``
+    and ``[4.37%](#ten_year)`` are the same definition, since the number is
+    typed again at every refresh of the data and the check holds it to the
+    data. A word outside the links, a link's key, a link added or taken
+    away, and every other field are in it as written.
+
+    :param claim: Whether it is a claim's, in whose text ``#key`` is a link to its own value.
+    """
+    from chartbook import crosslinks
+
+    covered = dict(definition)
+    for key in ("body", "docs"):
+        text = covered.get(key)
+        if isinstance(text, str) and text:
+            covered[key] = crosslinks.without_checked_text(text, owner_claim=_ANY_CLAIM if claim else None)
+    return covered
+
+
+def definition_hash(definition: bytes, *, claim: bool = False) -> str:
+    """The ``spec_hash`` of a ``definition.json``: the SHA-256 of it as a review covers it (:func:`definition_reviewed`).
+
+    Of the file's own bytes where it cites no checked number.
+    """
+    written = jsonfile.loads(definition.decode("utf-8"))
+    covered = definition_reviewed(written, claim=claim) if isinstance(written, dict) else written
+    return format_hash(hashlib.sha256(definition if covered == written else _definition_bytes(covered)).hexdigest())
 
 
 def claim_bundle_files(
@@ -1074,9 +1118,7 @@ def table_bundle_files(
     """
     base = Path(base_dir) if base_dir is not None else None
     definition = table_definition_dict(entry, base, docs_text=docs_text)
-    files: dict[str, bytes] = {
-        "definition.json": (json.dumps(definition, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8"),
-    }
+    files: dict[str, bytes] = {"definition.json": _definition_bytes(definition)}
     fmt = definition["data_format"]
     name = TABLE_BUNDLE_DATA_FILES.get(fmt)
     if name is not None:
@@ -1094,14 +1136,14 @@ def table_bundle_files(
     return sorted(files.items(), key=lambda pair: pair[0])
 
 
-def _bundle_hashes(bundle: list[tuple[str, bytes]]) -> tuple[str, ContentHash, list["FileEntry"]]:
+def _bundle_hashes(bundle: list[tuple[str, bytes]], *, claim: bool = False) -> tuple[str, ContentHash, list["FileEntry"]]:
+    """A bundle's ``spec_hash``, of its definition as a review covers it, and its ``content_hash``, of its files as they are."""
     entries: list[FileEntry] = []
     spec_hash = ""
     for rel_name, raw_bytes in bundle:
-        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
         if rel_name == "definition.json":
-            spec_hash = digest
-        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
+            spec_hash = definition_hash(raw_bytes, claim=claim)
+        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=format_hash(hashlib.sha256(raw_bytes).hexdigest())))
     return spec_hash, hash_listing(entries), entries
 
 
@@ -1155,9 +1197,12 @@ def hash_claim(
 ) -> tuple[str, ContentHash]:
     """Compute ``(spec_hash, content_hash)`` for a claim.
 
-    ``spec_hash`` is SHA-256 of ``definition.json``.
+    ``spec_hash`` is the SHA-256 of ``definition.json`` with the text of
+    its checked numbers left out (:func:`definition_hash`): the same
+    before and after a refresh of the data.
     ``content_hash`` is the exact directory listing hash (:func:`hash_listing`)
-    of the canonical staged bundle, matching ``hash_directory(staged_dir)``.
+    of the canonical staged bundle, matching ``hash_directory(staged_dir)``:
+    of the data and of the definition as typed.
     """
     bundle = claim_bundle_files(
         entry,
@@ -1166,14 +1211,8 @@ def hash_claim(
         docs_text=docs_text,
         payload_bytes=payload_bytes,
     )
-    entries: list[FileEntry] = []
-    spec_hash = ""
-    for rel_name, raw_bytes in bundle:
-        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
-        if rel_name == "definition.json":
-            spec_hash = digest
-        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
-    return spec_hash, hash_listing(entries)
+    spec_hash, content, _ = _bundle_hashes(bundle, claim=True)
+    return spec_hash, content
 
 
 def stage_claim_bundle(
@@ -1195,16 +1234,10 @@ def stage_claim_bundle(
         docs_text=docs_text,
         payload_bytes=payload_bytes,
     )
-    entries: list[FileEntry] = []
-    spec_hash = ""
     for rel_name, raw_bytes in bundle:
-        target = dest / rel_name
-        target.write_bytes(raw_bytes)
-        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
-        if rel_name == "definition.json":
-            spec_hash = digest
-        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
-    return spec_hash, hash_listing(entries)
+        (dest / rel_name).write_bytes(raw_bytes)
+    spec_hash, content, _ = _bundle_hashes(bundle, claim=True)
+    return spec_hash, content
 
 
 #: Runtime, computed, operational, or machine-local keys excluded from canonical asset ``spec_hash``.
@@ -1369,11 +1402,38 @@ def hash_asset_spec(
 
     Distinct from v1's table/query ``definition_hash``. Routine data refreshes
     do not change ``spec_hash`` unless the asset's declaration, units/bounds,
-    inputs, or write-up text change.
+    inputs, or write-up text change: a number its write-up cites by a
+    checked link is no part of it (:func:`definition_reviewed`).
     """
-    if str(kind).lower() == "claim":
-        raw = claim_definition_bytes(entry, base_dir, body_text=body_text, docs_text=docs_text)
-        return format_hash(hashlib.sha256(raw).hexdigest())
+    return _spec_hash(kind, entry, base_dir, body_text=body_text, docs_text=docs_text, inputs=inputs)
+
+
+def spec_hash_as_typed(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[str]:
+    """What ChartBook before 0.9.0 gave as an asset's ``spec_hash``: with its checked numbers as typed; None if unreadable.
+
+    For saying that a review was recorded before 0.9.0, and never for
+    judging one: a review that names this hash is out of date.
+    """
+    try:
+        if str(kind).lower() == "table" and table_is_structured(entry):
+            raw = dict(table_bundle_files(entry, base_dir))["definition.json"]
+            return format_hash(hashlib.sha256(raw).hexdigest())
+        return _spec_hash(kind, entry, base_dir, as_typed=True)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _spec_hash(
+    kind: str,
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    inputs: Optional[Iterable[str]] = None,
+    as_typed: bool = False,
+) -> str:
+    claim = str(kind).lower() == "claim"
     spec = asset_spec_dict(
         kind,
         entry,
@@ -1382,5 +1442,6 @@ def hash_asset_spec(
         docs_text=docs_text,
         inputs=inputs,
     )
-    raw = (json.dumps(spec, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=True) + "\n").encode("utf-8")
-    return format_hash(hashlib.sha256(raw).hexdigest())
+    if not as_typed:
+        spec = definition_reviewed(spec, claim=claim)
+    return format_hash(hashlib.sha256(_definition_bytes(spec)).hexdigest())

@@ -26,7 +26,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence, Union
+from typing import Any, Callable, Mapping, Optional, Sequence, Union
 
 import tomlkit
 
@@ -472,6 +472,64 @@ def evaluate_review_freshness(
     return False, "unmatched"
 
 
+def hashed_before_0_9(
+    scope: str,
+    target_hash: str,
+    seen: Optional[str],
+    record: Optional[Mapping[str, Any]],
+    raw_asset: str,
+    owner: str,
+    adopted: bool = False,
+    typed: Optional[str] = None,
+    fields: Optional[Mapping[str, Any]] = None,
+) -> Optional[str]:
+    """Why a review is out of date, where how a definition is hashed is all that changed; None for every other.
+
+    Before 0.9.0 a definition's hash held the text of its checked numbers.
+    A review that names that hash of the definition there is now was
+    recorded then, of the very words and numbers that are here: it is out
+    of date all the same (no review is read under two hashes), and this
+    says so, with what to type.
+
+    :param seen: The definition a value review saw (its ``spec_hash``).
+    :param typed: The hash 0.8 gave the asset's definition, where *record*
+        does not hold it (a claim's or a table's pinned record does, as the
+        hash of its ``definition.json``).
+    :param fields: What the review says (its reviewer, its verdict), which
+        the line to type says again.
+    """
+    named = target_hash if scope == "definition" else seen
+    if not isinstance(record, Mapping) or not named:
+        return None
+    if scope == "value" and record.get("content_hash") != target_hash:
+        return None  # its numbers changed since: out of date for that
+    in_bundle = next(
+        (f.get("content_hash") for f in record.get("files") or () if isinstance(f, Mapping) and f.get("path") == "definition.json"),
+        None,
+    )
+    typed = in_bundle or typed
+    if typed != named or typed == record.get("spec_hash"):
+        return None
+    from chartbook.missing import _quoted
+
+    typed_again = f"chartbook review add {_quoted(raw_asset)}" + (" --scope definition" if scope == "definition" else "")
+    for key, value in (fields or {}).items():
+        if key == "reviewed_at":
+            continue  # the time it is recorded again
+        if isinstance(value, str):
+            typed_again += f" --set {_quoted(f'{key}={value}')}"
+        elif isinstance(value, (bool, int, float)):
+            typed_again += f" --set-toml {_quoted(f'{key}={json.dumps(value)}')}"
+    again = (
+        f"its owner, {owner}, records it again (`{typed_again}` there): a review of a dependency is adopted from its own files"
+        if adopted else f"record it again, `{typed_again}`"
+    )
+    return (
+        "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. "
+        f"Nothing it reviewed has changed: {again}."
+    )
+
+
 def canonical_dependency_id(name: str, dependencies: Optional[Mapping[str, Any]]) -> Optional[str]:
     """The ID of the dependency *name* names, by its key or its ID (or its ID without the scope, where one matches); None if none."""
     deps = dependencies or {}
@@ -603,10 +661,13 @@ class _ReviewReader:
         commits: Optional[Mapping[str, str]] = None,
         commits_from: Optional[Path] = None,
         adopted: bool = False,
+        as_typed: Optional[Callable[[str], Optional[str]]] = None,
     ) -> None:
         self.pipeline_id = pipeline_id
         self.dependencies = dependencies
         self.records_by_id = records_by_id
+        #: The hash ChartBook before 0.9.0 gave an asset's definition, where its record does not hold it
+        self._as_typed = as_typed
         self._commits = commits
         self._commits_from = commits_from
         self._snapshots: Optional[Mapping[str, str]] = None
@@ -699,6 +760,9 @@ class _ReviewReader:
                         "it was recorded before ChartBook 0.7.0 (it says definition_hash), and 0.7.0 hashes claims "
                         f"and tables anew, so no review recorded before it matches: {again}."
                     )
+                elif status == "stale":
+                    typed = self._as_typed(asset_id) if self._as_typed is not None else None
+                    why = hashed_before_0_9(scope, target_hash, definition_hash, target_record, raw_asset, self.pipeline_id, self.adopted, typed, fields)
             found.append(
                 ReviewEntry(
                     id=review_id,
@@ -823,7 +887,17 @@ def load_reviews(
         pipeline_id = derive_pipeline_id(dict(project), base)
     dependencies = manifest.get("dependencies") if isinstance(manifest.get("dependencies"), Mapping) else {}
     dependencies = with_pinned_ids(dependencies, base)
-    reader = _ReviewReader(pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base)
+
+    def as_typed(asset_id: str) -> Optional[str]:
+        from chartbook import hashing
+
+        owner, _, local = asset_id.rpartition(":")
+        kind, _, name = local.partition("/")
+        section = manifest.get(KIND_TABLES.get(kind, ""))
+        entry = section.get(name) if owner == pipeline_id and isinstance(section, Mapping) else None
+        return hashing.spec_hash_as_typed(kind, dict(entry), base) if isinstance(entry, Mapping) else None
+
+    reader = _ReviewReader(pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base, as_typed=as_typed)
 
     entries: list[ReviewEntry] = []
     for review_file in discover_review_files(manifest, base, source=str(base / "chartbook.toml")):
@@ -921,7 +995,13 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                     if review.asset.startswith(f"{own_id}:"):
                         asset = dep_id + review.asset[len(own_id):]
                         current, status = evaluate_review_freshness(review.scope, review.target_hash, records_by_id.get(asset), review.spec_hash)
-                        found[i] = dataclasses.replace(review, asset=asset, current=current, status=status)
+                        why = review.why
+                        if status == "stale" and why is None:
+                            why = hashed_before_0_9(
+                                review.scope, review.target_hash, review.spec_hash, records_by_id.get(asset), review.raw_asset, dep_id, True,
+                                fields=review.fields,
+                            )
+                        found[i] = dataclasses.replace(review, asset=asset, current=current, status=status, why=why)
             return found
     if kind in ("store", "path"):
         return _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store)
@@ -993,6 +1073,10 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
                 status=status,
                 adopted=True,
                 spec_hash=seen if scope == "value" else None,
+                why=(
+                    hashed_before_0_9(scope, target_hash, seen, records_by_id.get(asset), asset.rpartition(":")[2], dep_id, True, fields=fields)
+                    if status == "stale" else None
+                ),
             )
         )
     return found

@@ -1062,6 +1062,11 @@ def evaluate_review_policies(
                     if r.get("scope") == reviews_mod.PIPELINE_SCOPE and not r.get("current")
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
+                # A review the rule would count, had it not been recorded before 0.9.0: said, with what to type
+                before_0_9 = [
+                    r for r in reviews_by_asset.get(aid, ())
+                    if not r.get("current") and _from_before_0_9(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
+                ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
                 violations.append(
                     PolicyViolation(
@@ -1076,6 +1081,7 @@ def evaluate_review_policies(
                                f"distinct reviewers)" if len(matched) > len(reviewers) else "")
                             + "."
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
+                            + "".join(f" The review by {_format_review_tags([r])} is out of date: {r['why']}" for r in before_0_9[:1])
                         ),
                     )
                 )
@@ -2190,10 +2196,20 @@ def _reviews_said(of) -> str:
     if of.stale_value and not of.current_value:
         # A value review holds its definition too (its unit, its text), and that alone may have changed
         same = any(r.get("target_hash") == of.content_hash for r in of.stale_value)
-        said.append(f"the review of its numbers is out of date: {'its definition' if same else 'they'} changed since")
+        said.append("the review of its numbers is out of date" + _what_changed(of.stale_value, "its definition" if same else "they"))
     if of.stale_definition and not of.current_definition:
-        said.append("the review of its definition is out of date: it changed since")
+        said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "it"))
     return "; ".join(said) or "not reviewed"
+
+
+def _what_changed(stale: Sequence[Mapping[str, Any]], what: str) -> str:
+    """What changed since reviews that are out of date; nothing where it was ChartBook's hashing, which each says for itself."""
+    return "" if all(_from_before_0_9(r) for r in stale) else f": {what} changed since"
+
+
+def _from_before_0_9(review: Mapping[str, Any]) -> bool:
+    """Whether a review is out of date for how 0.9.0 hashes a definition alone (:func:`chartbook.reviews.hashed_before_0_9`)."""
+    return "before ChartBook 0.9.0" in str(review.get("why") or "")
 
 
 def _of_one_audited(c) -> list[str]:
@@ -2206,6 +2222,11 @@ def _of_one_audited(c) -> list[str]:
     if own is not None:
         # A review recorded before 0.7.0 is out of date for that alone: said, with the line that records it again
         old = [r for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value and r.get("why")]
+        # And one recorded before 0.9.0, of its numbers and of its definition: each has its own line to type
+        old += [
+            r for stale, current in ((own.stale_value, own.current_value), (own.stale_definition, own.current_definition))
+            for r in stale[:1] if not current and _from_before_0_9(r) and r not in old
+        ]
         lines += [f"! the review by {_format_review_tags([r])} is out of date: {r['why']}" for r in old]
         if own.open_hole:
             lines += [f"! {said}" for said in _stale_pipeline_said(own.stale_pipeline)]

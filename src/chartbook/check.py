@@ -2982,7 +2982,7 @@ def check_claims(
             if link.error or link.ref is None:
                 continue
             ref = link.ref
-            if ref.kind not in ("claim", "table") or ref.part is None:
+            if not crosslinks.names_a_value(link):
                 if link.query:
                     given = ", ".join(f"?{key}" for key in link.query)
                     problems.append(
@@ -3059,7 +3059,7 @@ def check_claims(
                     Problem(source_file, table, field, f"line {link.line}: [{link.label}]({link.raw_href}): {said}")
                 )
                 continue
-            if link.label.strip() == link.raw_href:
+            if crosslinks.is_its_own_label(link):
                 continue  # <cb:claim/fit#k10>: the label is the address, and the 10 in it no value
             match = units_mod.check_prose_match(
                 cv.value,
