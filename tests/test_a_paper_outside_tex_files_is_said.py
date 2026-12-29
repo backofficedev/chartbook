@@ -141,6 +141,38 @@ def test_a_file_that_one_of_tex_files_reads_in_is_checked_and_not_said(project):
     assert checked.exit_code == 1 and "paper/outlook.tex:1: 1 \\cbcheck citation here is not checked" in checked.output, checked.output
 
 
+@pytest.mark.parametrize("order", [("paper/main.tex", "paper/sections/results.tex"), ("paper/sections/results.tex", "paper/main.tex")])
+def test_a_section_added_as_the_message_says_reads_its_own_inputs_where_the_paper_does(project, order):
+    """A paper that reads its sections in by a macro of its own is told to list them. What a section reads in is named from the paper's folder, where LaTeX runs: listed, it failed on a file that is there, and nothing could be typed that passed."""
+    _write(project / "paper" / "main.tex", "\\documentclass{article}\n\\newcommand{\\sect}[1]{\\input{sections/#1}}\n\\begin{document}\n\\sect{results}\n\\end{document}\n")
+    _write(project / "paper" / "sections" / "results.tex", "The peak was \\cbcheck{4.31\\%}{claim/peak\\#peak}.\n\\input{tables/low}\n")
+    _write(project / "paper" / "tables" / "low.tex", "Low & \\cbcheck{1.2\\%}{claim/peak\\#low} \\\\\n")
+    (project / "paper" / "outlook.tex").unlink()
+    _put(project / "chartbook.toml", 'path = "paper/outlook.tex"', 'path = "paper/main.tex"')
+    _put(project / "chartbook.toml", 'name = "Outlook"\n', 'name = "Outlook"\ntex_files = ["paper/main.tex"]\n')
+    _commit(project)
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and "paper/sections/results.tex:1: 1 \\cbcheck citation here is not checked" in checked.output, checked.output
+    _put(project / "chartbook.toml", 'tex_files = ["paper/main.tex"]', f"tex_files = {json.dumps(order)}")
+    checked = _run("run", "--check")
+    assert checked.exit_code == 0 and "2 \\cbcheck citations" in checked.output, checked.output
+    # ... and each is held to its value there, and a file that is in neither folder is still a failure
+    _put(project / "paper/tables/low.tex", "1.2\\%", "1.3\\%")
+    _put(project / "paper/sections/results.tex", "\\input{tables/low}", "\\input{tables/low}\n\\input{tables/lwo}")
+    checked = _run("run", "--check")
+    assert checked.exit_code == 1 and "paper/tables/low.tex:1: \\cbcheck{1.3\\%}{claim/peak#low}: Value mismatch" in checked.output, checked.output
+    assert "\\input{tables/lwo} names paper/tables/lwo.tex, which is not in the project" in checked.output, checked.output
+
+
+def test_a_document_of_its_own_does_not_read_in_the_files_of_another(project):
+    """Slides beside a paper: a name misspelled in the slides is a failure, though the paper's folder has a file of that name."""
+    _write(project / "slides" / "talk.tex", "\\documentclass{beamer}\\begin{document}\n\\input{sections/results}\n\\end{document}\n")
+    _write(project / "paper" / "sections" / "results.tex", "Nothing.\n")
+    _put(project / "chartbook.toml", 'name = "Outlook"\n', 'name = "Outlook"\ntex_files = ["paper/outlook.tex", "slides/talk.tex"]\n')
+    checked = _run("run", "--check")
+    assert "\\input{sections/results} names slides/sections/results.tex, which is not in the project" in checked.output, checked.output
+
+
 def test_a_table_in_latex_that_the_manifest_declares_is_checked_and_not_said(project):
     _git(project, "rm", "-q", "paper/outlook.tex")
     _write(project / "tables" / "t.tex", "\\begin{tabular}{l}\n\\cbcheck{4.31\\%}{claim/peak\\#peak}\n\\end{tabular}\n")

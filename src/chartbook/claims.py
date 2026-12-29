@@ -2532,6 +2532,21 @@ def _unread_input_note(target: str, including: Path, line: int, folders: Sequenc
     return None
 
 
+#: Where a file says it is a document of its own, and no part of one
+_IS_A_DOCUMENT = re.compile(rb"^[^%\r\n]*\\document(?:class|style)\b", re.M)
+
+
+def _folders_of_the_documents(tex_paths: Sequence[Path]) -> tuple[dict[Path, bool], list[Path]]:
+    """Whether each of *tex_paths* is a document of its own (it has a ``\\documentclass``), and the folders of those that are."""
+    is_one: dict[Path, bool] = {}
+    for path in tex_paths:
+        try:
+            is_one[path] = _IS_A_DOCUMENT.search(path.read_bytes()) is not None
+        except OSError:
+            is_one[path] = True  # not there, or not to be read: nothing is looked for elsewhere on its account
+    return is_one, list(dict.fromkeys(path.parent for path in tex_paths if is_one[path]))
+
+
 def scan_tex_cbchecks(
     tex_paths: Sequence[Union[str, Path]],
     *,
@@ -2541,6 +2556,11 @@ def scan_tex_cbchecks(
     read: Optional[list] = None,
 ) -> list[TexCheckHit]:
     """Scan one or more ``.tex`` files in document reading order for ``\\cbcheck{val}{ref}`` macros.
+
+    A section listed beside its paper, as one is that the paper reads in by a
+    macro of its own (``\\sect{results}``), has no ``\\documentclass``: LaTeX
+    runs in the paper's folder, so what the section reads in is looked for in
+    the folders of the listed papers too, the ones that hold it first.
 
     :param notes: A list to append a :class:`TexNote` to for each ``\\input`` that found
         no file to read and is no failure (a file not made yet, one outside the project).
@@ -2604,10 +2624,12 @@ def scan_tex_cbchecks(
         finally:
             active_stack.discard(resolved)
 
-    for raw_p in tex_paths:
-        p = Path(raw_p).resolve()
+    paths = [Path(raw_p).resolve() for raw_p in tex_paths]
+    is_a_document, documents_in = _folders_of_the_documents(paths) if len(paths) > 1 and follow_inputs else ({}, [])
+    for p in paths:
         r = Path(root_dir).resolve() if root_dir is not None else p.parent
-        _walk(p, r, set(), (p.parent,))
+        around = [] if is_a_document.get(p, True) else sorted(documents_in, key=lambda folder: not p.is_relative_to(folder))
+        _walk(p, r, set(), tuple(dict.fromkeys([*around, p.parent])))
     return hits
 
 
