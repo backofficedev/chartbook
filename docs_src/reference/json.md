@@ -275,7 +275,7 @@ answer["result"]["path"]
 | changed_asset | `id`, `kind`, `said`, `changes` [changed_field] |
 | changed_field | `field`, `before`?, `after`? |
 | citation | `macro`, `number`?, `file`, `line`, `position`?, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `fault`?, `expected`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
-| cited_beside | `ref`, `cited`, `file`, `line`?, `stored_value`?, `stored_unit`?, `as_cited` |
+| cited_beside | `ref`, `cited`, `file`, `line`?, `stored_value`, `stored_unit`?, `matches` |
 | column | `column`, `dtype` |
 | date_col_drift | `id`, `kind`, `in_cone`?, `lock_date_col`?, `manifest_date_col`? |
 | dead_link | `page`, `target` |
@@ -372,13 +372,12 @@ answer["result"]["path"]
 | `already_there` | a list of objects | Snapshots that were there before, and are as they were |
 | `appendices` | a list of paths | The files that `\cbclaimsappendix` had written |
 | `arriving` | a list of texts | Pipelines whose snapshots a sync is still bringing |
-| `as_cited` | true or false | Whether the number is written as the citation is, the same number to the same places in the same unit; false where it is only close to its value |
 | `asset_ids` | a list of IDs | The assets |
 | `assets` | a list of objects | The assets |
 | `auditor` | text | The name of an auditor of your own |
 | `auditors` | a list of objects | What the pipeline's own auditors found |
 | `before` | any JSON | The value in the first index |
-| `beside` | an object | The citation the number sits beside: one it is written as, or one whose unit it has and whose value it is within 5% of; null, with `--all`, for a number beside none |
+| `beside` | an object | The citation the number sits beside: one that writes the same number, or one whose unit it has and whose stored value it is within 5% of; null, with `--all`, for a number beside none |
 | `body` | text | What the claim says, as the manifest has it |
 | `bounds` | any JSON | The lowest and the highest that the value could be |
 | `builds_on` | text | The complete snapshot, by its folder's name, that keeps the rest of an increment's files |
@@ -505,6 +504,7 @@ answer["result"]["path"]
 | `manifest_date_col` | text | The `date_col` in the manifest |
 | `manifests` | a list of objects | The files that the upgrade is of |
 | `match_count` | a whole number | How many matches there are, those not listed included |
+| `matches` | true or false | Whether the number is right for the value stored now, as a link would be checked |
 | `message` | text | What a person is told |
 | `missing` | text | The first of the files that are missing |
 | `missing_count` | a whole number | How many files are missing |

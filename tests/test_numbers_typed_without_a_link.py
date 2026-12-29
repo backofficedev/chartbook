@@ -288,6 +288,8 @@ def test_a_latex_file_the_manifest_does_not_name_is_read_and_another_file_is_ref
     assert said.exit_code == 1
     assert "draft.md is no file whose numbers are checked" in said.output and "[notes.NAME]" in said.output
     assert _run("nothing.md").exit_code == 2
+    (project / "chartbook.toml").write_text('[project]\nid = "acme/p"\nname = "P"\n', encoding="utf-8", newline="\n")
+    assert _run("chartbook.toml").output == "None: no number typed without a link sits beside a cited value (0 files read, 0 cited numbers).\n"
 
 
 def test_in_json_each_number_has_its_place_and_the_citation_it_is_beside(project):

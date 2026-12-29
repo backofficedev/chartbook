@@ -238,7 +238,7 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
     with reads_only(), declared_in(base_dir), warnings.catch_warnings():
         warnings.simplefilter("ignore")
         check.check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, reading=reading)
-        pages = {file for file, *_ in reading.pages}
+        pages = {base_dir / "chartbook.toml", *(file for file, *_ in reading.pages)}  # a manifest may have no text
         # A LaTeX file that is named is read as `claims check-tex` reads one, whether or not the manifest names it
         papers = [one for one in asked if one not in pages]
         for one in papers:
