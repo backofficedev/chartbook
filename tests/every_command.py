@@ -603,6 +603,14 @@ class Computer:
         for path in gone:
             if self._kept[path][0] == "folder":
                 os.chmod(path, self._kept[path][1])
+        # git writes its index whenever it is asked anything, so `look` leaves it out. One that had more written in its
+        # repository, a commit or what `git add` takes, holds files that the commit now put back does not
+        written = {path for path in (*now, *gone) if now.get(path) != self._kept.get(path)}
+        inside = os.sep + ".git" + os.sep
+        for repository in {path.partition(inside)[0] for path in written if inside in path}:
+            index = os.path.join(repository, ".git", "index")
+            if os.path.isfile(self._in_kept(index)) and os.path.isdir(os.path.dirname(index)):
+                shutil.copy2(self._in_kept(index), index)
 
     def changed(self, since: Optional[dict] = None) -> list[str]:
         """What is not as it was at :meth:`keep` (or at *since*, a :meth:`look`), from :attr:`here`: no cache, and nothing of git's own.

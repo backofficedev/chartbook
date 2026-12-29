@@ -1203,8 +1203,8 @@ class TestARenderedProjectBuilds:
         result = _chartbook(project, "docs", "build")
         assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
         assert "scaffold_test has built nothing it declares yet" in result.stderr
-        assert f"  - notebook: _output/{NOTEBOOK}.ipynb" in result.stderr
-        assert "`chartbook run` runs its build script" in result.stderr
+        assert f"\n  notebook: _output/{NOTEBOOK}.ipynb\n" in result.stderr
+        assert "\n  chartbook run\n  chartbook docs build\n" in result.stderr
         assert (project / "docs" / "index.html").is_file()
         page = project / "docs" / "cb" / "notebooks" / "scaffold_test" / f"{NOTEBOOK}.html"
         assert "Not built yet" in page.read_text(encoding="utf-8")
@@ -1374,8 +1374,9 @@ class TestTheQuestions:
         steps = said[said.index("To begin:"):]
         for command in ("chartbook docs build", "chartbook run", "chartbook docs open", "chartbook run --check"):
             assert f"  {command}" in steps
-        # The site comes first, before anything is installed
-        assert steps.index("chartbook docs build") < steps.index("pip install -r requirements.txt")
+        # In the order to type them: a site built before the project is has nothing in it
+        typed = [line.strip() for line in steps.splitlines() if line.startswith("  ")]
+        assert typed[-5:] == ["pip install -r requirements.txt", "chartbook run", "chartbook docs open", "chartbook run --check", "chartbook docs build"]
 
     def test_with_uv_every_next_step_is_typed_with_uv_run(self, template_dir, temp_dir, capfd):
         generate_project(template_dir, temp_dir, {**WITH_CHARTBOOK, "environment_manager": "uv"})

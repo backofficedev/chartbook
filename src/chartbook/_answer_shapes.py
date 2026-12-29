@@ -141,6 +141,7 @@ KEYS = {
     "git": ("flag", "Whether it is a git repository with one commit"),
     "going": ("list", "The snapshots that go to the trash, or would"),
     "help": ("text", "The help, as a person reads it"),
+    "hint": ("text", "What to do about it, a command to type on a line of its own; null where the message says it"),
     "holds": ("list", "The pipelines with a snapshot in the store"),
     "host": ("text", "The computer that wrote the note"),
     "id": ("id", "The asset or pipeline: `PIPELINE:KIND/NAME`, or the pipeline's ID"),
@@ -382,7 +383,7 @@ OBJECTS = {
     "to_build": "pipeline commit? repository? folder?",
     "output": "id kind status detail?",
     "inputs_check": "passed dependency_count pin_count problems[lock_problem]",
-    "lock_problem": "status? dependency? id? message",
+    "lock_problem": "status? dependency? id? message hint?",
     "outputs_check": "passed required message? checks[output_check] orphans[output_name] unlocked[output_name] date_col_drift[date_col_drift] skipped_sources",
     "output_name": "id kind in_cone?",
     "output_check": "+output_name status detail? drift_source?",
@@ -539,7 +540,7 @@ STATUSES = {
     "output": "locked updated unchanged removed skipped_lfs skipped_source skipped_unbuilt",
     "output_check": "exact match appended mismatch unbuilt unverifiable",
     "pin": (
-        "pinned kept moved stale dropped not_built restored removed redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"
+        "pinned kept moved stale dropped not_built restored removed held renamed redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"
         " unchecked id_changed let_go relocated glob_name lfs no_snapshot store_away unreachable fetched unfetched behind at_snapshot"
     ),
     "store_problem": "wrong_file no_record unreadable_record",

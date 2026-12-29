@@ -82,7 +82,7 @@ $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
 ├── backofficedev/treasury_rate_forecasts: pinned from its git clone at c9b694b; not walked further
 └── backofficedev/us_treasury_curve: pinned from its git clone at 18b51f3; not walked further
-No gaps: 0 snapshots upstream.
+No gaps.
 ```
 
 This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.

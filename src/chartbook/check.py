@@ -135,6 +135,11 @@ class Problem:
         return f"{shown}: [{self.table}] {self.field}: {self.message}"
 
 
+@dataclass(frozen=True)
+class WrongNumber(Problem):
+    """A number cited in the text of a page, by a link to its value, that is not the stored one."""
+
+
 class Recommended(UserWarning):
     """A field that the policy recommends and an entry does not have: one warning each, which a person is shown an entry a line."""
 
@@ -744,7 +749,14 @@ def _pipeline_at(directory: Path) -> Optional[str]:
     return None
 
 
-def _fetched_checkout(pipeline_dir: Path, key: str, entry: dict) -> Optional[Path]:
+def _lockfile_for(pipeline_dir: Path, dependencies: Optional[dict]):
+    """A pipeline's lockfile; with its *dependencies*, as `chartbook lock inputs` will take it, each pin under the key the manifest gives it now."""
+    from chartbook import lock
+
+    return lock.read_lock(pipeline_dir) if dependencies is None else lock.read_for(pipeline_dir, dependencies)
+
+
+def _fetched_checkout(pipeline_dir: Path, key: str, entry: dict, dependencies: Optional[dict] = None) -> Optional[Path]:
     """Where a ``git`` dependency's files are on this disk, if it was fetched.
 
     That is the checkout of the commit ``chartbook.lock`` names, in the git
@@ -754,7 +766,7 @@ def _fetched_checkout(pipeline_dir: Path, key: str, entry: dict) -> Optional[Pat
     from chartbook.gitcache import default_git_cache, local_url
 
     try:
-        locked = lock.read_lock(pipeline_dir)
+        locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError:
         return None
     for listed in locked.dependencies if locked is not None else []:
@@ -901,7 +913,7 @@ def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
     return Path(link[1]) if link else None
 
 
-def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
+def _pinned_keys(pipeline_dir: Path, dependencies: Optional[dict] = None) -> Optional[set[str]]:
     """The dependency keys a pipeline's lockfile pins; empty with no lockfile.
 
     None if there is a lockfile and it cannot be read: a warning says so,
@@ -911,7 +923,7 @@ def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
 
     lock_path = pipeline_dir / lock.LOCK_FILE
     try:
-        locked = lock.read_lock(pipeline_dir)
+        locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError as error:
         detail = str(error).removeprefix(f"Cannot read {lock_path}: ")
         warnings.warn(f"{lock_path}: not checked. {detail[:1].upper()}{detail[1:]}", UserWarning, stacklevel=3)
@@ -955,7 +967,7 @@ def _asks_for_too_little(pipeline_dir: Path, toml_file: Path) -> Optional[Proble
     )
 
 
-def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: Path) -> tuple[str, bool]:
+def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: Path, dependencies: Optional[dict] = None) -> tuple[str, bool]:
     """What to say of a ``path`` dependency whose folder is not here, and whether the pipeline builds without it.
 
     It builds when the lockfile pins it from that path, and the store has
@@ -969,7 +981,7 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
     from chartbook.store import StoreError, default_store
 
     try:
-        locked = lock.read_lock(pipeline_dir)
+        locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError:
         locked = None  # said already, by _pinned_keys
     from chartbook import standins
@@ -1077,11 +1089,12 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         toml_file = pipeline_dir / "chartbook.toml"
         there = in_its_folder(pipeline_dir)
-        pinned = _pinned_keys(pipeline_dir)
+        dependencies = pipeline_manifest.get("dependencies") or {}
+        pinned = _pinned_keys(pipeline_dir, dependencies)
         too_little = _asks_for_too_little(pipeline_dir, toml_file)
         if too_little is not None:
             problems.append(too_little)
-        for key, entry in (pipeline_manifest.get("dependencies") or {}).items():
+        for key, entry in dependencies.items():
             table = _dependency_table(key)
             location = locate_pipeline(key, dependencies={key: entry})
             if location.kind == "store":
@@ -1104,7 +1117,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                 continue
             if location.kind == "git":
-                checkout = _fetched_checkout(pipeline_dir, key, entry)
+                checkout = _fetched_checkout(pipeline_dir, key, entry, dependencies)
                 if checkout is None and pinned is None:
                     continue  # the lockfile could not be read, and that was said
                 if checkout is None and entry.get("mode") == "results" and key in (pinned or ()) and _cloned_here(pipeline_dir, entry):
@@ -1126,7 +1139,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
             if not location.path.exists():
                 # Not on this machine: another machine's folder, perhaps, which
                 # is a problem only if nothing of it can be built from here
-                said, builds = _not_on_this_machine(pipeline_dir, key, entry, location.path)
+                said, builds = _not_on_this_machine(pipeline_dir, key, entry, location.path, dependencies)
                 if builds:
                     warnings.warn(f"{toml_file}: [{table}] path: {said}", UserWarning, stacklevel=2)
                 else:
@@ -1193,19 +1206,19 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 )
             elif pinned is not None and entry.get("mode") == "results":
                 # Its results are read from the folder's git at the commit pinned: one git there lacks is not fetched
-                missing = _results_commit_not_here(pipeline_dir, key, location.path)
+                missing = _results_commit_not_here(pipeline_dir, key, location.path, dependencies)
                 if missing is not None:
                     warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}", UserWarning, stacklevel=2)
     return problems
 
 
-def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path) -> Optional[str]:
+def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path, dependencies: Optional[dict] = None) -> Optional[str]:
     """What a check says of a ``path`` dependency in ``mode = "results"`` whose pinned commit git in its folder lacks; None if it has it."""
     from chartbook import lock
     from chartbook.missing import _quoted  # noqa: F811 - a word of a command, not a TOML key
 
     try:
-        locked = lock.read_lock(pipeline_dir)
+        locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError:
         return None
     entry = next((listed for listed in (locked.dependencies if locked else []) if listed.get("id") == key), None)
@@ -2682,6 +2695,34 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+#: How many broken links a build of the site names, before how many more there are
+LINKS_NAMED = 3
+
+
+def broken_links(manifest: dict, base_dir: Path) -> list[str]:
+    """Where the ``cb:`` links of a pipeline's own pages are that lead nowhere, a place each.
+
+    For a build of its site, which draws the page all the same. ``chartbook
+    run --check`` stops on them, and says of each what is wrong.
+    """
+    from chartbook.refs import declared_in
+    from chartbook.resolve import reads_only
+
+    base_dir = Path(base_dir).resolve()
+    with reads_only(), declared_in(base_dir):
+        found = check_crosslinks(manifest, base_dir)
+    places = []
+    for problem in found:
+        line = re.match(r"line \d+(?=:)", problem.message)
+        if line is None:
+            continue  # a file that is not text
+        # Text in the manifest is by its table: the line is of that text
+        where = f"[{problem.table}] {problem.field}" if problem.file.suffix == ".toml" else display_path(problem.file, base_dir)
+        cell = f" {problem.field}" if problem.field.startswith("cell[") else ""
+        places.append(f"{where}{cell} {line.group()}")
+    return places
+
+
 def _is_git_repo(directory: Path) -> bool:
     import subprocess
     from chartbook.identity import _git_environment
@@ -2718,12 +2759,14 @@ def check_claims(
     *,
     allow_untracked: bool = False,
     tex_warnings: bool = True,
+    tex: bool = True,
 ) -> list[Problem]:
     """Validate claims: git-tracked invariant, TOML/CSV payloads & bounds, inline/cross-linked prose values, and ``tex_files``.
 
     :param tex_warnings: Whether what is worth saying of a ``\\cbcheck``
         that holds (stars past p = 0.10) is warned; ``chartbook audit``,
         which reports those itself, says no, so each is said once.
+    :param tex: Whether the LaTeX files are read; a site has none of their text.
     """
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
@@ -2744,7 +2787,7 @@ def check_claims(
         deps_by_pipe[pipeline_id] = pm.get("dependencies") or {}
         claims_table = pm.get("claims") or {}
         toml_file = pipeline_dir / "chartbook.toml"
-        in_git = _is_git_repo(pipeline_dir)
+        in_git = not allow_untracked and _is_git_repo(pipeline_dir)
         git_status = GitFileStatus(pipeline_dir)
 
         # 1. Warn on empty [project] includes globs, and check git-tracked invariant on included manifest files
@@ -2755,7 +2798,7 @@ def check_claims(
                 UserWarning,
                 stacklevel=2,
             )
-        if in_git and not allow_untracked:
+        if in_git:
             for inc_file in pm.get("_include_files") or ():
                 status = git_status.status(Path(inc_file))
                 if status != "tracked":
@@ -2767,7 +2810,7 @@ def check_claims(
                     problems.append(Problem(Path(inc_file), "project", "includes", detail))
 
         # 1b. Git-tracked invariant for Tier 2/3 structured [tables.*] data files
-        if in_git and not allow_untracked:
+        if in_git:
             for tname, tentry in sorted((pm.get("tables") or {}).items()):
                 if not isinstance(tentry, dict):
                     continue
@@ -2827,7 +2870,7 @@ def check_claims(
                         Problem(src_toml, table_label, path_field, f"file does not exist: {declared}")
                     )
                     continue
-                if in_git and not allow_untracked:
+                if in_git:
                     status = git_status.status(fp)
                     if status != "tracked":
                         detail = (
@@ -2838,7 +2881,7 @@ def check_claims(
                         problems.append(Problem(src_toml, table_label, path_field, detail))
             # Its write-up, read from the commit by a dependant's pin: tracked too (a missing one is check_paths')
             docs_declared = entry.get("docs_path")
-            if in_git and not allow_untracked and isinstance(docs_declared, str) and docs_declared.strip():
+            if in_git and isinstance(docs_declared, str) and docs_declared.strip():
                 fp = Path(os.path.normpath(pipeline_dir / docs_declared))
                 status = git_status.status(fp) if fp.is_file() else "tracked"
                 if status != "tracked":
@@ -2996,7 +3039,7 @@ def check_claims(
                         )
                     )
                 # a label that is a value alone ([0.42], [2019-01-31]) means to be checked; "Model 2" or "2SLS" names the row
-                elif units_mod.parse_prose_value(link.label).kind in ("numeric", "date") or link.query:
+                elif units_mod.parse_prose_value(crosslinks.text_shown(link.label)).kind in ("numeric", "date") or link.query:
                     column = next((c for c in rows.columns if c not in (rows.key_cols or [rows.key_col])), "<column>")
                     problems.append(
                         Problem(
@@ -3016,16 +3059,18 @@ def check_claims(
                     Problem(source_file, table, field, f"line {link.line}: [{link.label}]({link.raw_href}): {said}")
                 )
                 continue
+            if link.label.strip() == link.raw_href:
+                continue  # <cb:claim/fit#k10>: the label is the address, and the 10 in it no value
             match = units_mod.check_prose_match(
                 cv.value,
-                link.label,
+                crosslinks.text_shown(link.label),
                 stored_unit=cv.unit,
                 query=link.query or None,
                 latex=False,
             )
             if not match.ok:
                 problems.append(
-                    Problem(
+                    WrongNumber(
                         source_file,
                         table,
                         field,
@@ -3120,6 +3165,8 @@ def check_claims(
                             )
 
         # 4. \cbcheck verification in [project] tex_files and in .tex tables, in reading order
+        if not tex:
+            continue
         try:
             tex_files = claims_mod.tex_scan_paths(pm, pipeline_dir, source=str(toml_file))
         except ValueError as err:
@@ -3169,6 +3216,17 @@ def check_claims(
                     )
 
     return problems
+
+
+def wrong_numbers(manifest: dict, base_dir: Union[str, Path]) -> list[WrongNumber]:
+    """The numbers cited in a pipeline's pages that are not the stored ones, as ``chartbook run --check`` finds them; no other problem, and nothing said."""
+    from chartbook.refs import declared_in
+    from chartbook.resolve import reads_only
+
+    base_dir = Path(base_dir).resolve()
+    with reads_only(), declared_in(base_dir), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return [p for p in check_claims(manifest, base_dir, allow_untracked=True, tex_warnings=False, tex=False) if isinstance(p, WrongNumber)]
 
 
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
@@ -3354,8 +3412,7 @@ def check_output_locks(
                 problems.append(
                     Problem(
                         lock_path, "lock.outputs", "",
-                        "chartbook.lock has locked outputs but is not tracked by git. "
-                        "Run `git add chartbook.lock` and commit it (or pass --allow-untracked while drafting).",
+                        "not in git: commit it, or pass --allow-untracked while drafting.",
                     )
                 )
     try:

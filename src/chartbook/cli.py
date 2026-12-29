@@ -1596,10 +1596,8 @@ def publish(
         dead = links_not_staged(publish_dir, project_dir)
         if dead:
             click.echo(f"{len(dead)} link{'' if len(dead) == 1 else 's'} in what is staged {'names a file that is' if len(dead) == 1 else 'name files that are'} not, and will not work there:")
-            for page, target in dead[:10]:
-                click.echo(f"  {page}: {_printable(target)}")
-            if len(dead) > 10:
-                click.echo(f"  and {len(dead) - 10} more")
+            for line in _say.first(f"  {page}: {_printable(target)}" for page, target in dead):
+                click.echo(line)
         if _answer:
             _answer.staged(pipeline_id, publish_dir, staged, summary, unstaged, reviews_left_out, dead)
     except (ValueError, OSError, StoreError) as e:
@@ -1828,31 +1826,42 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         else f"{len(not_built)} outputs are not built yet"
     )
     shown = display_path(manifest_path, relative_to=Path.cwd())
+    from chartbook.run import lfs_pointers
+
+    try:
+        away = lfs_pointers(project_dir)
+    except (ValueError, OSError):
+        away = []  # said by the checks
+    for name, path in away:
+        _say.warning(f"{shown}: {name}: {_near(path)} is a Git LFS pointer, and not the file itself. `git lfs pull` fetches it.")
     if not problems:
         # What it has, each kind by its name, and none that it has none of
         pipelines = [get_pipeline_manifest(manifest, pid) for pid in _working_pipeline_ids(manifest)]
         sections = {
-            "dataframes": "dataframe", "charts": "chart", "notebooks": "notebook", "models": "model", "files": "files asset",
+            "dataframes": "dataframe", "charts": "chart", "notebooks": "notebook", "models": "model", "files": "file",
             "tables": "table", "claims": "claim", "dependencies": "dependency",
         }
         numbers = {what: sum(len(p.get(section) or {}) for p in pipelines) for section, what in sections.items()}
         has = [_counted(number, what) for what, number in numbers.items() if number]
         has = ", ".join(has or ["nothing declared yet"]) + _papers_checked(manifest, project_dir)
-        _say.line(f"{shown}: {_say.good('OK')} ({has}{'; ' + outputs if outputs else ''})")
+        not_there = [outputs, f"{len(away)} outputs are Git LFS pointers" if len(away) > 1 else "1 output is a Git LFS pointer" if away else ""]
+        _say.line(f"{shown}: {_say.good('OK')} ({'; '.join(filter(None, [has, *not_there]))})")
     # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
     # mistake. On stderr, as a warning is: what is on stdout is a problem to mend, or the line that says there is none
     if not_built and not problems and nothing_is_built(manifest, project_dir):
         # A project just made, a fresh clone: one line on what builds it
         click.echo(not_built_hint(manifest, _in_its_folder(project_dir)), err=True)
     else:
-        for output in sorted(not_built, key=lambda found: (str(found.file), found.table, found.field)):
-            said, _, path = output.format(relative_to=Path.cwd()).rpartition(": ")
-            click.echo(f"{said}: {_near(path)}", err=True)
+        # One that `chartbook restore` puts back first: it says so
+        in_order = sorted(not_built, key=lambda found: ("`chartbook restore`" not in found.message, str(found.file), found.table, found.field))
+        parted = [output.format(relative_to=Path.cwd()).rpartition(": ") for output in in_order]
+        for line in _say.first(f"{said}: {_near(path)}" for said, _, path in parted):
+            click.echo(line, err=True)
     _echo_recommended(recommended)
     if problems:
         files = len({p.file for p in problems})
         click.echo(
-            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {shown if files == 1 else _counted(files, 'file')}."
+            f"\n{_say.bad(_counted(len(problems), 'problem'))} in {display_path(problems[0].file, relative_to=Path.cwd()) if files == 1 else _counted(files, 'file')}."
             + (f" {outputs}, which is no problem." if outputs else ""),
             err=True,
         )
@@ -2212,7 +2221,7 @@ def _load_catalog_for_cli(catalog_path=None):
     from chartbook.snapshot import newest_unreadable
 
     for error in without_several(manifest):
-        _say.warning(_plain(error.said(left_out=True, catalog=_near(resolved))))
+        _say.warning(_plain(error.said(left_out=True, catalog=_near(resolved), at=resolved)))
     unreadable = newest_unreadable(*(manifest.get("_snapshots") or ((), ())))
     if unreadable:
         # Else its pipeline is missing from the list, or shown as it was, with no word why
@@ -2348,8 +2357,8 @@ def _say_no_index(pipeline_id, taken, store, *, why=None) -> None:
         )
 
 
-def _from_the_store(manifest, kinds=("Dataframe", "Chart", "Table", "Claim")):
-    """The dataframes and charts of each pipeline a catalog names with no folder here, by pipeline ID.
+def _from_the_store(manifest, kinds):
+    """The assets of these kinds of each pipeline a catalog names with no folder here, by pipeline ID.
 
     As the newest snapshot of each in the store lists them, each as
     ``(ID, name)``; its name is plain text, as its owner wrote it.
@@ -2465,15 +2474,15 @@ def _ls_records(manifest, kinds=None):
 def ls(ctx, catalog):
     """List the pipelines in your catalog, and what each has.
 
-    Under each pipeline are its dataframes, charts, tables and claims. A
-    subcommand lists one kind, by the full ID that other commands take:
+    Under each pipeline is everything it declares: its dataframes, charts,
+    tables, notebooks, notes, models, files and claims. A subcommand lists
+    one kind, by the full ID that other commands take:
     `acme/rates:dataframe/yields`.
 
-    With --json, a list for every kind (models, files, notes and notebooks
-    too), each asset with its id, kind, pipeline, name and description and
-    the newest snapshot it is read from; `chartbook ls dataframes --json` has
-    the columns too. The id is what `chartbook path`, `chartbook get-docs` and
-    `data.load` take.
+    With --json, a list for every kind, each asset with its id, kind,
+    pipeline, name and description and the newest snapshot it is read from;
+    `chartbook ls dataframes --json` has the columns too. The id is what
+    `chartbook path`, `chartbook get-docs` and `data.load` take.
 
     \b
     Examples:
@@ -2506,14 +2515,15 @@ def ls(ctx, catalog):
                 click.echo(f"  and {more} more")
 
 
-#: The kinds `chartbook ls` lists, in this order
-_LISTED_KINDS = ("dataframe", "chart", "table", "claim")
+def _listed(manifest, kinds=None) -> dict:
+    """What a listing shows, by pipeline ID: its name, the ID and name of each asset, and how many more there are.
 
-
-def _listed(manifest, kinds=_LISTED_KINDS) -> dict:
-    """What a listing shows, by pipeline ID: its name, the ID and name of each asset, and how many more there are."""
+    :param kinds: Only the assets of these kinds, in this order; every kind there is if None.
+    """
     from chartbook.identity import plain_line
-    from chartbook.refs import KIND_TABLES
+    from chartbook.refs import KIND_TABLES, KINDS
+
+    kinds = kinds or KINDS
 
     def declared(pipeline_id, own, published_only):
         assets = []
@@ -3196,8 +3206,8 @@ def _held_by_no_store(pipeline_id, catalog_toml) -> bool:
     :raises ValueError: If one has a pipeline that this is the name part of, or that differs by letter case: hiding
         nothing, and saying it was hidden, left it in the catalog.
     """
+    from chartbook.hubs import to_leave_out
     from chartbook.identity import in_another_case
-    from chartbook.missing import _quoted
     from chartbook.multi_store import Stores
     from chartbook.snapshot import readable_snapshots
     from chartbook.store import StoreError
@@ -3214,8 +3224,8 @@ def _held_by_no_store(pipeline_id, catalog_toml) -> bool:
     meant = [one for one in held if one.rsplit("/", 1)[-1] == pipeline_id] or [one for one in [in_another_case(held, pipeline_id)] if one]
     if meant:
         raise ValueError(
-            f"No store of this catalog has a pipeline called {pipeline_id}. It has {', '.join(meant)}: "
-            f"`chartbook catalog disable {_quoted(meant[0])}`. Nothing was changed."
+            f"No store of this catalog has a pipeline called {pipeline_id}. It has {', '.join(meant)}:\n"
+            f"  {to_leave_out(meant[0], catalog_toml)}\nNothing was changed."
         )
     return True
 
@@ -3802,14 +3812,14 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, n
     """Print the documentation of a cataloged pipeline's asset, or with no asset its README.
 
     What a person reads on the asset's page in the catalog, for a script or
-    an agent, in Markdown. A dataframe's is its whole page: its name,
-    description, sources and license, its rows and dates, its write-up, and
-    a table of its columns and their types. A chart's, model's or files
-    asset's is its write-up (its docs or docs_path), and a note's its text.
-    Name the asset by its ID, as `chartbook ls` prints it, or with keywords.
+    an agent, in Markdown. It begins with the asset's name, description, ID
+    and snapshot; then comes its write-up (its docs or docs_path), and a
+    note's is its text. A dataframe's has its sources and license, its rows
+    and dates and a table of its columns too, and a claim's what it states
+    and its values. Name the asset by its ID, as `chartbook ls` prints it, or with keywords.
     A bare name is a pipeline, so `chartbook get-docs yield_curve` is its
-    README. A notebook has no write-up apart from itself. Read from the
-    pipeline's newest snapshot in the catalog's stores.
+    README. A notebook has no write-up: its page says where its file is.
+    Read from the pipeline's newest snapshot in the catalog's stores.
 
     \b
     Examples:
@@ -3891,34 +3901,14 @@ def _assets_called(name, catalog) -> list:
     return []
 
 
-def _claim_values_said(values, indent=""):
-    """A claim's values as index.json holds them, as Markdown list lines: ``- peak = 4.98 pct``."""
-    lines = []
-    for key in sorted(values or {}):
-        item = values[key]
-        if isinstance(item, dict) and "value" in item:
-            unit = f" {item['unit']}" if item.get("unit") else ""
-            extras = [f"{label}={item[field]}" for label, field in (("se", "se"), ("p", "p_value"), ("n", "n")) if item.get(field) is not None]
-            lines.append(f"{indent}- {key} = {item['value']}{unit}" + (f" ({', '.join(extras)})" if extras else ""))
-        elif isinstance(item, dict) and "values" in item:
-            unit = f" [{item['unit']}]" if item.get("unit") else ""
-            lines.append(f"{indent}- {key}{unit} = {item['values']}")
-        elif isinstance(item, dict):
-            lines.append(f"{indent}- {key}:")
-            lines.extend(_claim_values_said(item, indent + "  "))
-        else:
-            lines.append(f"{indent}- {key} = {item}")
-    return lines
-
-
 def _claim_page(pipeline, asset, catalog):
     """What a claim's page shows, in Markdown, for `chartbook get-docs` of a claim with no docs; None if *asset* is no claim.
 
     Its name, its statement (``body``, with ``body_path`` read) and its
-    values, from the pipeline's newest snapshot in the catalog's stores, or
-    from its folder where the catalog has no stores.
+    values, from its folder, where the catalog has no stores: a page of a
+    snapshot is :func:`chartbook.assets.get_docs_page`'s.
     """
-    from chartbook.assets import _load_catalog_for_pipeline
+    from chartbook.assets import _load_catalog_for_pipeline, claim_lines
     from chartbook.manifest import load_manifest
     from chartbook.refs import AssetRef, parse_asset_ref
     from chartbook.resolve import locate_in_catalog, resolve_catalog_path
@@ -3930,38 +3920,19 @@ def _claim_page(pipeline, asset, catalog):
     manifest = _load_catalog_for_pipeline(resolved, pipeline) or load_manifest(base_dir=resolved.parent)
     pipeline_key = locate_in_catalog(manifest, pipeline)
     if manifest.get("stores") is not None:
-        from chartbook.assets import _newest_snapshot
-        from chartbook.snapshot import _stored_records
+        return None  # get_docs_page has made it, from the snapshot's record of it
+    from chartbook import claims as claims_mod
 
-        stores, taken = _newest_snapshot(manifest, pipeline_key)
-        wanted = f"{taken.pipeline}:claim/{ref.name}"
-        with stores.reading():
-            record = next(
-                (r for r in _stored_records(taken, stores) if isinstance(r, dict) and r.get("kind") == "Claim" and r.get("id") == wanted),
-                None,
-            )
-        if record is None:
-            return None
-        name, body, values = record.get("name"), record.get("body"), record.get("values")
-    else:
-        from chartbook import claims as claims_mod
-
-        pipeline_manifest = manifest["pipelines"][pipeline_key]
-        entry = (pipeline_manifest.get("claims") or {}).get(ref.name)
-        if not isinstance(entry, dict):
-            return None
-        base_dir = Path(pipeline_manifest["base_dir"])
-        body = entry.get("body")
-        if not body and isinstance(entry.get("body_path"), str):
-            body = (base_dir / entry["body_path"]).read_text(encoding="utf-8")
-        name = entry.get("name")
-        values = claims_mod.load(f"claim/{ref.name}", project_dir=base_dir).values_for_index()
-    lines = [f"# {name or ref.name}", ""]
-    if isinstance(body, str) and body.strip():
-        lines += [body.strip(), ""]
-    if values:
-        lines += ["## Values", "", *_claim_values_said(values), ""]
-    return "\n".join(lines)
+    pipeline_manifest = manifest["pipelines"][pipeline_key]
+    entry = (pipeline_manifest.get("claims") or {}).get(ref.name)
+    if not isinstance(entry, dict):
+        return None
+    base_dir = Path(pipeline_manifest["base_dir"])
+    body = entry.get("body")
+    if not body and isinstance(entry.get("body_path"), str):
+        body = (base_dir / entry["body_path"]).read_text(encoding="utf-8")
+    values = claims_mod.load(f"claim/{ref.name}", project_dir=base_dir).values_for_index()
+    return "\n".join([f"# {entry.get('name') or ref.name}", "", *claim_lines(body, values)])
 
 
 def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=False):
@@ -4043,6 +4014,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 else f"{'it is' if one else 'they are'} read from its snapshot"
             )
             summary = f"its {lock.left_out_said(unlocked)} {'is' if one else 'are'} not pinned: {why}"
+        ways: list = []  # what to do about a dependency that was not pinned or not moved, below why
         for event in whole:
             if event.status == "fetched":
                 click.echo(f"{dependency}: fetched {event.detail}")
@@ -4052,44 +4024,47 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                     + (f"; {summary}" if summary else "")
                 )
             elif event.status == "removed":
-                summary = "no longer a dependency; its pins are let go"
-            elif event.status in ("unreachable", "unfetched", "no_snapshot"):
-                note = f"cannot be pinned: {event.detail}"
-                summary = f"{note}; {summary}" if summary else note
-            elif event.status == "store_away":
-                note = f"not moved: {event.detail}"
+                summary = f"no longer a dependency; {event.detail or 'its pins are let go'}"
+            elif event.status == "held":
+                summary = f"no longer a dependency; its pins stay until {event.detail} can be pinned"
+            elif event.status in ("unreachable", "unfetched", "no_snapshot", "store_away"):
+                why, *ways = event.detail.split("\n")
+                note = f"{'not moved' if event.status == 'store_away' else 'cannot be pinned'}: {why}"
                 summary = f"{note}; {summary}" if summary else note
         _say.line(f"{dependency}: {summary or 'declares nothing to pin'}")
+        for line in ways:
+            click.echo(f"  {line}")
         for event in whole:
             if event.status == "behind":
                 click.echo(f"  {event.detail[:1].upper()}{event.detail[1:]}.")
+            if event.status == "renamed":
+                click.echo(f"  It was {event.detail} in {report.lockfile.name}: the pins are the ones it had.")
             if event.status == "relocated":
                 click.echo(f"  [dependencies] now says {event.detail}, and it stays pinned where it was. To follow it:")
                 click.echo(f"    chartbook lock inputs --update {dependency}{_in_its_folder(report.lockfile.parent)}")
             elif event.status in ("passed_over", "unchecked", "id_changed"):
                 click.echo(f"  {event.detail}.")
 
+        news, wrong = [], []  # a line or two for each asset there is more to say of; what is wrong with one is said before what is new
         for event in assets:
             name = _in_its_pipeline(event.asset)
             if event.status == "moved":
                 rows_said = getattr(report, "rows_said", {}).get(event.asset)
                 files_said = getattr(report, "files_said", {}).get(event.asset)
                 told = [one for one in (rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
-                click.echo(f"  {name}: {told[0]}")
-                for line in told[1:]:
-                    click.echo(f"    {line}")
+                news.append(f"  {name}: " + "\n    ".join(told))
             elif event.status == "redrawn":
-                click.echo(f"  {name}: {event.detail}")
+                news.append(f"  {name}: {event.detail}")
             elif event.status == "not_built":
-                click.echo(f"  not built: {name} ({event.detail})")
+                news.append(f"  not built: {name} ({event.detail})")
             elif event.status == "stale" and not named:
-                click.echo(f"  changed upstream: {name}" + (f" ({event.detail})" if event.detail else ""))
+                news.append(f"  changed upstream: {name}" + (f" ({event.detail})" if event.detail else ""))
             elif event.status == "let_go":
-                click.echo(f"  let go: {name} ({event.detail})")
+                news.append(f"  let go: {name} ({event.detail})")
             elif event.status in ("outside", "glob_name", "lfs"):
-                click.echo(f"  not pinned: {name}: {event.detail}")
+                news.append(f"  not pinned: {name}: {event.detail}")
             elif event.status == "dropped":
-                click.echo(f"  no longer declared: {name}")
+                news.append(f"  no longer declared: {name}")
             elif event.status == "lost":
                 # What is wrong with one is most often wrong with all of them: said once
                 same = [e for e in assets if e.status == "lost" and e.detail == event.detail]
@@ -4097,14 +4072,15 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                     continue
                 if len(same) == 1:
                     pinned_at = f" ({_short_hash(event.old)})" if event.old else ""
-                    click.echo(f"  lost: {name}{pinned_at}: {event.detail}")
+                    wrong.append(f"  lost: {name}{pinned_at}: {event.detail}")
                 else:
-                    names = ", ".join(_in_its_pipeline(e.asset) for e in same)
-                    click.echo(f"  lost, each of {names}: {event.detail}")
+                    wrong.append(f"  lost, each of {_say.a_few((_in_its_pipeline(e.asset) for e in same), 10)}: {event.detail}")
             elif event.status == "unsynced":
-                click.echo(f"  {'not as pinned' if NOT_AS_PINNED in event.detail else 'not fully synced'}: {name}: {event.detail}")
+                wrong.append(f"  {'not as pinned' if NOT_AS_PINNED in event.detail else 'not fully synced'}: {name}: {event.detail}")
             elif event.status == "differs":
-                click.echo(f"  differs: {name}: {event.detail}")
+                wrong.append(f"  differs: {name}: {event.detail}")
+        for line in (*_say.first(wrong), *_say.first(news)):
+            click.echo(line)
         stood = getattr(report, "stood_in", {}).get(dependency)
         if stood is not None and not stood.stands_in:
             from chartbook import standins
@@ -4122,7 +4098,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
             from chartbook import standins
 
             click.echo(f"  Read from your own build of {standins.build_said(stood.snapshot)}.")
-            for line in _met_by_rows(stood):
+            for line in _say.first(_met_by_rows(stood)):
                 click.echo(f"  {line}")
         if dependency in report.snapshots:
             taken = report.snapshots[dependency]
@@ -4319,7 +4295,7 @@ def _echo_frozen_report(step, report):
         from chartbook import standins
 
         click.echo(f"{who}{key}: read from your own build of {standins.build_said(stood.snapshot)}")
-        for line in _met_by_rows(stood):
+        for line in _say.first(_met_by_rows(stood)):
             click.echo(f"  {line}")
     # A pinned table's display file that the store cannot give: a build says it and goes on, and a check
     # fails for one that a command would give (lock.FrozenReport.stops)
@@ -4350,20 +4326,22 @@ def _echo_frozen_report(step, report):
             f"{_counted(len(problems), 'display file')} missing from the store. The pipeline still builds: only a read of that file (tables.path) stops."
             if only_displays else f"the pipeline cannot be built from its lockfile alone: {_counted(len(problems), 'problem')}."
         )
-    said, remedies = set(), {}
+    said, lines, remedies = set(), [], {}
     for problem in problems:
         once = getattr(report, "not_in_store", {}).get(problem.dependency) if problem.kind == "not_in_store" else None
         if once:
             # Pins the store does not have: said once for their dependency, with each way on
             if problem.dependency not in said:
                 said.add(problem.dependency)
-                click.echo(f"{who}{problem.dependency}: " + "\n".join(once), err=True)
+                lines.append(f"{who}{problem.dependency}: " + "\n".join(once))
             continue
         where = problem.asset or problem.dependency
         message, remedy, commit = _parted_from_its_command(problem.message)
         if remedy:
             remedies[remedy] = remedies.get(remedy) or commit
-        click.echo(f"{who if step is not None else '  '}{where + ': ' if where else ''}{message}", err=True)
+        lines.append(f"{who if step is not None else '  '}{where + ': ' if where else ''}{message}")
+    for line in _say.first(lines):
+        _say.line(line, err=True)
     if remedies:
         _say.to_type("To put it right, and then commit the lockfile:" if any(remedies.values()) else "To put it right:", *remedies, err=True)
 
@@ -4390,9 +4368,9 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
             for line in lock.locked_said(events, shown, word):
                 click.echo(line)
     if removed:
-        click.echo(f"No longer locked: {', '.join(ev.name for ev in removed)}")
-    for ev in unbuilt:
-        click.echo(f"Not locked: {ev.name} ({ev.detail})")
+        click.echo(f"No longer locked: {_say.a_few((ev.name for ev in removed), 10)}")
+    for line in _say.first(f"Not locked: {ev.name} ({ev.detail})" for ev in unbuilt):
+        click.echo(line)
     for tip in lock.tips_said(report.tips):
         _say.line(tip)
     if report.skipped_sources:
@@ -4422,8 +4400,8 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
 
 def _say_outputs_changed(pending: list, shown: str = "chartbook.lock") -> None:
     click.echo(f"{_counted(len(pending), 'output')} changed since {shown}:")
-    for ev in pending:
-        click.echo(f"  {ev.name}: {ev.detail}")
+    for line in _say.first(f"  {ev.name}: {ev.detail}" for ev in pending):
+        click.echo(line)
 
 
 def _echo_output_verify_report(report, *, fail_unbuilt: bool = False, asked: bool = False) -> bool:
@@ -5278,7 +5256,9 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     --as-is takes what is on disk as it is: for files you built from this
     commit another way (doit by hand, a notebook, a long job), or where
     what changed does not bear on them (a README). A pipeline with no
-    `build` script is not asked: it commits what it declares.
+    `build` script is not asked: it commits what it declares. It stops
+    too where a `keep = true` output on disk is the version of a commit of
+    another branch, as after a switch of branches.
     `chartbook run --snapshot` is the two in one command. Typed into the
     build that `chartbook run` runs (a Makefile's or a dodo.py's last
     step), it stops and says so, since that build has not ended: take it
@@ -5316,6 +5296,11 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
         stores = _stores_take_a_snapshot(project_dir, store_names)
         ran_by_chartbook = False if as_is else _held_against_its_build(project_dir, here, deep, store_names, complete)
+        if not as_is:
+            from chartbook import built
+
+            with_options = _options_typed(deep, store_names, complete) + here
+            snapshots.refuse_another_branchs(project_dir, stores, f"chartbook snapshot {built.AS_IS}{with_options}")
         # The stores the check asked, so that what it asked of each is not asked again
         report = snapshots.make(
             project_dir, store=stores, deep=deep, store_names=list(store_names) or None, complete=complete,
@@ -5331,10 +5316,8 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         # that this command makes a snapshot. A reason may run to several lines (an engine's own
         # message): its first says it
         not_built = list(getattr(e, "not_built", None) or ())
-        for name, why in not_built[:10]:
-            click.echo(f"  not built: {_in_its_pipeline(name)} ({(str(why).splitlines() or [''])[0]})", err=True)
-        if len(not_built) > 10:
-            click.echo(f"  and {len(not_built) - 10} more", err=True)
+        for line in _say.first(f"  not built: {_in_its_pipeline(name)} ({(str(why).splitlines() or [''])[0]})" for name, why in not_built):
+            click.echo(line, err=True)
         if isinstance(e, snapshots.NothingToSnapshot) and not_built:
             # Its line names `chartbook run`, which stops for a kept asset the store has
             _say_kept_to_restore_first(project_dir, here)
@@ -5352,11 +5335,8 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         elif _only_the_lockfile_is_uncommitted(project_dir, e):
             # A run wrote it. Its owner commits it. At a commit somebody else pinned, a commit would be one
             # nobody else has, and a snapshot of that meets no pin: there the run that passes over the lockfile
-            click.echo(
-                f"  Only chartbook.lock is not committed: commit it. Or, at a commit somebody else pinned, "
-                f"`chartbook run --snapshot{here}`, which builds and takes its snapshot with the lockfile as it is.",
-                err=True,
-            )
+            _say.line("Only chartbook.lock is not committed: commit it.", err=True)
+            _say.to_type("Or, at a commit somebody else pinned, build it and take its snapshot with the lockfile as it is:", f"chartbook run --snapshot{here}", err=True)
         raise SystemExit(1)
 
     _echo_snapshot(report, folder=project_dir)
@@ -5421,6 +5401,15 @@ def _stores_take_a_snapshot(project_dir, store_names):
     return snapshots.check_stores_take_one(pipeline, list(store_names) or None)
 
 
+def _options_typed(deep: bool, store_names, complete: bool) -> str:
+    """The options of the snapshot command that was typed, for the one that is printed to be typed next."""
+    from chartbook.missing import _quoted
+
+    return "".join([
+        " --deep" if deep else "", *(f" --store {_quoted(name)}" for name in store_names), " --complete" if complete else "",
+    ])
+
+
 def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool) -> bool:
     """Hold a pipeline's folder against what the last `chartbook run` built here, before a snapshot of it is made; whether ChartBook ran the build.
 
@@ -5431,7 +5420,6 @@ def _held_against_its_build(project_dir, here: str, deep: bool, store_names, com
     """
     from chartbook import built
     from chartbook import snapshot as snapshots
-    from chartbook.missing import _quoted
 
     try:
         if snapshots.uncommitted(project_dir):
@@ -5448,10 +5436,7 @@ def _held_against_its_build(project_dir, here: str, deep: bool, store_names, com
     try:
         return built.check(project_dir, pipeline)
     except built.NotHeld as refusal:
-        typed = "".join([
-            " --deep" if deep else "", *(f" --store {_quoted(name)}" for name in store_names), " --complete" if complete else "",
-        ])
-        first, *rest = built.said(refusal, pipeline, here, typed)
+        first, *rest = built.said(refusal, pipeline, here, _options_typed(deep, store_names, complete))
         _say.error(first)
         for line in rest:
             click.echo(line, err=True)
@@ -5574,7 +5559,10 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
     lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node)]
     inner = prefix + ("" if top else ("    " if last else "│   "))
     for gap in node.gaps:
-        lines.append(f"{inner}{'│ ' if node.children else '  '} gap: {_say.short_hashes(gap)}")
+        beside, wide = f"{inner}{'│ ' if node.children else '  '} ", _say.columns()
+        why, *below = _say.short_hashes(gap).split("\n")  # below it, as the message has it: a command to copy is on its own line
+        said = _say.folded(f"gap: {why}", None if wide is None else max(wide - len(beside), 30))
+        lines += [f"{beside}{'  ' if number else ''}{line}" for number, line in enumerate(said.split("\n"))] + below
     for number, child in enumerate(node.children):
         lines += _lineage_lines(child, inner, number == len(node.children) - 1, top=False)
     return lines
@@ -5621,12 +5609,16 @@ def lineage_command(project_dir, check, rehash):
         for line in _lineage_lines(found.root):
             click.echo(line)
         rehashed = f"; {_counted(found.rehashed, 'object')} hashed again" if rehash else ""
+        # One pinned from git is upstream too, and is no snapshot: none is no count to give
+        walked = f"{_counted(found.snapshots, 'snapshot')} upstream" if found.snapshots else ""
         if gaps:
-            click.echo(f"{_say.bad(_counted(len(gaps), 'gap'))} in {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
-        elif found.root.children:  # one pinned from git is upstream too, and is no snapshot
-            click.echo(f"{_say.good('No gaps')}: {_counted(found.snapshots, 'snapshot')} upstream{rehashed}.")
+            click.echo(f"{_say.bad(_counted(len(gaps), 'gap'))}{f' in {walked}' if walked else ''}{rehashed}.")
+        elif found.root.children:
+            click.echo(f"{_say.good('No gaps')}{f': {walked}' if walked else ''}{rehashed}.")
         else:
             click.echo("It reads from no other pipeline.")
+        if found.root.gaps:
+            _say.to_type("To see what to do about this pipeline's own pins:", f"chartbook lock inputs --check{_in_its_folder(project_dir)}")
     if check and gaps:
         raise SystemExit(1)
 
@@ -5894,8 +5886,8 @@ def _echo_snapshot(report, upstream=False, folder=None):
         click.echo(
             f"No new snapshot: nothing has changed since the one made {_when(taken.made_at)}, of {_short_hash(taken.commit)}{where}."
         )
-    for asset, declared_path in report.not_built:
-        click.echo(f"  not built: {_in_its_pipeline(asset)} ({declared_path})")
+    for line in _say.first(f"  not built: {_in_its_pipeline(asset)} ({declared_path})" for asset, declared_path in report.not_built):
+        click.echo(line)
     for model, version in report.new_versions:
         click.echo(f"  {model}: new version {version}")
     for asset, why in getattr(report, "not_hashed", ()):
@@ -5972,7 +5964,7 @@ def _echo_snapshot(report, upstream=False, folder=None):
             from chartbook.missing import _quoted
 
             there = _in_its_folder(folder) if folder is not None else ""
-            click.echo(f"    git{f' -C {_quoted(folder)}' if there else ''} commit --allow-empty")
+            click.echo(f"    git{f' -C {_quoted(folder)}' if there else ''} commit --allow-empty -m \"Same data, new version\"")
             click.echo(f"    chartbook run --snapshot{there}")
     if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
         # Asked for a complete one, to look at or to hand on: where it is
@@ -6197,9 +6189,9 @@ def _run_script(
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
         _say_where_a_snapshot_shows()
     # A run makes no snapshot of what it was asked to build, in whatever state the folder is: said
-    # last, where it is seen, and the same every time, with no look at git or at the store. Most runs
-    # are of work that is not committed yet, so it always says to commit. Not under --frozen, which is
-    # for CI and for a store one may only read: a snapshot is not what comes next there
+    # last, where it is seen, with no look at the store. To commit comes first, unless git says that
+    # there is nothing to. Not under --frozen, which is for CI and for a store one may only read: a
+    # snapshot is not what comes next there
     for step in () if frozen else report.to_snapshot:
         for line in runner.date_cols_missing(step.directory):
             _say.warning(line)
@@ -6223,9 +6215,30 @@ def _run_script(
         if step.id in report.not_as_locked:
             # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
             _say.to_type("If the data was meant to change:", f"chartbook lock outputs --update{there}")
+        otherwise = report.kept_otherwise.get(step.id)
+        if otherwise:
+            from chartbook import snapshot as snapshots
+
+            for one in otherwise:
+                _say.warning(f"{one.name} is kept, and what is on disk is {one.said}.")
+            _say.to_type(*snapshots.put_back_said(otherwise, step.directory))
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
-        first, again = ("put this folder in git, commit, then:", [f"chartbook run{there}"]) if step.id in report.not_in_git else ("commit, then:", [])
-        _say.to_type(f"For other pipelines to read it, {first}", *again, f"chartbook snapshot{there}")
+        if step.id in report.not_in_git:
+            _say.to_type("For other pipelines to read it, put this folder in git, commit, then:", f"chartbook run{there}", f"chartbook snapshot{there}")
+        elif step.id not in report.not_as_locked and _all_committed(step.directory):
+            _say.to_type("For other pipelines to read it:", f"chartbook snapshot{there}")
+        else:
+            _say.to_type("For other pipelines to read it, commit, then:", f"chartbook snapshot{there}")
+
+
+def _all_committed(directory) -> bool:
+    """Whether git has all of a pipeline's folder as it is, so that a snapshot asks for no commit; False where git does not say."""
+    from chartbook import snapshot
+
+    try:
+        return not snapshot.uncommitted(directory)
+    except (snapshot.SnapshotError, OSError, ValueError):
+        return False
 
 
 @main.command("restore", short_help="Put back files marked `keep = true` from a snapshot")
@@ -6263,7 +6276,8 @@ def restore_command(names, project_dir):
     asset that is missing and that no snapshot holds yet (a first build) is
     said, and the command exits 0, so that CI may run it before every
     build. The snapshots are found through the commits the clone has: a
-    shallow clone (CI's `fetch-depth: 1`) sees none of them.
+    shallow clone (CI's `fetch-depth: 1`) needs `git fetch --unshallow`
+    first, which the command says.
 
     \b
     Examples:
@@ -6301,6 +6315,10 @@ def restore_command(names, project_dir):
     for name, why in report.left:
         said = f"{name} was not put back: {_printable(why)}"
         _say.error(said) if asked and len(report.left) == 1 else click.echo(said, err=True)
+    if any(why.startswith("on disk at ") for _, why in report.left):
+        click.echo("To have the store's version in its place, move the file to another folder or delete it, and type this again.", err=True)
+    if any(why == snapshots.NO_SNAPSHOT_HOLDS_IT for _, why in report.left) and snapshots.is_shallow(directory):
+        _say.to_type("This clone is shallow, so a snapshot of an earlier commit is not found. To get the history:", snapshots.unshallow_command(directory), err=True)
     for path in report.arriving:
         click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if _answer:
@@ -6487,7 +6505,8 @@ def store_ls(pipeline, store_name):
     except (ValueError, OSError, StoreError) as e:
         _say.error(_said(e))
         raise SystemExit(1)
-    shown = unreachable = unread = failed = 0
+    shown = unreachable = unread = failed = empty = 0
+    advice = ""
     if _answer:
         _answer.give(pipeline=pipeline, stores=[], snapshots=[], not_listed=[])
     said_complete = said_shared = said_lacking = False
@@ -6535,6 +6554,7 @@ def store_ls(pipeline, store_name):
                 _say.error(_said(e))
                 raise SystemExit(1)
 
+        unlisted = []
         for record in every:
             if record.readable or (target_folder is not None and record.folder.parent.name != target_folder):
                 continue
@@ -6543,10 +6563,16 @@ def store_ls(pipeline, store_name):
                 why = f"the snapshot record {record.path} is not where a record of what it says is kept"
             except snapshots.SnapshotError as error:
                 why = _said(error)
-            click.echo(f"  not listed: {why}", err=True)
-            unread += 1
+            unlisted.append((record.path, why))
             if _answer:
                 _answer.add(not_listed={"store": name or "default", "path": record.path, "message": why})
+        lines, advised = snapshots.unread_said(unlisted)
+        for line in _say.first(f"  not listed: {line}" for line in lines):
+            click.echo(line, err=True)
+        unread, advice = unread + len(unlisted), advice or advised
+        if not every and (len(stores) > 1 or name) and pipeline is None and Path(getattr(the_store, "root", None) or ".").is_dir():
+            click.echo("  No snapshots yet.")
+            empty += 1
         current = None
         asked: dict = {}  # what the disk said of each file of this store: one that several snapshots name is asked about once
         for record in found:
@@ -6574,6 +6600,10 @@ def store_ls(pipeline, store_name):
                 from chartbook._answer_results import kept_line
 
                 _answer.add(snapshots=kept_line(record, name or "default", here, elsewhere, lacking))
+    if advice:
+        _say.line(advice, err=True)
+    if not shown and empty == len(stores):
+        return  # said of each
     if not shown:
         said = "No snapshots" if pipeline is None else f"No snapshot of {pipeline}"
         if unread:
@@ -7601,7 +7631,7 @@ def store_verify():
     for line in _wrong_by_snapshot(the_store, problems):
         click.echo(line)
     for problem in problems:
-        click.echo(_plain(problem.format()))
+        _say.line(_plain(problem.format()))
     if problems:
         # A record that cannot be read is no object, and its snapshot's objects are not among those counted: said by itself
         unread = sum(1 for problem in problems if getattr(problem, "of_record", False))
@@ -7821,13 +7851,14 @@ def _reach(entries: list, notes_only: list) -> None:
         raise SystemExit(1) from None
     for entry, why in unread:
         others = len(entries + notes_only) > 1
-        also = " Its notes may name snapshots in your other stores." if others else ""
-        click.echo(f"{entry.name} cannot be reached: {why.rstrip('.')}.{also}", err=True)
-        new = " If it is new, make that folder." if entry.create and why.endswith("is not there") else ""
+        new = ", or make that folder if the store is new" if entry.create and why.endswith("is not there") else ""
+        _say.error(
+            f"{entry.name} cannot be reached: {why.rstrip('.')}.\nNothing was moved{'. Its notes may name snapshots in your other stores' if others else ''}.\n"
+            f"Connect it{new}, and type this again."
+        )
         # One that only the settings name is in no catalog, and goes by its folder
-        listed = others and (not notes_only or entry in notes_only) and entry.name != _said(entry.store)
-        out = f", or take it out of your catalog: chartbook store remove {_quoted(entry.name)}" if listed else "."
-        click.echo(f"Nothing was moved.{new} Connect it and try again{out}", err=True)
+        if others and (not notes_only or entry in notes_only) and entry.name != _said(entry.store):
+            _say.to_type("Or take it out of your catalog:", f"chartbook store remove {_quoted(entry.name)}", err=True)
         raise SystemExit(1)
 
 
@@ -9585,7 +9616,7 @@ def ls_stores(ctx):
 def ls_versions(ctx):
     """List every snapshot, newest first, with its store."""
     from chartbook.multi_store import Stores
-    from chartbook.snapshot import readable_snapshots
+    from chartbook.snapshot import readable_snapshots, unread_said
     catalog_arg = ctx.obj.get("catalog")
     if catalog_arg is None:
         _catalog_or_make_one()
@@ -9608,8 +9639,12 @@ def ls_versions(ctx):
                 indent=0,
             ):
                 click.echo(line)
-    for _, why in unreadable:
-        _say.warning(f"{why}")
+    if len(unreadable) == 1:
+        _say.warning(unreadable[0][1])
+    elif unreadable:
+        lines, advice = unread_said(unreadable)
+        shown = "\n".join(f"  {line}" for line in _say.first(lines))
+        _say.warning(f"{_counted(len(unreadable), 'snapshot record')} cannot be read, and are not listed:\n{shown}" + (f"\n{advice}" if advice else ""))
 
 
 @ls.command("claims", short_help="List this pipeline's claims")
@@ -9669,6 +9704,11 @@ def _echo_valued(data, facts) -> None:
         click.echo(line)
 
 
+def _cell_said(value) -> str:
+    """A value for a person or a script: an empty cell of a CSV is empty, as in the file."""
+    return "" if value is None else str(value)
+
+
 def _echo_values(data, most: int = 25) -> None:
     """The values of a claim or a table, or its rows, the first *most* of them."""
     if data.items:
@@ -9677,7 +9717,7 @@ def _echo_values(data, most: int = 25) -> None:
     elif data.table is not None:
         click.echo("")
         keys = data.table.keys()
-        rows = [[str(data.table.rows_by_key[key].get(column, "")) for column in data.table.columns] for key in keys[:most]]
+        rows = [[_cell_said(data.table.rows_by_key[key].get(column)) for column in data.table.columns] for key in keys[:most]]
         for line in _table([data.table.columns, *rows]):
             click.echo(line)
         if len(keys) > most:
@@ -9742,17 +9782,20 @@ def claims_get(ref, as_unit, project_dir):
     if _answer:
         _answer.one_value("claim", ref, _pipeline_id_here(base), cv.to_dict(), cv)
     else:
-        click.echo(str(cv.value))
+        click.echo(_cell_said(cv.value))
 
 
 def _parse_cli_set_value(raw: str):
     """Parse a CLI ``--set k=v`` value as JSON/number/bool or fallback to plain string."""
 
+    from chartbook.claims import number_in
+
     text = raw.strip()
     try:
         return jsonfile.loads(text)
     except ValueError:
-        return text
+        number = number_in(text)  # .5, which is no JSON: as text it had no unit, bounds or sign to check
+        return text if number is None else number
 
 
 def _payload_in(file):
@@ -9804,12 +9847,11 @@ def _set_into(payload: dict, sets) -> dict:
         key, given = k.strip(), _parse_cli_set_value(v)
         if "." in key and key not in payload:
             # Never a key "ols.r2" made where a value in the group ols was meant
-            import json as _json
 
             from chartbook.missing import _quoted
 
             group, _, inner = key.partition(".")
-            whole = f"{group}=" + _json.dumps({inner: _parse_cli_set_value(v)}, default=str)
+            whole = f"{group}=" + jsonfile.dumps({inner: _parse_cli_set_value(v)}, default=str)
             raise ValueError(
                 f"--set {key}=...: --set takes a top-level key, and {key!r} is none; a '.' is not a path into a "
                 f"group. To set {inner!r} in the group {group!r}, write the whole group as JSON, "
@@ -9963,6 +10005,7 @@ def tables_group():
 
 def _echo_claim_items(items, indent: str = "  ") -> None:
     from chartbook import claims as claims_mod
+    from chartbook.assets import precision_said
 
     for k in sorted(items):
         item = items[k]
@@ -9971,8 +10014,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
             _echo_claim_items(item, indent + "  ")
         elif isinstance(item, claims_mod.ClaimValue):
             u = f" {item.unit}" if item.unit else ""
-            extras = [f"{label}={v}" for label, v in (("se", item.se), ("p", item.p_value), ("n", item.n)) if v is not None]
-            click.echo(f"{indent}{k} = {item.value}{u}" + (f" ({', '.join(extras)})" if extras else ""))
+            click.echo(f"{indent}{k} = {item.value}{u}{precision_said(vars(item))}")
         else:
             u = f" [{item.unit}]" if item.unit else ""
             click.echo(f"{indent}{k}{u} = {item.values}")
@@ -10030,7 +10072,7 @@ def tables_get(ref, as_unit, project_dir):
     if _answer:
         _answer.one_value("table", ref, _pipeline_id_here(base), cv.to_dict(), cv)
     else:
-        click.echo(str(cv.value))
+        click.echo(_cell_said(cv.value))
 
 
 @tables_group.command("write", short_help="Write a table's values to its data file")
@@ -10108,8 +10150,10 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
         macro_manifest = load_manifest(base_dir=base)
     except RequiresChartbookError as error:  # said once, and not of each number in the paper
         raise click.ClickException(_said(error)) from None
-    except Exception:  # noqa: BLE001 - .tex paths given outside a pipeline: \cbtable and \cbchart name nothing to check
-        macro_manifest = None
+    except Exception as error:  # noqa: BLE001
+        if (base / "chartbook.toml").is_file():  # nor is a manifest that cannot be read
+            raise click.ClickException(_said(error)) from None
+        macro_manifest = None  # .tex paths given outside a pipeline: \cbtable and \cbchart name nothing to check
     from chartbook.refs import declared_in
 
     with reads_only(), declared_in(base):  # a check pins nothing and puts nothing in the store
@@ -10140,7 +10184,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
             if suffix == ".xlsx":
                 from chartbook.factcheck_xlsx import write_factcheck_xlsx
 
-                write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url)
+                write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url, macro_problems=macro_problems)
             else:
                 # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
                 render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
@@ -10298,7 +10342,7 @@ def _audit_command_body(
     if _answer:
         _answer.audited(report.to_dict())
     else:
-        click.echo(audit_mod.format_audit_report(report))
+        click.echo(audit_mod.format_audit_report(report, _in_its_folder(base)))
 
     if check_mode and not report.ok:
         raise SystemExit(1)

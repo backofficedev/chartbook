@@ -1,5 +1,6 @@
 // What a line of a snapshot says changed in it: on a Snapshots tab and in the catalog's Activity.
 import { own } from "./own.ts";
+import { counted } from "./text.ts";
 
 type Said = { changes?: string | number; words?: string; present?: boolean; no_index?: string; details?: boolean };
 
@@ -17,6 +18,29 @@ export function changeWords(s: Said, oldest: boolean): string {
   if (typeof s.changes === "string") return s.changes.split("\n")[0];
   if (typeof s.changes === "number") return s.changes ? `${s.changes} changed` : s.details ? "Only the pipeline's own details changed." : "Nothing changed.";
   return oldest ? "First snapshot in this store" : "Not compared with the snapshot before.";
+}
+
+type Grew = { present?: boolean; row_count?: number; last?: string };
+
+/**
+ * How a dataframe grew since the snapshot before: "66 more rows, through Dec 31, 2025". Empty where it did not, or
+ * where either snapshot does not say how many rows it has. `chartbook snapshot` says "new rows" and that the earlier
+ * ones are unchanged, which a site does not know: only their number and their last date are in its data.
+ *
+ * @param day Writes the last date, which is said where it moved.
+ */
+export function grownWords(now: Grew, before: Grew | undefined, day: (iso: string) => string): string {
+  if (now.present === false || !before || before.present === false || now.row_count == null || before.row_count == null) return "";
+  const more = now.row_count - before.row_count;
+  if (more <= 0) return "";
+  return `${counted(more, "more row")}${now.last && now.last !== before.last ? `, through ${day(now.last)}` : ""}`;
+}
+
+/** An asset's line with how its data grew in it, in place of the words that say only that it did. */
+export function changeWordsGrown(s: Said, oldest: boolean, grown: string): string {
+  const said = changeWords(s, oldest);
+  if (!grown || !s.words) return said;
+  return [grown, ...s.words.split("; ").filter((w) => w !== "data changed" && w !== "data reaches further")].join("; ");
 }
 
 /**
@@ -67,14 +91,13 @@ export function verdictTone(verdict: string | undefined): "good" | "warn" | "bad
 
 type Reviewed = { scope?: string; current?: boolean; fields?: Record<string, any> };
 
-/** The newest review of a record that gives a verdict: a review of another whole pipeline is not of this record. */
+/** The newest review of a record that gives a verdict, of reviews that come newest first (reviews.py newest_first): a review of another whole pipeline is not of this record. */
 export function latestVerdict(reviews: Reviewed[] | undefined) {
   const said = (r: Reviewed, k: string) => {
     const v = own(r.fields, k);
     return typeof v === "string" && v.trim() ? v : undefined;
   };
-  const at = (r: Reviewed) => Date.parse(said(r, "reviewed_at") ?? "") || 0;
-  const last = (reviews ?? []).filter((r) => r.scope !== "pipeline" && said(r, "verdict")).sort((a, b) => at(b) - at(a))[0];
+  const last = (reviews ?? []).find((r) => r.scope !== "pipeline" && said(r, "verdict"));
   return last && { verdict: said(last, "verdict")!, tone: verdictTone(said(last, "verdict")), reviewer: said(last, "reviewer"), at: said(last, "reviewed_at"), current: Boolean(last.current) };
 }
 

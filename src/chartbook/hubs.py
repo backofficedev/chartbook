@@ -32,18 +32,25 @@ STORED_ITEMS = 2_000
 STORED_DEPTH = 10
 #: Past this a number a record gives is no size, count or score: JSON allows any, and formatting one is not free
 BIGGEST = 2**63
+#: And no number in a claim or a table is longer than this, that a page shows with all its digits
+BIGGEST_VALUE = 10**40
 #: The longest write-up a catalog's page shows, in characters; a longer one is cut there
 WRITE_UP_LIMIT = 200_000
 
 
-def kept_for_a_page(value, depth: int = 0):
-    """A stored value as plain JSON of bounded size and depth: text, numbers, lists and tables of them; anything else is None."""
+def kept_for_a_page(value, depth: int = 0, biggest: int = BIGGEST):
+    """A stored value as plain JSON of bounded size and depth: text, numbers, lists and tables of them; anything else is None.
+
+    A whole number of *biggest* or more is None: a size or a count is never so large. A claim's or a table's may be.
+    """
     import math
+
+    from chartbook.models import scores_said
 
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
-        return value if abs(value) < BIGGEST else None  # a size or a count: nothing a page can say is larger
+        return value if abs(value) < biggest else None
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, str):
@@ -51,10 +58,10 @@ def kept_for_a_page(value, depth: int = 0):
     if depth >= STORED_DEPTH:
         return None
     if isinstance(value, list):
-        return [kept_for_a_page(item, depth + 1) for item in value[:STORED_ITEMS]]
+        return [kept_for_a_page(item, depth + 1, biggest) for item in value[:STORED_ITEMS]]
     if isinstance(value, dict):
         return {
-            key[:200]: kept_for_a_page(item, depth + 1)
+            key[:200]: kept_for_a_page(scores_said(item) if key == "metrics" and isinstance(item, dict) else item, depth + 1, BIGGEST_VALUE if key in ("values", "table") else biggest)
             for key, item in list(value.items())[:STORED_ITEMS]
             if isinstance(key, str)
         }
@@ -313,7 +320,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                         "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by",
                         "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
                 if key in latest:
-                    hub[key] = kept_for_a_page(latest[key]) if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
+                    hub[key] = kept_for_a_page({key: latest[key]}, depth=-1)[key] if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
             loc_path = (latest.get("location") or {}).get("path") if isinstance(latest.get("location"), dict) else None
             if isinstance(loc_path, str):
                 safe_path = snapshot.safe_relative(loc_path)
@@ -495,16 +502,31 @@ class SeveralProjects(ValueError):
         self.projects = projects
         super().__init__(self.said())
 
-    def said(self, left_out: bool = False, catalog: str = "catalog.toml") -> str:
+    def said(self, left_out: bool = False, catalog: str = "catalog.toml", at=None) -> str:
         """The pipeline's ID and what is wrong, the line that names each project, and what to do.
 
         :param left_out: Whether the rest is listed all the same.
         :param catalog: The file to write the line in, as it is shown.
+        :param at: That file, for the command that leaves the pipeline out.
         """
         pipeline = self.pipeline
         lines = [f"{pipeline}{' is left out' if left_out else ''}: {self.why}.", f"To choose one, write its line in {catalog}, under the first:"]
         lines += [f'  [pipelines."{pipeline}"]', *(f"  {one['line']}  # {snapshot.said_of_claiming(one)}" for one in self.projects)]
-        return "\n".join([*lines, "Or leave the pipeline out of the catalog:", f"  chartbook catalog disable {pipeline}"])
+        return "\n".join([*lines, "Or leave the pipeline out of the catalog:", f"  {to_leave_out(pipeline, at)}"])
+
+
+def to_leave_out(pipeline: str, catalog=None) -> str:
+    """The command that leaves a pipeline out of a catalog, which it names where that is not the one a command reads unasked."""
+    from pathlib import Path
+
+    from chartbook.config import get_default_catalog_path
+    from chartbook.missing import _quoted
+
+    try:
+        named = catalog is not None and Path(catalog).resolve() != Path(get_default_catalog_path() or "").resolve()
+    except (ValueError, OSError):  # settings that cannot be read: naming it is right whatever they say
+        named = True
+    return f"chartbook catalog disable {_quoted(pipeline)}{f' --catalog {_quoted(catalog)}' if named else ''}"
 
 
 def without_several(manifest: dict) -> list:

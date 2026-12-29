@@ -25,7 +25,9 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - `chartbook ls` shows the names of what each pipeline has, under its ID. `chartbook audit` has one line for each claim and table, and more only where something is wrong.
   - An error is one sentence, and below it what to do. In a folder with no project: `Error: No chartbook.toml in this folder.`
   - Every description in `chartbook --help` fits on its line.
-  - Of many outputs locked, or files that a site lacks, ten are listed, and how many more there are.
+  - Pins that no store has are said once for the pipeline they are of, with each command that helps on its own line. `chartbook audit` said them again under every claim.
+  - Of snapshot records that cannot be read, `chartbook ls versions` and `chartbook store ls` name each on a line, and say once what to do. `chartbook catalog build` said nothing when it could read none of them, and warns.
+  - Of many outputs locked or not built, or files that a site lacks, ten are listed, and how many more there are.
   - `chartbook store export --snapshot COMMIT@TIME` takes the time as `chartbook ls versions` prints it.
 - **`chartbook ls`, `chartbook search` and `chartbook catalog build` list the rest where two projects have one ID.** They stopped altogether. That pipeline is left out, and a warning has the line that chooses either project. What reads or pins by that ID still stops.
 - **What a command asks can be answered beforehand:** `chartbook init --name NAME`, `chartbook config --catalog PATH` and `chartbook store forget EMAIL --yes`.
@@ -97,6 +99,16 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - The first snapshot of a pipeline is refused where the store has the same ID in other capitals. Every catalog over that store stopped. Where a store has both already, the catalog names the one to leave out.
 - `chartbook audit --impact` of a misspelled asset of another pipeline says so. It said that nothing depends on it.
 - `chartbook run --check` warns of columns that differ only in capitals: `data.sql("select beta …")` may give `Beta`, since SQL does not tell them apart.
+- **A dependency that gets another name in `[dependencies]` keeps its pins.** `"acme/rates" = {}` written as `rates = { id = "acme/rates" }`, or as a `path`, was pinned anew from the newest snapshot by a plain `chartbook run`, so the data moved with nothing asked. Two keys that are swapped keep each its own; `a` gave the data of what `b` had been. Nor does a slip in the name lose the pins any more: they stay until the new name can be pinned.
+- `chartbook run` no longer builds the repository of a `git` dependency that is still pinned to a snapshot of a store: nothing would have read that build.
+- `chartbook upgrade` of a `chartbook.toml` in which a merge left git's conflict marks names them and their line. It said `Empty key`.
+- What `snapshot` and `lock inputs --update` say of a table that ends sooner than it did: the rows it lacks were said to be ones it has more of.
+- **After a switch of branches, a `keep = true` output is still the other branch's, and is said to be.** A build leaves a kept file that is there, so `main`'s next snapshot held the side branch's model as its own. `chartbook run` now says whose version is on disk and how to have this branch's back, and `chartbook snapshot` stops there; `--as-is` takes it as it is. After a merge, a squash or a cherry-pick of the other branch's work its model is this branch's, and nothing is said. Of a kept output that does not pass `chartbook.lock`, the way back is named too.
+- **A `keep = true` output that was renamed is found under its old name.** Where it was not on disk, as in a clone made after the rename, `chartbook run` made it again without a word: the store had it, by the name it was made under. The run now stops, as for any other kept output, and `chartbook restore` puts it back. The same goes for a pipeline whose folder was moved in its repository.
+- **In a shallow clone, as CI makes, `chartbook run` no longer makes a `keep = true` output again without a word.** It stops where the store has the output from a commit the clone lacks, and names `git fetch --unshallow`.
+- **A `chartbook.toml` that does not load is said before the build**, `keep = false` say. It was said once the whole build had run.
+- `chartbook run` fails where a declared output is still a Git LFS pointer, and says `git lfs pull`. It ended well and named `chartbook snapshot`, which refused it. `chartbook run --check` names each.
+- `chartbook run --check` with git's conflict marks in `chartbook.lock` says that the problem is in `chartbook.lock`. It said `chartbook.toml`.
 - **`chartbook restore` puts back this branch's version** of an output that `chartbook.lock` does not lock, a model say. It took the newest of any branch, so a side branch's model could come back on `main` and go into `main`'s snapshot. It says so where another branch, or one that is gone, has a newer one.
 - **`chartbook search` finds what the newest snapshots say.** Its texts came from the last built site, so it printed a claim's old number and found assets by tags they no longer have. It refuses a `--type` that does not exist.
 - **`chartbook search` finds the words of write-ups and the names of columns**, as the site's Search page does. A dataset whose write-up alone had the word was found on the site and not in the terminal.
@@ -206,6 +218,19 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A folder of parquet files read from a pin with `format="pandas"` is as pandas reads it.** Its index came as a column, and whole numbers with a gap as floats, which are other numbers past 2^53. A column of dates that polars wrote now holds `datetime.date`, as it does when pandas reads the folder where it was made.
 - **`tables.write` writes a missing value of a pandas table as an empty cell.** It wrote `nan` or `NaT`. A column whose name is a number keeps its values, which were left blank.
 - **A column of codes in a table's CSV stays text**: one of digits alone with a cell that begins with a zero, such as the FIPS code `01001`, and no unit or bounds. It was read as the number 1001. A paper may cite the cell as `01001` or as `1001`. Give a column of months written `01` bounds, and it is of numbers.
+  - So does a code among others: in a column of CUSIPs `03783310` was the number 3783310, and `912828E4` was 9128280000. A gap written `n/a` or `#N/A` no longer makes a column of FIPS codes lose its zeros.
+- **`claims write` and `tables write` read `--set peak=.5` as the number 0.5,** and `-.5` and `+5` too, which is how Stata and awk write them. They were kept as text, with no unit, bounds or rounding to check.
+- `claims show` prints a value's confidence interval beside its standard error. `tables show` and `tables get` print an empty cell as empty, where they said `None`.
+- `claims.write` takes a numpy array and a column of polars or pandas as a list of values. An array stopped it.
+- **The `.xlsx` of `claims check-tex --appendix` has the stored value of each `\cbval`, and FAIL for one that the check fails,** as where the paper's file of macros gives an old value. Such a line said `VALUE`, with no number. A `\cbval` in `\verb` or in a definition is no longer in it, and a whole number of more than 15 digits is written as text, since a spreadsheet does not hold it.
+- **A model's score that is `NaN` or an infinity is on its page, as that word.** It was left out, as if nobody had measured it.
+- **`index.json` and a snapshot's record are JSON also with such a score in them,** which is the text `"NaN"`, `"Infinity"` or `"-Infinity"` there. The word stood bare, and `jq`, DuckDB and a browser refused the whole file. `models.versions` and a metrics file put back have the number as it was.
+- A catalog shows a whole number of 2^63 or more in a claim or a table. It was a dash.
+- **A number is written the same way on a site of any writer.** A Sphinx or MkDocs site had a table's cell as `27000` and `-4e-05`, and a score as `7741` and `1.23456e-05`, where the React site has `27,000`, `-0.00004000`, `7,741` and `0.00001235`. A score of 1.5e300 is no longer written with its 301 digits.
+- A claim or a table in a catalog's Sphinx site has its standard errors, intervals and p-values too.
+- **`chartbook docs build` warns where numbers cited in the site's text are not the stored ones,** once, with how many, in which files, and that `chartbook run --check` lists them. It published them without a word.
+- **A right number with emphasis or code marks in its link is right:** `[**5.02%**](cb:claim/peak#peak)`. It was refused for mixing digits and words, as `[R²](…)` and `<cb:claim/fit#k10>` were. `[½](…)`, which passed for any value, is refused.
+- **A name with a digit in it can be cited as it is:** `[AR(1)](#model)` where the stored value is `"AR(1)"`. It was refused for mixing digits and words.
 - **An interactive chart that a site draws says what its author's figure says.**
   - A size or colour given for each point or bar stays. With current plotly.py, every bubble was one size and a colour scale one colour.
   - A group has one colour in every panel of a faceted chart, the one in the legend. Each panel had other colours.
@@ -213,7 +238,12 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
   - A pie has its legend, so its slices have names. `showlegend` is followed.
   - A colour that the author chose stays, with the edges of a band undrawn and a heatmap in its own colours. Plotly's default colours still become the site's, and a black line is light in dark mode.
   - A chart that cannot be drawn from its file says so. Its box was empty.
-- **A year or a ZIP code on a site is not written `2,012` or `60,601`.** Only a value with a unit, and counts such as `n`, have their thousands grouped.
+- **A rejection added by hand below an approval takes it back.** With no `reviewed_at`, the day alone, or a time with no zone, it could be read as the older of the two: `chartbook audit` said "approved", and a policy that asks for an approval passed. Where two files of reviews leave open which of the two was said last, the approval counts as the earlier. A time written with no zone is no longer shown as UTC.
+- `chartbook audit` says that a review of a definition is out of date, where it said "not reviewed", and whether the numbers or their definition changed. It counts the paper's citations of a dependency too.
+- **`?scale=100` counts for a value whose unit is a label**, such as `share of firms`. It was taken and not used, so `0.42` passed for `42` there.
+- **A paper's own macro round `\cbcheck` is named where the paper is checked,** since the numbers given to it are not. They were passed by, and the check said OK.
+- **A site shows a number as it is.** A whole number past 9,007,199,254,740,991 keeps its last digits. A score or a cell of 0.99996 is not written 1, nor one of 0.000149 as 0.0001. A claim drawn in a note on a Sphinx or MkDocs site has its standard errors, and its numbers as its own page has them.
+- **A year or a ZIP code on a site is not written `2,012` or `60,601`.** Only a value with a unit, and counts such as `n`, have their thousands grouped. That is so on a Sphinx and a MkDocs site too, and in what a link to a value shows when the mouse is over it.
 - **The Shape of a column with several rows a date** is the mean of each date. The line jumped from one firm or town to another.
 - **A model's page has the table of its versions that the documentation promises:** each version, its labels, its date, commit and scores, newest first. A catalog's history says "new version" at the snapshot that made one. It said it at the snapshot after, as "1 new version(s)".
 - **A review's verdict has the colour of what it says,** and the top of the page says so when the newest one is not an approval. "Rejected" had a green "current" beside it.
@@ -305,6 +335,16 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A project from `chartbook init` can have the name of a package.** With uv, one called Pandas or Click could not be installed ("your project has an incompatible dependency on itself"), and one called Holidays went without the package `holidays`. The name in its `pyproject.toml` now ends in `_project`; its folder and its ID are as they were. One called Base is offered the folder `project_base`, since conda has an environment of that name already.
 - `chartbook upgrade`, `docs build`, `catalog build`, `snapshot` and `run --check` no longer slow down with the square of the number of dataframes and charts: `chartbook upgrade` on a project with 1,200 of each took 27.6 seconds and takes 0.9.
 - **A snapshot's own site names the commit each dependency was pinned at.** Under Connections it said "pinned at", and nothing after it.
+- A `chartbook run` that stops because what it reads is not in your store leaves `chartbook.lock` as it found it, and makes none where there was none. It wrote one with the pins it could make, and said so before the error.
+- Of a dependency given as `{}` that no store has, the list of what to do says "In a clone of the repository of acme/rates", and the line for `[dependencies]` that has its address. It said "In a clone of it".
+- `chartbook init` names `chartbook run` first. It began with `chartbook docs build`, which made a site with nothing in it.
+- `chartbook run` says to commit only where something is not committed. After it, or a second run with nothing changed, it says `For other pipelines to read it:` and `chartbook snapshot`.
+- **`chartbook ls` lists everything a pipeline declares**: its models, notebooks, notes and files too, which only `--json` had.
+- **`chartbook get-docs` of a chart, table, model, files asset, note or claim begins as a dataframe's does,** with its name, description, ID and snapshot. It began with the write-up, and nothing said of which snapshot it was. A notebook's page says where its file is; it was refused. `chartbook.assets.get_docs()` gives the write-up alone, as before.
+- `chartbook docs build` says, in one warning, how many `cb:` links of the pages are broken and where the first ones are, and builds the site. Only `chartbook run --check` said so.
+- **On a phone, a row of tabs that does not fit says that there is more**, with an arrow at that end, and the open tab is in sight. A dataframe's Use it and Versions tabs were cut off.
+- A Snapshots or Versions tab says how a dataframe grew: `66 more rows, through Dec 31, 2025`, where it said "data changed; data reaches further", and a pipeline's said only how many assets changed.
+- The page of a site that is not there has a link to the first page.
 
 ## [0.8.0] - 2026-12-24
 

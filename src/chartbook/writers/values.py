@@ -10,9 +10,12 @@ Sphinx pages list the rows; both writers give a link to a value (a claim's
 
 from __future__ import annotations
 
-import json
 import math
+import re
+from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any, Optional
+
+from chartbook import jsonfile
 
 
 def is_estimate(v: Any) -> bool:
@@ -39,25 +42,60 @@ def leaves(values: Any, prefix: str = "") -> list[tuple[str, Any]]:
     return out
 
 
-def fmt_num(v: Any) -> str:
-    """A number as a values view writes it (``fmtNum``): an integer with commas, a tiny one to four figures."""
+#: Room for every digit of a number below 1e21 to eight places
+_WIDE = Context(prec=60)
+#: A whole number so large that a page has it as text (a script rounds it): counted, it is grouped as any other
+_LONG_WHOLE_RE = re.compile(r"-?[1-9][0-9]{15,399}")
+
+
+def _number_text(v: Any) -> str:
+    """A number as JavaScript's ``String(v)`` writes it, so that both writers show the same: ``2``, ``0.00001``, ``1e-7``."""
+    if isinstance(v, int):
+        return str(v)
+    if not math.isfinite(v):
+        return str(jsonfile.in_words(v))
+    if v.is_integer() and abs(v) < 1e21:
+        return str(int(Decimal(repr(v))))  # the digits it was written with, and zeros after them
+    if 1e-6 <= abs(v) < 1e-4:
+        return f"{Decimal(repr(v)):f}"  # Python writes 1e-05 here
+    mantissa, e, exponent = repr(v).partition("e")
+    return f"{mantissa}e{int(exponent):+d}" if e else mantissa
+
+
+def fmt_num(v: Any, counted: bool = False) -> str:
+    """A number as a values view writes it (``fmtNum``): a tiny one to four figures.
+
+    A whole one has its thousands grouped only where it is *counted*, or
+    has a unit: a year or a ZIP code is no amount.
+    """
     if v is None:
         return "—"
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if isinstance(v, int):
-        return f"{v:,}"
-    if isinstance(v, float):
-        if math.isfinite(v) and v.is_integer():
-            return f"{int(v):,}"
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if counted and (isinstance(v, int) or (v.is_integer() and abs(v) < 1e21)):
+            return f"{int(_number_text(v)):,}"
         if 0 < abs(v) < 1e-4:
             # four figures, as JavaScript's toPrecision(4) writes them
-            if abs(v) >= 1e-6:
-                return f"{v:.{3 - math.floor(math.log10(abs(v)))}f}"
             mantissa, _, exponent = f"{v:.3e}".partition("e")
-            return f"{mantissa}e{int(exponent)}"
-        return repr(v)
+            return f"{v:.{3 - int(exponent)}f}" if int(exponent) >= -6 else f"{mantissa}e{int(exponent)}"
+        return _number_text(v)
+    if counted and isinstance(v, str) and _LONG_WHOLE_RE.fullmatch(v):
+        return f"{int(v):,}"
     return cell_text(v)
+
+
+def fmt_score(v: Any) -> str:
+    """A model's score as every page writes it (``fmtScore``): to four decimals, and to four figures where those say less."""
+    if isinstance(v, bool) or not isinstance(v, float):
+        return fmt_num(v, True)
+    if not math.isfinite(v) or abs(v) >= 1e21 or v == 0:
+        return _number_text(v)
+    if abs(v) < 1e-4:
+        return _number_text(float(f"{v:.3e}"))
+    places = 3 - math.floor(math.log10(abs(v))) if abs(v) < 0.1 else 4
+    while not v.is_integer() and places < 8 and float(f"{v:.{places}f}").is_integer():
+        places += 1  # never as a whole number it is not
+    shown = f"{Decimal(repr(v)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP, context=_WIDE):,f}"
+    return shown.rstrip("0").rstrip(".") if "." in shown else shown
 
 
 def cell_text(v: Any) -> str:
@@ -66,6 +104,8 @@ def cell_text(v: Any) -> str:
         return "—"
     if isinstance(v, bool):
         return "true" if v else "false"
+    if isinstance(v, float):
+        return _number_text(v)
     if isinstance(v, list):
         return "[" + ", ".join(cell_text(x) for x in v) + "]"
     if isinstance(v, dict):
@@ -74,7 +114,7 @@ def cell_text(v: Any) -> str:
         if is_vector(v):
             return cell_text(v["values"])
         try:
-            return json.dumps(v, ensure_ascii=False, default=str)
+            return jsonfile.dumps(v, ensure_ascii=False, default=str)
         except (TypeError, ValueError):
             return "—"
     return str(v)
@@ -83,31 +123,32 @@ def cell_text(v: Any) -> str:
 def value_row(part: str, v: Any) -> dict:
     """A leaf as a row of a values view (``valueRow``): its part, value as text, unit, and details (SE, CI, p, n, bounds)."""
     details: list[str] = []
+    amount = isinstance(v, dict) and bool(v.get("unit"))
     if is_estimate(v):
         if v.get("se") is not None:
-            details.append(f"SE {fmt_num(v['se'])}")
+            details.append(f"SE {fmt_num(v['se'], amount)}")
         ci = v.get("ci")
         if isinstance(ci, list) and len(ci) == 2:
-            details.append(f"CI [{fmt_num(ci[0])}, {fmt_num(ci[1])}]")
+            details.append(f"CI [{fmt_num(ci[0], amount)}, {fmt_num(ci[1], amount)}]")
         if v.get("p_value") is not None:
             details.append(f"p = {fmt_num(v['p_value'])}")
         if v.get("n") is not None:
-            details.append(f"n = {fmt_num(v['n'])}")
+            details.append(f"n = {fmt_num(v['n'], True)}")
         if v.get("bounds"):
             details.append(f"bounds {cell_text(v['bounds'])}")
         unit = v["unit"] if isinstance(v.get("unit"), str) else ""
-        return {"part": part, "value": fmt_num(v["value"]), "unit": unit, "details": details}
+        return {"part": part, "value": fmt_num(v["value"], amount), "unit": unit, "details": details}
     if is_vector(v):
         if v.get("bounds"):
             details.append(f"bounds {cell_text(v['bounds'])}")
         unit = v["unit"] if isinstance(v.get("unit"), str) else ""
         vec = v["values"]
         if isinstance(vec, dict):
-            shown = ", ".join(f"{label}: {fmt_num(x)}" for label, x in vec.items())
+            shown = ", ".join(f"{label}: {fmt_num(x, amount)}" for label, x in vec.items())
         elif isinstance(vec, list):
-            shown = "[" + ", ".join(fmt_num(x) for x in vec) + "]"
+            shown = "[" + ", ".join(fmt_num(x, amount) for x in vec) + "]"
         else:
-            shown = fmt_num(vec)
+            shown = fmt_num(vec, amount)
         return {"part": part, "value": shown, "unit": unit, "details": details}
     if isinstance(v, list):
         return {"part": part, "value": "[" + ", ".join(fmt_num(x) for x in v) + "]", "unit": "", "details": details}
@@ -134,6 +175,13 @@ def row_key(row: dict, key_cols: list[str]) -> str:
     return "/".join(cell_text(row.get(c)) for c in key_cols)
 
 
+def row_cells(row: dict, columns: list[str], table: dict) -> list[str]:
+    """A keyed table's row as text, a cell for each of *columns*: an amount grouped where its column has a unit, a key never."""
+    keys = key_columns(table)
+    units = table.get("units") if isinstance(table.get("units"), dict) else {}
+    return [fmt_num(row.get(c), bool(units.get(c)) and c not in keys) for c in columns]
+
+
 def _with_unit(text: str, unit: Any) -> str:
     return f"{text} {unit}" if isinstance(unit, str) and unit else text
 
@@ -153,13 +201,15 @@ def part_value(record: dict, part: str) -> Optional[str]:
             rest = part[len(p) + 1:]
             if is_estimate(v) and rest in v and "/" not in rest:
                 # a field of an estimate (ols/beta/se): the SE is in the estimate's unit
-                return _with_unit(f"{rest} {cell_text(v[rest])}", v.get("unit") if rest in ("se", "value", "ci") else None)
+                unit = v.get("unit") if rest in ("se", "value", "ci") else None
+                shown = cell_text(v[rest]) if isinstance(v[rest], (list, dict, str)) else fmt_num(v[rest], bool(unit) or rest == "n")
+                return _with_unit(f"{rest} {shown}", unit)
             if is_vector(v):
                 vec = v["values"]
                 if isinstance(vec, dict) and rest in vec:
-                    return _with_unit(fmt_num(vec[rest]), v.get("unit"))
+                    return _with_unit(fmt_num(vec[rest], bool(v.get("unit"))), v.get("unit"))
                 if isinstance(vec, list) and rest.isdigit() and int(rest) < len(vec):
-                    return _with_unit(fmt_num(vec[int(rest)]), v.get("unit"))
+                    return _with_unit(fmt_num(vec[int(rest)], bool(v.get("unit"))), v.get("unit"))
             if isinstance(v, list) and rest.isdigit() and int(rest) < len(v):
                 return fmt_num(v[int(rest)])
             return None
@@ -180,11 +230,11 @@ def part_value(record: dict, part: str) -> Optional[str]:
             key = row_key(row, key_cols)
             if part == key:
                 cols = [c for c in (table.get("columns") or row) if c not in key_cols and c in row]
-                return " · ".join(_with_unit(f"{c} = {fmt_num(row[c])}", units.get(c)) for c in cols[:6]) or None
+                return " · ".join(_with_unit(f"{c} = {fmt_num(row[c], bool(units.get(c)))}", units.get(c)) for c in cols[:6]) or None
             if part.startswith(key + "/"):
                 col = part[len(key) + 1:]
                 if col in row and col not in key_cols:
-                    return _with_unit(fmt_num(row[col]), units.get(col))
+                    return _with_unit(fmt_num(row[col], bool(units.get(col))), units.get(col))
     return None
 
 

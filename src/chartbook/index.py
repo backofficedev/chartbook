@@ -484,6 +484,7 @@ def _definition_hash(location: dict, columns: list[dict], url: Optional[str]) ->
             "columns": columns,
         },
         sort_keys=True,
+        allow_nan=True,
     )
     return hashing.format_hash(hashlib.sha256(text.encode("utf-8")).hexdigest())
 
@@ -1126,7 +1127,7 @@ def _asset_records(
     elif kind == "model":
         metrics = _model_metrics(base_dir, name, entry)
         if metrics is not None:
-            record["metrics"] = metrics
+            record["metrics"] = jsonfile.in_words(metrics)
         versions = _model_versions(base_dir, name, entry)
         if versions:
             record["versions"] = versions
@@ -1537,8 +1538,8 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
     the records have no ``snapshots``.
     """
     pipelines = [record for record in records if record.get("kind") == "Pipeline"]
-    if not pipelines:
-        return
+    if not pipelines and store is None:
+        return  # with stores of its own, a catalog may have no pipeline because no record in them can be read, which is said
     from chartbook import snapshot as snapshots
     from chartbook.store import StoreError, StoreNotAvailableError, default_store
     from chartbook.versions import name_of
@@ -1552,9 +1553,11 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
         warnings.warn(f"The snapshots in the store are not in the index: {error}", stacklevel=3)
         return
     if unreadable:
+        lines, advice = snapshots.unread_said(unreadable)
+        listed = "\n".join(f"  {line}" for line in _say.first(lines))
         warnings.warn(
-            f"{_say.count(len(unreadable), 'snapshot record')} in the store cannot be read and {'is' if len(unreadable) == 1 else 'are'} not shown, "
-            f"{unreadable[0][0].name} first: {unreadable[0][1]}",
+            f"{_say.count(len(unreadable), 'snapshot record')} in the store cannot be read, and {'is' if len(unreadable) == 1 else 'are'} not shown:\n{listed}"
+            + (f"\n{advice}" if advice else ""),
             stacklevel=3,
         )
     by_pipeline: dict[str, list] = {}
@@ -2130,7 +2133,7 @@ def write_index(
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(index, f, indent=2, ensure_ascii=False, default=str)
+        jsonfile.dump(index, f, indent=2, ensure_ascii=False, default=str)
         f.write("\n")
     return path
 
@@ -2154,4 +2157,4 @@ def _same_but_for_time(index: dict, path: Path) -> bool:
         return {key: item for key, item in value.items() if key != "generated_at"}
 
     # Through JSON, so that the comparison is of what would be written
-    return timeless(existing) == timeless(jsonfile.loads(json.dumps(index, default=str)))
+    return timeless(existing) == timeless(jsonfile.loads(jsonfile.dumps(index, default=str)))

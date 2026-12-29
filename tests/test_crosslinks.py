@@ -6,8 +6,10 @@ import json
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
 from chartbook import check, crosslinks, index
+from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.writers.react import ReactWriter
 from chartbook.writers.sphinx import SphinxWriter
@@ -276,3 +278,34 @@ def test_first_at_least_finds_the_first_long_enough_closer():
             for least in (3, 5, 8, 12, 13):
                 want = next((k for k in range(start, len(values)) if values[k] >= least), -1)
                 assert tree.find(start, least) == want
+
+
+def test_a_build_of_the_site_says_once_that_links_are_broken_and_builds(tmp_path, monkeypatch):
+    """`docs build` drew a page whose links led nowhere without a word, and only `run --check` said so."""
+    monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "react")  # Sphinx has a warning of its own for each
+    monkeypatch.delenv("CHARTBOOK_SITE_THEME", raising=False)
+    folder = tmp_path / "x"
+    folder.mkdir()
+    (folder / "chartbook.toml").write_text(
+        '[project]\nid = "acme/x"\nname = "X"\n[dataframes.a]\npath = "a.csv"\ndocs = "See [b](cb:chart/b)."\n[notes.n]\npath = "n.md"\n',
+        encoding="utf-8", newline="\n",
+    )
+    (folder / "a.csv").write_text("i\n1\n", encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text("# X\n\n[a](cb:dataframe/a), [gone](cb:dataframe/gone)\n", encoding="utf-8", newline="\n")
+    (folder / "n.md").write_text("# N\n\n[one](cb:chart/one)\n\n[two](cb:chart/two)\n\n[a](cb:dataframe/a)\n", encoding="utf-8", newline="\n")
+    monkeypatch.chdir(folder)
+    result = CliRunner().invoke(main, ["docs", "build", "-f"])
+    assert result.exit_code == 0 and "Built the site" in result.output, result.output
+    said = result.output.splitlines()
+    at = said.index("Warning: 4 broken `cb:` links: README.md line 3, [dataframes.a] docs line 1, n.md line 3 and 1 more.")
+    assert [line.strip() for line in said[at + 1:at + 3]] == ["To see each:", "chartbook run --check"] and result.output.count("cb:") == 1
+    checked = CliRunner().invoke(main, ["run", "--check"])
+    assert checked.exit_code == 1 and all(name in checked.output for name in ("cb:dataframe/gone", "cb:chart/b", "cb:chart/one", "cb:chart/two")), checked.output
+
+    # Mended, nothing is said
+    (folder / "README.md").write_text("# X\n\n[a](cb:dataframe/a)\n", encoding="utf-8", newline="\n")
+    (folder / "n.md").write_text("# N\n", encoding="utf-8", newline="\n")
+    manifest = folder / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace("cb:chart/b", "cb:dataframe/a"), encoding="utf-8", newline="\n")
+    again = CliRunner().invoke(main, ["docs", "build"])
+    assert again.exit_code == 0 and "broken" not in again.output, again.output

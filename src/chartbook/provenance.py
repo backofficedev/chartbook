@@ -238,5 +238,5 @@ def digest(pipeline_id: str, records: dict) -> str:
             if record.get("pipeline") == pipeline_id and record.get("cited_by")
         },
     }
-    text = json.dumps({"said": said, "linked": linked}, sort_keys=True, default=str)
+    text = json.dumps({"said": said, "linked": linked}, sort_keys=True, default=str, allow_nan=True)
     return hashlib.sha256(text.encode()).hexdigest()

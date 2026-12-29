@@ -27,7 +27,6 @@ its file, or of the listing of its files (:mod:`chartbook.hashing`).
 """
 
 import gzip
-import json
 import os
 import re
 import sys
@@ -231,7 +230,7 @@ def preview_text(file: Union[str, Path]) -> Optional[str]:
         for line in lines:
             if line.strip().startswith(("{", "[")):
                 try:
-                    shown += json.dumps(jsonfile.loads(line), indent=2, ensure_ascii=False).splitlines()
+                    shown += jsonfile.dumps(jsonfile.loads(line), indent=2, ensure_ascii=False).splitlines()
                     continue
                 except (ValueError, RecursionError):
                     pass  # not JSON, or nested deeper than Python goes: shown as it is

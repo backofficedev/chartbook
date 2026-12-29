@@ -433,6 +433,9 @@ def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT,
                 why = f"it could not be laid out from the store: {_one_line(error)}"
             else:
                 from chartbook.build_docs import python_module as _python_module
+                from chartbook.errors import WHY_ENV_VAR
+
+                told = Path(scratch) / "why.txt"  # the build writes there why it stopped
 
                 try:
                     result = subprocess.run(
@@ -450,6 +453,7 @@ def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT,
                             UNTRUSTED_ENV_VAR: "1",
                             STORED_VERSION_ENV_VAR: "1",
                             PUBLISHED_ONLY_ENV_VAR: "1",
+                            WHY_ENV_VAR: str(told),
                         },
                         encoding="utf-8", errors="replace"
                     )
@@ -465,7 +469,7 @@ def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT,
                         for line in (result.stderr or "").splitlines() if OF_A_STORED_VERSION in line
                     ))
                     if result.returncode != 0 or not (staging / "site" / "index.html").is_file():
-                        why = f"its site could not be built: {_what_the_build_said(result.stderr or result.stdout, laid.folder)}"
+                        why = f"its site could not be built: {_why_the_build_stopped(told, result.stderr or result.stdout, laid.folder)}"
         if why:
             shutil.rmtree(staging / "site", ignore_errors=True)
             _placeholder(staging / "site", taken, why)
@@ -555,42 +559,24 @@ def _one_line(error: BaseException) -> str:
     return said.splitlines()[0] if said else type(error).__name__
 
 
-def _what_the_build_said(output: str, folder: Path) -> str:
-    """Why a version's build stopped, in one line: its error, with the field and the file it names, and not the advice under it.
+def _why_the_build_stopped(told: Path, output: str, folder: Path) -> str:
+    """Why a version's build stopped, in one line.
 
-    A build's error is ``Error: <what>`` and, for a value of the manifest
-    it refuses, indented lines that name the file, the field and the
-    value, then a hint. The last line of all, which this once took, is
-    the hint: "Remove quotes, …" says nothing of which field, in which
-    file. The file is named as the snapshot's own: the folder it was laid
-    out in for the build is a temporary one, gone by now.
+    An error that names a file or a field of the manifest writes that line
+    itself, to the file *told* (:data:`chartbook.errors.WHY_ENV_VAR`). Of any
+    other, it is the first line of what was printed for a person: its last
+    is a hint, which says nothing of what is wrong. A file is named as the
+    snapshot's own: the folder it was laid out in for the build is a
+    temporary one, gone by now.
     """
-    lines = [line for line in output.strip().splitlines() if line.strip()]
-    starts = [number for number, line in enumerate(lines) if line.startswith("Error:")]
-    if not starts:
-        return lines[-1].strip() if lines else "the build failed"
-    said = lines[starts[-1]][len("Error:"):].strip() or "the build failed"
-    named = {}
-    rest = lines[starts[-1] + 1:]
-    if rest and rest[0].strip() == "The following files were not found:":
-        # The missing files, each "  - Readme: ../README.md" with a "Referenced by" line under it, and of many how many more
-        missing = [line.strip()[2:].partition(": ")[2] for line in rest[1:] if line.strip().startswith("- ")]
-        missing = [path for path in missing if path]
-        if missing:
-            unsaid = sum(int(number.replace(",", "")) for number in re.findall(r"(?m)^  and ([\d,]+) more$", "\n".join(rest)))
-            others = len(missing) - 1 + unsaid
-            more = f" (and {others:,} more)" if others else ""
-            said = said.rstrip(".") + f": {missing[0]} is not there{more}"
-        rest = []
-    for line in rest:
-        if not line.startswith("  "):
-            break
-        key, _, value = line.strip().partition(": ")
-        named[key] = value
-    where = [f"{key.lower()} {named[key]}" for key in ("Field", "Value") if named.get(key)]
-    if named.get("File"):
-        where.append(f"in {named['File']}")
-    said = said.rstrip(".") + (": " + ", ".join(where) if where else "")
+    try:
+        said = told.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        said = ""
+    if not said:
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        errors = [line[len("Error:"):].strip() for line in lines if line.startswith("Error:")]
+        said = (errors or lines or [""])[-1].rstrip(".") or "the build failed"
     # Its own folder, wherever it was laid out, is "its": resolved or as given (macOS names /var two ways)
     for spelling in {str(folder), os.path.realpath(folder)}:
         said = said.replace(spelling + os.sep, "its ").replace(spelling, "its folder")

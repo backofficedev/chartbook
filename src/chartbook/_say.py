@@ -258,6 +258,12 @@ def a_few(names: Iterable, most: int = 4) -> str:
     return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
 
 
+def first(lines: Iterable[str], most: int = 10) -> list[str]:
+    """A line for each of many things: the first ten, and ``  and 290 more``."""
+    lines = list(lines)
+    return lines[:most] + ([f"  and {len(lines) - most:,} more"] if len(lines) > most else [])
+
+
 def when(made_at: Optional[str]) -> str:
     """A time that a store or a file holds, as a person reads it: ``2026-10-13 18:22 UTC``."""
     return f"{made_at[:10]} {made_at[11:16]} UTC" if made_at else "at an unknown time"
@@ -274,8 +280,12 @@ def size(number: float) -> str:
 
 
 def short(of) -> str:
-    """A commit or a content hash by its first 7 letters, as git shows one. The files and ``--json`` have it whole."""
-    text = str(of or "")
+    """A commit or a content hash by its first 7 letters, as git shows one. The files and ``--json`` have it whole.
+
+    What a review of a whole pipeline is of has the time of its snapshot
+    behind the commit, ``commit:643d7fe…@2026-12-28T12:02:54Z``, which is left out.
+    """
+    text = str(of or "").partition("@")[0]
     return text.rpartition(":")[2][:7]
 
 

@@ -309,8 +309,8 @@ class TestWhatIsMissing:
         with pytest.raises(AssetNotPinnedError) as e:
             data.path("rates:treasury", project_dir=pinned)
         assert e.value.reason == "not_in_store"
-        assert f"is pinned at {HELLO}, and the store at {store.root} does not have it" in str(e.value)
-        assert "it puts it back if it can" in str(e.value)
+        assert f"is pinned at {HELLO[:19]}…, and is not in the store at {store.root}." in str(e.value)
+        assert "To put it back if that can be done" in str(e.value)
 
         # Which is what it says to run: here it cannot, and says what can
         (lost,) = lock.pin(pinned, store).problems

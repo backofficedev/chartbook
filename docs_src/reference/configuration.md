@@ -607,7 +607,7 @@ depends_on = ["dataframe/crsp_monthly"]
 
 Data files (`.csv`/`.toml` `path` or `data_path`) must be tracked by git (`--allow-untracked` while drafting). Address cells via `table/table6#S1B1/alpha` (with `key_cols`, join key values with `/`) or `table/returns#ols/beta`. Tables with data are pinned by downstream dependencies and `mode = "results"`, with the hashes of their display file and preview; display-only tables follow `lock = true`.
 
-A column of codes in a `.csv`, whose cells are digits and one begins with a zero (the FIPS code `01001`), stays text. Prose may cite the cell as `01001` or `1001`. If such a column is of numbers, give it a unit or bounds.
+A column of codes in a `.csv` stays text, all of it: its cells are digits, letters and dashes alone, and one is written as no number is, as the FIPS code `01001` or the CUSIPs `17275R10` and `912828E4` are. A cell with no digit, such as `n/a`, does not count. A column with a `0.42`, a `-3` or a `5%` in it is of numbers. Prose may cite the cell as `01001` or `1001`. If such a column is of numbers, give it a unit or bounds.
 
 ```python
 from chartbook import tables
@@ -689,7 +689,7 @@ tags = ["Forecast", "Treasury"]
 
 The key (`rate_forecaster`) is the model's address, `model/rate_forecaster`, so it may only contain letters, digits, `.`, `_` and `-`.
 
-**The metrics file** is one flat JSON object. Values are numbers, strings or `true`/`false`:
+**The metrics file** is one flat JSON object. Values are numbers, strings or `true`/`false`. A `NaN` or `Infinity`, which Python's `json` writes, is read, and is shown and written in `index.json` as that word:
 
 ```json
 { "rmse": 0.214, "mae": 0.171, "n_train": 5120, "n_test": 1280 }
@@ -897,7 +897,7 @@ An entry has `path` or `git`, not both, or neither. Named by its ID alone, "newe
 
 **The name and the place are separate on purpose.** Your code, your lineage and `index.json` say `ftsfr/fed_yield_curve`. Only this table says where that is. When a repository moves, one line changes.
 
-**The key is your name for it.** It usually matches what the other pipeline calls itself, and it does not have to. In a reference you may leave the scope off when only one dependency has that name: with the table above, `fed_yield_curve:treasury_rates` and `ftsfr/fed_yield_curve:treasury_rates` are the same dataframe.
+**The key is your name for it.** It usually matches what the other pipeline calls itself, and it does not have to. Rename the key, or name the same pipeline by its folder in place of its ID, and `chartbook lock inputs` keeps the pins it had, under the new name. Two keys that are swapped keep each its own. In a reference you may leave the scope off when only one dependency has that name: with the table above, `fed_yield_curve:treasury_rates` and `ftsfr/fed_yield_curve:treasury_rates` are the same dataframe.
 
 **What it does today.**
 

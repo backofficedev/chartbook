@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple, Optional
@@ -49,13 +50,16 @@ where = json.loads(os.environ["PROBE_WHERE"])
 counts = {name: 0 for name in where}
 counts.update(programs=0, git=0, stats=0)
 started = []
+opened = []
 opening = [None]
-def place(path):
+def whole(path):
     try:
-        path = os.path.normcase(os.path.abspath(os.fsdecode(path)))
+        return os.path.normcase(os.path.abspath(os.fsdecode(path)))
     except (TypeError, ValueError):
         return None
-    return next((name for name, folder in where.items() if path.startswith(folder)), None)
+def place(path):
+    path = whole(path)
+    return path and next((name for name, folder in where.items() if path.startswith(folder)), None)
 def hook(event, args):
     if event in ("open", "os.listdir", "os.scandir") and args and not isinstance(args[0], int):
         # An open() that is given an opener tells of two: itself, and the opener's os.open, whose mode is None. It is one
@@ -64,6 +68,8 @@ def hook(event, args):
         name = place(args[0] if args[0] is not None else ".")
         if name and not again:
             counts[name] += 1
+            # Which one, for the message of a budget that is passed: the place's name, then the path inside it
+            opened.append(("" if event == "open" else "list ") + name + ":" + whole(args[0] if args[0] is not None else ".")[len(where[name]):].replace(os.sep, "/"))
     elif event == "subprocess.Popen":
         words = args[1] if isinstance(args[1], (list, tuple)) else re.findall(r'"[^"]*"|\\S+', str(args[1]))  # Windows gives one line
         first = os.path.basename(str(words[0]).strip('"')).lower()
@@ -87,7 +93,7 @@ try:
 except SystemExit as stop:
     code = stop.code or 0
 with open(os.environ["PROBE_OUT"], "w", encoding="utf-8") as f:
-    json.dump({"code": code, **counts, "started": started, "modules": [m for m in json.loads(os.environ["PROBE_HEAVY"]) if m in sys.modules]}, f)
+    json.dump({"code": code, **counts, "started": started, "opened": opened, "modules": [m for m in json.loads(os.environ["PROBE_HEAVY"]) if m in sys.modules]}, f)
 sys.exit(code)
 """
 
@@ -256,6 +262,8 @@ class Budget(NamedTuple):
     imports: tuple = ()
     #: A ceiling, ten times what a laptop takes or more, for a cost that is none of these; three times that on Windows
     seconds: float = 2.5
+    #: How many more files it may open on Windows, where a count differs for a reason that is given beside it
+    windows: int = 0
 
 
 READS = ("polars",)
@@ -302,7 +310,9 @@ BUDGETS = [
     Budget("store verify", opens=113, each=14, stats=(205, 28)),
     Budget("store gc --dry-run", opens=160, each=23, stats=(360, 52), git=(5, 0)),
     Budget("run --check", opens=83, each=6, stats=(365, 14), git=(10, 0), imports=READS_AND_TEMPLATES, seconds=4),
-    Budget("run", opens=143, each=6, stats=(860, 14), git=(13, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    # On Windows a file's times do not tell a rewrite in place from no change (built._as_it_is), so a run hashes each of the
+    # five source files again, three times, and reads the manifest twice more: 15 opens that no other system makes
+    Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4, windows=15),
     Budget("snapshot", opens=265, each=22, stats=(1190, 42), git=(21, 0), programs=(3, 0), imports=READS_AND_TEMPLATES_AND_DUCKDB, seconds=4),
     Budget("lock inputs", opens=52, each=4, stats=(125, 7), git=(6, 0), programs=(1, 0)),
     Budget("lock outputs", opens=31, stats=(200, 0), git=(4, 0), programs=(1, 0), imports=READS, seconds=4),
@@ -372,7 +382,11 @@ COUNTED = {"opens": "opened files and folders", "stats": "looked at files", "git
 
 
 def _asked(what: str, cost: dict) -> str:
-    """The commands behind a count of programs, a line each."""
+    """What is behind a count, a line each: the commands that were started, or the files that were opened and how often."""
+    if what == "opens":
+        often = Counter(cost["opened"])
+        lines = [f"{times} x {name}" if times > 1 else name for name, times in sorted(often.items(), key=lambda one: (-one[1], one[0]))]
+        return ":" + "".join(f"\n    {line}" for line in lines)
     lines = [line for line in cost["started"] if (what == "git") == line.lower().lstrip('"').startswith("git")] if what in ("git", "programs") else []
     return ":" + "".join(f"\n    {line}" for line in lines) if lines else ""
 
@@ -399,7 +413,7 @@ class TestEveryCommandHasABudget:
                 continue
             looked = 1.5 if sys.platform == "win32" else 1  # Windows' own path functions ask more often
             for what, (least, each) in {
-                "opens": (budget.opens, budget.each), "stats": (budget.stats[0] * looked, budget.stats[1] * looked),
+                "opens": (budget.opens + (budget.windows if sys.platform == "win32" else 0), budget.each), "stats": (budget.stats[0] * looked, budget.stats[1] * looked),
                 "git": budget.git, "programs": budget.programs,
             }.items():
                 more = (there[what] - here[what]) / (LARGE - SMALL)

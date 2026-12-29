@@ -109,7 +109,7 @@ class TestStoreNotAvailablePropagationAudit10:
             patch.object(run, "default_store", side_effect=StoreNotAvailableError("bucket gone")),
         ):
             with pytest.raises(StoreNotAvailableError, match="bucket gone"):
-                run._nothing_to_pin(consumer, "up", {"path": "../up"}, upstream, store=None)
+                run._nothing_to_pin(consumer, "up", {"path": "../up"}, upstream, store=None, dependencies={"up": {"path": "../up"}})
 
     def test_missing_after_pin_propagates_store_not_available(self, tmp_path):
         pins = lock.PinReport(

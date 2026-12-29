@@ -12,7 +12,7 @@ import { ExhibitFile, tableDisplay } from "../components/Embeds";
 import { RowsTable } from "../components/RowsTable";
 import { Upstream } from "../components/Upstream";
 import { Words } from "../components/Words";
-import { fmtScore, keyColumns, shownColumns, valueRows } from "../claimValues";
+import { fmtScore, keyColumns, shortNumber, shownColumns, valueRows } from "../claimValues";
 import { decodeReferences } from "../search";
 import { hasSourceTab, titleOf, withheldWords } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
@@ -360,7 +360,7 @@ function cell(v: unknown, dtype: string) {
     if (Number.isInteger(v)) return String(v); // as it is: a year, a date as 20240131 or a firm's number is no amount
     // a number too small for four decimals is shown by its digits, not as 0
     if (Math.abs(v) < 1e-4) return v.toPrecision(4);
-    return v.toLocaleString("en-US", { maximumFractionDigits: 4, useGrouping: false });
+    return shortNumber(v, false);
   }
   return String(v);
 }

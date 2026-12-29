@@ -135,6 +135,32 @@ it. doit skips a task whose targets exist and whose inputs it has seen before; o
 has seen nothing and runs the task anyway. The guide gives the recipe for a costly task: targets,
 `uptodate: [True]` and no `file_dep`, so that it runs only when its file is missing.
 
+A renamed asset is in no snapshot by its new name until the next one. It is taken for the one of its kind that the
+manifest declares no more and that has its path, or the bytes `chartbook.lock` has for it, and what is printed says what
+it was called (*2026-12-28; before, a clone made after a rename built the costly output again, with nothing said*). One
+whose name and path both changed, and that is not locked, cannot be told from a new one. A pipeline's snapshots are kept
+by its folder in the repository, so where that folder moved, the ones made before are found by the renames git tells of
+its `chartbook.toml`.
+
+## After a switch of branches
+
+*2026-12-28.* A kept output is made once and a build leaves the file that is there, so after `git checkout main` it is
+the side branch's, and the note of the build (`chartbook run` leaves one) says that this build left it. The next snapshot
+would hold it as `main`'s, and `chartbook restore` would then put that one back. So `chartbook run` says it, and
+`chartbook snapshot` refuses it unless `--as-is`, where all of this holds: the output is kept and no lock covers it, this
+branch has a version of it in the store, and what is on disk is, by its hash, a version of a commit that another branch
+has and this one does not. Not where all that the commit changed in the pipeline's folder, since the two branches parted, is
+as it left it here: then its work came along, by a squash or a cherry-pick, and the file with it, whether the branch was
+deleted or not. Of a commit that no branch has now, whose work is here in part, only the run says it, since that is
+mostly meant. A locked output is refused by its lock already, and the refusal names `chartbook restore` where the
+store has the version that passes; it says to move the file away and not to delete it, since the output of a run that just
+ended may be in no snapshot. Only a file of the same size as such a version is hashed, and once for as long as it does
+not change.
+
+The other direction, from `main` to a branch that is ahead of it, leaves `main`'s version, which is one of this branch's
+older commits. It is told, and refused, where the branch's own newest version is another and something its commit changed
+is still so. Where that was taken back (`git revert`), the older version is the right one, and nothing is said.
+
 ## The stop before a build
 
 `chartbook run`, before it runs the build script, looks at each kept asset of the pipeline about to
@@ -165,7 +191,10 @@ locked, a newest version whose bytes are gone is refused, never quietly replaced
 and a build stops for that too: the bytes may be on their way, in a sync, and `--remake` is the way
 on where they are not. (*Until 2026-12-27 it did not stop, and made the output again without a word.*) A
 snapshot dated after now is no holder, as it is not "the newest" elsewhere in gc. Snapshots are
-found through the commits the clone has, so a shallow clone sees none.
+found through the commits the clone has, so a shallow clone does not see those of the commits it lacks. There the
+store is asked by the pipeline's ID: where it has a version from such a commit, the run stops and names `git fetch
+--unshallow` and `chartbook restore`; where it has none, the run says in a line that the clone is shallow, and
+builds (*2026-12-28; before, the output was made again with nothing said*).
 
 `chartbook run --check` says the same of a kept asset that is missing, on its "not built yet" line, so
 that a CI job, or a person who runs doit directly, hears of it.
@@ -190,8 +219,8 @@ so that a page or a program can say every version of it is kept.
 - The stop for a `git` dependency's build, which runs in ChartBook's own copy of the commit, where
   nothing is on disk and `chartbook restore` cannot be run; restoring into that copy before its
   build is the natural extension.
-- Finding a pipeline's snapshots by its ID and repository rather than through the clone's commits,
-  so that a shallow clone in CI finds them.
+- Restoring from a snapshot found by the pipeline's ID and repository rather than through the clone's commits,
+  so that a shallow clone in CI needs no history. Today it is told to get it.
 - Restoring a folder asset at a path that changed since the snapshot; today that is refused,
   since a folder written where a file is now expected would be taken as built.
 

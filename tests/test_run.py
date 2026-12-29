@@ -1161,7 +1161,7 @@ class TestCommand:
         result = self._run()
         assert result.exit_code == 1 and commit
         # The list of what is not in the store (tests/test_not_in_your_store.py), in the pin's place
-        assert result.output.splitlines()[1:] == [
+        assert result.output.splitlines() == [
             f"Error: reader cannot be built yet: 1 pipeline it reads is not in the store at {default_store()}.",
             "Build it first, one command at a time:",
             "",

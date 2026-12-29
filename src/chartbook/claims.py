@@ -34,7 +34,6 @@ import contextlib
 import csv
 import difflib
 import io
-import json
 import math
 import os
 import re
@@ -916,7 +915,10 @@ def parse_toml_payload(
 
 
 _INT_RE = re.compile(r"^[+-]?\d+\Z")
-_CODE_RE = re.compile(r"^0\d+\Z")
+#: How a cell of a column of codes may be written: letters, digits and dashes, and no sign or decimal point
+_CODE_CELL_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z-]*\Z")
+#: A cell that no number is written as: 01001, 17275R10, 01001-1234, and 912828E4, which reads as 9128280000 (1e5 may be a number)
+_CODE_RE = re.compile(r"^(?:0\d+|\d{6,}[eE]\d+|(?!\d+[eE]-?\d+\Z)(?=.*\d)(?=.*[A-Za-z]).*|0\d+-\d+)\Z")
 _FLOAT_RE = re.compile(r"^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?\Z")
 
 
@@ -928,6 +930,13 @@ def _plain_key(text: str) -> str:
     text = text.lower().translate(str.maketrans({"ł": "l", "ø": "o", "đ": "d", "ð": "d", "þ": "th", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i"}))
     plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9.-]+", "_", plain.lower()).strip("_") or "code_1"
+
+
+def number_in(text: str) -> Optional[Union[int, float]]:
+    """The number *text* writes, also as Stata and awk do, ``.5`` and ``-.5``; None for a word, and for a code such as 01001."""
+    if re.match(r"[+-]?0\d", text) or not _FLOAT_RE.match(text):
+        return None
+    return int(text) if _INT_RE.match(text) else float(text)
 
 
 def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool, is_code: bool = False) -> Any:
@@ -1022,14 +1031,15 @@ def parse_csv_payload(
             units.validate_bounds_spec(uspec, bounds=b_str, range_spec=r_dict, where=f"{where}.{col}")
             validated_bounds[col] = bspec
 
-    # A column of digits alone with a cell such as 01001 is of codes (FIPS, ZIP), all of it: as numbers they would
-    # lose their zeros. One with a unit or bounds, or with a 0.42 or a -3, is of numbers, whatever its cells look like
+    # A column of codes (FIPS, ZIP, CUSIP) is text, all of it: as numbers 01001 would lose its zero, and 912828E4 be
+    # 9128280000. One with a unit or bounds, or with a 0.42, a -3 or a 5% in it, is of numbers, whatever its other
+    # cells look like. A cell with no digit, a gap written n/a, says nothing of what the others are
     codes = set()
     for i, col in enumerate(headers):
         if col in canonical_units or col in validated_bounds:
             continue
-        cells = [cell for cell in (row[i].strip() for row in rows_raw[1:] if len(row) > i) if cell]
-        if all(cell.isascii() and cell.isdigit() for cell in cells) and any(map(_CODE_RE.match, cells)):
+        cells = [cell for cell in (row[i].strip() for row in rows_raw[1:] if len(row) > i) if any(map(str.isdigit, cell))]
+        if all(map(_CODE_CELL_RE.match, cells)) and any(map(_CODE_RE.match, cells)):
             codes.add(col)
     rows_by_key: dict[str, dict[str, Any]] = {}
     for line_no, raw_row in enumerate(rows_raw[1:], start=2):
@@ -1095,7 +1105,7 @@ def parse_csv_payload(
 def _toml_key(k: str) -> str:
     if re.fullmatch(r"[A-Za-z0-9_-]+", k):
         return k
-    return json.dumps(k)
+    return jsonfile.dumps(k)
 
 
 def _toml_scalar(v: Any) -> str:
@@ -1115,7 +1125,7 @@ def _toml_scalar(v: Any) -> str:
     if isinstance(v, date):
         return v.isoformat()
     if isinstance(v, str):
-        return json.dumps(v, ensure_ascii=False)
+        return jsonfile.dumps(v, ensure_ascii=False)
     raise ValueError(f"Unsupported scalar type {type(v).__name__} in claim TOML.")
 
 
@@ -1246,6 +1256,21 @@ def _refuse_null(item: Any, where: str) -> None:
         _refuse_null(one, f"{where}.{key}")
 
 
+def _arrays_listed(item: Any, *, one_too: bool = False) -> Any:
+    """*item* with each numpy array and each polars or pandas column in it as a list, as a regression gives its coefficients.
+
+    A numpy array of one number is that number, but under ``values`` (*one_too*).
+    """
+    if isinstance(item, dict):
+        return {key: _arrays_listed(value, one_too=key == "values") for key, value in item.items()}
+    shape, library = getattr(item, "shape", ()), type(item).__module__.partition(".")[0]
+    if library in ("polars", "pandas") and shape or library == "numpy" and shape and (one_too or math.prod(shape) != 1):
+        for name in ("tolist", "to_list"):
+            if hasattr(item, name):
+                return getattr(item, name)()
+    return item
+
+
 def _normalize_write_payload(
     payload: Mapping[str, Any], *, where: str
 ) -> dict[str, Union[ClaimValue, ClaimVector]]:
@@ -1253,6 +1278,7 @@ def _normalize_write_payload(
     for key, item in payload.items():
         if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
             raise ValueError(f"{where}: invalid claim data key {key!r}. Keys must match [A-Za-z0-9._-]+.")
+        item = _arrays_listed(item)
         _refuse_null(item, f"{where}.{key}")
         if isinstance(item, (ClaimValue, ClaimVector, ClaimGroup)):
             normalized[key] = item
@@ -1712,6 +1738,10 @@ _XPARSE_MACROS = frozenset({"NewDocumentCommand", "RenewDocumentCommand", "Provi
 _BARE_INPUT_RE = re.compile(r"[^\s{}\\%]+")
 _CONTROL_RE = re.compile(r"\\([A-Za-z@]+)\*?")
 _NAME_ONLY_RE = re.compile(r"\\[A-Za-z@]+")
+#: A \cbcheck in the body of the paper's own macro, given its two arguments (its own definition has none)
+_WRAPS_CBCHECK_RE = re.compile(r"\\cbcheck\s*\{")
+#: Another name for \cbcheck: \let\chk\cbcheck, \let\chk=\cbcheck
+_LET_CBCHECK_RE = re.compile(r"\s*(\\[A-Za-z@]+)\s*=?\s*\\cbcheck(?![A-Za-z@])")
 #: The name and the body of a \cbtable's definition in `chartbook export tex`'s file
 _EXPORT_TABLE_NAME_RE = re.compile(r"\s*cb@table@\\detokenize\{([^{}]*)\}\s*")
 _EXPORT_TABLE_INPUT_RE = re.compile(r"\s*\\input\{([^{}]*)\}\s*")
@@ -1918,7 +1948,7 @@ def _parse_cbcheck_ref(raw_ref: str) -> tuple[str, dict[str, str]]:
     from urllib.parse import parse_qsl
 
     # Written in a .tex file, # and _ are escaped where tabularx, \caption and beamer need them: \# and \_
-    ref_part = raw_ref.strip().replace("\\#", "#").replace("\\_", "_")
+    ref_part = raw_ref.strip().replace("\\#", "#").replace("\\_", "_").replace("\\&", "&")
     query: dict[str, str] = {}
     if "?" in ref_part:
         ref_part, qstr = ref_part.split("?", 1)
@@ -2005,6 +2035,10 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             break
         if cmd != "iffalse":  # its block is passed over whole, below
             nesting.command(text, cmd, cmd_end)
+        if cmd == "let" and (alias := _LET_CBCHECK_RE.match(text, cmd_end)):
+            events.append(("wrapper", (alias.group(1), _line_at(i))))
+            i = alias.end()
+            continue
         if cmd in _NAMES_FOLLOW:
             i = _after_names(text, cmd, cmd_end)
             continue
@@ -2039,7 +2073,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             j = _skip_ws_and_comments(text, cmd_end)
             if cmd == "def" or cmd.endswith("def"):
                 # The name: one control sequence, or \csname ... \endcsname, whose braces are not the body's
-                name_text = None
+                name_text = own = None
                 if text.startswith("\\csname", j):
                     end_cs = text.find("\\endcsname", j)
                     if end_cs == -1:
@@ -2048,8 +2082,8 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                     name_text = text[j + len("\\csname"):end_cs]
                     j = end_cs + len("\\endcsname")
                 else:
-                    m2 = _NAME_ONLY_RE.match(text, j)
-                    j = m2.end() if m2 else j + 1
+                    own = _NAME_ONLY_RE.match(text, j)
+                    j = own.end() if own else j + 1
                 # The parameter text holds no brace: the body is the first balanced {...}
                 while j < n and text[j] != "{":
                     j += 1
@@ -2060,13 +2094,17 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 table_input = _EXPORT_TABLE_INPUT_RE.fullmatch(body) if body is not None else None
                 if table_name and table_input:
                     events.append(("cbtable_def", (table_name.group(1), table_input.group(1).strip())))
+                elif own is not None and body and _WRAPS_CBCHECK_RE.search(body):
+                    events.append(("wrapper", (own.group(0), _line_at(i))))
                 i = after
                 continue
             # \newcommand[*]{\foo}[n][default]{body}
+            own_name: Optional[str] = None
             if j < n and text[j] == "{":
-                _, j = _read_brace_group(text, j)
+                own_name, j = _read_brace_group(text, j)
             elif j < n and text[j] == "\\":
                 m2 = _NAME_ONLY_RE.match(text, j)
+                own_name = m2.group(0) if m2 else None
                 j = m2.end() if m2 else j + 1
             if cmd in _XPARSE_MACROS:
                 _, j = _read_brace_group(text, _skip_ws_and_comments(text, j))
@@ -2078,7 +2116,9 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 else:
                     break
             j = _skip_ws_and_comments(text, j)
-            _, after = _read_brace_group(text, j)
+            body, after = _read_brace_group(text, j)
+            if own_name and body and _WRAPS_CBCHECK_RE.search(body):
+                events.append(("wrapper", (own_name.strip(), _line_at(i))))
             i = after
             continue
 
@@ -2198,7 +2238,7 @@ def _a_project_file(target: str, main_dir: Path, root_dir: Path) -> bool:
 
 @dataclass(frozen=True)
 class TexNote:
-    """Something worth saying of a paper's ``\\input`` that is no failure: a file not made yet, one outside the project.
+    """Something worth saying of a paper that is no failure: an ``\\input`` not made yet or outside the project, a macro round ``\\cbcheck``.
 
     Its citations are unchecked, and the note says why and what to do.
     """
@@ -2360,6 +2400,12 @@ def scan_tex_cbchecks(
                             notes.append(note)
                     elif child not in active_stack:
                         _walk(child, root, active_stack, (child.parent, *folders) if payload.moves else folders)
+                elif kind == "wrapper" and notes is not None:
+                    name, at = payload
+                    notes.append(TexNote(resolved, at, (
+                        f"{name} is a macro of the paper's own round \\cbcheck, and is not read as one: no number given to it is "
+                        f"checked. Write \\cbcheck{{written}}{{claim#part}} where the number is."
+                    )))
                 elif kind == "cbtable_def":
                     table_inputs[payload[0]] = payload[1]
                 elif kind == "cbtable" and follow_inputs:
@@ -2422,7 +2468,8 @@ class TexMacroProblem:
     ref: Optional[str] = None
 
 
-_CBVAL_AT = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+#: A ``\cbval{claim/fit}{r2}`` or a ``\cbvallink``: the asset, and the part
+CBVAL_AT = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _EXHIBIT_AT = re.compile(r"\\cb(table|chart)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A macro's parameter (``#1``): an argument of a definition's body, which names nothing until the macro is used
 _TEX_PARAMETER = re.compile(r"#+\d")
@@ -2538,8 +2585,8 @@ def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Pa
             continue
         text = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
         for number, line in enumerate(text.split("\n"), start=1):
-            for value in _CBVAL_AT.finditer(line):
-                if not _TEX_PARAMETER.search(value.group(1)):
+            for value in CBVAL_AT.finditer(line):
+                if not _TEX_PARAMETER.search(value.group(1)) and not _TEX_PARAMETER.search(value.group(2)):
                     found.append((path, number, value.group(0), unescape_ref(value.group(1)).split("#", 1)[0].strip()))
             for exhibit in _EXHIBIT_AT.finditer(line):
                 if not _TEX_PARAMETER.search(exhibit.group(2)):
@@ -2586,7 +2633,7 @@ def check_tex_macros(
             continue
         text = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
         for number, line in enumerate(text.split("\n"), start=1):
-            for found in _CBVAL_AT.finditer(line):
+            for found in CBVAL_AT.finditer(line):
                 if _TEX_PARAMETER.search(found.group(1)) or _TEX_PARAMETER.search(found.group(2)):
                     continue  # in a macro's definition: what it names is given where the macro is used
                 ref_text, part = unescape_ref(found.group(1)), found.group(2).strip()

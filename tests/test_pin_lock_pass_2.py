@@ -13,6 +13,7 @@
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -137,8 +138,7 @@ class TestBuildingItYourselfWithNoBuildScript:
         _consumer_on_another_store(work, monkeypatch)
         result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert result.exit_code == 1
-        assert "`git checkout " in result.output
-        assert "` and `chartbook snapshot --as-is`: a build of yours" in result.output
+        assert re.search(r"\n    git checkout [0-9a-f]{7}\n    chartbook snapshot --as-is\n", result.output), result.output
         assert "chartbook run --snapshot" not in result.output
 
     def test_a_read_says_chartbook_snapshot(self, work, store, monkeypatch):
@@ -146,15 +146,16 @@ class TestBuildingItYourselfWithNoBuildScript:
         _consumer_on_another_store(work, monkeypatch)
         with pytest.raises(AssetNotPinnedError) as raised:
             data.path("acme/rates:out")
-        assert "` and `chartbook snapshot --as-is`: a build of yours" in str(raised.value)
-        assert "chartbook run --snapshot" not in str(raised.value)
+        assert str(raised.value).endswith("and to see what to build if not:\n  chartbook lock inputs"), "which names the commands"
+        said = CliRunner().invoke(main, ["lock", "inputs"]).output
+        assert re.search(r"\n +chartbook snapshot( --|\n)", said) and "chartbook run --snapshot" not in said, said
 
     def test_one_with_a_build_script_is_still_told_to_run_it(self, work, store, monkeypatch):
         _scriptless_upstream(work, store, build=True)
         _consumer_on_another_store(work, monkeypatch)
         result = CliRunner().invoke(main, ["lock", "inputs", "--check"])
         assert result.exit_code == 1
-        assert "` and `chartbook run --snapshot`: a build of yours" in result.output
+        assert re.search(r"\n    git checkout [0-9a-f]{7}\n    chartbook run --snapshot\n", result.output), result.output
 
 
 class TestALockfileOfAnotherShape:

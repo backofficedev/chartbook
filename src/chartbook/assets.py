@@ -948,33 +948,34 @@ def get_docs_page(
     asset: Optional[Union[str, AssetRef]] = None,
     catalog_path: Optional[Union[str, Path]] = None,
 ) -> str:
-    """What ``chartbook get-docs`` prints: a dataframe's whole page, or another asset's write-up.
+    """What ``chartbook get-docs`` prints: an asset's page in Markdown, or a pipeline's README.
 
-    A dataframe's page is in Markdown, from what its newest snapshot's index
-    recorded of it: its name, ID and description; its sources, providers
-    and license; how it is pulled; its rows and the span of its dates; the
-    snapshot it is from; then its write-up, and a table of its columns and
-    their types::
+    The page begins with what its newest snapshot's index recorded of the
+    asset: its name, description, ID and tags, and the snapshot it is from;
+    then comes its write-up. A dataframe's has its sources, providers and
+    license too, how it is pulled, its rows and the span of its dates, and
+    a table of its columns and their types; a claim's its statement and its
+    values; a notebook's the path of its file, as it has no write-up::
 
         print(assets.get_docs_page("yield_curve", "dataframe/repo_public"))
 
-    Any other asset, and the README with no asset, is its write-up, as
-    :func:`get_docs` gives it. So is a dataframe whose snapshot's index
-    has no record of it.
+    With no asset it is the README, as :func:`get_docs` gives it. An asset
+    whose snapshot's index has no record of it is its write-up alone.
 
     :param pipeline: The pipeline reference, as for :func:`get_docs_path`.
     :param asset: The asset, as for :func:`get_docs_path`.
     :param catalog_path: The catalog to look in; the default one if None.
     :raises KeyError: If the pipeline or the asset is not there, or an
-        asset other than a dataframe has no write-up.
-    :raises ValueError: If the asset is a notebook, which has no write-up.
+        asset with no record in the index has no write-up.
+    :raises ValueError: If the asset is a notebook with no record in the
+        index.
     """
     from chartbook.manifest import load_manifest
     from chartbook.resolve import locate_in_catalog, resolve_catalog_path
     from chartbook.snapshot import INDEX_NOT_READ, stored_index
 
     ref = parse(asset, require_kind=True) if asset is not None else None
-    if ref is None or ref.kind != "dataframe" or ref.pipeline is not None or ref.part or ref.rev:
+    if ref is None or ref.pipeline is not None or ref.part or ref.rev:
         return get_docs(pipeline, asset, catalog_path)
     resolved = resolve_catalog_path(catalog_path)
     manifest = _load_catalog_for_pipeline(resolved, pipeline) or load_manifest(base_dir=resolved.parent)
@@ -982,15 +983,15 @@ def get_docs_page(
         return _read_docs(*_docs_info(resolved, pipeline, ref, manifest))
     newest = _newest_snapshot(manifest, locate_in_catalog(manifest, pipeline))
     stores, taken = newest
-    asset_id = f"{taken.pipeline}:{ref.name}"
+    asset_id = f"{taken.pipeline}:{ref.local_name}"
     with stores.reading():
         records, unread = stored_index(taken, stores)
         records = [r for r in records if isinstance(r, dict)]
-        record = next((r for r in records if r.get("kind") == "Dataframe" and r.get("id") == asset_id), None)
+        record = next((r for r in records if r.get("kind") == ref.kind.capitalize() and r.get("id") == asset_id), None)
         if unread == INDEX_NOT_READ:
             warnings.warn(
                 f"The index of the snapshot of {taken.pipeline} at {taken.commit[:7]} cannot be read in {stores.name_of(taken.path) or 'its store'}, so this is "
-                f"the write-up alone, without the rows, dates and columns. In a synced folder it may still be on its way.",
+                f"the write-up alone, without {'the rows, dates and columns' if ref.kind == 'dataframe' else 'its name, ID and snapshot'}. In a synced folder it may still be on its way.",
                 stacklevel=2,
             )
         series = {r["column"]: r for r in records if r.get("kind") == "Series" and r.get("dataframe") == asset_id and isinstance(r.get("column"), str)}
@@ -999,12 +1000,18 @@ def get_docs_page(
         except KeyError:
             if record is None:
                 raise
-            write_up = None  # the page is still its facts and columns
-    return write_up if record is None else _dataframe_page(record, taken, write_up, series)
+            write_up = None  # the page is still its facts, and a dataframe's columns
+        except ValueError:
+            if ref.kind != "notebook" or (record is None and unread):
+                raise
+            if record is None:
+                raise KeyError(f"{taken.pipeline} declares no notebook {ref.name!r} in its newest snapshot") from None
+            write_up = None
+    return write_up if record is None else _page(record, taken, write_up, series)
 
 
-def _dataframe_page(record: dict, taken, write_up: Optional[str], series: Optional[dict] = None) -> str:
-    """A dataframe's page in Markdown, from its record in a stored index; see :func:`get_docs_page`.
+def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] = None) -> str:
+    """An asset's page in Markdown, from its record in a stored index; see :func:`get_docs_page`.
 
     The record is whatever its owner put in the store, so each field is
     read as one line of what can be seen, and anything not of its shape is
@@ -1041,9 +1048,13 @@ def _dataframe_page(record: dict, taken, write_up: Optional[str], series: Option
         facts.append(("Dates", dates))
     made = taken.made_at.split(".")[0].removesuffix("Z") + "Z"  # to the second
     facts.append(("Snapshot", f"{taken.commit[:7]}, made {made}"))
+    if record.get("kind") == "Notebook" and isinstance(record.get("location"), dict):
+        facts.append(("Notebook", line(record["location"].get("path"))))
     lines += [f"- {label}: {value}" for label, value in facts if value] + [""]
+    if record.get("kind") == "Claim":
+        lines += claim_lines(record.get("body"), None)
     if write_up and write_up.strip():
-        # A write-up often starts with the dataframe's name, which the page has
+        # A write-up often starts with the asset's name, which the page has
         first, _, rest = write_up.strip().partition("\n")
         if first.lstrip("#").strip().casefold() == line(record.get("name")).casefold() and first.startswith("# "):
             write_up = rest
@@ -1065,7 +1076,44 @@ def _dataframe_page(record: dict, taken, write_up: Optional[str], series: Option
             + (" " + " | ".join(_cell(value or "") for value in said[c.get("name")]) + " |" if said else "")
             for c in columns
         ]
+    if record.get("kind") == "Claim":
+        lines += claim_lines(None, record.get("values"))
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def claim_lines(body, values) -> list:
+    """What a claim states and the values it is held to, as Markdown lines; none of what is not there."""
+    lines = [body.strip(), ""] if isinstance(body, str) and body.strip() else []
+    if values and isinstance(values, dict):
+        lines += ["## Values", "", *_values_said(values), ""]
+    return lines
+
+
+def precision_said(item: dict) -> str:
+    """What a value, as index.json holds it, has beside it, in brackets behind it: `` (se=0.15, ci=[4.7, 5.3], p=0.001, n=600)``; empty for none."""
+    ci = item.get("ci")
+    said = {"se": item.get("se"), "ci": f"[{', '.join(map(str, ci))}]" if ci else None, "p": item.get("p_value"), "n": item.get("n")}
+    shown = ", ".join(f"{label}={value}" for label, value in said.items() if value is not None)
+    return f" ({shown})" if shown else ""
+
+
+def _values_said(values: dict, indent: str = "") -> list:
+    """A claim's values as index.json holds them, as Markdown list lines: ``- peak = 4.98 pct``."""
+    lines = []
+    for key in sorted(values):
+        item = values[key]
+        if isinstance(item, dict) and "value" in item:
+            unit = f" {item['unit']}" if item.get("unit") else ""
+            lines.append(f"{indent}- {key} = {item['value']}{unit}{precision_said(item)}")
+        elif isinstance(item, dict) and "values" in item:
+            unit = f" [{item['unit']}]" if item.get("unit") else ""
+            lines.append(f"{indent}- {key}{unit} = {item['values']}")
+        elif isinstance(item, dict):
+            lines.append(f"{indent}- {key}:")
+            lines.extend(_values_said(item, indent + "  "))
+        else:
+            lines.append(f"{indent}- {key} = {item}")
+    return lines
 
 
 def _day(text: str) -> str:

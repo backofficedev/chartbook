@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import os
-import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,12 +13,8 @@ from chartbook.export_tex import _validate_catalog_url, catalog_asset_url
 from chartbook.replacing import replace_when_let
 
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
-_MACRO_RE = re.compile(
-    r"\\(?P<macro>cbvallink|cbval|cbtable|cbchart)"
-    r"(?:\s*\[[^\[\]{}]*\])?"
-    r"\s*\{(?P<arg1>[^{}]*)\}"
-    r"(?:\s*\{(?P<arg2>[^{}]*)\})?"
-)
+#: The longest whole number a spreadsheet holds: past 15 digits it keeps zeros
+_WHOLE_IN_A_SHEET = 10**15
 
 
 @dataclass(frozen=True)
@@ -85,83 +80,45 @@ def _format_reviews(summary: Optional[dict[str, Any]]) -> str:
     return "; ".join(parts) if parts else "0 current"
 
 
-def _strip_comments_keep_lines(text: str) -> str:
-    """Strip unescaped LaTeX ``%`` comments while preserving line numbers."""
-    from chartbook.claims import _is_escaped
+def _macro_rows(
+    tex_files: Sequence[Path], base_dir: Path, problems: Sequence[Any], qualify, first: int,
+) -> list[_DocCitationRow]:
+    """A row for each ``\\cbval``, ``\\cbvallink``, ``\\cbtable`` and ``\\cbchart`` the check reads, and FAIL with the reason for one in *problems*."""
+    from chartbook import claims as claims_mod
+    from chartbook.refs import declared_in
+    from chartbook.resolve import reads_only
 
-    out: list[str] = []
-    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        cut = len(line)
-        i = line.find("%")
-        while i != -1:
-            if not _is_escaped(line, i):
-                cut = i
-                break
-            i = line.find("%", i + 1)
-        out.append(line[:cut])
-    return "\n".join(out)
-
-
-def _scan_doc_macros(
-    tex_files: Sequence[Path],
-    base_dir: Path,
-    pipeline_id: Optional[str],
-    deps: dict[str, Any],
-    known_ids: set[str],
-) -> list[tuple[Path, int, str, str, Optional[str]]]:
-    """Scan *tex_files* (following ``\\input`` / ``\\include``) for ``\\cbval``, ``\\cbvallink``, ``\\cbtable``, and ``\\cbchart``."""
-    from chartbook.claims import _resolve_tex_include
-    from chartbook.texir import unescape_ref
-
-    input_re = re.compile(r"\\(?:input|include)\s*\{([^{}]+)\}")
-    found: list[tuple[Path, int, str, str, Optional[str]]] = []
-    seen: set[Path] = set()
-    root_resolved = base_dir.resolve()
-
-    def walk(path: Path, folders: tuple[Path, ...]) -> None:
-        try:
-            resolved = path.resolve()
-        except OSError:
-            return
-        if resolved in seen or not resolved.is_file():
-            return
-        seen.add(resolved)
-        try:
-            raw = resolved.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return
-        cleaned = _strip_comments_keep_lines(raw)
-        if resolved.name != "chartbook-values.tex":
-            for match in _MACRO_RE.finditer(cleaned):
-                macro = match.group("macro")
-                arg1 = unescape_ref(match.group("arg1").strip())
-                arg2 = unescape_ref((match.group("arg2") or "").strip())
-                line = cleaned.count("\n", 0, match.start()) + 1
-                if macro in ("cbval", "cbvallink") and arg2:
-                    raw_ref = f"{arg1}#{arg2}"
-                elif macro == "cbtable":
-                    raw_ref = arg1 if "/" in arg1 else f"table/{arg1}"
-                elif macro == "cbchart":
-                    raw_ref = arg1 if "/" in arg1 else f"chart/{arg1}"
-                else:
-                    continue
-                qref = _qualify_ref(raw_ref, pipeline_id, deps, known_ids)
-                found.append((resolved, line, f"\\{macro}", raw_ref, qref))
-        for inc in input_re.finditer(cleaned):
-            target_name = inc.group(1).strip()
-            if not target_name:
-                continue
-            cand = _resolve_tex_include(target_name, resolved, root_resolved, folders)
-            if cand is not None:
-                walk(cand, folders)
-
-    for path in tex_files:
-        try:
-            main_dir = path.resolve().parent
-        except OSError:
-            main_dir = root_resolved
-        walk(path, (main_dir,))
-    return found
+    said = {(p.file, p.line, p.written): " ".join(p.message.split()) for p in problems}
+    loaded: dict[str, Any] = {}
+    rows: list[_DocCitationRow] = []
+    with reads_only(), declared_in(base_dir):  # as in the check: nothing is pinned for a workbook
+        for path, line, written, asset in claims_mod.tex_macros(tex_files, base_dir):
+            value = claims_mod.CBVAL_AT.fullmatch(written)
+            part = value.group(2).strip() if value else ""
+            ref = f"{asset}#{part}" if value else asset
+            problem = said.get((path, line, written))
+            held = data = None
+            if value:
+                problem = claims_mod._cbval_problem(asset, part, base_dir, loaded) or problem
+                data = loaded.get(asset)
+                with contextlib.suppress(LookupError, ValueError):
+                    held = data.get_part(part) if data is not None else None
+            rows.append(
+                _DocCitationRow(
+                    index=first + len(rows),
+                    citation_type=written.split("{", 1)[0].split("[", 1)[0].strip(),
+                    location=_rel_location(path, line, base_dir),
+                    written=written,
+                    ref=ref,
+                    canonical_ref=qualify(ref),
+                    stored_value="" if held is None else held.value,
+                    unit=(held.unit if held is not None else None) or "",
+                    status="FAIL" if problem else "VALUE" if value else "EXHIBIT",
+                    content_hash=(getattr(data, "content_hash", None) or "")[:19],
+                    notes=problem or "",
+                )
+            )
+    return rows
 
 
 def _collect_audit_context(base_dir: Path) -> tuple[Optional[str], dict[str, Any], set[str], dict[str, dict[str, Any]], list[dict[str, Any]]]:
@@ -280,8 +237,13 @@ def write_factcheck_xlsx(
     base_dir: Path,
     tex_files: Sequence[Path] = (),
     catalog_url: Optional[str] = None,
+    macro_problems: Sequence[Any] = (),
 ) -> Path:
-    """Write a styled IV&V / legal fact-checking ``.xlsx`` workbook to *output*."""
+    """Write a styled IV&V / legal fact-checking ``.xlsx`` workbook to *output*.
+
+    :param macro_problems: What :func:`chartbook.claims.check_tex_macros`
+        found of the paper's ``\\cbval``, ``\\cbtable`` and ``\\cbchart``, an old value among them.
+    """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, PatternFill
 
@@ -318,22 +280,9 @@ def write_factcheck_xlsx(
             )
         )
 
-    for path, line, macro, raw_ref, qref in _scan_doc_macros(tex_files, base_dir, pipeline_id, deps, known_ids):
-        idx += 1
-        rows.append(
-            _DocCitationRow(
-                index=idx,
-                citation_type=macro,
-                location=_rel_location(path, line, base_dir),
-                written=f"{macro}{{{raw_ref}}}",
-                ref=raw_ref,
-                canonical_ref=qref,
-                stored_value="",
-                unit="",
-                status="EXHIBIT" if macro in (r"\cbtable", r"\cbchart") else "VALUE",
-                content_hash="",
-            )
-        )
+    rows += _macro_rows(
+        tex_files, base_dir, macro_problems, lambda ref: _qualify_ref(ref, pipeline_id, deps, known_ids), idx + 1,
+    )
 
     wb = Workbook()
     ws = wb.active
@@ -370,7 +319,11 @@ def write_factcheck_xlsx(
     for r_offset, row in enumerate(rows, start=2):
         base_asset = (row.canonical_ref or row.ref).split("#", 1)[0]
         rev_text = _format_reviews(review_by_id.get(base_asset))
-        stored = row.stored_value if isinstance(row.stored_value, (int, float)) else _safe_str(row.stored_value)
+        stored = row.stored_value
+        if not isinstance(stored, (int, float)):
+            stored = _safe_str(stored)
+        elif isinstance(stored, int) and abs(stored) >= _WHOLE_IN_A_SHEET:
+            stored = str(stored)
         ws.append(
             [
                 row.index,

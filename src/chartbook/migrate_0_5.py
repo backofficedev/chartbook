@@ -99,7 +99,6 @@ last lines name it.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 import stat
@@ -868,7 +867,7 @@ def _plan_pipeline(root: Path, folder: Path, found: Plan) -> tuple[set, set, lis
     order = sorted(documents, key=lambda s: (s != base, s in by_pins, s))
     for snapshot in order:
         document, taken = documents[snapshot]
-        document = jsonfile.loads(json.dumps(document))
+        document = jsonfile.loads(jsonfile.dumps(document))
         by_pin = snapshot in by_pins
         increment = not by_pin and base is not None and snapshot != base
         tree = INCREMENTS_DIR if increment else V3_LAYOUT.pipelines
@@ -1022,10 +1021,10 @@ def _json(value, **kwargs) -> str:
     UTF-8. It is escaped, and the text reads back as the same string.
     """
     try:
-        text = json.dumps(value, ensure_ascii=False, **kwargs)
+        text = jsonfile.dumps(value, ensure_ascii=False, **kwargs)
         text.encode("utf-8")
     except UnicodeEncodeError:
-        text = json.dumps(value, ensure_ascii=True, **kwargs)
+        text = jsonfile.dumps(value, ensure_ascii=True, **kwargs)
     return text
 
 
@@ -1054,7 +1053,7 @@ def _check_before_plan(root: Path, command: str = MIGRATE_COMMAND) -> None:
         raise MoveError(
             f"The store at {root} has no store.json that says {SCHEMA!r}, the layout of ChartBook 0.5, so it is not moved. "
             f"If a sync is still bringing the file, wait for it; if it is lost for good, put one back that holds "
-            f"{json.dumps({'schema': SCHEMA})}, and run this again."
+            f"{jsonfile.dumps({'schema': SCHEMA})}, and run this again."
         )
 
 
@@ -1342,7 +1341,7 @@ def run(
     if marker_of(root) != FOLDER_SCHEMA:
         temporary = _own_temporary(root, marker)
         temporary.parent.mkdir(parents=True, exist_ok=True)
-        temporary.write_text(json.dumps({"schema": FOLDER_SCHEMA}) + "\n", encoding="utf-8", newline="\n")
+        temporary.write_text(jsonfile.dumps({"schema": FOLDER_SCHEMA}) + "\n", encoding="utf-8", newline="\n")
         replace_when_let(temporary, marker)
     after_step(number + 1)
     try:

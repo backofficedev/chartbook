@@ -416,7 +416,7 @@ class TestCliDiskAndScalingBudgets:
             (["get-docs", "pipe_00", "--catalog", "{CAT}"], "Overview of acme/pipe_00", 0),
             (["get-docs", "acme/pipe_00", "--path", "--catalog", "{CAT}"], "README.md", 0),
             (["get-docs", "acme/pipe_00:dataframe/df1", "--catalog", "{CAT}"], "Dataframe 1 of acme/pipe_00", 1),
-            (["get-docs", "acme/pipe_00:chart/ch1", "--catalog", "{CAT}"], "Chart 1 of acme/pipe_00", 0),
+            (["get-docs", "acme/pipe_00:chart/ch1", "--catalog", "{CAT}"], "Chart 1 of acme/pipe_00", 1),
         ],
     )
     def test_get_docs_only_reads_target_pipeline(self, speed_catalog, args_template, expected_snippet, max_index_opens):

@@ -373,7 +373,7 @@ class TrashRun:
         temporary = target.with_name(f"{TRASH_RECORD}.{uuid.uuid4().hex[:12]}.tmp")
         try:
             with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(self._record(finished), f, indent=1)
+                jsonfile.dump(self._record(finished), f, indent=1)
                 f.write("\n")
             replace_when_let(temporary, target)
         except BaseException as error:
@@ -3040,9 +3040,9 @@ def _write_summary(path: Path, stamp: Optional[tuple], fields: dict, document: d
         file.parent.mkdir(parents=True, exist_ok=True)
         with open(partial, "w", encoding="utf-8", newline="\n") as f:
             # JSON written without indent is one line: a newline in a string is written as \n
-            json.dump(head, f)
+            jsonfile.dump(head, f)
             f.write("\n")
-            json.dump({"snapshot": summary_of(path, document)}, f)
+            jsonfile.dump({"snapshot": summary_of(path, document)}, f)
             f.write("\n")
         os.replace(partial, file)
     except (OSError, TypeError, ValueError):
@@ -3653,7 +3653,7 @@ class FolderStore(Store):
             f"store.json may not have arrived yet (a sync that has not finished). Until it has, the folder is read "
             f"as that store, and no data is written to it or removed from it. If it is no store of ChartBook 0.5 "
             f"any more, remove {named} from it and try again. If it is one whose store.json is lost for good, put "
-            f"one back that holds {json.dumps({'schema': SCHEMA})}."
+            f"one back that holds {jsonfile.dumps({'schema': SCHEMA})}."
         )
 
     def roots_path(self) -> Path:
@@ -4528,7 +4528,7 @@ class FolderStore(Store):
                     f"version lays them out under {V3_LAYOUT.pipelines}/ ({self._shown(both[1])}). It is neither read nor "
                     f"written as it is. If the store, or a move of it to this version's layout, may still be arriving by a "
                     f"sync, wait for the sync to finish. If its store.json is lost for good, put one back that holds "
-                    f"{json.dumps({'schema': SCHEMA})}. Then run `{migrate_command(self)}`, which goes on from the folders "
+                    f"{jsonfile.dumps({'schema': SCHEMA})}. Then run `{migrate_command(self)}`, which goes on from the folders "
                     f"as they are."
                 )
             if v2_found is not None and v3_found is not None:
@@ -4538,7 +4538,7 @@ class FolderStore(Store):
                     f"version lays them out under {V3_LAYOUT.pipelines}/ ({self._shown(v3_found)}). It is neither read nor "
                     f"written as it is. If the store, or a move of it to this version's layout, may still be arriving by a "
                     f"sync, wait for the sync to finish. If its store.json is lost for good, put one back that holds "
-                    f"{json.dumps({'schema': SCHEMA})}. Then run `{migrate_command(self)}`, which goes on from the folders "
+                    f"{jsonfile.dumps({'schema': SCHEMA})}. Then run `{migrate_command(self)}`, which goes on from the folders "
                     f"as they are."
                 )
             if not create:
@@ -4564,7 +4564,7 @@ class FolderStore(Store):
             temporary = marker.with_name(f"{MARKER_FILE}.{uuid.uuid4().hex[:12]}.tmp")
             try:
                 with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                    json.dump(_new_marker(), f)
+                    jsonfile.dump(_new_marker(), f)
                     f.write("\n")
                 replace_when_let(temporary, marker)
             except BaseException as error:
@@ -4690,7 +4690,7 @@ class FolderStore(Store):
         self._check_layout(create=True)
         note = self.roots_path() / root.note
         note.parent.mkdir(parents=True, exist_ok=True)
-        text = json.dumps(root_document(root), indent=1) + "\n"
+        text = jsonfile.dumps(root_document(root), indent=1) + "\n"
         with contextlib.suppress(OSError, ValueError):
             if jsonfile.read_text(note) == text:
                 return  # a note says the day, and each run writes it: in a synced folder every write is sent to everyone
@@ -4748,7 +4748,7 @@ class FolderStore(Store):
             raise StoreError(f"There is no store at {self} yet: the first `chartbook snapshot` into it makes it.") from None
         document.pop("owner", None)
         try:
-            _write_whole(marker, json.dumps({**document, **({"owner": person} if person else {})}) + "\n")
+            _write_whole(marker, jsonfile.dumps({**document, **({"owner": person} if person else {})}) + "\n")
         except OSError as error:
             raise StoreError(f"Cannot write {self._shown(marker)}: {error.strerror or error}. Its owner is as it was.") from None
 
@@ -6535,10 +6535,10 @@ class _FolderPending(PendingSnapshot):
         temporary = own / f"{uuid.uuid4().hex[:12]}.tmp"
         try:
             try:
-                text = json.dumps(document, indent=2, ensure_ascii=False)
+                text = jsonfile.dumps(document, indent=2, ensure_ascii=False)
                 text.encode("utf-8")
             except UnicodeEncodeError:
-                text = json.dumps(document, indent=2, ensure_ascii=True)
+                text = jsonfile.dumps(document, indent=2, ensure_ascii=True)
             with open(temporary, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
                 f.write("\n")
@@ -6693,6 +6693,16 @@ def other_store_said(one: bool = True) -> str:
     if os.environ.get("CHARTBOOK_STORE", "").strip():
         return f"point CHARTBOOK_STORE at the one that has {those}"
     return f"add the one that has {those} to your catalog with `chartbook store add NAME FOLDER`"
+
+
+def where_said(store: Store) -> str:
+    """Where a pin was looked for: ``in the store at ~/.chartbook/store``, or ``in your stores (default, team)``."""
+    from chartbook.missing import _near_home
+
+    entries = getattr(store, "entries", None) or ()
+    if len(entries) > 1:
+        return f"in your stores ({', '.join(entry.name for entry in entries)})"
+    return f"in the store at {_near_home(str(entries[0].store if entries else store))}"
 
 
 def store_for_url(url: str) -> Store:

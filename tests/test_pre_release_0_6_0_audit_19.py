@@ -213,8 +213,9 @@ class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
         assert (consumer / "chartbook.lock").read_bytes() == before
         said = " ".join(result.output.split())
         assert "acme/prod: not moved: the store team could not be reached" in said
-        assert f"at {older.commit[:7]}, is older, so the pin was left where it is" in said
-        assert f"`chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}` moves it" in said and "`chartbook store remove team`" in said
+        assert f"at {older.commit[:7]}, is older, so the pin was left as it was." in said
+        lines = [line.strip() for line in result.output.splitlines()]
+        assert f"chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}" in lines and "chartbook store remove team" in lines
         assert "1 already pinned" in said and "moved," not in said
         # As for anything an update could not take: said, counted, and the command fails
         assert result.exit_code == 1 and "1 pin could not be made." in said
@@ -661,12 +662,12 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     def test_the_line_names_each_way_on(self, from_a_colleague):
         consumer, older = from_a_colleague["consumer"], from_a_colleague["older"]
         result = _run("lock", "inputs", "--update", "--project-dir", str(consumer))
-        said = " ".join(result.output.split())
+        said, lines = " ".join(result.output.split()), [line.strip() for line in result.output.splitlines()]
         assert result.exit_code == 1, result.output
-        assert "acme/prod: not moved: the store second could not be reached" in said
-        assert "is in none of the stores that could: it may be in that one." in said
-        assert f"Once that store can be reached (a drive to mount, a sync to start), `chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}` moves it." in said
-        assert "`chartbook store remove second` takes a store that is gone for good out of the catalog, and the update then goes by the stores that are left." in said
+        assert "acme/prod: not moved: the store second could not be reached, and no other has the snapshot it is pinned to" in said
+        update = f"chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}"
+        assert lines[lines.index("Once it can be reached (a drive to mount, a sync to start):") + 1] == update
+        assert lines[lines.index("If second is gone for good, take it out of your catalog, and then type that:") + 1] == "chartbook store remove second"
         assert "To take that older snapshot while the store is away" in said and "CHARTBOOK_STORE" in said and "(first)" in said
 
     @pytest.mark.skipif(os.name == "nt", reason="said in words on Windows, where no one line sets a variable in every shell")
@@ -676,8 +677,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         import shlex
 
         consumer, older = from_a_colleague["consumer"], from_a_colleague["older"]
-        said = " ".join(_run("lock", "inputs", "--update", "--project-dir", str(consumer)).output.split())
-        (line,) = re.findall(r"`(CHARTBOOK_STORE=[^`]+)`", said)
+        (line,) = re.findall(r"(?m)^ +(CHARTBOOK_STORE=.+)$", _run("lock", "inputs", "--update", "--project-dir", str(consumer)).output)
         words = shlex.split(line)
         assert words[0] == f"CHARTBOOK_STORE={from_a_colleague['first']}"
         assert words[1:] == ["chartbook", "lock", "inputs", "--update", "acme/prod", "--project-dir", str(consumer)]
@@ -699,16 +699,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         lines = _run("lock", "inputs", "--check", "--project-dir", str(consumer)).output.splitlines()
         offered = lines.index(f"    chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}")
         beside = " ".join(lines[offered + 1].split())
-        assert beside == (
-            "(The store second cannot be reached now: while it cannot, the update moves a pin only to a snapshot newer "
-            "than it, and otherwise leaves it and says the ways on.)"
-        )
-        # And what the check says of each such pin, which a frozen run prints, says it in the same words
-        (problem,) = lock.verify(consumer).problems
-        assert (
-            f"`chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}` moves to a snapshot the store has (the store second cannot be reached now: "
-            "while it cannot, the update moves a pin only to a snapshot newer than it"
-        ) in problem.message
+        assert beside == "(While the store second cannot be reached, that moves a pin only to a newer snapshot.)"
 
     def test_a_plain_pin_says_it_too_where_it_offers_the_update(self, tmp_path, monkeypatch):
         """A pin whose bytes the store has lost, with a newer snapshot to move to: the lost line offers the update, and says a store is away."""
@@ -732,8 +723,8 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         # An update of the other dependency: this one is not moved, and is said as a plain pin says it
         said = " ".join(_run("lock", "inputs", "--update", "acme/other", "--project-dir", str(consumer)).output.split())
         assert (
-            f"`chartbook lock inputs --update{in_its_folder(consumer)}` moves to the newest one (the store team cannot be reached now: while it cannot, the "
-            "update moves a pin only to a snapshot newer than it, and otherwise leaves it and says the ways on)"
+            f"`chartbook lock inputs --update{in_its_folder(consumer)}` moves to the newest one (while the store team cannot be reached, that moves "
+            "a pin only to a newer snapshot)"
         ) in said
 
     def test_with_no_store_away_the_advice_is_as_it_was(self, from_a_colleague, tmp_path):
@@ -803,7 +794,10 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
             snapshot.make(other, made_at=LATER)
         said = " ".join(str(refused.value).split())
         assert f"The store 'first' ({there['first']}) is not there, though this machine has seen a store there before" in said
-        assert "Mount it and try again; if you mean to start the store again from nothing, take it out of your catalog (`chartbook store remove first`), make that folder, and add it again (`chartbook store add first " in said
+        assert (
+            "Mount it and try again. Or, to start the store again from nothing, take it out of your catalog, make its folder and add it again: "
+            "chartbook store remove first chartbook store add first "
+        ) in said
         assert not there["first"].exists(), "a snapshot made the first store's folder anew where its drive is not mounted"
         result = _run("lock", "inputs", "--update", "--project-dir", str(there["consumer"]))
         assert result.exit_code == 1 and "not moved" in result.output, result.output
@@ -832,7 +826,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         there = the_first_store_seen_and_away
         there["first"].mkdir()
         other = _pipeline(tmp_path / "other", "acme/other", rows=15)
-        with pytest.raises(StoreError, match="nothing of a store is in its folder.*chartbook store remove first.*chartbook store add first "):
+        with pytest.raises(StoreError, match="(?s)nothing of a store is in its folder.*\n  chartbook store remove first\n  chartbook store add first "):
             snapshot.make(other, made_at=LATER)
         removed = _run("store", "remove", "first")
         assert removed.exit_code == 0 and "New snapshots go to second now, the first in " in removed.output
@@ -964,14 +958,13 @@ class TestAudit19TheLineToPasteSaysWhatItLeaves:
             monkeypatch.chdir(tmp_path)
             result = _run("lock", "inputs", "--update", "acme/prod", "--project-dir", str(consumer))
         said = " ".join(result.output.split())
-        (line,) = re.findall(r"`(CHARTBOOK_STORE=[^`]+)`", said)
+        (line,) = re.findall(r"(?m)^ +(CHARTBOOK_STORE=.+)$", result.output)
         assert (
-            f"`{line}` reads the store that has it (first) alone; pins in the catalog's other stores are not looked at "
-            "by it, and are left as they are, though it says them lost"
+            f"read the store that has it (first) alone: {line} That one says that pins in your other stores are lost, and leaves them as they are."
         ) in said
         words = shlex.split(line)
         assert words[1:] == ["chartbook", "lock", "inputs", "--update", "acme/prod"] + (["--project-dir", str(consumer)] if typed != "in its folder" else [])
-        assert f"`chartbook lock inputs --update acme/prod{'' if typed == 'in its folder' else ' --project-dir ' + shlex.quote(str(consumer))}` moves it" in said
+        assert f"to start): chartbook lock inputs --update acme/prod{'' if typed == 'in its folder' else ' --project-dir ' + shlex.quote(str(consumer))} If " in said
         # Pasted where it was typed: the pin asked for moves, and the other is left as it was
         monkeypatch.setenv("CHARTBOOK_STORE", words[0].partition("=")[2])
         before = _pinned(consumer, "acme/other")

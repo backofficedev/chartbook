@@ -40,6 +40,7 @@ from typing import Optional
 from urllib.parse import quote, unquote
 
 from chartbook import jsonfile
+from chartbook.models import scores_said
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
@@ -197,6 +198,15 @@ def _jsonable(value):
     return str(value)
 
 
+def _whole_numbers_kept(value):
+    """*value*, tables and lists and all, with each whole number a browser would read as another one as text (:func:`_jsonable`)."""
+    if isinstance(value, dict):
+        return {k: _whole_numbers_kept(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_whole_numbers_kept(v) for v in value]
+    return _jsonable(value) if type(value) is int else value
+
+
 #: What a site laid out from a store may show from where: pictures and media of its own folder, and inline ones.
 #: Whoever writes to a store writes its notebooks and write-ups; a picture at a web address in them, however
 #: it is spelled (`http:host/x`, `<table background>`, an SVG `fill="url(…)"`, a frame's HTML), would tell them
@@ -217,7 +227,7 @@ def _fetch_nothing_from_elsewhere(index: Path) -> None:
 
 def _site_text(site: dict) -> str:
     """What ``site.js`` says."""
-    return "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
+    return "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable, allow_nan=True) + ";\n"
 
 
 def _put_text(path: Path, text: str) -> None:
@@ -235,7 +245,7 @@ def _put_text(path: Path, text: str) -> None:
 
 def _script(path: Path, key: str, payload) -> int:
     """Write *payload* as a script that hands it to the shell under *key*; the bytes written."""
-    text = f"window.__cb_load({json.dumps(key)},{json.dumps(payload, separators=(',', ':'), default=_jsonable)});\n"
+    text = f"window.__cb_load({json.dumps(key, allow_nan=True)},{json.dumps(payload, separators=(',', ':'), default=_jsonable, allow_nan=True)});\n"
     _put_text(path, text)
     return len(text.encode("utf-8"))
 
@@ -966,7 +976,7 @@ def notebook_page(notebook: dict) -> dict:
         cells.append(shown)
     shown_widgets = [o for cell in cells if cell["t"] == "code" for o in cell["out"] if o["t"] == "widget"]
     too_deep = any(_deeper_than(group, MAX_WIDGET_DEPTH) for group in widgets)
-    sizes = [] if too_deep else [len(json.dumps(group, separators=(",", ":"))) for group in widgets]
+    sizes = [] if too_deep else [len(json.dumps(group, separators=(",", ":"), allow_nan=True)) for group in widgets]
     if too_deep or len(shown_widgets) > MAX_WIDGET_OUTPUTS or sum(sizes[o["g"]] for o in shown_widgets) > MAX_WIDGET_BYTES:
         for cell in cells:
             if cell["t"] == "code":
@@ -1038,8 +1048,11 @@ def _typed(view: dict) -> dict:
     if "order" in view and (isinstance(view["order"], bool) or not isinstance(view["order"], (int, float)) or not math.isfinite(view["order"])):
         del view["order"]
     for key in ("values", "table", "bounds", "provenance"):
-        if key in view and not isinstance(view[key], dict):
-            del view[key]
+        if key in view:
+            if isinstance(view[key], dict):
+                view[key] = _whole_numbers_kept(view[key])
+            else:
+                del view[key]
     if "verified_by" in view:
         raw_vb = view["verified_by"]
         view["verified_by"] = [
@@ -1060,7 +1073,7 @@ def _typed(view: dict) -> dict:
     if "metrics" in view:
         value = view["metrics"]
         view["metrics"] = {
-            k: v for k, v in (value.items() if isinstance(value, dict) else ())
+            k: v for k, v in (scores_said(value).items() if isinstance(value, dict) else ())
             if _is_text(k) and _score(v)
         }
     if "series" in view:
@@ -1151,7 +1164,7 @@ def model_versions(record: dict, snapshots: list) -> list:
     aliases = source.get("aliases") if isinstance(source.get("aliases"), dict) else None
 
     def scores(metrics) -> dict:
-        listed = [(k, v) for k, v in (metrics.items() if isinstance(metrics, dict) else ()) if _is_text(k) and _score(v)]
+        listed = [(k, v) for k, v in (scores_said(metrics).items() if isinstance(metrics, dict) else ()) if _is_text(k) and _score(v)]
         return dict(listed[:SCORES_LISTED])
 
     found: dict = {}
@@ -1911,9 +1924,10 @@ class ReactWriter(SphinxWriter):
         series_meta = {}
         reviews_by_asset: dict[str, list[dict]] = {}
         from chartbook.hubs import kept_for_a_page
-        from chartbook.reviews import PIPELINE_SCOPE
+        from chartbook.reviews import PIPELINE_SCOPE, newest_first
 
-        for r in self.index.get("records", []):
+        records = self.index.get("records", [])
+        for r in [*(r for r in records if r.get("kind") != "Review"), *newest_first([r for r in records if r.get("kind") == "Review"])]:
             if r.get("kind") == "Series":
                 if r.get("description"):
                     series.setdefault(r.get("dataframe"), {})[r.get("column")] = r.get("description")
@@ -1939,11 +1953,6 @@ class ReactWriter(SphinxWriter):
                         "fields": sanitized_fields,
                     }
                 )
-        for rev_list in reviews_by_asset.values():
-            rev_list.sort(
-                key=lambda rv: (str((rv.get("fields") or {}).get("reviewed_at") or ""), rv.get("id") or ""),
-                reverse=True,
-            )
         from chartbook import crosslinks
 
         for record in self.records.values():
@@ -2159,7 +2168,7 @@ class ReactWriter(SphinxWriter):
         if self.memory_file is None:
             return
         try:
-            _put_text(Path(self.memory_file), json.dumps({"chartbook": fingerprint(), "entries": self._remembered}, default=_jsonable))
+            _put_text(Path(self.memory_file), json.dumps({"chartbook": fingerprint(), "entries": self._remembered}, default=_jsonable, allow_nan=True))
         except OSError:
             pass  # read again next time
 
@@ -2169,14 +2178,14 @@ class ReactWriter(SphinxWriter):
         *sources* are what it reads (:func:`_stamp`) and any settings it
         depends on. A file not there is never remembered as read.
         """
-        key = json.dumps([name, sources], default=_jsonable)
+        key = json.dumps([name, sources], default=_jsonable, allow_nan=True)
         if any(source is None for source in sources):
             return compute()
         kept = self._memory.get(key)
         if kept is not None:
             self._remembered[key] = kept
             return kept
-        value = jsonfile.loads(json.dumps(compute(), default=_jsonable))
+        value = jsonfile.loads(json.dumps(compute(), default=_jsonable, allow_nan=True))
         self._remembered[key] = value
         return value
 
@@ -2197,7 +2206,7 @@ class ReactWriter(SphinxWriter):
         # whether the copy must start with the frame policy is part of what it is: a site built from a store
         # over one built from a folder copies again
         policy = not keep_time and framepolicy.needs_policy(target)
-        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else [])])
+        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else [])], allow_nan=True)
         if there is not None and stamp is not None:
             if keep_time and there.st_size == stamp[1] and there.st_mtime_ns == stamp[2]:
                 return
@@ -2239,7 +2248,7 @@ class ReactWriter(SphinxWriter):
         copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
         beside = [] if inside else [target.parent / copy for copy in copies.values()]
         self._beside.update(copy.relative_to(self._html_dir).as_posix() for copy in beside)
-        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies, [[file.as_posix(), _stamp(file)] for file in files]])
+        key = json.dumps(["copy", target.as_posix(), "inside" if inside else "beside", copies, [[file.as_posix(), _stamp(file)] for file in files]], allow_nan=True)
         there = _stamp(target)
         if there is None or self._memory_of_copies.get(key) != [*stamp, there[1]] or not all(copy.is_file() for copy in beside):
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -2522,8 +2531,8 @@ class ReactWriter(SphinxWriter):
                     sources = [_stamp(path), key, 5]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
-                        shown = jsonfile.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
-                        self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
+                        shown = jsonfile.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable, allow_nan=True))
+                        self._remembered[json.dumps(["chart", sources], default=_jsonable, allow_nan=True)] = shown
                     view.update({k: v for k, v in shown.items() if k not in ("size", "scripts")})
                     if location.get("kind") == "file":
                         loaded = self._copy_exhibit(path, copy, self._base_dir(record), inside=not shown.get("figure"))
@@ -2719,8 +2728,8 @@ class ReactWriter(SphinxWriter):
             sources = [_stamp(nb_path), key, 2]
             shown = self._memo("notebook", sources, lambda: self._read_notebook(nb_path, data_file, key))
             if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
-                shown = jsonfile.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable))
-                self._remembered[json.dumps(["notebook", sources], default=_jsonable)] = shown
+                shown = jsonfile.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable, allow_nan=True))
+                self._remembered[json.dumps(["notebook", sources], default=_jsonable, allow_nan=True)] = shown
             view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
             if shown.get("cells"):
                 sizes[key] = shown["size"]

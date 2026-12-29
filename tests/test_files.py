@@ -423,7 +423,7 @@ class TestCheck:
     def test_summary_counts_files_assets(self, project, monkeypatch):
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["run", "--check"])
-        assert "3 files assets" in result.output
+        assert ", 3 files" in result.output
 
     def test_diagnostics_have_a_row_per_files_asset(self, project):
         rows = [r for r in build_diagnostics(load_manifest(project)) if r.object_type == "file"]
@@ -672,7 +672,7 @@ class TestWhatTheReviewFound:
         def too_deep(*args, **kwargs):
             raise RecursionError("maximum recursion depth exceeded")
 
-        monkeypatch.setattr(files.json, "dumps", too_deep)
+        monkeypatch.setattr(files.jsonfile, "dumps", too_deep)
         assert files.preview_text(tmp_path / "a.jsonl") == "[" * (files.PREVIEW_LINE_LENGTH - 1) + "…"
 
     @pytest.mark.parametrize("sums", ["sums", "a_sums"])

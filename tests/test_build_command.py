@@ -128,7 +128,7 @@ class TestDocsBeforeAnythingIsBuilt:
         """`doit && chartbook docs build --strict` in CI: a build that made nothing must fail."""
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--strict"])
         assert result.exit_code == 1
-        assert "Missing source files" in result.output
+        assert "Error: 2 files that the chartbook.toml of test_pipeline names are not there.\n" in result.output
         assert "--no-strict" not in result.output
         assert not (unbuilt / "docs").exists()
 

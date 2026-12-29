@@ -106,7 +106,7 @@ chartbook.toml: OK (1 dataframe, 1 chart)
 
 The tutorial's repositories keep `chartbook.lock` out of git, so leave the `git add` out there.
 
-An empty field stops nothing. A warning is advice, and the check still passes. A misspelled key is one: the warning names the key that is closest. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. Before the first build, each output is listed as `not built yet`, which is no error either. A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
+An empty field stops nothing. A warning is advice, and the check still passes. A misspelled key is one: the warning names the key that is closest. A broken link, a number that no longer matches, or a `chartbook.lock` that git does not track is an error. An output that is not there is listed as `not built yet`, which is no error either: ten of them, and how many more. A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
 
 To see what is in the data, type `chartbook create-data-glimpses`. It writes `data_glimpses.md` in the current folder, with the columns, their types, sample values and statistics of each dataframe that you declared. It is for you, or for an assistant, to read: `--no-samples` leaves the values out.
 
@@ -120,7 +120,7 @@ See the [FRED dataset](cb:dataframe/fred) for the underlying series.
 ![US GDP over time](cb:chart/gdp_chart)
 ```
 
-A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embeds the interactive chart or rendered table directly in the page. An ordinary link to the file of a declared note or notebook opens its page. On the catalog site, every asset page also lists **Cited by**—every note or claim that links to it.
+A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embeds the interactive chart or rendered table directly in the page. An ordinary link to the file of a declared note or notebook opens its page. Where a `cb:` link names nothing you have, `chartbook docs build` says how many do and still builds the site, and `chartbook run --check` lists each. On the catalog site, every asset page also lists **Cited by**—every note or claim that links to it.
 
 ```{image} ../_static/screenshots/tutorial-pipeline-light.png
 :alt: Pipeline overview page organizing every declared chart, table, model, and claim in one place
@@ -144,7 +144,7 @@ chartbook search SVENY10 --type dataframe
 chartbook search curve --tag "Yield Curve"
 ```
 
-Each line gives the ID that `data.load()`, `chartbook add` and `chartbook get-docs` take. Capitals count in a tag, and nowhere else. To list the dataframes, charts, tables and claims of every pipeline instead, type `chartbook ls`.
+Each line gives the ID that `data.load()`, `chartbook add` and `chartbook get-docs` take. Capitals count in a tag, and nowhere else. To list everything every pipeline has instead, type `chartbook ls`.
 
 ## Next
 

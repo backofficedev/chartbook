@@ -973,7 +973,7 @@ class TestCommands:
         self._run("lock", "inputs")
         result = self._run("lineage")
         assert "acme/upstream" in result.output and "It reads from no other pipeline." not in result.output
-        assert result.output.endswith("No gaps: 0 snapshots upstream.\n"), result.output
+        assert result.output.endswith("\nNo gaps.\n"), result.output
 
     def test_a_repository_that_cannot_be_reached_fails_without_its_token(
         self, downstream, monkeypatch

@@ -158,16 +158,28 @@ def read(path: Union[str, Path]) -> dict[str, Any]:
         return load(f, path)
 
 
+def editable(text: str):
+    """A TOML text as a :mod:`tomlkit` document, for an edit that keeps its comments.
+
+    :raises ValueError: If it is not TOML, in the words of :func:`loads`: tomlkit's own say "Empty key" of a line that git's merge left.
+    """
+    import tomlkit
+
+    try:
+        return tomlkit.parse(text)
+    except Exception as error:  # noqa: BLE001 - tomlkit's own errors have more than one base
+        loads(text)
+        raise ValueError(str(error)) from None
+
+
 def parse_for_edit(path: Union[str, Path]):
     """The TOML file at *path* as a :mod:`tomlkit` document, for an edit that keeps its comments.
 
     :raises OSError: If it cannot be opened.
     :raises ValueError: If it is not TOML (or not UTF-8 text); the message names the file.
     """
-    import tomlkit
-
     text = read_text(path)
     try:
-        return tomlkit.parse(text)
-    except ValueError as error:  # tomlkit's ParseError is a ValueError, and names no file
+        return editable(text)
+    except ValueError as error:  # which names no file
         raise ValueError(f"{path} is not valid TOML: {error}") from None

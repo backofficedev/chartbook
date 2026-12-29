@@ -8,7 +8,7 @@ import { ago, byId, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineC
 import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, nodeWidth } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
 import { folded } from "../search";
-import { changeWords } from "../snapshotWords";
+import { changeWordsGrown, grownWords } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
 
@@ -46,7 +46,23 @@ export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: b
 
 // ---- snapshots ------------------------------------------------------------------
 
-export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
+/** How many dataframes that grew are named under a pipeline's snapshot, before how many more did */
+const GREW = 4;
+
+/** Of a pipeline's dataframes, those that grew in each of its snapshots, by the snapshot's name. */
+function grewIn(frames: Rec[]): Map<string, { r: Rec; grown: string }[]> {
+  const found = new Map<string, { r: Rec; grown: string }[]>();
+  for (const r of frames)
+    (r.snapshots ?? []).forEach((s: Snapshot, i: number, all: Snapshot[]) => {
+      const grown = grownWords(s, all[i + 1], fmtDataDate);
+      if (grown) found.set(s.name, [...(found.get(s.name) ?? []), { r, grown }]);
+    });
+  return found;
+}
+
+/** A pipeline's or an asset's snapshots, newest first. Under a pipeline's, *frames* are its dataframes: those that grew are named. */
+export function Snapshots({ snaps, frames }: { snaps?: Snapshot[]; frames?: Rec[] }) {
+  const grew = useMemo(() => grewIn(frames ?? []), [frames]);
   if (!snaps?.length)
     return (
       <p className="text-[13.5px] text-ink-3">
@@ -55,7 +71,10 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
     );
   return (
     <ol className="relative">
-      {snaps.map((s, i) => (
+      {snaps.map((s, i) => {
+        const grown = grownWords(s, snaps[i + 1], fmtDataDate);
+        const inIt = grew.get(s.name) ?? [];
+        return (
         <li key={s.name} className="relative flex gap-4 pb-5 last:pb-0">
           {i < snaps.length - 1 && <span className="absolute bottom-0 left-[9px] top-6 w-px bg-line" />}
           <span className={cx("relative mt-1 grid size-[19px] shrink-0 place-items-center rounded-full border bg-surface", i === 0 ? "border-accent" : "border-line-strong")}>
@@ -75,7 +94,17 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
                 </a>
               )}
             </div>
-            <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s, i === snaps.length - 1)}</div>
+            <div className="mt-0.5 text-[13px] text-ink-2">{changeWordsGrown(s, i === snaps.length - 1, grown)}</div>
+            {inIt.length > 0 && (
+              <ul className="mt-1 space-y-0.5 text-[13px] text-ink-3">
+                {inIt.slice(0, GREW).map(({ r, grown }) => (
+                  <li key={r.id}>
+                    <RecLink r={r} className="text-ink-2 hover:text-ink hover:underline" />: <span className="tnum">{grown}</span>
+                  </li>
+                ))}
+                {inIt.length > GREW && <li>and {counted(inIt.length - GREW, "more dataframe")}</li>}
+              </ul>
+            )}
             {(s.row_count != null || s.last) && (
               <div className="tnum mt-0.5 text-[12px] text-ink-3">
                 {dotted([s.row_count != null && counted(s.row_count, "row"), s.last && `through ${fmtDataDate(s.last)}`])}
@@ -83,7 +112,8 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
             )}
           </div>
         </li>
-      ))}
+        );
+      })}
     </ol>
   );
 }

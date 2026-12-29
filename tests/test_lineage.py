@@ -163,7 +163,7 @@ class TestTheCommand:
         result = CliRunner().invoke(main, ["lineage"])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        assert lines[1].startswith("└── acme/rates: ") and lines[-1] == "No gaps: 0 snapshots upstream."
+        assert lines[1].startswith("└── acme/rates: ") and lines[-1] == "No gaps."
 
         monkeypatch.chdir(chain[0])
         assert CliRunner().invoke(main, ["lineage"]).output.splitlines()[-1] == "It reads from no other pipeline."

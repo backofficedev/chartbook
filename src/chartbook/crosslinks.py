@@ -331,6 +331,20 @@ def parse_cb_href(
     return ref, query, ref_text, is_local_shorthand
 
 
+def text_shown(label: str) -> str:
+    """A link's label as its reader sees it: ``**5.02%**``, ``*5.02%*`` and a code span are ``5.02%``.
+
+    One with a picture or HTML in it is given as it is written, since what
+    a reader sees of it (``<del>5.01</del>``) is not its text.
+    """
+    if not re.search(r"[*_`\\&]", label):
+        return label
+    tokens = [inline for block in MarkdownIt("commonmark").parseInline(label) for inline in block.children or ()]
+    if any(tok.type not in ("text", "code_inline", "softbreak", "hardbreak", "em_open", "em_close", "strong_open", "strong_close") for tok in tokens):
+        return label
+    return "".join(" " if tok.type.endswith("break") else tok.content for tok in tokens)
+
+
 def _is_cb_or_local(href: str, owner_claim: Optional[str]) -> bool:
     raw = html.unescape(href).strip()
     if raw.startswith(CB_SCHEME):

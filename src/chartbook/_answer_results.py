@@ -206,12 +206,17 @@ class Results:
 
     def lock_checked(self, folder, inputs, outputs, inputs_failed: bool, outputs_failed: bool, loop=None) -> None:
         """``lock --check`` and its two halves."""
+        import textwrap
+
         found = None
         if inputs is not None:
-            problems = [{"status": one.kind or None, "dependency": one.dependency or None, "id": asset_id(one.asset) if one.asset else None, "message": one.message}
+            # What to do about a pin no store has is said once for its dependency, and here with each of its pins
+            ways = {dependency: textwrap.dedent("\n".join(said[1:])) for dependency, said in inputs.not_in_store.items()}
+            problems = [{"status": one.kind or None, "dependency": one.dependency or None, "id": asset_id(one.asset) if one.asset else None, "message": one.message,
+                         "hint": ways.get(one.dependency) if one.kind == "not_in_store" else None}
                         for one in inputs.problems]
             if loop is not None:
-                problems.append({"status": "cycle", "dependency": None, "id": None, "message": "The pipelines depend on each other in a circle, so there is no order to build in."})
+                problems.append({"status": "cycle", "dependency": None, "id": None, "message": "The pipelines depend on each other in a circle, so there is no order to build in.", "hint": None})
             found = {"passed": not inputs_failed, "dependency_count": inputs.dependencies, "pin_count": inputs.pins, "problems": problems}
             self.warn(one.message for one in inputs.warnings)
         self.give(

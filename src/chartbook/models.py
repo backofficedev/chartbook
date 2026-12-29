@@ -34,6 +34,8 @@ The design, including what is deliberately not done, is
 ``docs_src/design/models.md``.
 """
 
+import json
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -105,6 +107,32 @@ def path(
                 f"chartbook.assets.path({str(ref)!r}) for a {e.found}."
             ),
         ) from None
+
+
+def scores_said(metrics: dict) -> dict:
+    """*metrics* for a page, which has JSON's numbers alone: a score that is no number (``NaN``, an infinity) as the word for it.
+
+    Left out, it looked like a score that nobody measured. A whole number
+    past what a page's reader holds is written as text, with all its digits.
+    """
+    said = {}
+    for name, value in metrics.items():
+        if isinstance(value, float) and not math.isfinite(value):
+            value = jsonfile.in_words(value)
+        elif type(value) is int and 2**53 <= abs(value) < 10**40:
+            value = str(value)
+        said[name] = value
+    return said
+
+
+def scores_read(metrics: dict) -> dict:
+    """*metrics* as a snapshot's record keeps them, with ``"NaN"`` and the infinities the numbers they were (:func:`chartbook.jsonfile.in_words`)."""
+    return {name: float(value) if value in ("NaN", "Infinity", "-Infinity") else value for name, value in metrics.items()}
+
+
+def metrics_text(metrics: dict) -> str:
+    """The metrics file of *metrics* as a record keeps them: a bare ``NaN`` in it, as Python's ``json`` wrote it there, for the code that reads it."""
+    return json.dumps(scores_read(metrics), indent=2, allow_nan=True) + "\n"
 
 
 def read_metrics(metrics_path: Union[str, Path]) -> dict:
@@ -351,7 +379,7 @@ def versions_in(
                 made_at=taken.made_at,
                 commit=taken.commit,
                 labels=labels,
-                metrics=dict(record.get("metrics") or {}),
+                metrics=scores_read(record.get("metrics") or {}),
                 inputs=list(taken.inputs),
                 trained_on=dict(record.get("trained_on") or {}),
                 built_by_run=taken.built_by_run,

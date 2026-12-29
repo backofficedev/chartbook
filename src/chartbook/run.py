@@ -45,7 +45,6 @@ is never built from the outside in.
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import re
 import shutil
@@ -53,6 +52,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
@@ -259,7 +259,7 @@ def build_tool_runs_chartbook_build(
     return None
 
 
-def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> list:
+def kept_missing(directory: Union[str, Path], store: Optional[Store] = None, nowhere: Optional[list] = None) -> list:
     """The assets a pipeline marks ``keep = true`` that are not on disk while a snapshot in the store holds them.
 
     Not on disk too is a folder, or a glob, where a ``chartbook restore``
@@ -274,6 +274,8 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     to be made, and nothing is said of it. A pipeline that is not in git
     has no snapshots, and a shallow clone sees only the commits it has.
 
+    :param nowhere: A list that the name of each one not on disk that no
+        snapshot found here holds is added to.
     :raises ValueError: If the manifest cannot be read.
     :raises chartbook.snapshot.SnapshotError: If whether the store has one
         cannot be told, as a snapshot's record cannot be read; or if a
@@ -311,7 +313,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     pipeline = ""
     try:
         pipeline = snapshots.pipeline_in(directory)
-        history = snapshots.history(directory, store)
+        history = snapshots.to_put_back_from(directory, store, raw, missing)
         line = snapshots.history_line(directory)
     except snapshots.SnapshotError:
         # In no repository, or one with no commit yet: it has no snapshots. But a record that cannot be read may hold one
@@ -344,7 +346,37 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
             raise snapshots.SnapshotError(_kept_and_not_to_be_had(name, why))
         if holder is not None:
             held.append((name, declared[name][0], holder))
+    if nowhere is not None:
+        nowhere += [name for name in missing if name not in {one for one, _, _ in held}]
     return held
+
+
+def _of_a_shallow_clone(step: "Step", names: list, store: Optional[Store], remake: str) -> str:
+    """What is said of kept outputs that are not on disk and that no snapshot found here holds, where the clone is shallow; empty where it is not.
+
+    :raises RunError: If the store has a snapshot of this pipeline that
+        holds one, at a commit the clone does not have.
+    """
+    if not names or not snapshots.is_shallow(step.directory):
+        return ""
+    fetch, there = snapshots.unshallow_command(step.directory), in_its_folder(step.directory)
+    found = snapshots.beyond_the_clone(step.directory, store if store is not None else default_store(), names)
+    if not found:
+        are = "are" if len(names) > 1 else "is"
+        return _say.then(
+            f"{step.id}: {', '.join(names)} {are} kept, and not on disk. This clone is shallow, so a snapshot of an earlier commit is not found. To get the history:",
+            fetch,
+        )
+    them = "them" if len(found) > 1 else "it"
+    raise RunError("\n".join([
+        *(
+            f"{step.id}: {name} is kept, and is not on disk. The store has its version from {taken.commit[:7]}, made "
+            f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC, and this clone is shallow and does not have that commit."
+            for name, taken in found
+        ),
+        _say.then(f"Nothing was built. To get the history, and put {them} back:", fetch, f"chartbook restore{there}"),
+        _say.then(f"To make {them} again, which the build does:", remake),
+    ]))
 
 
 def _kept_and_not_to_be_had(name: str, why: str) -> str:
@@ -482,6 +514,9 @@ class RunReport:
     not_in_git: list[str] = field(default_factory=list)
     #: Pipelines built whose outputs differ from chartbook.lock, of which a snapshot would be refused
     not_as_locked: list[str] = field(default_factory=list)
+    #: Of *to_snapshot*, by ID, the `keep = true` outputs that its build left in another version than this branch's
+    #: (:func:`chartbook.snapshot.kept_otherwise`)
+    kept_otherwise: dict = field(default_factory=dict)
     linked: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
@@ -746,10 +781,44 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
 def unwritten(directory: Union[str, Path]) -> list[tuple[str, str]]:
     """What a pipeline's manifest declares with a path that a build is to write, and that is not there: each as ``chartbook path`` names it, with its path as declared.
 
+    One that is there as a Git LFS pointer is not (:func:`lfs_pointers`).
+
     :raises OSError: If there is no ``chartbook.toml`` there to read.
     :raises ValueError: If it is not valid TOML.
     """
-    return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if not files]
+    from chartbook import hashing
+
+    return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if not files or hashing.lfs_pointer(files) is not None]
+
+
+def lfs_pointers(directory: Union[str, Path]) -> list[tuple[str, str]]:
+    """Of what a build is to write, what is on disk as the pointer git leaves in place of a file kept in Git LFS and not fetched: no snapshot can be made of it. As :func:`unwritten` gives them."""
+    from chartbook import hashing
+
+    return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if hashing.lfs_pointer(files) is not None]
+
+
+def _does_not_load(directory: Path) -> Optional[str]:
+    """What is wrong with a pipeline's manifest that no build would put right; None where it loads.
+
+    With an included file that git ignores, the build may be what writes
+    it, and what is wrong is said after it.
+    """
+    from chartbook.manifest import load_manifest, read_merged_manifest_with_files
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # said after the build, as they were
+            load_manifest(directory)
+    except ValueError as error:
+        try:
+            included = read_merged_manifest_with_files(directory)[2]
+        except (ValueError, OSError):
+            included = []
+        return None if any(snapshots.ignored_by_git(one) is True for one in included) else str(error)
+    except Exception:  # noqa: BLE001 - said after the build, or by what reads it next
+        return None
+    return None
 
 
 def _read_manifest(directory: Path) -> dict:
@@ -830,12 +899,17 @@ def date_cols_missing(directory: Union[str, Path]) -> list[str]:
     return said
 
 
-def _locked_commit(directory: Path, key: str) -> Optional[str]:
-    """The commit a pipeline's lockfile pins one of its git dependencies at."""
+def _lock_for(directory: Path, dependencies: dict) -> Optional[lock.Lock]:
+    """A pipeline's lockfile as its pin will take it (:func:`chartbook.lock.read_for`); None where there is none, or it cannot be read."""
     try:
-        locked = lock.read_lock(directory)
+        return lock.read_for(directory, dependencies)
     except lock.LockError:
         return None
+
+
+def _locked_commit(directory: Path, key: str, dependencies: dict) -> Optional[str]:
+    """The commit a pipeline's lockfile pins one of its git dependencies at."""
+    locked = _lock_for(directory, dependencies)
     for listed in locked.dependencies if locked is not None else []:
         if listed.get("id") == key:
             return listed.get("location", {}).get("commit")
@@ -843,7 +917,7 @@ def _locked_commit(directory: Path, key: str) -> Optional[str]:
 
 
 def _working_copy(
-    directory: Path, key: str, entry: dict, git_cache: GitCache
+    directory: Path, key: str, entry: dict, git_cache: GitCache, dependencies: dict
 ) -> tuple[Optional[Path], str]:
     """A git dependency's writable copy, at the commit it is pinned at.
 
@@ -854,7 +928,7 @@ def _working_copy(
     :returns: The working copy, or None and why there is none.
     """
     url = local_url(entry["git"], directory)
-    commit = _locked_commit(directory, key)
+    commit = _locked_commit(directory, key, dependencies)
     try:
         if commit is None:
             commit = git_cache.get(url, entry.get("rev")).commit
@@ -994,10 +1068,7 @@ def plan(
                     found_in_store[directory] = snapshots.readable_snapshots(with_dependencies(directory, store))[0]
                 return found_in_store[directory]
 
-            try:
-                locked = lock.read_lock(directory)
-            except lock.LockError:
-                locked = None
+            locked = _lock_for(directory, dependencies)
             listed = {entry.get("id"): entry for entry in (locked.dependencies if locked else [])}
             own = derive_pipeline_id(raw.get("project") if isinstance(raw.get("project"), dict) else {}, directory)
             from chartbook.multi_store import with_dependencies
@@ -1028,11 +1099,11 @@ def plan(
                     # never clone a working copy, never build upstream, never prompt for trust.
                     continue
                 if "git" in entry:
-                    if not git:
-                        continue
+                    if not git or not force and not lock.needs_its_repository(key, entry, _lock_for(directory, dependencies)):
+                        continue  # or it is pinned from a snapshot, and stays so: a build of it here would be read by nothing
                     if caches[0] is None:
                         caches[0] = default_git_cache()
-                    copy, why = _working_copy(directory, key, entry, caches[0])
+                    copy, why = _working_copy(directory, key, entry, caches[0], dependencies)
                     if entry.get("_from_id"):
                         got_from = f"{strip_url_credentials(entry['git'])} ({entry.get('_from', '[resolve] default_host')})"
                         if copy is None:
@@ -1062,7 +1133,7 @@ def plan(
                     # dependency's own manifest): built and snapshotted first
                     wanted = (
                         upstream and source in ("asked", "upstream") and BUILD_SCRIPT in scripts
-                        and _nothing_to_pin(directory, key, entry, there, store)
+                        and _nothing_to_pin(directory, key, entry, there, store, dependencies)
                     )
                     if there in asked:
                         if wanted:
@@ -1207,7 +1278,7 @@ def _alone_while_built(step: Step, echo: Callable[[str], None], snapshotted: boo
         yield
 
 
-def _nothing_to_pin(directory: Path, key: str, entry: dict, there: Path, store: Optional[Store]) -> bool:
+def _nothing_to_pin(directory: Path, key: str, entry: dict, there: Path, store: Optional[Store], dependencies: dict) -> bool:
     """Whether a ``path`` dependency has no pin and no snapshot a pin would take: what ``--upstream`` builds and snapshots.
 
     A folder that holds no pipeline is not, and the pin says so. One that
@@ -1221,10 +1292,7 @@ def _nothing_to_pin(directory: Path, key: str, entry: dict, there: Path, store: 
             return False  # a catalog: the pin says so
     except (OSError, ValueError):
         return False  # a manifest that cannot be read: the pin says so
-    try:
-        locked = lock.read_lock(directory)
-    except lock.LockError:
-        locked = None
+    locked = _lock_for(directory, dependencies)
     listed = next((e for e in (locked.dependencies if locked else []) if e.get("id") == key), None)
     if locked is not None and lock._has_a_pin(listed, locked.assets_of(key), entry):
         return False
@@ -1351,7 +1419,7 @@ def execute(
         where = str(Path(directory).resolve())
         environment[RUN_DIR_ENV_VAR] = where
         environment[RUN_SCRIPT_ENV_VAR] = name
-        environment[RUN_STACK_ENV_VAR] = json.dumps([*_stack(), [where, name]])
+        environment[RUN_STACK_ENV_VAR] = jsonfile.dumps([*_stack(), [where, name]])
     # A run that started this one, where this is a script a build runs (`build = "chartbook run analyze"`):
     # its file is left named for a script that is not asked about, and is told what this one's reads were
     outer = environment.get(UNDECLARED_ENV_VAR, "").strip()
@@ -1373,7 +1441,7 @@ def execute(
                 try:
                     descriptor = os.open(outer, os.O_WRONLY | os.O_APPEND)
                     try:
-                        os.write(descriptor, "".join(json.dumps(note) + "\n" for note in found).encode("utf-8"))
+                        os.write(descriptor, "".join(jsonfile.dumps(note) + "\n" for note in found).encode("utf-8"))
                     finally:
                         os.close(descriptor)
                 except OSError:
@@ -1952,6 +2020,13 @@ def run(
         # The pins' own walks below come after builds that may make snapshots
         shared["may_be_old"] = True
 
+    if building:
+        # Said now, and not after an hour of building
+        for step in steps:
+            wrong = _does_not_load(step.directory) if step.source == "asked" and step.directory is not None and script in step.scripts else None
+            if wrong:
+                raise RunError(f"{step.id}: {wrong}\nNothing was built.")
+
     if building and not remake:
         # A costly output that is not on disk while the store has a version
         # of it: found out now, before any pipeline's build remakes it
@@ -1960,12 +2035,16 @@ def run(
             if step.source not in ("asked", "upstream") or step.directory is None or script not in step.scripts:
                 continue
             try:
-                kept = kept_missing(step.directory, store)
+                nowhere: list = []
+                kept = kept_missing(step.directory, store, nowhere)
+                shallow = _of_a_shallow_clone(step, nowhere, store, (f"{remake_command} --upstream" if upstream else remake_command) + in_its_folder(here))
             except snapshots.SnapshotError as error:
                 raise RunError(
                     f"{step.id}: {error}. `{remake_command}{in_its_folder(here)}` runs the build all the same, which makes it again."
                     f"\nNothing was built."
                 ) from None
+            if shallow:
+                echo(shallow)
             for name, declared, taken in kept:
                 left = kept_cut_short(step.directory, declared)
                 where = (
@@ -1978,6 +2057,7 @@ def run(
                     f"{step.id}: {name} is kept, and {where}. The store has its version "
                     f"from {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC"
                     + (f", in another format than {MANIFEST_NAME} gives it now, so it is not put back." if other else ".")
+                    + (f" {before}" if (before := snapshots.formerly_said(taken, name)) else "")
                 )
                 if other:
                     continue
@@ -2165,23 +2245,27 @@ def run(
                         f"Its lockfile was left as it was, and it was not built"
                     )
 
+                def stop_the_run(found, linked=linked) -> list:
+                    # What its build reads by a link (chartbook.links.toml) is read from a working folder, and
+                    # not from the store: what could not be pinned of it stops nothing. Its build is then no
+                    # snapshot's (chartbook.built), and a run that is to end with one was refused above
+                    return [event for event in found.problems if event.dependency not in linked]
+
                 pins = lock.pin(
                     step.directory, store, git_cache,
                     built_here=set(members),
                     before_writing=refuse_a_cycle,
+                    stops_for=stop_the_run,
                 )
                 if pins.refused:
                     report.failed, report.exit_code = step, 1
                     report.reason = pins.refused
                     break
-                would_be.pop(step.directory, None)  # written now: its file is what holds
+                would_be.pop(step.directory, None)  # written now, unless the run stops: its file is what holds
                 wrote_lockfile = pins.written
                 no_order = None
-                # What its build reads by a link (chartbook.links.toml) is read from a working folder, and
-                # not from the store: what could not be pinned of it stops nothing. Its build is then no
-                # snapshot's (chartbook.built), and a run that is to end with one was refused above
                 pins.linked = linked
-                problems = [event for event in pins.problems if event.dependency not in pins.linked]
+                problems = stop_the_run(pins)
                 if problems and step.source == "asked":
                     # What it reads that is not in the store, and what each of those reads: the
                     # list, in the order to build it (docs_src/design/one-command.md)
@@ -2231,8 +2315,8 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.reason = (
                         "its pins do not account for every dependency, so it could not have a snapshot, "
-                        "and it was not built:\n" + "\n".join(f"  {gap}" for gap in gaps)
-                    ).rstrip(".")
+                        f"and it was not built.\n{snapshots.gaps_said(gaps, step.directory)}"
+                    )
                     break
 
             own, chosen = _surroundings.for_the_project(step.directory, os.environ)
@@ -2383,6 +2467,17 @@ def run(
                     report.undeclared = its_own
                     report.reason = why
                     break
+                if forgotten and (away := lfs_pointers(step.directory)) and len(away) == len(forgotten):
+                    many = len(away) > 1
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    report.reason = (
+                        (f"{len(away)} outputs are Git LFS pointers, and not the files themselves" if many else "1 output is a Git LFS pointer, and not the file itself")
+                        + "\n" + "\n".join(f"  {name} ({path})" for name, path in away[:10])
+                        + (f"\n  and {len(away) - 10} more" if len(away) > 10 else "") + "\n"
+                        + _say.then(f"To fetch {'them' if many else 'it'}, and build again:", "git lfs pull", f"chartbook run{in_its_folder(step.directory)}")
+                    )
+                    break
                 if forgotten:
                     things = "1 thing" if len(forgotten) == 1 else f"{len(forgotten)} things"
                     report.failed, report.exit_code = step, 1
@@ -2510,6 +2605,7 @@ def run(
 
             # Post-build output locking and verification (build script only)
             if building and step.directory is not None:
+                differs: set[str] = set()
                 is_linked_build = bool(linked) or (left is not None and built.linked(left) is not None)
                 # Another run of the folder began before this one ended: what is on disk may be half written by it
                 replaced = noted is not None and noted.replaced
@@ -2551,6 +2647,7 @@ def run(
                     beside = lock.outputs_said(out_ver, shown_checks, req_unlocked)
                     if beside:
                         echo(("" if out_ver.ok else "Warning: ") + "\n".join(beside))
+                    differs = lock.differing(out_ver)
                     if not out_ver.ok:
                         if frozen and step.source != "git":
                             report.failed, report.exit_code = step, 1
@@ -2583,6 +2680,13 @@ def run(
                         report.reason = f"could not verify outputs against {lock.LOCK_FILE}: {error}"
                         break
                     echo(f"Warning: {step.id}: could not verify outputs: {error}")
+                if step.source == "asked" and not snapshot:
+                    try:
+                        otherwise = snapshots.kept_otherwise(step.directory, store, differs)
+                    except (snapshots.SnapshotError, lock.LockError, StoreError, OSError, ValueError):
+                        otherwise = []  # in no repository, or a store that is away: what cannot be told is no fault of the build
+                    if otherwise:
+                        report.kept_otherwise[step.id] = otherwise
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
                 # A build that changes a committed file, or that commits, leaves
@@ -2640,6 +2744,7 @@ def run(
                                 "; ".join(line.rstrip(".") for line in built.said_why(refusal, step.id))
                                 + ", so no snapshot was made"
                             ) from None
+                    snapshots.refuse_another_branchs(step.directory, store, f"chartbook snapshot --as-is{in_its_folder(step.directory)}")
                     made = snapshots.make(
                         step.directory, store, built_by_run=True, ignoring=(lock.LOCK_FILE,), ask=False,
                         complete=complete and snapshot and step.source == "asked",

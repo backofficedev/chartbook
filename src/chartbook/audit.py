@@ -643,6 +643,8 @@ class AuditReport:
     problems: list[str] = field(default_factory=list)
     #: Pipeline-level (and target-cone) output lock verification from ``chartbook.lock``
     output_locks: Optional[dict[str, Any]] = None
+    #: How many of the paper's citations are of a pinned dependency's claims and tables, which no entry of ``claims`` counts
+    tex_checks_of_dependencies: int = 0
 
     @property
     def ok(self) -> bool:
@@ -962,10 +964,6 @@ def _reviewer_of(review: Mapping[str, Any]) -> str:
     return "review:" + str(review.get("id") or id(review))
 
 
-def _reviewed_at(review: Mapping[str, Any]) -> str:
-    return str((review.get("fields") or {}).get("reviewed_at") or "")
-
-
 def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
     """*revs* without each current one whose reviewer has since given the same thing another ``verdict``.
 
@@ -977,6 +975,8 @@ def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
     """
     from chartbook.reviews import PIPELINE_SCOPE
 
+    said_at = reviews_mod.when_said(revs)
+
     def role(review) -> object:
         return (review.get("fields") or {}).get("role")
 
@@ -985,7 +985,7 @@ def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
         scope = earlier.get("scope", "value")
         return any(
             _reviewer_of(later) == _reviewer_of(earlier)
-            and (_reviewed_at(later), at) > (_reviewed_at(earlier), position)
+            and (said_at[at], at) > (said_at[position], position)
             # In another role they speak of something else: replicated as a replicator, approved as an editor
             and (role(later) == role(earlier) or None in (role(later), role(earlier)))
             and later.get("scope", "value") in ((scope, PIPELINE_SCOPE) if scope != PIPELINE_SCOPE else (later.get("scope", "value"),))
@@ -1503,7 +1503,11 @@ def _audit(
                 lreport = lock.verify(base, store, read_results=True)  # a results pin is read from git, nothing written
                 for prob in lreport.stops:  # a display file the store cannot give is no part of what is audited
                     where = prob.asset or prob.dependency  # each line names what it is about, as `chartbook lock` says it
-                    lock_errors_global.append(f"{where}: {prob.message}" if where else prob.message)
+                    said = f"{where}: {prob.message}" if where else prob.message
+                    if prob.kind == "not_in_store" and prob.dependency in lreport.not_in_store:  # once for all of its pins
+                        said = f"{prob.dependency}: {lreport.not_in_store[prob.dependency][0]}."
+                    if said not in lock_errors_global:
+                        lock_errors_global.append(said)
             except Exception as err:  # noqa: BLE001
                 lock_errors_global.append(str(err))
 
@@ -1778,11 +1782,13 @@ def _audit(
     # What fails and no audited asset owns: a \cbcheck of no declared claim or table (a typo), one not read,
     # a tex_files pattern refused. Said and failed, as `chartbook run --check` fails them
     report_problems: list[str] = [f"tex_files: {said}" for said in inline_problems_by_claim.get("*", ())]
+    tex_of_dependencies = 0
     if target is None:
         credited = set(target_ids)
         for t_canon, trs in tex_by_asset.items():
             if t_canon in credited:
                 continue
+            tex_of_dependencies += len(trs) if t_canon in records_by_id else 0
             for tr in trs:
                 if not tr.ok:
                     report_problems.append(_tex_said(tr))
@@ -1946,6 +1952,7 @@ def _audit(
             }
 
     return AuditReport(
+        tex_checks_of_dependencies=tex_of_dependencies,
         root=root_id,
         claims=claim_reports,
         policy_violations=policy_violations,
@@ -2146,11 +2153,11 @@ def impact_analysis(
 def _by_reviewer(revs: Sequence[Mapping[str, Any]]) -> list:
     """*revs* with one review per reviewer (:func:`_reviewer_of`), their latest: a person is counted and named once, with what they said last."""
     kept: dict = {}
-    for r in revs:
+    for r, at in zip(revs, reviews_mod.when_said(revs)):
         who = _reviewer_of(r)
-        if who not in kept or _reviewed_at(r) >= _reviewed_at(kept[who]):
-            kept[who] = r  # in the place of the first
-    return list(kept.values())
+        if who not in kept or at >= kept[who][1]:
+            kept[who] = (r, at)  # in the place of the first
+    return [r for r, _ in kept.values()]
 
 
 def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
@@ -2180,14 +2187,20 @@ def _reviews_said(of) -> str:
         said.append(f"numbers reviewed by {_format_review_tags(of.current_value)}")
     if of.current_definition:
         said.append(f"definition reviewed by {_format_review_tags(of.current_definition)}")
-    if of.value_refreshed_since_review and not of.current_value:
-        said.append("the review of its numbers is out of date: they changed since")
+    if of.stale_value and not of.current_value:
+        # A value review holds its definition too (its unit, its text), and that alone may have changed
+        same = any(r.get("target_hash") == of.content_hash for r in of.stale_value)
+        said.append(f"the review of its numbers is out of date: {'its definition' if same else 'they'} changed since")
+    if of.stale_definition and not of.current_definition:
+        said.append("the review of its definition is out of date: it changed since")
     return "; ".join(said) or "not reviewed"
 
 
 def _of_one_audited(c) -> list[str]:
     """What the report says of one claim or table below its line: what is wrong, and what is upstream that a reader should know."""
-    lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors, *c.lock_errors, *c.unresolved_upstream)]
+    lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors, *c.unresolved_upstream)]
+    if c.lock_errors:
+        lines.append("✗ it rests on pins that do not hold: see below")
     lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
     own = c.own_reviews
     if own is not None:
@@ -2206,7 +2219,7 @@ def _of_one_audited(c) -> list[str]:
             continue  # said above
         stale = _stale_pipeline_said(a.stale_pipeline) if not a.current_value and not a.current_definition else []
         lines += [f"! {shown}: {said}" for said in stale]
-        if a.value_refreshed_since_review and not a.current_value:
+        if (a.stale_value and not a.current_value) or (a.stale_definition and not a.current_definition):
             lines.append(f"! {shown}: {_reviews_said(a)}")
         elif a.open_hole and not stale:
             not_reviewed.append(shown)
@@ -2220,8 +2233,11 @@ def _of_one_audited(c) -> list[str]:
     return lines
 
 
-def format_audit_report(report: AuditReport) -> str:
-    """An :class:`AuditReport` as a person reads it: whether all is well, a line for each claim and table, and below each what is not."""
+def format_audit_report(report: AuditReport, there: str = "") -> str:
+    """An :class:`AuditReport` as a person reads it: whether all is well, a line for each claim and table, and below each what is not.
+
+    :param there: `` --project-dir FOLDER``, for a command to type from another folder (:func:`chartbook.run.in_its_folder`).
+    """
 
     lines: list[str] = []
     if report.claims:
@@ -2230,7 +2246,7 @@ def format_audit_report(report: AuditReport) -> str:
             kind = c.to_dict()["kind"]
             kinds[kind] = kinds.get(kind, 0) + 1
         has = ", ".join(_say.count(number, kind) for kind, number in kinds.items())
-        cited = sum(c.tex_checks_total for c in report.claims)
+        cited = sum(c.tex_checks_total for c in report.claims) + report.tex_checks_of_dependencies
         has += f", {_say.count(cited, f'{chr(92)}cbcheck citation')}" if cited else ""
         lines.append(f"Audit of {report.root}: {_say.good('OK') if report.ok else _say.bad('FAILED')} ({has})")
         shown = [(_shown(c.claim_id).removeprefix(f"{report.root}:"), c) for c in report.claims]
@@ -2239,6 +2255,10 @@ def format_audit_report(report: AuditReport) -> str:
             reviews = "" if c.own_reviews is None else _reviews_said(c.own_reviews)
             lines.append(f"  {'✓' if c.ok else '✗'} {name.ljust(widest) if reviews else name}{'   ' + reviews if reviews else ''}")
             lines += [f"      {said}" for said in _of_one_audited(c)]
+        pins = list(dict.fromkeys(said for c in report.claims for said in c.lock_errors))
+        if pins:
+            lines += ["The pins that do not hold:", *_say.first(f"  ✗ {said}" for said in pins)]
+            lines += ["To see what to do about them:", f"  chartbook lock inputs --check{there}"]
     else:
         lines.append(f"Nothing to audit: {report.root} declares no claim and no table.")
 

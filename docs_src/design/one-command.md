@@ -177,7 +177,7 @@ What was left open, *proposed by Claude, 2026-11-19 and 20:*
   catalog shows only snapshots and somebody with one pipeline has no other reason to make one.
   And they are two lines, the second under eighty columns for a command typed in the pipeline's
   own folder. *(Found by review, 2026-11-20: the first draft was one line of 106 columns that
-  named neither the commit nor the catalog.)* What else stands in a snapshot's way is `chartbook
+  named neither the commit nor the catalog.)* *(Changed 2026-12-28, for 0.9.0: they look at git, and say "commit, then" only where something is not committed. A reader of the tutorial who had just committed was told to commit.)* What else stands in a snapshot's way is `chartbook
   snapshot`'s to say, when it is typed.
 - **Not under `--frozen`,** which is for CI and for a store one may only read: a snapshot is not
   what comes next there. *(Found by review, 2026-11-20.)* And a pipeline that declares nothing a

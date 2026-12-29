@@ -160,7 +160,7 @@ class TestUpstream:
             f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
             "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
             # The upstream was snapshotted, for this run to pin. The pipeline asked for was built, and no more
-            "For other pipelines to read it, commit, then:",
+            "For other pipelines to read it:",
             "  chartbook snapshot",
         ]
         assert _snapshots_of("down") == [] and len(_snapshots_of("up")) == 1
@@ -242,7 +242,7 @@ class TestWhatTheReviewFound:
 
         up, down = pair
         taken = SimpleNamespace(assets={}, commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
-        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None: [("x", "./x.parquet", taken)] if folder == up else [])
+        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None, nowhere=None: [("x", "./x.parquet", taken)] if folder == up else [])
         with pytest.raises(RunError) as raised:
             run.run(down, upstream=True, echo=lambda line: None)
         assert f"chartbook restore --project-dir {up}" in str(raised.value)
@@ -256,7 +256,7 @@ class TestWhatTheReviewFound:
         down = _with_data(work / "my work" / "down", {"build": LOG}, {"up": {"path": "../up"}})
         _commit(work)
         taken = SimpleNamespace(assets={}, commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
-        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None: [("x", "./x.parquet", taken)] if folder == up else [])
+        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None, nowhere=None: [("x", "./x.parquet", taken)] if folder == up else [])
         with pytest.raises(RunError) as raised:
             run.run(down, upstream=True, echo=lambda line: None)
         assert f"chartbook restore --project-dir {shlex.quote(str(up))}" in str(raised.value) and shlex.quote(str(up)) != str(up)

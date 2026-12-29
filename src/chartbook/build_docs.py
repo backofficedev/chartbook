@@ -388,7 +388,7 @@ def _not_shown_from_the_index(missing_files: list, project_dir) -> list:
     return kept
 
 
-def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) -> list[str] | None:
+def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool, project_dir: Path) -> list[str] | None:
     """What to do about missing files, a line each, for the error that lists them.
 
     A catalog takes the error's own hint, which offers --no-strict. A lone
@@ -404,7 +404,7 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) 
         return ["This version's snapshot does not hold them."]
     if manifest["project"]["type"] != "pipeline":
         return None
-    hint = ["Ensure these files exist or update the paths in chartbook.toml."]
+    hint = ["Put them there, or correct the paths in chartbook.toml."]
     if any(missing.file_type in OUTPUT_FILE_TYPES for missing in missing_files):
         if after_build:
             hint.append(
@@ -422,11 +422,16 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool) 
                 "models listed. Give it a step that does: in a project made by `chartbook init`, a task in dodo.py."
             )
         elif manifest["project"].get("build"):
-            hint.append(
-                "`chartbook run` runs the build script, which makes data, charts, notebooks "
-                "and models. Then type `chartbook docs build` again, where the script does not."
-            )
+            hint += _to_build(project_dir)
     return hint
+
+
+def _to_build(project_dir: Path) -> list[str]:
+    """The lines that say how a pipeline's outputs are built, and its site after them."""
+    from chartbook.run import in_its_folder
+
+    there = in_its_folder(project_dir)
+    return ["To build the data, charts, notebooks and models, and then the site:", f"  chartbook run{there}", f"  chartbook docs build{there}"]
 
 
 def _say_not_built_yet(manifest: dict, missing_files: list, project_dir: Path) -> None:
@@ -447,7 +452,7 @@ def _say_not_built_yet(manifest: dict, missing_files: list, project_dir: Path) -
         except ValueError:
             return str(path)
 
-    listed = [f"  - {missing.file_type}: {shown(missing.file_path)}" for missing in missing_files]
+    listed = _say.first(f"  {missing.file_type}: {shown(missing.file_path)}" for missing in missing_files)
     if untrusted_source():
         click.echo(
             "\n".join(
@@ -463,9 +468,9 @@ def _say_not_built_yet(manifest: dict, missing_files: list, project_dir: Path) -
     ]
     lines += listed
     if manifest["project"].get("build"):
-        lines.append("`chartbook run` runs its build script. `chartbook docs build` renders the site.")
+        lines += _to_build(project_dir)
     else:
-        lines.append("Build them, then run `chartbook docs build` again.")
+        lines += ["Build them, and then the site again:", _to_build(project_dir)[-1]]
     lines.append("With --strict, this is an error.")
     click.echo("\n".join(lines), err=True)
 
@@ -498,6 +503,32 @@ def _refuse_unreadable(built: dict) -> None:
     lines.append("Make them readable, or rebuild them.")
     click.echo("\n".join(lines), err=True)
     raise SystemExit(1)
+
+
+def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True) -> None:
+    """Say, in one warning, that links in the text of this site lead nowhere, or cite a number that is not the stored one, and what lists them.
+
+    The site is built all the same: it is how its author looks at a draft.
+
+    :param broken: Whether links that lead nowhere are looked for too.
+    """
+    from chartbook.check import LINKS_NAMED, broken_links, display_path, wrong_numbers
+    from chartbook.run import in_its_folder
+
+    nowhere = broken_links(manifest, project_dir) if broken else []
+    said = [f"{_say.count(len(nowhere), 'broken `cb:` link')}: {_say.a_few(nowhere, LINKS_NAMED)}."] if nowhere else []
+    try:
+        wrong = wrong_numbers(manifest, project_dir)
+    except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; it stops no site
+        wrong = []
+    if wrong:
+        pages = list(dict.fromkeys(str(display_path(problem.file, Path(project_dir).resolve())) for problem in wrong))
+        said.append(
+            f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if len(wrong) == 1 else 'are'} not the stored "
+            f"{'one' if len(wrong) == 1 else 'ones'}."
+        )
+    if said:
+        _say.warning(_say.then("\n".join([*said, f"To see {'it' if len(nowhere) + len(wrong) == 1 else 'each'}:"]), f"chartbook run --check{in_its_folder(project_dir)}"))
 
 
 def generate_docs(
@@ -578,7 +609,7 @@ def generate_docs(
 
     # A catalog's site shows the rest of its pipelines where several projects have one's ID
     for error in without_several(manifest):
-        _say.warning(_say.plain(error.said(left_out=True, catalog=_say.near(Path(project_dir) / "catalog.toml"))))
+        _say.warning(_say.plain(error.said(left_out=True, catalog=_say.near(Path(project_dir) / "catalog.toml"), at=Path(project_dir) / "catalog.toml")))
     # The look, read once: a manifest that sets its own stops the build here, before anything else
     site_writer = site_look_of(manifest)["writer"]
     pipeline_theme = manifest["project"]["type"]
@@ -598,7 +629,7 @@ def generate_docs(
         handle_validation_error(e, config_path=_manifest_file(project_dir))
 
     # Validate that all source files exist
-    from chartbook.config import untrusted_source
+    from chartbook.config import stored_version_build, untrusted_source
 
     missing_files = validate_source_files(manifest, project_dir, allow_empty_dirs=True)
     if untrusted_source():
@@ -621,7 +652,7 @@ def generate_docs(
         _say_not_built_yet(manifest, missing_files, project_dir)
     elif missing_files:
         error = MissingSourceFilesError(
-            missing_files, hint=_missing_files_hint(manifest, missing_files, after_build)
+            missing_files, hint=_missing_files_hint(manifest, missing_files, after_build, project_dir)
         )
         if strict is not False:
             # Raise error and exit
@@ -641,6 +672,10 @@ def generate_docs(
                     + "\n".join(error.hint)
                 )
                 raise SystemExit(1)
+
+    if pipeline_theme == "pipeline" and not stored_version_build():
+        # Sphinx warns of each broken link itself; and a folder that is not trusted is asked nothing of its links
+        warn_of_wrong_links(manifest, project_dir, broken=site_writer != "sphinx" and not untrusted_source())
 
     writer = site_look_of(manifest)["writer"]
     if writer == "mkdocs" and incremental:
@@ -1092,7 +1127,6 @@ def _generate_docs_react(
     directory by copying what differs and removing what is gone. A tree of
     another ChartBook, or of another site tool, is emptied first.
     """
-    import json
 
 
     from chartbook import incremental as kept_tree
@@ -1152,7 +1186,7 @@ def _generate_docs_react(
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
         if incremental:
             _sweep(html_dir, writer.produced)
-            (_docs_dir / REACT_STATE_FILE).write_text(json.dumps(built_by), encoding="utf-8", newline="\n")
+            (_docs_dir / REACT_STATE_FILE).write_text(jsonfile.dumps(built_by), encoding="utf-8", newline="\n")
             _sync_site(html_dir, output_dir, project_dir, by_content=fresh)
         else:
             _install_site(html_dir, output_dir, should_remove_existing, project_dir)

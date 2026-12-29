@@ -1293,7 +1293,7 @@ class TestARunWhoseStoreIsOf05:
         assert result.output.splitlines() == [
             "acme/demo: build",
             "Built acme/demo.",
-            "For other pipelines to read it, commit, then:",
+            "For other pipelines to read it:",
             "  chartbook snapshot",
         ]
         assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n"

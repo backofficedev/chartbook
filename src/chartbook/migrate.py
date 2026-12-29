@@ -30,7 +30,6 @@ to v2" in ``docs_src/design/plan-0.3.0.md``.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -355,7 +354,7 @@ class _Journal:
     def _note(self, entry: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.path, "a", encoding="utf-8", newline="\n") as f:
-            f.write(json.dumps(entry) + "\n")
+            f.write(jsonfile.dumps(entry) + "\n")
             f.flush()
             os.fsync(f.fileno())
 
@@ -790,7 +789,7 @@ def _switch(root: Path) -> None:
     """Say the new layout, and let the old go: a record ChartBook 0.2 cannot read is left where it looks."""
     # Said first: only now is what is left of the old layout to go, if this is cut short
     _Journal(root)._note({"switched": True})
-    write_whole(root / MARKER_FILE, (json.dumps({"schema": SCHEMA}) + "\n").encode("utf-8"))
+    write_whole(root / MARKER_FILE, (jsonfile.dumps({"schema": SCHEMA}) + "\n").encode("utf-8"))
     for name in (OBJECTS_DIR, "builds"):
         if (root / name).exists():
             _remove_tree(root / name)
@@ -806,7 +805,7 @@ def _switch(root: Path) -> None:
     sentinel = root / SNAPSHOTS_DIR / ("0" * 40) / "_top" / "20261028T000000.000000Z.json"
     sentinel.parent.mkdir(parents=True, exist_ok=True)
     sentinel.write_text(
-        json.dumps({
+        jsonfile.dumps({
             "schema": SENTINEL_SCHEMA,
             "note": "This store was moved to the layout of ChartBook 0.3 (chartbook/store/v2). Use ChartBook 0.3 or later with it.",
         }, indent=2) + "\n",

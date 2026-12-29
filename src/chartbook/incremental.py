@@ -386,6 +386,7 @@ def global_fingerprint(manifest: dict, theme_dir: Path, options: dict) -> str:
             },
             sort_keys=True,
             default=str,
+            allow_nan=True,
         ).encode()
     )
     for path in _walk_inputs(Path(theme_dir)):
@@ -563,7 +564,7 @@ def write_state(build_dir: Path, plan: BuildPlan, rendered: bool = False) -> Non
         "rendered": rendered,
     }
     with open(Path(build_dir) / STATE_FILE, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(state, f, indent=2, sort_keys=True)
+        jsonfile.dump(state, f, indent=2, sort_keys=True)
         f.write("\n")
 
 

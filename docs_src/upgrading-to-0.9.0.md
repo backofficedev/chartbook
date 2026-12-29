@@ -112,6 +112,10 @@ An Arrow or Feather file built again with a newer pyarrow can have other bytes f
 
 If you later go back to `chartbook` alone, uninstalling the other one takes the `chartbook` command out of that environment. `uv sync --reinstall-package chartbook`, or `pip install --force-reinstall chartbook`, puts it back. To go back to 0.8.0, uninstall `chartbook-cli` first, then type `pip install chartbook==0.8.0`.
 
+## If a CSV of `[tables.*]` has codes in it
+
+A column that has a code such as `01001` or `912828E4` is text now, every cell of it, so `claims.get` and `tables.get` give `"48001"` where 0.8.0 gave the number 48001. No hash changes and no review has to be made again: both are of the file's own bytes.
+
 ## If a script reads `--json`
 
 Every command has the flag now, and all of them answer in one form: what was printed before is under `result`, beside `ok` and `warnings`. `chartbook ls --json` has a list for each kind of asset, as `result.dataframes`. A few keys have another name: the {doc}`changelog` lists them, and {doc}`reference/json` has the keys of every command.
