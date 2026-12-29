@@ -76,8 +76,9 @@ KEYS = {
     "children": ("list", "What it was made from"),
     "ci": ("any", "The confidence interval"),
     "ci_folder": ("path", "The checkout that is trusted because `CI` is set"),
+    "citation_count": ("count", "How many `\\cbcheck` citations were read; with none, nothing was checked, and `warnings` says so"),
     "citations": ("list", "Each citation in the LaTeX files"),
-    "cited": ("text", "The value as the citation writes it"),
+    "cited": ("text", "The value as the text writes it, character for character: `4.26%`, `4.26\\%`, `December 31, 2025`"),
     "claims": ("list", "The claims"),
     "clearable": ("object", "What `chartbook store gc` would move to the trash; null where there is nothing, or it cannot be told"),
     "code": ("text", "The auditor's own code for the finding"),
@@ -124,8 +125,14 @@ KEYS = {
     "everything": ("flag", "Whether `CHARTBOOK_TRUST=all` is set, which trusts every folder"),
     "exhibit_count": ("count", "How many charts and tables the file has"),
     "exit_code": ("count", "The exit code of a verifier"),
+    "expected": ("text", "What to write in place of `cited`: the stored value in the same unit, decimals and form; null where none would be right"),
     "expiration": ("day", "The day the license ends"),
     "expired": ("flag", "Whether that day has passed"),
+    "fault": (
+        "text",
+        "What is wrong with a number that is cited, in a word: `value`, `date`, `sign`, `text`, `type`, `unit`, `missing_unit`, `form`, `query`, `ref`, "
+        "`link`, `key` or `load`; null for any other problem",
+    ),
     "field": ("text", "The key in the manifest or the index"),
     "fields": ("any", "The fields the reviewer wrote"),
     "file": ("path", "The file it is in"),
@@ -203,6 +210,7 @@ KEYS = {
     "notebooks": ("list", "The notebooks"),
     "notes": ("list", "The notes"),
     "number": ("count", "The number of the `\\cbcheck`, counted from 1; null for another command"),
+    "numbers": ("list", "Each number cited in the pages or the paper that is not the stored one, as `chartbook run --check` gives it"),
     "object_count": ("count", "How many objects the store holds, each a file or a folder by its hash"),
     "old": ("text", "The content hash it was pinned to before"),
     "old_catalog": ("flag", "Whether it is a catalog of an earlier form, which `chartbook catalog migrate` reads"),
@@ -230,6 +238,7 @@ KEYS = {
     "pipeline_count": ("count", "How many pipelines there are; of `audit --impact`, how many others of the catalog were looked at"),
     "pipeline_ids": ("texts", "The pipelines with a snapshot in the store"),
     "pipelines": ("list", "The pipelines"),
+    "position": ("count", "Where on the line `cited` starts, counted from 1 in characters; null where the line does not have it as written"),
     "problems": ("list", "What is wrong"),
     "project": ("text", "The project, by its pipeline's ID"),
     "query": ("text", "What was searched for"),
@@ -265,7 +274,7 @@ KEYS = {
     "scope": ("text", "What was reviewed: `definition`, `value` or `pipeline`"),
     "script": ("text", "The name of the script, as `build`"),
     "se": ("any", "The standard error"),
-    "section": ("text", "The table in the manifest, as `dataframes.returns`"),
+    "section": ("text", "The table in the manifest, as `dataframes.returns`; `tex` for a LaTeX file"),
     "seen": ("flag", "Whether it stands elsewhere in the lineage with its children"),
     "set_by": ("text", "What names the store: `environment`, `user`, `system`, `default` or `catalog`"),
     "severity": ("text", "How serious it is: `error` or `warning`"),
@@ -306,6 +315,7 @@ KEYS = {
     "template_commit": ("text", "The commit of the project template; null where it is not known"),
     "tex_check_count": ("count", "How many times LaTeX files cite it"),
     "tex_errors": ("texts", "The citations that are wrong"),
+    "tex_files": ("paths", "The LaTeX files that were read, those the paper reads in among them"),
     "text": ("text", "The documentation, in Markdown"),
     "tier": ("any", "What the table is made of: 1 for a file to show, 2 for values, 3 for both"),
     "to_build": ("list", "Pipelines that have to be built and snapshotted before they can be pinned"),
@@ -400,12 +410,12 @@ OBJECTS = {
     "document": "name message",
     "step": "pipeline path origin to_snapshot outputs_check{outputs_check}?",
     "skipped_step": "pipeline path? message",
-    "manifest_problem": "file section? field? message",
+    "manifest_problem": "file line? position? section? field? message fault? ref? cited? expected? stored_value? stored_unit?",
     "restored_asset": "id path commit made_at size_bytes message?",
     "manifest": "path changed by_hand",
     "notebook": "path name",
     # Claims, tables, an audit, a lineage
-    "citation": "macro number? file line cited? ref? passed unchecked message? stored_value? stored_unit? content_hash? warnings",
+    "citation": "macro number? file line position? cited? ref? passed unchecked message? fault? expected? stored_value? stored_unit? content_hash? warnings",
     "impacted_asset": "id kind via? depth snapshot{snapshot}?",
     "impacted_citation": "file line macro cited? id",
     "message": "message",
@@ -438,8 +448,8 @@ _VALUES = "+asset {} data_format? path? spec_hash? content_hash? depends_on tags
 _VALUE = "id value? unit? se? ci? p_value? n? bounds? range? note? source_value? source_unit?"
 _WROTE = "id path changed"
 _AUDIT = (
-    "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] outputs_check{outputs_check}?"
-    " reviews_out_of_date[reviews]"
+    "pipeline passed assets[audited_asset] violations[violation] auditors[auditor] problems[message] numbers[manifest_problem] "
+    "outputs_check{outputs_check}? reviews_out_of_date[reviews]"
 )
 _LOCK_CHECK = "lockfile passed inputs_check{inputs_check}? outputs_check{outputs_check}?"
 _LISTS = ("pipelines", "dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims")
@@ -463,7 +473,7 @@ RESULTS = {
     "catalog open": "catalog site url opened up_to_date?",
     "claims audit": _AUDIT,
     "claims audit --impact": "id assets[impacted_asset] citations[impacted_citation] depth_capped catalog? pipeline_count pipeline?",
-    "claims check-tex": "passed citations[citation] appendices",
+    "claims check-tex": "passed citation_count citations[citation] tex_files appendices",
     "claims get": _VALUE,
     "claims show": _VALUES.format("body?"),
     "claims write": _WROTE,

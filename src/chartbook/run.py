@@ -2558,12 +2558,12 @@ def run(
                             if _step_manifest is not None:
                                 _check.warn_of_picture_files(_step_manifest, step.directory)
                                 _check.warn_of_chart_scripts(_step_manifest, step.directory)
-                            _post_problems = [] if _step_manifest is None else [
+                            _post_problems = [] if _step_manifest is None else _check.as_listed([
                                 *_check.check_csv_columns(_step_manifest, step.directory),
                                 *_check.check_series_bounds(_step_manifest, step.directory),
                                 *_check.check_crosslinks(_step_manifest, step.directory),
                                 *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
-                            ]
+                            ])
                     finally:
                         # Said whether or not a check raised after them
                         for _one in _said_of_checks(_said):

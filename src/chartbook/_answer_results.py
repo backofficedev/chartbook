@@ -55,6 +55,20 @@ def read_dataframe(record: dict) -> dict:
     }
 
 
+def problem(one) -> dict:
+    """A :class:`chartbook.check.Problem`: where it is and what is wrong, and of a number cited what would be right. Null where it does not apply.
+
+    ``cited`` is the very characters of the text and ``expected`` the same
+    with the stored value in their place, so a program can put one for the
+    other at ``file`` and ``line``.
+    """
+    return {
+        "file": Path(one.file), "line": one.line, "position": one.position, "section": one.table or None, "field": one.field or None,
+        "message": one.told(), "fault": one.fault, "ref": one.ref, "cited": one.cited, "expected": one.expected, "stored_value": one.stored_value,
+        "stored_unit": one.stored_unit,
+    }
+
+
 class Results:
     """The answers that take more than a line, a method for each."""
 
@@ -140,19 +154,34 @@ class Results:
     def wrote(self, kind: str, name: str, pipeline: Optional[str], path, changed: bool) -> None:
         self.give(id=asset_id(name, pipeline or "", kind), path=path, changed=changed)
 
-    def citations(self, results: list, macros: list, appendices) -> None:
-        """``claims check-tex``: every ``\\cbcheck``, and each other macro that names nothing."""
+    def citations(self, results: list, macros: list, appendices, read=(), nothing: Optional[str] = None, refused: bool = False) -> None:
+        """``claims check-tex``: every ``\\cbcheck``, and each other macro that names nothing.
+
+        :param read: Each file that was read, those read in among them.
+        :param nothing: What is said where the files hold no citation, which is no pass: a warning.
+        :param refused: Whether that fails: files typed to be checked, with nothing in them to check.
+        """
+        if nothing is not None:
+            self.warn([nothing])
+        from chartbook.check import placed, tex_problem
+
+        places = {id(one): at.position for one, at in zip(results, placed([tex_problem(one) for one in results]))}
         wrong = [{
-            "macro": one.kind, "number": None, "file": Path(one.file), "line": one.line, "cited": one.written, "ref": one.ref or None, "passed": False,
-            "unchecked": False, "message": one.message, "stored_value": None, "stored_unit": None, "content_hash": None, "warnings": [],
+            "macro": one.kind, "number": None, "file": Path(one.file), "line": one.line, "position": None, "cited": one.written, "ref": one.ref or None,
+            "passed": False,
+            "unchecked": False, "message": one.message, "fault": None, "expected": None, "stored_value": None, "stored_unit": None, "content_hash": None,
+            "warnings": [],
         } for one in macros]
         checked = [{
-            "macro": "cbcheck", "number": one.index, "file": Path(one.hit.file), "line": one.hit.line, "cited": one.hit.written,
+            "macro": "cbcheck", "number": one.index, "file": Path(one.hit.file), "line": one.hit.line, "position": places[id(one)],
+            "cited": one.hit.written,
             "ref": one.resolved_ref or one.hit.raw_ref or None, "passed": one.ok, "unchecked": bool(one.unchecked), "message": one.message or None,
+            "fault": None if one.ok else one.fault, "expected": None if one.ok else one.expected,
             "stored_value": one.stored_value, "stored_unit": one.stored_unit, "content_hash": one.content_hash, "warnings": list(one.warnings),
         } for one in results]
         self.give(
-            passed=not wrong and all(one["passed"] for one in checked), citations=wrong + checked, appendices=[Path(one) for one in appendices],
+            passed=not wrong and not refused and all(one["passed"] for one in checked), citation_count=sum(1 for one in results if one.hit.problem is None),
+            citations=wrong + checked, tex_files=[Path(one) for one in read], appendices=[Path(one) for one in appendices],
         )
 
     def impact(self, found: dict, base) -> None:
@@ -195,7 +224,8 @@ class Results:
                 "auditor": one["auditor"], "passed": one["ok"], "summary": one["summary"] or None, "data": one["data"],
                 "findings": [_about(finding, "code", "severity", "message", "details") for finding in one["findings"]],
             } for one in found["plugin_results"]],
-            problems=[{"message": one} for one in found["problems"]], outputs_check=output_locks(root, found.get("output_locks")),
+            problems=[{"message": one} for one in found["problems"]], numbers=[problem(one) for one in found["numbers"]],
+            outputs_check=output_locks(root, found.get("output_locks")),
             reviews_out_of_date=[reviewed(one) for one in found["reviews_out_of_date"]],
         )
 
@@ -266,10 +296,7 @@ class Results:
 
     def checked(self, manifest, problems: list, not_built: list) -> None:
         """``run --check``."""
-        def line(one) -> dict:
-            return {"file": Path(one.file), "section": one.table or None, "field": one.field or None, "message": one.message}
-
-        self.give(path=manifest, passed=not problems, problems=[line(one) for one in problems], not_built=[line(one) for one in not_built])
+        self.give(path=manifest, passed=not problems, problems=[problem(one) for one in problems], not_built=[problem(one) for one in not_built])
 
     def restored(self, folder, report) -> None:
         pipeline = pipeline_of(folder)

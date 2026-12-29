@@ -505,12 +505,13 @@ def _refuse_unreadable(built: dict) -> None:
     raise SystemExit(1)
 
 
-def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True) -> None:
+def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True, *, tex: bool = False) -> None:
     """Say, in one warning, that links in the text of this site lead nowhere, or cite a number that is not the stored one, and what lists them.
 
     The site is built all the same: it is how its author looks at a draft.
 
     :param broken: Whether links that lead nowhere are looked for too.
+    :param tex: Whether the paper's ``\\cbcheck`` numbers are looked at too, as for a snapshot, which is of the paper as well.
     """
     from chartbook.check import LINKS_NAMED, broken_links, display_path, wrong_numbers
     from chartbook.run import in_its_folder
@@ -518,7 +519,7 @@ def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True) 
     nowhere = broken_links(manifest, project_dir) if broken else []
     said = [f"{_say.count(len(nowhere), 'broken `cb:` link')}: {_say.a_few(nowhere, LINKS_NAMED)}."] if nowhere else []
     try:
-        wrong = wrong_numbers(manifest, project_dir)
+        wrong = wrong_numbers(manifest, project_dir, tex=tex)
     except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; it stops no site
         wrong = []
     if wrong:

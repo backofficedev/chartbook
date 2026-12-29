@@ -19,7 +19,7 @@ import polars as pl
 import pytest
 from click.testing import CliRunner
 
-from chartbook import audit, hashing, index
+from chartbook import audit, hashing, index, missing
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
@@ -362,7 +362,7 @@ def test_an_audit_fails_where_a_review_file_cannot_be_read(paper):
     ran = _run(paper, "audit")
     assert ran.exit_code == 1, ran.output
     assert "not reviewed" not in ran.output and "reviewed by" not in ran.output
-    assert "reviews/fit.toml: could not parse review TOML: Git's conflict marks are in it" in ran.output
+    assert f"{Path('reviews', 'fit.toml')}: could not parse review TOML: Git's conflict marks are in it" in ran.output  # the path as this system writes it
     assert f"No review of {PIPELINE} is counted until it can be read." in ran.output
     assert "reviews skipped in index" not in ran.output  # said once, as the problem it is
     # Of one asset as well: its own reviews, in another file, are not counted either
@@ -547,7 +547,7 @@ def test_a_review_by_nobody_is_refused_where_git_has_no_name(paper):
     ran = _run(paper, "review", "add", "table/fit", "--verdict", "rejected")
     assert ran.exit_code == 1 and "git has no name for you" in ran.output, ran.output
     (line,) = [one.strip() for one in ran.output.splitlines() if one.startswith("  chartbook ")]
-    assert line.startswith("chartbook review add table/fit ") and "--verdict rejected --set reviewer=NAME" in line
+    assert line.startswith("chartbook review add table/fit ") and f"--verdict rejected --set {missing._quoted('reviewer=NAME')}" in line  # each word as this system's shell takes it
     assert len(_reviews_of(paper, "fit")) == 2, "nothing is written"
 
 
@@ -638,7 +638,7 @@ def test_review_ls_stops_where_a_review_file_cannot_be_read(paper):
     with open(paper / "reviews" / "fit.toml", "a", encoding="utf-8", newline="\n") as file:
         file.write(CONFLICT)
     ran = _run(paper, "review", "ls")
-    assert ran.exit_code == 1 and "reviews/fit.toml: could not parse review TOML" in ran.output and "not reviewed" not in ran.output, ran.output
+    assert ran.exit_code == 1 and f"{Path('reviews', 'fit.toml')}: could not parse review TOML" in ran.output and "not reviewed" not in ran.output, ran.output
 
 
 # What one asset rests on ---------------------------------------------------------------------------------

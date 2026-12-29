@@ -652,6 +652,8 @@ class AuditReport:
     output_locks: Optional[dict[str, Any]] = None
     #: How many of the paper's citations are of a pinned dependency's claims and tables, which no entry of ``claims`` counts
     tex_checks_of_dependencies: int = 0
+    #: Each number cited in the text or the paper that is not the stored one (:class:`chartbook.check.Problem`, its ``fault`` set)
+    numbers: list = field(default_factory=list)
     #: Assets no audited claim or table rests on (a chart, a model, a note) that have a review out of date and none current
     reviews_out_of_date: list[AssetReviewSummary] = field(default_factory=list)
 
@@ -673,6 +675,7 @@ class AuditReport:
             "plugin_results": [r.to_dict() for r in self.plugin_results],
             "warnings": list(self.warnings),
             "problems": list(self.problems),
+            "numbers": list(self.numbers),
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
         }
         if self.output_locks is not None:
@@ -1696,6 +1699,8 @@ def _audit(
     tex_notes: list[claims_mod.TexNote] = []
     tex_macro_problems: list[str] = []
     prose_problems: list[str] = []
+    #: Each number cited in the text that is not the stored one, as `chartbook run --check` gives it
+    numbers: list[check_mod.Problem] = []
     if is_pipeline:
         # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
         for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False):
@@ -1703,22 +1708,28 @@ def _audit(
             section, _, cname = prob.table.partition(".")
             if section in ("claims", "tables") and cname:
                 cid = str(AssetRef(kind=section[:-1], name=cname).in_pipeline(root_id))
-                said = f"{prob.field}: {prob.message}" if section == "tables" and prob.field else prob.message
+                if prob.line is not None:  # a number in its text, where every command says it: chartbook.toml:12: ...
+                    said = prob.format(base)
+                else:
+                    said = f"{prob.field}: {prob.told()}" if section == "tables" and prob.field else prob.told()
                 inline_problems_by_claim.setdefault(cid, []).append(said)
-            elif prob.table == "tex" and prob.message.startswith(("\\cbval", "\\cbtable", "\\cbchart")):
-                # A \cbval, \cbtable or \cbchart that names nothing: no asset owns it (its \cbcheck failures
-                # are said below, by the asset they cite)
-                tex_macro_problems.append(f"{_rel(prob.file)}:{prob.field.removeprefix('line ')}: {prob.message}")
+                if prob.fault is not None and (target is None or cid in target_ids):
+                    numbers.append(prob)
+            elif prob.table == "tex" and prob.fault is None:
+                # A \cbval, \cbtable or \cbchart that names nothing, a macro that is not ChartBook's: no asset owns it
+                # (a \cbcheck that fails has its fault, and is said below, by the asset it cites)
+                tex_macro_problems.append(prob.format(base))
             elif prob.table != "tex":
                 # A wrong number in a note, a page or a chart's docs: `chartbook run --check` fails it, so this does.
                 # Under the claim or table it cites, as one in the paper is, where that is one of those audited
-                at = re.match(r"line (\d+): (.*)", prob.message, flags=re.S)
                 link = re.search(r"\]\(cb:([^)\s#?]+)", prob.message)
                 owner = _cited(link[1]) if link else ""
-                if at and owner in target_ids and Path(prob.file).suffix != ".toml":
-                    inline_problems_by_claim.setdefault(owner, []).append(f"{_rel(prob.file)}:{at[1]}: {at[2]}")
+                if prob.line is not None and owner in target_ids and Path(prob.file).suffix != ".toml":
+                    inline_problems_by_claim.setdefault(owner, []).append(prob.format(base))
                 else:
                     prose_problems.append(prob.format(base))
+                if prob.fault is not None and (target is None or owner in target_ids):
+                    numbers.append(prob)
         try:
             tex_files = claims_mod.tex_scan_paths(manifest, base)
             if tex_files:
@@ -1728,10 +1739,7 @@ def _audit(
 
     # Each \cbcheck's claim or table, found once: the asset it is credited to, or none (a typo, a ref not read)
     def _tex_said(tr: claims_mod.TexCheckResult) -> str:
-        where = f"{_rel(tr.hit.file)}:{tr.hit.line}"
-        if tr.hit.problem is not None:
-            return f"{where}: {tr.message}"
-        return f"{where}: \\cbcheck{{{tr.hit.written}}}{{{tr.hit.raw_ref}}}: {tr.message}"
+        return check_mod.tex_problem(tr).format(base)  # as `chartbook run --check` and `claims check-tex` say it
 
     tex_by_asset: dict[str, list[claims_mod.TexCheckResult]] = {}
     tex_unattributed: list[claims_mod.TexCheckResult] = []
@@ -1833,7 +1841,8 @@ def _audit(
         for tr in tex_by_asset.get(cid, ()):
             c_tex_total += 1
             if not tr.ok:
-                c_tex_errs.append(f"{_rel(tr.hit.file)}:{tr.hit.line}: {tr.message}")
+                c_tex_errs.append(_tex_said(tr))
+                numbers.append(check_mod.tex_problem(tr))
             # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
             tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
 
@@ -1945,8 +1954,10 @@ def _audit(
             for tr in trs:
                 if not tr.ok:
                     report_problems.append(_tex_said(tr))
+                    numbers.append(check_mod.tex_problem(tr))
                 tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
         report_problems.extend(_tex_said(tr) for tr in tex_unattributed)
+        numbers.extend(check_mod.tex_problem(tr) for tr in tex_unattributed if tr.hit.problem is None)
         report_problems.extend(tex_macro_problems)
         report_problems.extend(prose_problems)
 
@@ -2105,6 +2116,7 @@ def _audit(
             }
 
     return AuditReport(
+        numbers=sorted(check_mod.placed(numbers), key=check_mod.Problem.in_order),
         tex_checks_of_dependencies=tex_of_dependencies,
         root=root_id,
         claims=claim_reports,
