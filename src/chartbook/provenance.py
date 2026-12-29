@@ -85,6 +85,7 @@ def drawn_from(record: dict, records: dict) -> dict:
         found = of.get(key) or (stored.get(key) if isinstance(stored, dict) else None)
         return [one for one in found if isinstance(one, str) and one.strip()] if isinstance(found, list) else []
 
+    own_pipeline = records.get(record.get("pipeline"))
     sources: dict = {}
     pipelines: dict = {}
     seen, waiting = {record.get("id")}, [(record, True)]
@@ -100,7 +101,9 @@ def drawn_from(record: dict, records: dict) -> dict:
             seen.add(input_id)
             other = records.get(input_id)
             if other is None:
-                pipelines[_owner(input_id)] = None
+                # Its own index names it as [dependencies] does, which may be by a short name: a reader is told the ID
+                through = (_dependency_for(own_pipeline, input_id) or {}).get("location") or {}
+                pipelines[through.get("pipeline") or _owner(input_id)] = None
             else:
                 waiting.append((other, other.get("pipeline") == record.get("pipeline")))
     return {"sources": list(sources), "pipelines": [one for one in pipelines if one != record.get("pipeline")]}

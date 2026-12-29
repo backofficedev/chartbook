@@ -8,6 +8,7 @@ prices. Here the index is compared with what was written; tests/test_what_a_read
 
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
 
@@ -19,10 +20,14 @@ from tests.three_pipelines import _text, cli, snapshot
 RATES = """[project]
 id = "acme/rates"
 name = "Rates"
+maintainer = "Rosa Lindqvist"
 [dataframes.daily]
 name = "Yields, Daily"
 path = "daily.csv"
 date_col = "day"
+sources = ["Federal Reserve Board, H.15"]
+providers = ["FRED"]
+provider_links = ["https://fred.stlouisfed.org/series/DGS10"]
 [claims.now]
 name = "The yield now"
 body = "The 10-year yield is [{yield_now}%](#ten_year)."
@@ -36,6 +41,7 @@ name = "Prices"
 name = "Consumer Prices"
 path = "cpi.csv"
 date_col = "month"
+sources = ["Bureau of Labor Statistics"]
 [claims.inflation]
 name = "Inflation now"
 body = "Prices rose [{inflation}%](#yoy)."
@@ -51,7 +57,12 @@ rates = { id = "acme/rates" }
 [models.forecaster]
 name = "Forecaster"
 path = "model.json"
+metrics_path = "scores.json"
 depends_on = ["rates:dataframe/daily", "acme/prices:dataframe/cpi"]
+[charts.path]
+name = "Where the yield goes"
+path = "path.png"
+depends_on = ["model/forecaster", "rates:dataframe/daily"]
 [tables.forecast]
 name = "The forecast"
 path = "forecast.csv"
@@ -79,6 +90,9 @@ The yield is [1.8%](cb:acme/rates:claim/now#ten_year), prices rose [2.9%](cb:acm
 and we expect [1.9%](cb:claim/ahead#mid).
 """
 
+#: What a reader types, and an asset it is on the page of
+SEARCHES = [("DGS10", "acme/rates:dataframe/daily"), ("H.15", "acme/rates:dataframe/daily"), ("Lindqvist", "acme/rates:claim/now"), ("3_months", "acme/model:table/forecast")]
+
 
 def _rows(column, days):
     return f"{column},value\n" + "".join(f"{day},{1 + n / 10}\n" for n, day in enumerate(days))
@@ -95,7 +109,8 @@ def history(root: Path) -> dict:
     files = {
         "rates": {"chartbook.toml": RATES.format(yield_now=2.1), "daily.csv": _rows("day", ["2026-01-02", "2026-01-05"])},
         "prices": {"chartbook.toml": PRICES.format(inflation=2.9), "cpi.csv": _rows("month", ["2025-12-01", "2026-01-01", "2026-02-01"])},
-        "model": {"chartbook.toml": MODEL, "model.json": '{"slope": 0.9}\n', "forecast.csv": "horizon,mid\n3,1.9\n"},
+        "model": {"chartbook.toml": MODEL, "model.json": '{"slope": 0.9}\n', "scores.json": '{"rmse": 0.31, "kind": "autoregression"}\n',
+                  "path.png": "a picture", "forecast.csv": "horizon,mid\n3_months,1.9\n"},
         "outlook": {"chartbook.toml": OUTLOOK, "summary.md": NOTE},
     }
     for name, held in files.items():
@@ -130,8 +145,13 @@ def told(tmp_path_factory):
         cited = cli("audit", "--impact", "claim/now", "--json", folder=root / "rates")
         assert cited.exit_code == 0, cited.output
         index = build_index(load_manifest(Path.home() / ".chartbook"))
+        own = build_index(load_manifest(root / "model"))
+        searches = {
+            (where, typed): [one["id"] for one in json.loads(cli("search", typed, "--json", folder=folder).stdout)["result"]["results"]]
+            for typed, _ in SEARCHES for where, folder in (("the catalog", root), ("the project", root / "rates"), ("another project", root / "model"))
+        }
         records = index["records"]
-        yield {"index": index, "records": {r["id"]: r for r in records}, "commits": commits, "impact": json.loads(cited.stdout)["result"]["assets"]}
+        yield {"own": own, "searches": searches, "index": index, "records": {r["id"]: r for r in records}, "commits": commits, "impact": json.loads(cited.stdout)["result"]["assets"]}
 
 
 class TestTheCatalogsIndex:
@@ -174,3 +194,71 @@ class TestASphinxOrMkDocsCatalog:
         page = SphinxWriter(told["index"], theme="catalog").model_page("acme/model:model/forecaster")
         version = told["records"]["acme/model:model/forecaster"]["content_hash"].partition(":")[2][:12]
         assert f"| `{version}` (this page) |" in page.partition("## Versions")[2] and told["commits"]["acme/model"][0] in page
+
+    @pytest.mark.parametrize("kind", ["Sphinx", "MkDocs"])
+    def test_its_menu_leads_to_the_claims_and_the_tables(self, told, kind):
+        """The menu had charts, dataframes, models and files: a claim was reached from its pipeline's page alone."""
+        writer = _writer(kind, told["index"])
+        for page, asset, menu in (("cb/claims.md", "now", "claims"), ("cb/tables.md", "forecast", "tables")):
+            assert page in writer.catalog_page_paths()
+            assert asset in writer.catalog_page(page)
+            assert menu in writer.catalog_page("index.md")
+        none = _writer(kind, {**told["index"], "records": [r for r in told["index"]["records"] if r["kind"] not in ("Claim", "Table")]})
+        assert not {"cb/claims.md", "cb/tables.md"} & set(none.catalog_page_paths())
+
+    @pytest.mark.parametrize("kind", ["Sphinx", "MkDocs"])
+    def test_a_models_score_that_is_a_word_is_on_its_page(self, told, kind):
+        """The React page showed it, and these left it out without a word."""
+        page = html.unescape(_writer(kind, told["index"]).page(told["records"]["acme/model:model/forecaster"]))
+        assert "| kind | autoregression |" in page and "| rmse | 0.31 |" in page
+
+    @pytest.mark.parametrize("kind", ["Sphinx", "MkDocs"])
+    def test_a_snapshot_names_what_it_changed(self, told, kind):
+        writer = _writer(kind, told["index"])
+        for page in (writer.catalog_page("cb/versions.md"), writer.pipeline_page("acme/rates")):
+            line = next(line for line in html.unescape(page).splitlines() if "Changed: " in line and "Yields, Daily" in line)
+            assert 'daily.html">Yields, Daily</a>' in line and 'now.html">The yield now</a> (claim values changed)' in line
+
+
+def _writer(kind, index):
+    from chartbook.writers.mkdocs import MkDocsWriter
+    from chartbook.writers.sphinx import SphinxWriter
+
+    return {"Sphinx": SphinxWriter, "MkDocs": MkDocsWriter}[kind](index, theme="catalog")
+
+
+class TestTheSourcesBehindAChart:
+    """A forecast's chart was made from one series and from a model of another, and its "Source:" line named the first."""
+
+    def test_a_catalog_names_those_that_come_in_through_a_model(self, told):
+        from chartbook.provenance import drawn_from
+
+        chart = told["records"]["acme/model:chart/path"]
+        assert drawn_from(chart, told["records"]) == {"sources": ["Federal Reserve Board, H.15", "Bureau of Labor Statistics"], "pipelines": []}
+        for kind in ("Sphinx", "MkDocs"):
+            assert "| Sources | Federal Reserve Board, H.15, Bureau of Labor Statistics |" in html.unescape(_writer(kind, told["index"]).page(chart)), kind
+
+    def test_a_pipelines_own_site_says_whose_data_it_is_where_it_cannot_name_the_source(self, told):
+        from chartbook.provenance import drawn_from
+
+        own = {r["id"]: r for r in told["own"]["records"]}
+        found = drawn_from(own["acme/model:chart/path"], own)
+        assert found == {"sources": [], "pipelines": ["acme/rates", "acme/prices"]}
+
+    def test_each_is_named_once_and_a_circle_ends(self):
+        from chartbook.provenance import drawn_from
+
+        def of(name, inputs, sources=()):
+            return {"id": f"a/b:{name}", "pipeline": "a/b", "inputs": [f"a/b:{one}" for one in inputs], "sources": list(sources)}
+
+        records = {r["id"]: r for r in (of("chart/c", ["x", "model/m"]), of("model/m", ["y", "table/t"]), of("table/t", ["model/m", "x"]), of("x", [], ["S"]), of("y", ["x"], ["T", "S"]))}
+        assert drawn_from(records["a/b:chart/c"], records) == {"sources": ["S", "T"], "pipelines": []}
+
+
+class TestSearchByTheWordsAReaderHas:
+    """Of the words on an asset's page, its maintainer, its source, its series code and a table's rows were found by no search."""
+
+    @pytest.mark.parametrize(("typed", "found"), SEARCHES)
+    @pytest.mark.parametrize("where", ["the catalog", "the project", "another project"])
+    def test_the_command_finds_it(self, told, typed, found, where):
+        assert found in told["searches"][where, typed]
