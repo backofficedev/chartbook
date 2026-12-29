@@ -1033,17 +1033,13 @@ class _ReviewReader:
                 )
                 current, status = found_now["current"], found_now["status"]
                 if not current and status != "unbuilt" and "definition_hash" in item and "spec_hash" not in item:
-                    # It says definition_hash: written before 0.7.0, which hashes claims and tables anew
-                    from chartbook.missing import _quoted
-
-                    again = (
-                        f"its owner, {self.pipeline_id}, records it again (`chartbook review add` there): a review of "
-                        f"a dependency is adopted from its own files"
-                        if self.adopted else f"record it again, `chartbook review add {_quoted(raw_asset)}`"
-                    )
+                    # It says definition_hash: written before 0.7.0, which hashes claims and tables anew. The line
+                    # has the verdict and the fields its reviewer gave, as `chartbook review add` asks for a verdict
+                    given = {key: value for key, value in (fields or {}).items() if key != "definition_hash"}
                     why = (
                         "it was recorded before ChartBook 0.7.0 (it says definition_hash), and 0.7.0 hashes claims "
-                        f"and tables anew, so no review recorded before it matches: {again}."
+                        f"and tables anew, so no review recorded before it matches: "
+                        f"{_record_again(scope, raw_asset, self.pipeline_id, self.adopted, given)}"
                     )
                 elif status == "stale":
                     typed = self._as_typed(asset_id) if self._as_typed is not None else None

@@ -385,7 +385,12 @@ class TestU3ReviewsFromBefore070:
         old = {"asset": "claim/peak", "target_hash": "sha256:" + "a" * 64, "scope": "value", "definition_hash": "sha256:" + "b" * 64}
         (entry,) = reader.entries({"review": [old]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
         assert not entry.current and "recorded before ChartBook 0.7.0" in entry.why
-        assert "`chartbook review add claim/peak`" in entry.why
+        assert "`chartbook review add claim/peak`. It gave no verdict" in entry.why
+        # The line is one that `chartbook review add` takes: with the verdict it asks for, and what the reviewer gave
+        signed = {**old, "verdict": "approved", "reviewer": "ann"}
+        (entry,) = reader.entries({"review": [signed]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
+        assert entry.why.endswith("record it again, `chartbook review add claim/peak --verdict approved --set reviewer=ann`."), entry.why
+        assert reviews.recorded_before({"why": entry.why}).typed == "chartbook review add claim/peak --verdict approved --set reviewer=ann"
         new = {k: v for k, v in old.items() if k != "definition_hash"}
         (plain,) = reader.entries({"review": [new]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
         assert not plain.current and plain.why is None
