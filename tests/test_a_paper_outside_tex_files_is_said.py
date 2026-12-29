@@ -109,10 +109,23 @@ def test_the_line_to_write_keeps_what_tex_files_has(project):
     said = [line for line in checked.output.splitlines() if "not checked" in line]
     assert said == [
         "paper/outlook.tex:3: 1 \\cbcheck citation here is not checked: the file is not in tex_files, and no file there reads it in. "
-        'To check it, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex"]',
+        'To check it, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex", "paper/slides.tex"]',
         "paper/slides.tex:3: 2 \\cbcheck and \\cbval citations here are not checked: the file is not in tex_files, and no file there reads it in. "
-        'To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/slides.tex"]',
+        'To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex", "paper/slides.tex"]',
     ], checked.output
+
+
+def test_several_files_are_told_one_line_that_lists_them_all(project):
+    """Each said a line with only itself added: pasted one after the other, the second took the first out again. A section that another of them reads in needs no place there."""
+    _write(project / "paper" / "slides.tex", "\\cbcheck{1.2\\%}{claim/peak\\#low}\n")
+    _write(project / "paper" / "sections" / "intro.tex", "\\cbcheck{1.20\\%}{claim/peak\\#low}\n")
+    _put(project / "paper/outlook.tex", "\\end{document}", "\\input{sections/intro}\n\\end{document}")
+    _commit(project)
+    checked = _run("run", "--check")
+    lines = [line.split("in chartbook.toml: ")[1] for line in checked.output.splitlines() if "not checked" in line]
+    assert lines == ['tex_files = ["paper/outlook.tex", "paper/slides.tex"]'] * 3, checked.output
+    _put(project / "chartbook.toml", 'name = "Outlook"\n', f'name = "Outlook"\n{lines[0]}\n')
+    assert "not checked" not in _run("run", "--check").output
 
 
 def test_a_file_that_one_of_tex_files_reads_in_is_checked_and_not_said(project):

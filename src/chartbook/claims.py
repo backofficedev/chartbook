@@ -41,7 +41,7 @@ import sys
 import uuid
 import warnings
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
@@ -2993,18 +2993,18 @@ class UncheckedTex:
     macros: tuple[str, ...]
     #: How many more citations it has that a file that is read has too: checked there, and not counted
     elsewhere: int = 0
+    #: What to add to ``tex_files``, where several files are outside it: every one of them that no other reads in,
+    #: so that the line of each is the same and none is lost by pasting the next over it. Empty: this file
+    add: tuple[Path, ...] = ()
 
     def said(self, base_dir: Path, patterns: Sequence[str] = ()) -> str:
         """One sentence, with the line to write in chartbook.toml: *patterns* is what ``tex_files`` has now."""
-        try:
-            name = self.file.relative_to(base_dir).as_posix()
-        except ValueError:
-            name = self.file.as_posix()
+        added = [file.relative_to(base_dir).as_posix() if file.is_relative_to(base_dir) else file.as_posix() for file in self.add or (self.file,)]
         names = [f"\\{macro}" for macro in self.macros]
         with_ = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
         one = self.count == 1
         # A TOML string, which JSON's is: a backslash and a quote of the name escaped
-        listed = ", ".join(jsonfile.dumps(text, ensure_ascii=False) for text in [*patterns, name])
+        listed = ", ".join(jsonfile.dumps(text, ensure_ascii=False) for text in [*patterns, *added])
         if self.elsewhere:
             # Sections that a build puts together, and this one, or this line of it, was left out
             why = (
@@ -3114,7 +3114,16 @@ def unchecked_tex(
         if used:
             macros = {macro for _, macro, _ in used}
             found.append(UncheckedTex(path, used[0][0], len(used), tuple(macro for macro in CB_MACROS if macro in macros), len(every) - len(used)))
-    return found
+    if len(found) < 2:
+        return found
+    # A paper of several files, none of them listed: the main file brings those it reads in
+    read_in: set[str] = set()
+    for one in found:
+        reads: list[Path] = []
+        scan_tex_cbchecks([one.file], root_dir=base, read=reads)
+        read_in |= {key(path) for path in reads} - {key(one.file.resolve())}
+    add = tuple(one.file for one in found if key(one.file.resolve()) not in read_in) or tuple(one.file for one in found)
+    return [replace(one, add=add) for one in found]
 
 
 def _old_in_the_export(ref_text: str, part: str, data: Any, exported: Mapping[Path, list[str]], base_dir: Path) -> Optional[str]:
