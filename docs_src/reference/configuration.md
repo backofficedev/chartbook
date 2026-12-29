@@ -238,7 +238,8 @@ label = "Human sign-off on the current numbers"
 ```
 
 `match` compares the free-form fields of current reviews: equal values, or any entry of a list. A
-rule counts approvals: a review that rejects, or has no verdict, meets no rule, and the finding names
+rule counts approvals: a review that rejects, or has no verdict, or approves with changes or conditions
+(`accepted with changes`, `approved pending ...`), meets no rule, and the finding names
 it as not counted. A rule whose `match` has a `verdict` counts the verdicts it names, a word of your
 own included. A
 rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.

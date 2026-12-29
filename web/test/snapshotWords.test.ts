@@ -56,7 +56,7 @@ test("a review's verdict is words, and a dependency's review names the commit", 
 });
 
 test("a verdict is coloured by what it says, and only an approval as one", () => {
-  for (const [verdict, tone] of [["approved", "good"], ["Verified", "good"], ["rejected", "bad"], ["not_approved", "bad"], ["changes_requested", "warn"], ["changes requested", "warn"], ["needs work", "warn"], ["approved with changes", "warn"], ["see my note", "neutral"], ["", "neutral"], [undefined, "neutral"]] as const)
+  for (const [verdict, tone] of [["approved", "good"], ["Verified", "good"], ["rejected", "bad"], ["not_approved", "bad"], ["changes_requested", "warn"], ["changes requested", "warn"], ["needs work", "warn"], ["approved with changes", "warn"], ["accepted with changes", "warn"], ["passed with minor revisions", "warn"], ["ok but fix the unit", "warn"], ["Approved.", "good"], ["approved with no changes", "good"], ["see my note", "neutral"], ["", "neutral"], [undefined, "neutral"]] as const)
     assert.equal(verdictTone(verdict), tone, String(verdict));
 });
 

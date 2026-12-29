@@ -147,19 +147,35 @@ _OBJECTS = (
 )
 
 
+#: After a word of approval, what takes it back: the changes, conditions or reservations it comes with, in any
+#: of the words for them. A site reads a verdict by the same (web/src/snapshotWords.ts)
+_QUALIFIED = (
+    _APPROVES[: -len("( |$)")]
+    + r" (with (?!no )(\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)"
+    r"|but|pending|subject to|conditional(ly)?|if|unless|provided|except)( |$)"
+)
+
+
 def _words(verdict: Any) -> str:
-    return re.sub(r"[_\s-]+", " ", verdict.lower()).strip() if isinstance(verdict, str) else ""
+    """A verdict as its words are read: small letters, one space for ``_``, ``-`` and blanks, and no full stop at its end."""
+    return re.sub(r"[.!]+$", "", re.sub(r"[_\s-]+", " ", verdict.lower()).strip()).strip() if isinstance(verdict, str) else ""
 
 
 def objects(verdict: Any) -> bool:
     """Whether *verdict* is a word known for a refusal or for changes asked for: read where a verdict stands under another name (:func:`misspelled`)."""
-    return re.match(_OBJECTS, _words(verdict)) is not None
+    said = _words(verdict)
+    return re.match(_OBJECTS, said) is not None or re.match(_QUALIFIED, said) is not None
 
 
 def approves(verdict: Any) -> bool:
-    """Whether *verdict*, the reviewer's own word, is one that is known for an approval."""
+    """Whether *verdict*, the reviewer's own word, is one that is known for an approval.
+
+    One that comes with changes or conditions is none, whichever word it
+    starts with: ``accepted with changes``, ``passed with minor revisions``,
+    ``approved pending the fix``, ``ok but ...`` (:data:`_QUALIFIED`).
+    """
     said = _words(verdict)
-    return re.match(_APPROVES, said) is not None and not said.startswith(("approved with changes", "approved with conditions", "approved with comments"))
+    return re.match(_APPROVES, said) is not None and re.match(_QUALIFIED, said) is None
 
 
 def _time_said(review: Mapping[str, Any]) -> tuple[_dt.datetime, _dt.datetime]:
