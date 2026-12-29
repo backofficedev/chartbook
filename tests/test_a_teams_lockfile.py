@@ -276,7 +276,7 @@ def test_json_says_how_the_rows_of_a_moved_pin_differ(work, monkeypatch):
     monkeypatch.chdir(folder)
     done = CliRunner().invoke(main, ["lock", "inputs", "--update", "--json"])
     moved = [one for one in json.loads(done.stdout)["result"]["events"] if one["status"] == "moved"]
-    assert [one["id"] for one in moved] == ["acme/a:dataframe/d"] and moved[0]["detail"] and moved[0]["detail"] in done.stderr
+    assert [one["id"] for one in moved] == ["acme/a:dataframe/d"] and moved[0]["what_changed"] and all(said in done.stderr for said in moved[0]["what_changed"])
 
 
 def test_a_pinned_commit_that_nobody_pushed_has_a_next_step(work, monkeypatch):
