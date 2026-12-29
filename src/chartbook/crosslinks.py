@@ -375,8 +375,8 @@ def text_of(link: Union["ProseLink", "NearLink"]) -> str:
 
 
 def as_written(link: Union["ProseLink", "NearLink"]) -> str:
-    """*link* as the text has it, for a message: ``[4.26%](#ten_year)``, or the HTML anchor."""
-    return link.written or f"[{link.label}]({link.raw_href})"
+    """*link* as the text has it, for a message, on one line: ``[4.26%](#ten_year)``, or the HTML anchor."""
+    return re.sub(r"\s*\n\s*", " ", link.written or f"[{link.label}]({link.raw_href})")
 
 
 #: A backslash before a sign of punctuation, which Markdown takes for the sign alone

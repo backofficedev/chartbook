@@ -209,14 +209,23 @@ def placed(problems: list) -> list:
     only one of them be wrong: the line alone does not say which to change.
     The place does. Citations that are the same to the letter are the same
     value, and are taken in the order they stand.
+
+    The place is that of the number a reader sees, and not of the same
+    characters in the address of an HTML anchor, which stands before it
+    (``<a href="cb:claim/fit_10#k">10</a>``). Where the file writes the text
+    with escapes (``\\"`` in a manifest or a notebook), it is looked for as
+    it is written there.
     """
     import dataclasses
+    import json
 
     out: list = []
     lines_of: dict[Path, list[str]] = {}
     after: dict[tuple, int] = {}
     for one in problems:
-        inside = one.snippet.find(one.cited) if one.snippet and one.cited else -1
+        inside = -1
+        if one.snippet and one.cited:
+            inside = one.snippet.rfind(one.cited) if one.snippet.startswith("<") else one.snippet.find(one.cited)
         if one.line is None or inside < 0:
             out.append(one)
             continue
@@ -225,11 +234,16 @@ def placed(problems: list) -> list:
         lines = lines_of[one.file]
         text = lines[one.line - 1] if 0 < one.line <= len(lines) else ""
         key = (one.file, one.line, one.snippet)
-        start = text.find(one.snippet, after.get(key, 0))
+        snippet = one.snippet
+        start = text.find(snippet, after.get(key, 0))
+        if start < 0 and one.file.suffix.lower() in (".toml", ".ipynb"):
+            before, snippet = (json.dumps(part, ensure_ascii=False, allow_nan=True)[1:-1] for part in (snippet[:inside], snippet))  # a string of JSON or TOML
+            inside = len(before)
+            start = text.find(snippet, after.get(key, 0)) if snippet.startswith(one.cited, inside) else -1
         if start < 0:
             out.append(one)
             continue
-        after[key] = start + len(one.snippet)
+        after[key] = start + len(snippet)
         out.append(dataclasses.replace(one, position=start + inside + 1))
     return out
 

@@ -207,6 +207,31 @@ def test_an_html_anchor_that_is_right_or_is_no_anchor_passes(project, text):
     assert _run("audit").exit_code == 0
 
 
+def test_the_place_of_a_number_in_an_html_anchor_is_where_the_number_is(project):
+    """What a refresh is corrected by: `expected` in place of `cited` at each file, line and position. The same characters in the address were taken for the number, and in a claim's text, where TOML writes \\" for each quote, there was no place."""
+    folder = project("Two <a href=\"cb:claim/fit_10#k_10\">10</a>, <a href='cb:claim/fit_10#k_10'>10</a> and [10](cb:claim/fit_10#k_10).\n")
+    with (folder / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as file:
+        file.write('\n[claims.fit_10]\nname = "Fit"\nbody = "It \\"is\\" <a href=\\"#k_10\\">10</a>, or [10](#k_10)."\n\n[claims.fit_10.data]\nk_10 = 12\n')
+    problems = _problems("run", "--check")
+    assert len(problems) == 5 and [one["cited"] for one in problems] == ["10"] * 5, problems
+    assert [one["position"] for one in problems] == sorted(one["position"] for one in problems[:2]) + sorted(one["position"] for one in problems[2:]), problems
+    for one in reversed(problems):  # from the right
+        path = Path(one["file"])
+        lines = path.read_text(encoding="utf-8").split("\n")
+        at, line = one["position"] - 1, lines[one["line"] - 1]
+        assert line[at:at + 2] == "10" and line[at - 1] in ">[", one
+        lines[one["line"] - 1] = line[:at] + one["expected"] + line[at + 2:]
+        path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    checked = _run("run", "--check")
+    assert checked.exit_code == 0, checked.output
+
+
+def test_a_link_over_two_lines_is_said_on_one(project):
+    project('The yield was <a class="value"\n  href="cb:claim/curve_slope#ten_year">4.99%</a>, a rise.\n')
+    said = _run("run", "--check").output
+    assert '<a class="value" href="cb:claim/curve_slope#ten_year">4.99%</a>: Value mismatch' in said, said
+
+
 def test_an_html_anchor_in_a_claim_s_own_text_is_checked(project):
     project(body='The ten-year yield was <a href="#ten_year">4.31%</a> and the slope <a href="#slope">57 bps</a>.')
     checked = _run("run", "--check")
