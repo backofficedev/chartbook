@@ -29,7 +29,7 @@ export const RANKS = {
   column_part: 4.5, // a column's name says it
   text: 5, // its write-up, its pipeline's pages or a notebook's markdown say it
   words: 6, // each word is somewhere in the record
-  letters: 7, // the letters typed, in order, in its name or the last part of its ID
+  letters: 7, // the letters typed, in order and close together, in its name or the last part of its ID
 } as const;
 
 // Letters that are not a letter and an accent to Unicode, though a reader types them so
@@ -166,13 +166,21 @@ function named(names: string[], s: Sought): { name: string; more: number } | und
 const columnNames = (r: Rec) => (r.kind === "Dataframe" && Array.isArray(r.columns) ? (r.columns as { name?: unknown }[]).filter((c) => typeof c?.name === "string").map((c) => c.name as string) : []);
 const keyNames = (r: Rec) => (r.kind === "Claim" && r.values && typeof r.values === "object" ? Object.keys(r.values) : []);
 
-function isSubsequence(needle: string, haystack: string): boolean {
-  if (!needle) return false;
-  let j = 0;
-  for (let i = 0; i < haystack.length && j < needle.length; i++) {
-    if (haystack[i] === needle[j]) j++;
+/**
+ * Whether *typed* is *text*, or a piece of it, with letters left out: its letters in order, and close together. That
+ * is each of them the start of a word ("cyc", Current Yield Curve), or all within a stretch three times as long as
+ * what was typed, twice from five letters on. Anywhere in a long name, nearly every word is to be found: "recession"
+ * was, in "Unemployment Rate by Duration of Unemployment, ...". `_abbreviates` in src/chartbook/search.py is the same rule.
+ */
+function abbreviates(typed: string, text: string): boolean {
+  if (!typed) return false;
+  if ([...text.matchAll(/(?<![\p{L}\p{N}])[\p{L}\p{N}]/gu)].map((m) => m[0]).join("").includes(typed)) return true;
+  const longest = typed.length * (typed.length < 5 ? 3 : 2);
+  for (let begin = text.indexOf(typed[0]); begin >= 0; begin = text.indexOf(typed[0], begin + 1)) {
+    let j = 0;
+    for (let i = begin; i < text.length && i < begin + longest; i++) if (text[i] === typed[j] && ++j === typed.length) return true;
   }
-  return j === needle.length;
+  return false;
 }
 
 /** How well a record matches *q* (folded), by RANKS: 0 is best; -1 is no match. */
@@ -198,7 +206,7 @@ export function score(r: Rec, q: string, query: Query = queryOf(q)): number {
   if (words.includes(q)) return RANKS.text;
   if (each(f.name, f.tagged, f.description, f.id, columns, f.keyed, words)) return RANKS.words;
   const compact = q.replace(/\s+/g, "");
-  if (compact.length >= 3 && (isSubsequence(compact, f.name) || isSubsequence(compact, f.local))) return RANKS.letters;
+  if (compact.length >= 3 && (abbreviates(compact, f.name) || abbreviates(compact, f.local))) return RANKS.letters;
   return -1;
 }
 
