@@ -616,7 +616,7 @@ def check_paths(
                             pipeline_dir / "chartbook.toml",
                             f"dataframes.{dataframe_id}.series.{key}",
                             "docs_path",
-                            f"file not found: {pipeline_dir / docs_path}",
+                            f"file not found: {_from_its_folder(pipeline_dir / docs_path, pipeline_dir)}",
                         )
                     )
     return problems
@@ -2651,6 +2651,19 @@ def warn_of_tags_alike(manifest: dict, base_dir: Path) -> None:
                 )
 
 
+def warn_of_files_declared_twice(manifest: dict, base_dir: Path) -> None:
+    """Say which file is declared twice under ``[files]`` with a different ``publish``: it is not published."""
+    for pipeline_id in get_pipeline_dirs(manifest):
+        for name, entry in (get_pipeline_manifest(manifest, pipeline_id).get("files") or {}).items():
+            if isinstance(entry, dict) and entry.get("_kept_back_by"):
+                warnings.warn(
+                    f"{_manifest_file(manifest, pipeline_id, base_dir)}: [files.{name}] and [files.{entry['_kept_back_by']}] declare one file, "
+                    f"{Path(entry['path']).as_posix()}, with a different publish: it is not published, as publish = false says.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+
+
 def warn_of_unread_endings(manifest: dict, base_dir: Path) -> None:
     """Say which dataframes are files no read takes, by their endings: a workbook, a Stata file.
 
@@ -3667,6 +3680,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
     """The body of :func:`run_checks`."""
     warn_of_picture_files(manifest, base_dir)
     warn_of_tags_alike(manifest, base_dir)
+    warn_of_files_declared_twice(manifest, base_dir)
     warn_of_chart_scripts(manifest, base_dir)
     warn_of_unread_endings(manifest, base_dir)
     problems = [

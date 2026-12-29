@@ -665,6 +665,8 @@ keep = true
 
 `path` is required; the rest are a dataframe's governance fields (`name`, `description`, `docs_path` or `docs`, `sources`, `providers`, `provider_links`, `license`, `license_expiration`, `restrictions`, `pull_method`, `tags`, `keep`) and fields of your own. The address is `file/<id>`, and another pipeline's is `pipeline:file/<id>`. `chartbook snapshot`, `lock inputs`, `lock inputs --update`, `restore`, `lineage` and `store gc` treat it as any other asset.
 
+Where two entries name one `path` and one says `publish = false`, neither is published, and `chartbook run --check` says so.
+
 A document is offered on its page: where the asset is one file a person reads (`.pdf`, `.docx`, `.pptx`, their older forms and the OpenDocument ones; a spreadsheet is data, and is not copied), up to 40 MB, a React site copies it and its page has `Open` (a PDF, in a new tab) or `Download`. In a catalog the copy is the newest snapshot's. A folder, a glob and a file of any other type are data: listed, never copied into a site.
 
 ```python

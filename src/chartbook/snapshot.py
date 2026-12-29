@@ -125,6 +125,7 @@ from chartbook.manifest import (
     read_merged_manifest,
     read_merged_manifest_with_files,
     resolve_project_type,
+    with_normal_paths,
 )
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
@@ -6931,7 +6932,7 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
         declare nothing, a site would show what its owner keeps private.
     """
     from chartbook import tomlfile
-    from chartbook.manifest import ENTITY_SECTIONS
+    from chartbook.manifest import ENTITY_SECTIONS, keep_back_what_is_declared_twice
     from chartbook.refs import KIND_TABLES
     from chartbook.utils import path_matches
 
@@ -6939,7 +6940,7 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     if manifest_file is None:
         return set(), set()
     try:
-        raw = tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT)))
+        raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT))))
     except Exception as error:  # noqa: BLE001 - whatever it is, what is private is not known
         raise SnapshotError(_not_told_private(MANIFEST_NAME, error)) from error
     if not isinstance(raw, dict):
@@ -6972,9 +6973,9 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
                     seen_inc.add(rel_doc)
                     public_docs.add(rel_doc)
                     try:
-                        inc_data = tomlfile.loads(
+                        inc_data = with_normal_paths(tomlfile.loads(
                             tomlfile.text_of(_read_regular_file(Path(kept[rel_doc]), STORED_INDEX_LIMIT))
-                        )
+                        ))
                     except Exception as error:  # noqa: BLE001 - as of the manifest itself
                         raise SnapshotError(_not_told_private(rel_doc, error)) from error
                     if not isinstance(inc_data, dict):
@@ -6987,6 +6988,10 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
                                 for k, v in sec.items():
                                     if k not in target:
                                         target[k] = v
+
+    if isinstance(merged.get("files"), dict):
+        merged["files"] = {name: dict(entry) if isinstance(entry, dict) else entry for name, entry in merged["files"].items()}
+        keep_back_what_is_declared_twice(merged["files"])
 
     unpublished_names: set[str] = set()
     private_candidates: set[str] = set()
@@ -9222,7 +9227,7 @@ def _read_tags_of_its_manifest(taken: Snapshot, store: Store) -> tuple:
             if path not in held:
                 whole = False
                 return {}, ()
-            manifest = tomlfile.loads(tomlfile.text_of(_read_regular_file(held[path], STORED_INDEX_LIMIT)))
+            manifest = with_normal_paths(tomlfile.loads(tomlfile.text_of(_read_regular_file(held[path], STORED_INDEX_LIMIT))))
         whole = whole and bool(manifest)  # a synced folder may still be bringing it
         tags: dict = {}
         for kind, table in KIND_TABLES.items():

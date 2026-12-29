@@ -18,13 +18,14 @@ import fnmatch
 import itertools
 import importlib.resources
 import os
+import posixpath
 import re
 import subprocess
 import sys
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
-from typing import Iterable, Mapping, Optional, Union
+from typing import Any, Iterable, Mapping, Optional, Union
 
 import tomli
 
@@ -137,7 +138,17 @@ def project_called_pipeline(raw_manifest: dict) -> bool:
     written no v1 manifest. ``chartbook upgrade`` renames the table and
     keeps every key (:func:`chartbook.upgrade.plan`).
     """
+    from chartbook.upgrade import RENAMES  # the keys of v1's assets: one of them says that the file is v1's
+
     pipeline = raw_manifest.get("pipeline")
+    entries = ((section, raw_manifest.get(section)) for section in RENAMES)
+    if any(
+        key in RENAMES[section]
+        for section, table in entries if isinstance(table, dict)
+        for entry in table.values() if isinstance(entry, dict)
+        for key in entry
+    ):
+        return False
     return (
         isinstance(pipeline, dict)
         and not any(key in raw_manifest for key in ("config", "project", "webpage_URL"))
@@ -749,9 +760,30 @@ def _parse_toml_file(path: Path) -> dict:
     """What a TOML file holds; a syntax error is a ValueError that names the file."""
     try:
         # A byte-order mark at its start is read past, and a file that is not UTF-8 says so, by name
-        return tomlfile.read(path)
+        parsed = tomlfile.read(path)
     except tomli.TOMLDecodeError as error:
         raise ValueError(f"{path} is not valid TOML: {error}.") from None
+    return with_normal_paths(parsed)
+
+
+def with_normal_paths(raw_manifest: dict) -> dict:
+    """A manifest as it was parsed, with each path that climbs and stays inside the project as the file it names: ``paper/../a/x.pdf`` is ``a/x.pdf``.
+
+    Done as a manifest is read, from a folder, a commit or a snapshot, so that every command has the one form: a run and
+    a snapshot took such a path, and the site of that snapshot, which reads no path with a ``..``, could not be built. One that leaves the folder is left
+    as it is written, and refused where a path outside is; so is one written with backslashes, and a glob with a
+    pattern before its ``..``, which no text alone says the meaning of.
+    """
+    for _, holder, key, value, rest in _paths_named_in(raw_manifest):
+        if not isinstance(value, str) or ".." not in value.split("/") or "\\" in value or posixpath.isabs(value) or PureWindowsPath(value).drive:
+            continue
+        parts = value.split("/")
+        climbs = max(n for n, part in enumerate(parts) if part == "..")
+        normal = posixpath.normpath(value)
+        if normal == ".." or normal.startswith("../") or is_glob_pattern("/".join(parts[:climbs])):
+            continue
+        holder[key] = normal + rest
+    return raw_manifest
 
 
 #: The word TOML has for what a value is, by its Python type.
@@ -1720,6 +1752,9 @@ def validate_files(manifest: dict, base_dir: Path) -> dict:
     :param manifest: The pipeline's manifest, with its fields checked
         (:func:`_check_entity_fields`).
     :param base_dir: The pipeline's root directory.
+    A file declared twice, once with ``publish = false``, is not published
+    (:func:`keep_back_what_is_declared_twice`).
+
     :returns: The files tables by key; empty if the pipeline declares none.
     :raises ValueError: If an entry has no ``path``, or has both ``docs``
         and ``docs_path``.
@@ -1741,7 +1776,25 @@ def validate_files(manifest: dict, base_dir: Path) -> dict:
         entry["_is_glob"] = is_glob_pattern(declared_path)
         if "tags" in entry:
             entry["tags"] = tags_as_written(entry["tags"])
+    keep_back_what_is_declared_twice(entries)
     return entries
+
+
+def keep_back_what_is_declared_twice(entries: dict) -> None:
+    """Of ``[files]`` entries with one ``path``, one with ``publish = false`` speaks for them all: each other is given it, and ``_kept_back_by``, its name.
+
+    Its owner said that the file is not to be published, and by the other
+    entry it was. ``chartbook run --check`` says so.
+    """
+    by_path: dict[str, list] = {}
+    for name, entry in entries.items():
+        if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+            by_path.setdefault(posixpath.normpath(entry["path"]), []).append((name, entry))
+    for same in by_path.values():
+        kept_back = [name for name, entry in same if entry.get("publish") is False]
+        for _, entry in same if kept_back else ():
+            if entry.get("publish") is not False:
+                entry.update(publish=False, _kept_back_by=kept_back[0])
 
 
 def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
@@ -2140,19 +2193,24 @@ def _refuse_long_names(raw_manifest: dict, base_dir: Path) -> None:
 
 def _named_paths(raw_manifest: dict) -> list:
     """Each path a pipeline's manifest names, in ``[project]`` and every asset table, with where it is."""
+    return [(where, value) for where, _, _, value, _ in _paths_named_in(raw_manifest)]
+
+
+def _paths_named_in(raw_manifest: dict) -> list:
+    """Each path a pipeline's manifest names: where it is, the table or list that holds it, its key there, the path, and what follows it."""
     from chartbook.resolve import ASSET_TABLES
 
-    named: list[tuple[str, object]] = []
+    named: list[tuple[str, Any, Any, object, str]] = []
     project = raw_manifest.get("project")
     if isinstance(project, dict):
         for key in _PROJECT_PATH_KEYS:
             if key in project:
-                named.append((f"[project] {key}", project[key]))
+                named.append((f"[project] {key}", project, key, project[key], ""))
         for list_key in ("includes", "claims", "reviews", "tex_files"):
             patterns = project.get(list_key)
             if isinstance(patterns, list):
                 for idx, pat in enumerate(patterns):
-                    named.append((f"[project] {list_key}[{idx}]", pat))
+                    named.append((f"[project] {list_key}[{idx}]", patterns, idx, pat, ""))
     for table in ASSET_TABLES:
         entries = raw_manifest.get(table)
         if not isinstance(entries, dict):
@@ -2162,14 +2220,14 @@ def _named_paths(raw_manifest: dict) -> list:
                 continue
             for key, value in entry.items():
                 if key == "path" or key.endswith("_path"):
-                    named.append((f"[{table}.{name}] {key}", value))
+                    named.append((f"[{table}.{name}] {key}", entry, key, value, ""))
             series = entry.get("series")
             if isinstance(series, dict):
                 for s_name, s_entry in series.items():
                     if isinstance(s_entry, dict):
                         for s_key, s_value in s_entry.items():
                             if s_key == "path" or s_key.endswith("_path"):
-                                named.append((f"[{table}.{name}.series.{s_name}] {s_key}", s_value))
+                                named.append((f"[{table}.{name}.series.{s_name}] {s_key}", s_entry, s_key, s_value, ""))
             verifiers = entry.get("verified_by")
             if isinstance(verifiers, list):
                 for v_idx, vspec in enumerate(verifiers):
@@ -2177,11 +2235,11 @@ def _named_paths(raw_manifest: dict) -> list:
                         continue
                     vfile = vspec.get("file")
                     if isinstance(vfile, str) and vfile.strip():
-                        named.append((f"[{table}.{name}] verified_by[{v_idx}].file", vfile))
+                        named.append((f"[{table}.{name}] verified_by[{v_idx}].file", vspec, "file", vfile, ""))
                     if vspec.get("tool") == "pytest" and isinstance(vspec.get("target"), str):
-                        target_file = vspec["target"].split("::", 1)[0].strip()
-                        if target_file:
-                            named.append((f"[{table}.{name}] verified_by[{v_idx}].target", target_file))
+                        target_file, colons, test = vspec["target"].partition("::")
+                        if target_file.strip():
+                            named.append((f"[{table}.{name}] verified_by[{v_idx}].target", vspec, "target", target_file.strip(), colons + test))
     return named
 
 

@@ -111,6 +111,7 @@ from chartbook.manifest import (
     raised_to,
     resolve_project_type,
     validate_dependencies,
+    with_normal_paths,
     with_requires_chartbook,
 )
 from chartbook.refs import KIND_TABLES, AssetRef
@@ -6180,7 +6181,7 @@ def _read_claims_from_tree(
     manifest_blobs = read_blobs([MANIFEST_NAME])
     if MANIFEST_NAME not in manifest_blobs:
         raise ValueError(f"{origin} has no readable {MANIFEST_NAME}")
-    raw = tomlfile.loads(tomlfile.text_of(manifest_blobs[MANIFEST_NAME], origin))
+    raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(manifest_blobs[MANIFEST_NAME], origin)))
     if not isinstance(raw, dict):
         raise ValueError(f"{origin}: {MANIFEST_NAME} did not parse to a table")
 
@@ -6235,7 +6236,7 @@ def _read_claims_from_tree(
             blob = inc_blobs.get(rel_path)
             if blob is None:
                 continue
-            parsed = tomlfile.loads(tomlfile.text_of(blob, f"{origin}:{rel_path}"))
+            parsed = with_normal_paths(tomlfile.loads(tomlfile.text_of(blob, f"{origin}:{rel_path}")))
             bad_sections = sorted(k for k in parsed if k not in ENTITY_SECTIONS)
             if bad_sections:
                 raise ValueError(
@@ -6848,7 +6849,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
             continue
         read_here.add(rel)
         try:
-            found, declares = _results_paths(tomlfile.read(wf))
+            found, declares = _results_paths(with_normal_paths(tomlfile.read(wf)))
         except (OSError, ValueError):
             unread.add(rel)
             continue
@@ -6871,7 +6872,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
                 )
                 for rel_p, blob in head_blobs.items():
                     try:
-                        found, declares = _results_paths(tomlfile.loads(tomlfile.text_of(blob, rel_p)))
+                        found, declares = _results_paths(with_normal_paths(tomlfile.loads(tomlfile.text_of(blob, rel_p))))
                     except ValueError:
                         unread.add(rel_p)
                         continue
@@ -6886,7 +6887,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
         elif rel not in read_here and rel.endswith(".toml") and any(_posix_glob_match(rel, g) for g in include_globs):
             # An included manifest the merged read did not reach (it refused the manifest): read alone
             try:
-                if _results_paths(tomlfile.read(dep_dir / rel))[1]:
+                if _results_paths(with_normal_paths(tomlfile.read(dep_dir / rel)))[1]:
                     dirty.append(rel)
             except FileNotFoundError:
                 continue  # deleted: what HEAD had of it is read above
@@ -6909,7 +6910,7 @@ def _safe_read_head_raw(code: snapshot.Code) -> Optional[dict]:
         blobs = read_blobs_in_repo(code.top, code.commit, [MANIFEST_NAME], subdirectory=code.subdirectory)
         if MANIFEST_NAME not in blobs:
             return None
-        return tomlfile.loads(tomlfile.text_of(blobs[MANIFEST_NAME], MANIFEST_NAME))
+        return with_normal_paths(tomlfile.loads(tomlfile.text_of(blobs[MANIFEST_NAME], MANIFEST_NAME)))
     except (GitError, OSError, ValueError):
         return None
 
