@@ -344,6 +344,26 @@ def test_what_changed_between_two_builds_names_the_words_only_where_words_change
     assert change.words == ["claim definition changed", "claim prose changed"]
 
 
+def test_a_claim_that_an_earlier_chartbook_hashed_otherwise_has_not_changed(tmp_path):
+    """The first snapshot after an upgrade to 0.9.0 said `claim definition changed` of every claim that cites a number, and nothing of them had."""
+    import copy
+
+    from chartbook import indexdiff
+
+    paper = _project(tmp_path / "paper")
+    now = index.build_index(load_manifest(paper))
+    before = copy.deepcopy(now)
+    hashed_otherwise = [r for r in before["records"] if r["kind"] in ("Claim", "Table") and r.get("spec_hash")]
+    assert hashed_otherwise
+    for record in hashed_otherwise:
+        record["spec_hash"] = "sha256:" + "0" * 64  # as the ChartBook before 0.9.0 worked it out: of the same files
+    assert not [c for c in indexdiff.diff(before, now).changed if c.kind in ("Claim", "Table")]
+    # One whose files differ too is a change, and is said
+    hashed_otherwise[0]["content_hash"] = "sha256:" + "1" * 64
+    (change,) = [c for c in indexdiff.diff(before, now).changed if c.kind in ("Claim", "Table")]
+    assert f"{change.kind.lower()} definition changed" in change.words
+
+
 def test_a_link_inside_a_link_is_cut_once():
     text = "Was [the [4.26%](#ten_year) yield][4.3%] then.\n\n[4.3%]: #ten_year\n"
     assert crosslinks.without_checked_text(text, owner_claim="c") == crosslinks.without_checked_text(text.replace("4.26%", "4.37%"), owner_claim="c")

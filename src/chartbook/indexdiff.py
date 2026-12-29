@@ -337,6 +337,11 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
         back = False
         if snapshots and key[0] == "Model":
             a, b, back = _of_two_snapshots(a, b)
+        if key[0] in VALUED_KINDS and isinstance(a.get("content_hash"), str) and a.get("content_hash") == b.get("content_hash"):
+            # Its files are the same, and its definition as it is written is one of them: a spec_hash that differs
+            # is worked out otherwise by the ChartBook that made the later one (0.9.0 leaves the checked numbers
+            # out of it), and nothing of the claim or table changed
+            a, b = {**a, "spec_hash": None}, {**b, "spec_hash": None}
         if a == b:
             continue
         fields = {
