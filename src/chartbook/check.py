@@ -3564,23 +3564,15 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     except ValueError as err:
         problems.append(Problem(toml_file, "reviews", "", str(err)))
         entries = []
-    # A review of an asset of this pipeline that it does not declare (a typo, a renamed asset) counts for
-    # nothing, so it is said rather than passed over
+    # A review of an asset that there is not, of this pipeline or a dependency (a typo, a renamed asset), counts
+    # for nothing, so it is said rather than passed over
     pipeline_id = str((manifest.get("project") or {}).get("id") or "")
-    own = [e for e in entries if not e.adopted and pipeline_id and e.asset.startswith(f"{pipeline_id}:")]
-    if own:
+    if entries and pipeline_id:
         declared = {
             r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
         }
-        for entry in own:
-            if reviews_mod.is_of_no_asset(entry.asset, pipeline_id, declared):
-                problems.append(
-                    Problem(
-                        Path(entry.source_path) if Path(entry.source_path).is_absolute() else base / entry.source_path,
-                        "review", entry.id,
-                        reviews_mod.of_no_asset_said({"raw_asset": entry.raw_asset, "asset": entry.asset}, pipeline_id),
-                    )
-                )
+        for rec, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
+            problems.append(Problem(base / rec["source_path"], "review", rec["id"], said))
 
     # 3. Declarative [[policy.reviews]] and [policy.units] rules: what a policy writes is required
     from chartbook.diagnostics import get_active_policy

@@ -115,11 +115,19 @@ ChartBook Core validates **only three fields** that a person writes on each `[[r
 
 - ChartBook Core never prescribes fixed enums for `role`, `verdict`, or `reviewer_type`. It warns of a
   name that is nearly one it reads (`verdit`), and of a verdict under another name with none given
-  (`status = "approved"`), and refuses neither.
+  (`status = "approved"`), and refuses neither. A `reviewed_at` that is no ISO date, nor a date and time,
+  is refused where a review is written and where a project's own files are read (0.9.0): it decides which
+  of a person's reviews is the last. In a dependency's files, which its reader cannot mend, it is read as a
+  time that is not known.
 - Every key is preserved verbatim in `index.json` (`Review` records) and displayed in the asset's
   review timeline on the site.
 - Organizations and catalogs define their own review schema and clearance rules via `[policy]`
   (Section 5).
+
+- **A review of an asset that is not there counts for nothing, and is said (0.9.0):** one of the project's
+  own that it does not declare, one of a dependency that `chartbook.lock` does not pin, and one of a pipeline
+  that is no dependency. `chartbook audit` and `chartbook run --check` fail with the file and the name, and
+  `chartbook review ls` lists it. Of a dependency nothing pins yet, nothing is known and nothing is said.
 
 ### 2.3 How `scope = "definition"` vs. `scope = "value"` checks freshness (`spec_hash` vs. `content_hash`)
 
@@ -137,8 +145,10 @@ compares `target_hash` against the asset's current hash:
   So a value review of a model has `scores_hash`, and `scores` beside it where they are at most 50 in
   2,000 characters, so that a reader is told what changed. The hash is of names and values: `0.50` and
   `0.5` are one, `NaN` equals `NaN`, order and white space are nothing, and a score added or taken away
-  is a change. Nothing is rounded: a last digit that differs is another score, as another byte is
-  another dataframe. With no `scores_hash` (0.8.0 wrote none) a review of a model that has scores is out
+  is a change. A number with a fraction is hashed at 12 significant digits (0.9.0), so the binary noise of
+  a sum added up in another order (`0.30000000000000004` for `0.3`) is no change; a whole number keeps every
+  digit, and so does a number whose whole part alone is that long. `scores` keeps the numbers as the file had
+  them. With no `scores_hash` (0.8.0 wrote none) a review of a model that has scores is out
   of date: nothing says which scores it was given for. While the model's file is the one reviewed, it
   says so as a definition's review hashed before 0.9.0 does (`hashed_before = "0.9.0"`), with the line
   that records it again. A model with no scores keeps such a review. A pin has the scores in its record in `chartbook.lock`, from
@@ -204,7 +214,7 @@ $ chartbook review add claim/credit_spreads \
 
 Computes the current `spec_hash` (`scope = "definition"`) or `content_hash` (`scope = "value"`)
 automatically, normalizes `asset` to canonical ID form, fills `reviewed_at` as UTC RFC 3339 with
-`Z` suffix unless supplied, refuses reserved keys (`asset`, `target_hash`, `scope`) in `--set`
+`Z` suffix unless supplied (and refuses one that is no date), refuses reserved keys (`asset`, `target_hash`, `scope`) in `--set`
 (parsing `--set k=v` as plain strings unless `--set-toml k=v` is used), and appends one `[[review]]`
 table via `tomlkit` without reformatting existing entries or comments.
 
@@ -342,6 +352,21 @@ label = "Human legal clearance on current value"
   a word of the team's own met such a rule before, and a rejected claim passed its gate. A team that
   says `validated` names it in the rule, `match = { verdict = "validated" }`. So `verdict` is the one
   free-form key Core reads a meaning from, and `chartbook review add` asks for it with `--verdict`.
+- **Which verdicts approve (0.9.0).** A verdict approves when it begins with a word of approval and
+  nothing in it negates it (`not`, `no`, `never`, `wrong`, `incorrect`, `false`, `failed`, `rejected`,
+  `errors`, `cannot`, a word ending in `n't`) or qualifies it (`in principle`, `provisionally`,
+  `conditionally`, `subject to`, `pending`, `with changes`, `but`, `except`, `partly`, `if`, `once`,
+  `until`, `unless`, a question mark). What follows a colon, a dash or a comma, or stands in brackets,
+  is a comment and is read by the same rule: `Approved: all good` and `approved (second pass)` count,
+  `Approved: but fix the unit` and `approved - not the footnote` do not. What says that nothing is
+  asked (`with no changes`, `no comments`) takes nothing back. In doubt, it is no approval. Before,
+  only the words right after the approving word were read, so `approved in principle`, `checked and
+  wrong` and `verified incorrect` met a rule, and `Approved: all good` did not. The audit and
+  `chartbook review ls` say each verdict that begins as an approval and is not counted as one, once
+  for each verdict and not for each asset, with the words that take it back. The rule is
+  `chartbook.reviews.approves`; a site colours a verdict by the same patterns
+  (`web/src/snapshotWords.ts`), and `web/test/verdict_cases.json` is one table of cases that the
+  Python tests and the site's tests both read.
 - Policy precedence reuses `cli.py`'s existing chain (`--policy` > pipeline `[policy]` > default
   catalog `[policy]`), and `manifest._resolve_policy()` + `Catalog.json` + `hubs.py` preserve
   `reviews` and `units` rules across both pipeline checks and store-only catalog builds.

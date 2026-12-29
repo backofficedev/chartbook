@@ -10795,12 +10795,20 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         words += ["--project-dir", str(typed_folder)] if typed_folder else []
         return "  " + " ".join(_quoted(word) for word in [*words, *more])
 
+    def asked_for(what: str) -> click.ClickException:
+        """What the review lacks, unless its asset is no asset or its date no date: that is said first, since the line to type has them again."""
+        try:
+            reviews_mod.check_target(base, asset_ref, scope, extra.get("reviewed_at"))
+        except Exception as error:  # noqa: BLE001
+            return click.ClickException(_said(error))
+        return click.ClickException(what)
+
     if verdict is not None:
         if "verdict" in extra and extra["verdict"] != verdict:
             raise click.UsageError(f"--verdict {verdict} and --set verdict={extra['verdict']} say two things: give one.")
         extra["verdict"] = verdict
     if not (isinstance(extra.get("verdict"), str) and extra["verdict"].strip()):
-        raise click.ClickException(
+        raise asked_for(
             "A review says what its reviewer found, and this one has no verdict. Give one:\n"
             + to_type("--verdict", "approved")
             + "\n`--verdict rejected`, or a word of your own, says otherwise."
@@ -10809,7 +10817,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
     if not (isinstance(extra.get("reviewer"), str) and extra["reviewer"].strip()):
         name = config.get_person_name(base)
         if not name:
-            raise click.ClickException(
+            raise asked_for(
                 "A review says who it is by, and git has no name for you here (`git config user.name`). Name the reviewer:\n"
                 + to_type(*(word for pair in named for word in pair), "--set", "reviewer=NAME")
             )

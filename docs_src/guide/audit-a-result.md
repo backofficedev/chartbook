@@ -16,11 +16,13 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 - **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes. Of a model it vouches for the scores too: one that is scored again asks for a new review, even where its file is the same.
 - **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes.
 
-A review says who it is by and what they found. `--verdict` is required: `approved`, `rejected`, or a word of your own. The reviewer is the name git has for you (`git config user.name`), and a review typed at a terminal in that name is marked `reviewer_type = "human"`. To name another reviewer, add `--set reviewer=NAME`; an agent adds `--set reviewer=NAME --set reviewer_type=ai`. Any other field is yours to add: `--set role=lead`.
+A review says who it is by and what they found. `--verdict` is required: `approved`, `rejected`, or a word of your own. The reviewer is the name git has for you (`git config user.name`), and a review typed at a terminal in that name is marked `reviewer_type = "human"`. To name another reviewer, add `--set reviewer=NAME`; an agent adds `--set reviewer=NAME --set reviewer_type=ai`. The review has the time it is typed; for another, `--set reviewed_at=2026-12-01`. Any other field is yours to add: `--set role=lead`.
 
 A definition is the words and the method: the body and the write-up, the key each number comes from (`#ten_year`), `depends_on`, units, bounds and the tests it names. The text of a number that `chartbook run --check` holds to the data is no part of it. `[4.26%](#ten_year)` and `[4.37%](#ten_year)` are one definition, since you type the number again whenever the data moves. So after a refresh a `definition` review stands, and a `value` review is asked for again.
 
 What does make a `definition` review stale: a word changed outside the links, a link added or taken away, a number tied to another key, and a link whose text is words (`[the slope](#slope)`) reworded. The same value typed with another rounding, `4.4%` for `4.37%`, leaves it standing. A `value` review is of the claim as it reads, each number as typed, so that one goes stale.
+
+An approval is a verdict that begins with a word of approval (`approved`, `accepted`, `passed`, `verified`, `confirmed`, `checked`, `replicated`, `reproduced`, `cleared`, `signed off`, `ok`, `lgtm`) and says nothing that negates or qualifies it. `Approved: all good` and `approved (second pass)` are approvals: what follows a colon, a dash or a comma, or stands in brackets, is a comment, and is read by the same rule. `approved in principle`, `approved pending the fix`, `Approved: but fix the unit`, `checked and wrong` and `approved - not the footnote` are none. In doubt, a verdict is no approval. `chartbook audit` and `chartbook review ls` name each verdict that begins as an approval and is not counted as one, once, with the words that take it back (`--json`: `verdicts_not_counted`). A plain `--verdict approved` counts.
 
 A reviewer has one review of each scope for an asset: a later one takes the place of the earlier. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
 
@@ -59,7 +61,7 @@ Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 
   …
 ```
 
-The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, or a finding of a policy. That is what CI needs, with no option.
+The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, a review of an asset that is not there (a typo, or one renamed since, here or in a dependency), or a finding of a policy. That is what CI needs, with no option.
 A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review ({doc}`../reference/claims-and-tables`).
 
 A review of a model's numbers is of its scores too. Score the model again and the review is out of date, though the model's file is the same, and the line says which score:

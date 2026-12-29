@@ -676,6 +676,8 @@ class AuditReport:
     numbers: list = field(default_factory=list)
     #: Assets no audited claim or table rests on (a chart, a model, a note) that have a review out of date and none current
     reviews_out_of_date: list[AssetReviewSummary] = field(default_factory=list)
+    #: Every reviewed asset of the project that no audited claim or table rests on, those above among them
+    reviewed_besides: list[AssetReviewSummary] = field(default_factory=list)
     # For what a person reads; ``--json`` has none of these:
     #: Those of ``problems`` that are a value written in the text that is not the stored one
     not_as_stored: list[str] = field(default_factory=list)
@@ -704,6 +706,7 @@ class AuditReport:
             "problems": list(self.problems),
             "numbers": list(self.numbers),
             "reviews_out_of_date": [one.to_dict() for one in self.reviews_out_of_date],
+            "verdicts_not_counted": verdicts_not_counted([*_every_summary(self), *self.reviewed_besides]),
         }
         if self.output_locks is not None:
             out["output_locks"] = self.output_locks
@@ -2031,11 +2034,12 @@ def _audit(
     tex_of_dependencies = 0
     # A review that lapsed on an asset no claim or table above rests on: a chart, a model, a note, a dataframe
     lapsed: list[AssetReviewSummary] = []
+    besides: list[AssetReviewSummary] = []
     if target is None and is_pipeline:
         for aid in sorted(reviews_by_asset):
             if aid in audited_ids or aid not in records_by_id:
                 continue
-            of = _summarize_reviews(aid, records_by_id[aid], reviews_by_asset)
+            besides.append(of := _summarize_reviews(aid, records_by_id[aid], reviews_by_asset))
             if (of.stale_value and not of.current_value) or (of.stale_definition and not of.current_definition):
                 lapsed.append(of)
     if target is None:
@@ -2221,6 +2225,7 @@ def _audit(
         problems=report_problems,
         output_locks=output_locks_data,
         reviews_out_of_date=lapsed,
+        reviewed_besides=besides,
         not_as_stored=not_as_stored if target is None else [],
         no_lockfile=no_lockfile,
         not_pinned=not_pinned,
@@ -2284,8 +2289,9 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Se
     listed = [r for of in assets for r in _recorded_before(of)]
     lines += _to_look_at(assets, root, listed)
     lines += _to_record_again(listed, there)
+    lines += _not_counted_said(assets)
     if problems:
-        lines.append((f"{_say.count(len(problems), 'review')} of nothing {root} declares:", 0))
+        lines.append((f"{_say.count(len(problems), 'review')} of an asset that is not there:", 0))
         lines += [(f"  ! {said}", 4) for said in problems]
     return _folded(lines, wide)
 
@@ -2295,8 +2301,8 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
 
     A file that cannot be read (git's conflict marks after a merge, a key
     that is not one) leaves no review counted, of any asset. A review of an
-    asset the pipeline does not declare, renamed or removed since, counts
-    for nothing.
+    asset that there is not, the pipeline's own or a dependency's, renamed
+    or removed since, counts for nothing (:func:`chartbook.reviews.of_no_asset`).
     """
     found: list[tuple[bool, str]] = []
     listed = {r.get("id") for r in records if isinstance(r, Mapping) and r.get("kind") != "Review"}
@@ -2307,9 +2313,8 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
         except ValueError as err:
             said = str(err).replace(f"{base}{os.sep}", "").replace(f"{base.as_posix()}/", "")
             found.append((True, f"{said.rstrip('.')}. No review of {root_id} is counted until it can be read."))
-    for rec in read:
-        if reviews_mod.is_of_no_asset(rec.get("asset"), root_id, listed):
-            found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {reviews_mod.of_no_asset_said(rec, root_id)}"))
+    for rec, said in reviews_mod.of_no_asset(read, root_id, listed, manifest.get("dependencies") or {}, base):
+        found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {said}"))
     return found
 
 
@@ -2781,6 +2786,57 @@ def _to_look_at(summaries: Sequence, root: str, listed: Sequence[Mapping[str, An
     return lines
 
 
+def verdicts_not_counted(summaries: Iterable[Any]) -> list[dict[str, Any]]:
+    """The verdicts that begin with a word of approval and are no approval, each once, of the current reviews of *summaries*.
+
+    ``verdict`` as its reviewer wrote it, ``taken_back_by`` the words that
+    take the approval back (:func:`chartbook.reviews.taken_back_by`), and
+    ``review_count`` how many reviews say it. Said once for each such
+    verdict, not for each asset: a rule of the policy counts none of them,
+    and the reader of ``approved in principle`` beside a name is told so.
+    """
+    found: dict[str, dict[str, Any]] = {}
+    seen: set = set()
+    for of in summaries:
+        for r in _by_reviewer([*of.current_value, *of.current_definition]):
+            verdict = (r.get("fields") or {}).get("verdict")
+            back = reviews_mod.taken_back_by(verdict)
+            if back is None or (r.get("id") or id(r)) in seen:
+                continue
+            seen.add(r.get("id") or id(r))
+            written = " ".join(verdict.split())
+            one = found.setdefault(written.casefold(), {"verdict": written, "taken_back_by": back, "review_count": 0})
+            # Written in other capitals it is one verdict, said as one of them whichever asset is read first
+            one.update(verdict=max(one["verdict"], written), review_count=one["review_count"] + 1)
+    return [found[said] for said in sorted(found)]  # in one order, whichever asset is read first
+
+
+def _not_counted_said(summaries: Iterable[Any]) -> list:
+    """The lines for :func:`verdicts_not_counted`: how many, what counts, and each verdict with the words that take it back."""
+    found = verdicts_not_counted(summaries)
+    if not found:
+        return []
+    many = len(found)
+    lines: list = [(
+        f"{_say.count(many, 'verdict')} {'begins' if many == 1 else 'begin'} as an approval and {'is' if many == 1 else 'are'} not counted as one. "
+        "A plain approval counts: `--verdict approved`.", 0,
+    )]
+    for one in found:
+        why = "its question mark" if one["taken_back_by"] == "?" else f'"{one["taken_back_by"]}"'
+        lines.append((f'  ! "{_say.printable(one["verdict"])}": {why} takes it back ({_say.count(one["review_count"], "review")})', 4))
+    return lines
+
+
+def _every_summary(report: Any) -> list:
+    """Each asset's reviews once, of an :class:`AuditReport`: those audited, what they rest on, and what no claim or table rests on."""
+    summaries: dict = {}
+    unread_ids = {aid for c in report.claims for aid in c.unresolved_ids}  # nothing is known of what could not be read
+    for of in (*(c.own_reviews for c in report.claims), *(a for c in report.claims for a in c.cone_assets), *report.reviews_out_of_date):
+        if of is not None and of.asset_id not in unread_ids:
+            summaries.setdefault(of.asset_id, of)
+    return list(summaries.values())
+
+
 def _from_before_0_9(review: Mapping[str, Any]) -> bool:
     """Whether a review is out of date for what 0.9.0 changed alone: how a definition is hashed, or that a model's scores are kept (:func:`chartbook.reviews.why_out_of_date`)."""
     return review.get("hashed_before") == reviews_mod.BEFORE_0_9
@@ -3027,11 +3083,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     rows = {c.claim_id for c in report.claims}
     drawn = any(any(c.rests_on.values()) for c in report.claims)
     # Each asset's reviews once: those audited, what they rest on, and what no claim or table rests on
-    summaries: dict = {}
     unread_ids = {aid for c in report.claims for aid in c.unresolved_ids}  # nothing is known of what could not be read
-    for of in (*(c.own_reviews for c in report.claims), *(a for c in report.claims for a in c.cone_assets), *report.reviews_out_of_date):
-        if of is not None and of.asset_id not in unread_ids:
-            summaries.setdefault(of.asset_id, of)
+    summaries: dict = {of.asset_id: of for of in _every_summary(report)}
     # The reviews recorded before a version, each once: an asset's own, and the one a rule of the policy would count
     again: dict = {}
     for r in (*(r for of in summaries.values() for r in _recorded_before(of)), *(v.recorded_before for v in report.policy_violations if v.recorded_before)):
@@ -3137,6 +3190,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     # Reviews: those to look at, since what they reviewed changed; then those to record again as they are
     lines += _to_look_at(list(summaries.values()), root, listed)
     lines += _to_record_again(listed, there)
+    lines += _not_counted_said([*summaries.values(), *report.reviewed_besides])
     # What the policy asks beyond that; and what it asks that is met once those reviews are recorded again, counted
     findings = [v for v in report.policy_violations if v not in settled]
     if findings:

@@ -27,7 +27,7 @@ import uuid
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional, Sequence, Union
+from typing import Any, Callable, Collection, Iterable, Mapping, Optional, Sequence, Union
 
 import tomlkit
 
@@ -134,7 +134,7 @@ def _normalize_datetime(value: _dt.datetime) -> str:
 
 _LONG_AGO, _NOT_YET = (moment.replace(tzinfo=_dt.timezone.utc) for moment in (_dt.datetime.min, _dt.datetime.max))
 _TIME_RE = re.compile(
-    r"(\d{4})-(\d\d)-(\d\d)(?:[Tt ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?(?:\s*([Zz])|([+-])(\d\d):?(\d\d))?)?", re.ASCII,
+    r"(\d{4})-(\d\d)-(\d\d)(?:[Tt ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?(?:\s*([Zz])|([+-])([01]\d|2[0-3]):?([0-5]\d))?)?", re.ASCII,
 )
 #: What an approval is said as, by the first words of a verdict. A site colours a verdict by the same (web/src/snapshotWords.ts)
 _APPROVES = r"^(approved?|accept(ed)?|pass(ed)?|verified|confirmed|checked|replicated|reproduced|cleared|signed off|ok(ay)?|lgtm)( |$)"
@@ -147,35 +147,68 @@ _OBJECTS = (
 )
 
 
-#: After a word of approval, what takes it back: the changes, conditions or reservations it comes with, in any
-#: of the words for them. A site reads a verdict by the same (web/src/snapshotWords.ts)
-_QUALIFIED = (
-    _APPROVES[: -len("( |$)")]
-    + r" (with (?!no )(\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)"
-    r"|but|pending|subject to|conditional(ly)?|if|unless|provided|except)( |$)"
+#: What a verdict may say with a ``no`` and still approve: that it asks for nothing. Read before the two below
+_ASKS_NOTHING = (
+    r"(^| )(with no|without|no)( any| further| more| other)?"
+    r" (changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?|objections?|issues?|problems?|concerns?|errors?|mistakes?)(?= |$)"
+)
+#: After a word of approval, a word that negates it, wherever it stands: in the verdict or in a comment behind a
+#: colon, a dash or a comma, or in brackets. A site reads a verdict by the same (web/src/snapshotWords.ts), and
+#: web/test/verdict_cases.json holds both to one table of cases
+_NEGATES = (
+    r"(^| )(not|no|never|none|nothing|nor|neither|without|wrong(ly)?|incorrect(ly)?|false|untrue|invalid|inaccurate|mistaken|mistakes?"
+    r"|fail(ed|s|ing|ure)?|reject(ed|s|ion)?|refus(e|ed|al)|denied|disapproved?|refuted|errors?|bugs?|broken|flawed|bad|doubt(s|ful)?"
+    r"|unsure|unclear|unverified|cannot|\S+n't|cant|dont|doesnt|didnt|isnt|wasnt|wont|arent|couldnt|shouldnt|wouldnt)( |$)"
+)
+#: And what qualifies it: the changes, conditions or reservations it comes with, in any of the words for them
+_QUALIFIES = (
+    r"(^| )(with (\S+ ){0,2}(changes?|conditions?|comments?|revisions?|corrections?|reservations?|caveats?|exceptions?)"
+    r"|but|pending|subject to|conditional(ly)?|provisional(ly)?|tentative(ly)?|preliminar(y|ily)|in principle|in part|partly|partially|mostly|largely"
+    r"|if|once|until|unless|when|provided|providing|assuming|as long as|except|apart from|other than|however|though|although|for now|so far"
+    r"|needs?|must|should|please|fix|todo)( |$)"
 )
 
 
 def _words(verdict: Any) -> str:
-    """A verdict as its words are read: small letters, one space for ``_``, ``-`` and blanks, and no full stop at its end."""
-    return re.sub(r"[.!]+$", "", re.sub(r"[_\s-]+", " ", verdict.lower()).strip()).strip() if isinstance(verdict, str) else ""
+    """A verdict as its words are read: small letters, and one space for ``_``, blanks and the marks that set a comment off (``: - , . ! ( )``); a question mark is a word of its own."""
+    if not isinstance(verdict, str):
+        return ""
+    return re.sub(r"[_\s\-–—:;,.!()\[\]{}\"“”/]+", " ", verdict.lower().replace("’", "'").replace("?", " ? ")).strip()
+
+
+def taken_back_by(verdict: Any) -> Optional[str]:
+    """The words of *verdict* that take back the approval it begins with; None where it begins with none, or nothing does.
+
+    ``in principle`` of ``approved in principle``, ``wrong`` of ``checked and
+    wrong``, ``not`` of ``approved - not the footnote``, and ``?`` of
+    ``approved?``. What says that nothing is asked (``with no changes``,
+    ``no comments``) takes nothing back.
+    """
+    said = _words(verdict)
+    if re.match(_APPROVES, said) is None:
+        return None
+    if "?" in said:
+        return "?"
+    rest = re.sub(_ASKS_NOTHING, "", said)
+    found = [m for m in (re.search(_NEGATES, rest), re.search(_QUALIFIES, rest)) if m]
+    return min(found, key=lambda m: m.start()).group(2) if found else None
 
 
 def objects(verdict: Any) -> bool:
     """Whether *verdict* is a word known for a refusal or for changes asked for: read where a verdict stands under another name (:func:`misspelled`)."""
-    said = _words(verdict)
-    return re.match(_OBJECTS, said) is not None or re.match(_QUALIFIED, said) is not None
+    return re.match(_OBJECTS, _words(verdict)) is not None or taken_back_by(verdict) is not None
 
 
 def approves(verdict: Any) -> bool:
     """Whether *verdict*, the reviewer's own word, is one that is known for an approval.
 
-    One that comes with changes or conditions is none, whichever word it
-    starts with: ``accepted with changes``, ``passed with minor revisions``,
-    ``approved pending the fix``, ``ok but ...`` (:data:`_QUALIFIED`).
+    It begins with a word of approval, and nothing in it negates or
+    qualifies that (:func:`taken_back_by`): ``approved``, ``Approved: all
+    good``, ``approved (second pass)``. ``approved in principle``, ``checked
+    and wrong``, ``accepted with changes`` and ``Approved: but fix the unit``
+    are none. In doubt, it is none.
     """
-    said = _words(verdict)
-    return re.match(_APPROVES, said) is not None and re.match(_QUALIFIED, said) is None
+    return re.match(_APPROVES, _words(verdict)) is not None and taken_back_by(verdict) is None
 
 
 def _time_said(review: Mapping[str, Any]) -> tuple[_dt.datetime, _dt.datetime]:
@@ -205,6 +238,21 @@ def _time_said(review: Mapping[str, Any]) -> tuple[_dt.datetime, _dt.datetime]:
         return first - _dt.timedelta(hours=14), last + _dt.timedelta(hours=12)
     except (OverflowError, ValueError):
         return _LONG_AGO, _NOT_YET
+
+
+def no_date_said(reviewed_at: Any) -> Optional[str]:
+    """What to say of a review's ``reviewed_at`` that is no date; None where it is one, a day or a day and a time, or there is none.
+
+    TOML's own dates and times, or a text in their form (``2026-12-01``,
+    ``2026-12-01T10:00:00Z``). ``yesterday`` told nobody when, and left which
+    of a person's reviews is the last to a guess.
+    """
+    if reviewed_at is None or isinstance(reviewed_at, _dt.date):  # a datetime is a date too
+        return None
+    if isinstance(reviewed_at, str) and _time_said({"fields": {"reviewed_at": reviewed_at}}) != (_LONG_AGO, _NOT_YET):
+        return None
+    shown = jsonfile.dumps(normalize_review_value(reviewed_at), ensure_ascii=False)
+    return f"reviewed_at = {shown} is no date. Write the day, 2026-12-01, or a time with its zone, 2026-12-01T10:00:00Z."
 
 
 def when_said(revs: Sequence[Mapping[str, Any]]) -> list[_dt.datetime]:
@@ -482,14 +530,42 @@ def deterministic_review_id(
     return f"{pipeline_id}:review/{digest}"
 
 
+#: How many significant digits of a score are compared. A float holds 15 to 17, and the last few are what the
+#: sum was added up in: ``0.1 + 0.2`` is ``0.30000000000000004``, and another machine's ``0.3``
+SCORE_DIGITS = 12
+
+
+def _without_noise(value: Any) -> Any:
+    """*value* with each number that has a fraction at :data:`SCORE_DIGITS` significant digits, and each whole one as a whole number; in a list or a table too."""
+    if isinstance(value, float) and math.isfinite(value):
+        if not value.is_integer() and abs(value) < 10 ** (SCORE_DIGITS - 1):
+            value = float(f"{value:.{SCORE_DIGITS}g}")
+        return int(value) if value.is_integer() else value
+    if isinstance(value, Mapping):
+        return {str(name): _without_noise(item) for name, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_without_noise(item) for item in value]
+    return value
+
+
 def _score_said(value: Any) -> str:
-    """One score as a text that is the same however its file writes it: ``0.50`` and ``0.5``, ``5120`` and ``5120.0``, ``NaN`` and ``NaN``."""
-    value = jsonfile.in_words(value)
-    if isinstance(value, float):
-        return str(int(value)) if value.is_integer() else repr(value)
-    if isinstance(value, int) and not isinstance(value, bool):
-        return str(value)
+    """One score as a text that is the same however its file writes it, and whatever binary noise it was computed with.
+
+    ``0.50`` and ``0.5``, ``5120`` and ``5120.0``, ``NaN`` and ``NaN``; and
+    ``0.3`` and ``0.30000000000000004``: a number with a fraction is read at
+    :data:`SCORE_DIGITS` significant digits (:func:`_without_noise`). No
+    digit of a whole number is dropped, however long it is, nor of a number
+    whose whole part is that long; and a text is the text it is.
+    """
+    value = _without_noise(jsonfile.in_words(value))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return repr(value)
     return json.dumps(value, sort_keys=True, default=str, allow_nan=True)  # for a hash, and its numbers are in words by now
+
+
+def same_scores(then: Any, now: Any) -> bool:
+    """Whether two sets of a model's scores are the same, by name and by value as :func:`scores_hash` reads them."""
+    return isinstance(then, Mapping) and isinstance(now, Mapping) and scores_hash(then) == scores_hash(now)
 
 
 def scores_hash(metrics: Optional[Mapping[str, Any]]) -> str:
@@ -993,6 +1069,8 @@ class _ReviewReader:
                 f"{shown}: 'review' must be an array of tables ([[review]]), "
                 f"got {type(raw_list).__name__}."
             )
+        from chartbook.config import stored_version_build
+
         found: list[ReviewEntry] = []
         seen_fingerprints: dict[str, int] = {}
         for idx, item in enumerate(raw_list):
@@ -1012,6 +1090,10 @@ class _ReviewReader:
                         f"{where}: '{seen_key}' goes on a value review only, as an algorithm-prefixed hash; got {definition_hash!r}."
                     )
                 definition_hash = definition_hash.strip()
+            # Its owner mends it; who reads a dependency's reviews, or builds a site of a snapshot, can change nothing
+            undated = None if self.adopted or stored_version_build() else no_date_said(item.get("reviewed_at"))
+            if undated:
+                raise ValueError(f"{where}: {undated}")
             scored = item.get("scores_hash")
             if scored is not None and (scope != "value" or not isinstance(scored, str) or not _HASH_RE.match(scored.strip())):
                 raise ValueError(f"{where}: 'scores_hash' goes on a value review of a model, as an algorithm-prefixed hash; got {scored!r}.")
@@ -1461,34 +1543,11 @@ def _resolve_target_hashes(
     )
 
 
-def add_review(
-    project_dir: Union[str, Path],
-    asset_ref: str,
-    *,
-    scope: Optional[str] = None,
-    file_path: Optional[Union[str, Path]] = None,
-    extra_fields: Optional[Mapping[str, Any]] = None,
-) -> ReviewEntry:
-    """Append one hash-bound ``[[review]]`` table using ``tomlkit`` without reformatting existing content.
+def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_given: bool = False) -> tuple[list, str]:
+    """What a review of *asset_ref* is of, as its file says it first (asset or pipeline, hash, scope), and the name its file takes.
 
-    Computes ``spec_hash`` (when ``scope = "definition"``) or ``content_hash``
-    (when ``scope = "value"``, the default) automatically, fills ``reviewed_at``
-    as UTC RFC 3339 ``Z`` unless already provided, and writes atomically.
-
-    When *asset_ref* names one of the pipeline's dependencies rather than an
-    asset, the review is of that whole dependency at the commit
-    ``chartbook.lock`` pins (``pipeline`` and ``commit`` in the file), and
-    vouches for every asset of it; it takes no *scope*.
+    :raises ValueError: *asset_ref* names no asset and no dependency, or one that has no hash for *scope*.
     """
-    base = Path(project_dir).resolve()
-    fields_in = dict(extra_fields or {})
-    bad_reserved = sorted(set(fields_in) & RESERVED_REVIEW_KEYS)
-    if bad_reserved:
-        raise ValueError(
-            f"Reserved review {'key' if len(bad_reserved) == 1 else 'keys'} {', '.join(bad_reserved)} cannot be passed in extra fields; "
-            f"they are computed automatically from the target asset and --scope."
-        )
-
     dependency = _a_dependency_named(base, asset_ref)
     if dependency is not None:
         if scope is not None:
@@ -1538,10 +1597,59 @@ def add_review(
             head.append(("scores_hash", scores_hash(metrics)))
             if (scores := _scores_to_keep(metrics)) is not None:
                 head.append(("scores", scores))
-            if "scores" in fields_in:
+            if scores_given:
                 raise ValueError("Reserved review key scores cannot be passed in extra fields; a review of a model records its scores there.")
         default_name = parsed_input.name
+    return head, default_name
 
+
+def check_target(project_dir: Union[str, Path], asset_ref: str, scope: Optional[str] = None, reviewed_at: Any = None) -> None:
+    """Refuse *asset_ref* where :func:`add_review` would, for its name, its scope or its date: said before anything else is asked of a review.
+
+    A line that says how to give a verdict names the asset again, and one
+    that is misspelled would be typed twice.
+    """
+    _what_is_reviewed(Path(project_dir).resolve(), asset_ref, scope)
+    _refuse_no_date(reviewed_at)
+
+
+def _refuse_no_date(reviewed_at: Any) -> None:
+    undated = no_date_said(reviewed_at)
+    if undated:
+        raise ValueError(f"{undated} Left out, it is the time now.")
+
+
+def add_review(
+    project_dir: Union[str, Path],
+    asset_ref: str,
+    *,
+    scope: Optional[str] = None,
+    file_path: Optional[Union[str, Path]] = None,
+    extra_fields: Optional[Mapping[str, Any]] = None,
+) -> ReviewEntry:
+    """Append one hash-bound ``[[review]]`` table using ``tomlkit`` without reformatting existing content.
+
+    Computes ``spec_hash`` (when ``scope = "definition"``) or ``content_hash``
+    (when ``scope = "value"``, the default) automatically, fills ``reviewed_at``
+    as UTC RFC 3339 ``Z`` unless already provided, and writes atomically.
+
+    When *asset_ref* names one of the pipeline's dependencies rather than an
+    asset, the review is of that whole dependency at the commit
+    ``chartbook.lock`` pins (``pipeline`` and ``commit`` in the file), and
+    vouches for every asset of it; it takes no *scope*.
+    """
+    base = Path(project_dir).resolve()
+    fields_in = dict(extra_fields or {})
+    bad_reserved = sorted(set(fields_in) & RESERVED_REVIEW_KEYS)
+    if bad_reserved:
+        raise ValueError(
+            f"Reserved review {'key' if len(bad_reserved) == 1 else 'keys'} {', '.join(bad_reserved)} cannot be passed in extra fields; "
+            f"they are computed automatically from the target asset and --scope."
+        )
+
+    head, default_name = _what_is_reviewed(base, asset_ref, scope, "scores" in fields_in)
+
+    _refuse_no_date(fields_in.get("reviewed_at"))
     if "reviewed_at" not in fields_in:
         fields_in["reviewed_at"] = utc_now_iso()
     normalized_fields = normalize_review_fields(fields_in, where="review add")
@@ -1750,15 +1858,45 @@ def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]
     return dep_id, commit
 
 
-def is_of_no_asset(asset_id: Any, pipeline_id: str, declared: Any) -> bool:
-    """Whether a review names an asset of this pipeline that it does not declare: a typo, or one renamed or removed since."""
-    return bool(pipeline_id) and isinstance(asset_id, str) and asset_id.startswith(f"{pipeline_id}:") and asset_id not in declared
+def of_no_asset(
+    revs: Iterable[Mapping[str, Any]], pipeline_id: str, declared: Collection[Any], dependencies: Mapping[str, Any], base_dir: Union[str, Path],
+) -> list[tuple[Mapping[str, Any], str]]:
+    """Those of *revs*, ``Review`` records, that are of an asset that there is not, each with what to say: it counts for nothing.
 
+    An asset of this pipeline that it does not declare, by a typo or since
+    it was renamed or removed; one of a dependency that ``chartbook.lock``
+    does not pin, where it pins the dependency; and one of a pipeline that
+    is no dependency. Of a dependency nothing pins yet, nothing is known,
+    and nothing is said.
 
-def of_no_asset_said(review: Mapping[str, Any], pipeline_id: str) -> str:
-    """What to say of a review that :func:`is_of_no_asset`; *review* is a ``Review`` record."""
-    named = review.get("raw_asset") or str(review.get("asset") or "").removeprefix(f"{pipeline_id}:")
-    return f"asset {named!r} is not an asset {pipeline_id} declares, so this review counts for nothing."
+    :param declared: The IDs of the assets the pipeline declares.
+    :param dependencies: Its ``[dependencies]``.
+    """
+    from chartbook import lock
+
+    pinned: Optional[tuple[set, Collection[str]]] = None  # the dependencies pinned, and their assets: read once, where one is asked for
+    found = []
+    for review in revs:
+        asset_id = str(review.get("asset") or "")
+        if not pipeline_id or review.get("scope") == PIPELINE_SCOPE or asset_id in declared:
+            continue
+        owner = asset_id.rpartition(":")[0]
+        if owner == pipeline_id:
+            said = f"asset {asset_id.removeprefix(f'{pipeline_id}:')!r} is not an asset {pipeline_id} declares"
+        elif owner not in dependencies:
+            said = f"asset {asset_id!r} is of {owner}, which is no dependency of {pipeline_id}"
+        else:
+            if pinned is None:
+                try:
+                    locked = lock.read_lock(Path(base_dir))
+                except lock.LockError:  # said by the check of the pins
+                    locked = None
+                pinned = ({entry.get("id") for entry in locked.dependencies}, locked.assets) if locked is not None else (set(), ())
+            if owner not in pinned[0] or asset_id in pinned[1]:
+                continue
+            said = f"asset {asset_id!r} is not an asset chartbook.lock pins from {owner}"
+        found.append((review, f"{said}, so this review counts for nothing."))
+    return found
 
 
 def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:
