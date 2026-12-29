@@ -5191,7 +5191,15 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         reading = formats.declared((raw.get("dataframes") or {}).get(local.name)) if local.kind == "dataframe" else None
         if local.kind == "dataframe":
             put_from[str(local)] = (absolute, reading, _as_they_are(found.files))  # before a byte of them is hashed
-        stored = pending.put(absolute, links=LINKS)
+        try:
+            stored = pending.put(absolute, links=LINKS)
+        except FileNotFoundError as error:
+            # The store is handed each file where it really is, so its error names where a link leads, and no link
+            for file in found.files:
+                named = hashing.not_there(file, error)
+                if named is not error and not os.path.exists(file):
+                    raise SnapshotError(f"{local}: {named} No snapshot was made.") from None
+            raise
         held[str(local)] = stored.stored
         record = asset_record(ref, pipeline, declared_path, stored, found.single, keep=str(local) in marked, reading=reading,
                               locked=str(local) in locked)
@@ -7125,6 +7133,27 @@ NOTHING_PLACED = "on disk already: each of its files was there, or came to be th
 NOT_ITS_BYTES = "its copy in the store is not what its record says"
 
 
+def _a_link_to_nothing(target: Path, declared: str) -> Optional[str]:
+    """Why nothing is put back at *target*, where a link that leads to nothing is there; None where no such link is.
+
+    Nothing is written through a link, and nothing on disk is written over,
+    so the output cannot be put back until the link is gone: said, with
+    where the link leads, in place of "could not be written".
+    """
+    if not os.path.islink(target) or os.path.exists(target):
+        return None
+    from chartbook.store import link_target
+
+    try:
+        leads_to = f" ({link_target(target)})"
+    except (OSError, ValueError):
+        leads_to = ""
+    return (
+        f"{declared} is a link to a file or a folder that is not there{leads_to}, and nothing is written through a link: "
+        f"remove the link, and `chartbook restore` puts the output there"
+    )
+
+
 def _place_asset(
     record: dict, store: Store, folder: Path, of: Snapshot, at: Optional[str] = None, read_first: bool = False,
     found_bad: Optional[set] = None,
@@ -7199,6 +7228,9 @@ def _place_asset(
             if not same:
                 found_bad.add(str(file.location))
                 return f"{NOT_ITS_BYTES} ({file.location})"
+    in_the_way = _a_link_to_nothing(folder / (glob_root(plain) if is_glob_pattern(plain) else plain), declared)
+    if in_the_way is not None:
+        return in_the_way
     if is_glob_pattern(plain) or record.get("files") or not kept.single:
         copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain), why)
         if copied is False:
