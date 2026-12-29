@@ -262,12 +262,13 @@ function piecesOf(text: string, from: number, to: number, query: Query, also?: [
   const first = Math.max(0, from - 1); // the character before says whether a word starts at *from*
   const last = Math.min(to, text.length);
   const { all, from: origin } = foldedOf(text.slice(first, last));
+  const inText = (unit: number) => first + (origin ? origin[unit] : unit); // where in *text* a unit of the folded piece is
   const marks: [number, number][] = also ? [[Math.max(also[0], from), Math.min(also[1], last)]] : [];
   for (const s of [query.whole, ...query.words]) {
     if (!s.first || !all.includes(s.first)) continue;
     for (const m of all.matchAll(new RegExp(s.at.source, "gu"))) {
       if (!m[0]) break;
-      const at = first + (origin ? origin[m.index] : m.index);
+      const at = inText(m.index);
       if (at >= from) marks.push([at, Math.min(at + matched(text, at, m[0].length), last)]);
     }
   }
