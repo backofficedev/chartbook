@@ -1512,11 +1512,11 @@ _WORDS_OF_A_SCALE = {"k": "thousand", "M": "million|mn", "B": "billion|bn", "T":
 _WORDS_AFTER = "|".join(
     rf"(?P<{name}>{words})" for name, words in {**_WORDS_OF_A_RATE, **_WORDS_OF_A_SCALE}.items()
 )
-#: What may stand between them: the end of bold or of a group, a space, a hyphen, the end of a line within a paragraph
+#: What may stand between them: the end of bold or of a group, a hyphen alone ("- percent" after a space, or on the next line, is a dash or a list), spaces, the end of a line within a paragraph
 _UNIT_AFTER = {
-    False: re.compile(rf"[*_]{{0,3}}(?:&nbsp;|[ \t\u00a0\u202f]|\n(?=[ \t]*\S)|-)*\\?(?:{_WORDS_AFTER})(?![A-Za-z])"),
+    False: re.compile(rf"[*_]{{0,3}}(?:-|(?:&nbsp;|[ \t\u00a0\u202f]|\n(?=[ \t]*\S))*)\\?(?:{_WORDS_AFTER})(?![A-Za-z])"),
     True: re.compile(
-        rf"(?:\}}|\$|\\\)){{0,3}}(?:~|\\[,;: ]|\{{\}}|[ \t\u00a0\u202f]|\n(?=[ \t]*\S)|-)*(?:\\(?=%)|(?!%))(?:{_WORDS_AFTER})(?![A-Za-z])"
+        rf"(?:\}}|\$|\\\)){{0,3}}(?:-|(?:~|\\[,;: ]|\{{\}}|[ \t\u00a0\u202f]|\n(?=[ \t]*\S))*)(?:\\(?=%)|(?!%))(?:{_WORDS_AFTER})(?![A-Za-z])"
     ),
 }
 _SAID_IN_PROSE = {"pct": "percent", "pp": "percentage points", "bps": "basis points", "k": "thousand", "M": "million", "B": "billion", "T": "trillion"}

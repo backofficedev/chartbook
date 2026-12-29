@@ -129,3 +129,11 @@ def test_no_number_is_offered_alone_since_the_words_after_it_would_make_it_wrong
 ])
 def test_what_is_not_compared(value, unit, label, after, query):
     assert units.other_unit_after(value, label, after, 0, stored_unit=unit, query=query) is None
+
+
+@pytest.mark.parametrize("after", ["\n- percent of GDP", "\n\n- Percent", " - percent terms", "\n  - % of all"])
+@pytest.mark.parametrize("latex", [False, True])
+def test_a_dash_or_the_next_item_of_a_list_is_no_unit(after, latex):
+    """A list whose next item begins with "- percent" gave its word to the number above."""
+    assert units.unit_words_after(after, 0, latex=latex) == ""
+    assert units.unit_words_after("-percent", 0, latex=latex) == "percent"  # "a 341.2-percent rise"
