@@ -2400,6 +2400,7 @@ def notes_said(notes: Sequence[TexNote], base_dir: Union[str, Path], *, builds: 
         one_file = len(files) == 1
         # Git says what a build writes, by what it ignores; with no git, a name that is not there may be misspelled
         correct = "" if note.cause == "ignored" else f"correct the {'path' if one_file else 'paths'}"
+        lead = ""
         if built:
             lead = f"Have the build script write {'it' if one_file else 'them'}, or correct the {'path' if one_file else 'paths'}."
             each = [f"{alone(one)} Have the build script write it, or correct the path." for one in alike]
