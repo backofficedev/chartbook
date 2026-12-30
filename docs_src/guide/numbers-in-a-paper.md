@@ -300,7 +300,7 @@ A PDF shows a link by its colour at most, and a reader cannot tell a linked numb
 chartbook export tex paper/chartbook-values.tex --catalog-url https://catalog.example.com --underline-links
 ```
 
-`\cbUnderlinefalse` in the paper takes the lines out, and `\renewcommand\cbLinkStyle[1]{\textbf{#1}}` after the `\input` gives the links a look of your own.
+`\cbUnderlinefalse` in the paper takes the lines out, and `\renewcommand\cbLinkStyle[1]{\textbf{#1}}` after the `\input` gives the links a look of your own. In a citation of several words, set them with `\textbf{...}` and not `\bfseries`: each word is underlined by itself, so that the line can break, and a declaration ends with the first.
 
 When `--catalog-url` is passed to `chartbook export tex`, every `\cbcheck` and `\cbvallink` in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting `\cbLinksfalse` produces a clean, unlinked print PDF from the exact same `main.tex` (as in `us-rates-outlook`, which builds both `paper/main.pdf` for print and `paper/main-proofread.pdf` for review):
 

@@ -10,7 +10,7 @@ from typing import NamedTuple, NoReturn
 
 import click
 
-from chartbook import _say, jsonfile
+from chartbook import _say, jsonfile, looking
 from chartbook.__about__ import __version__
 from chartbook._say import count as _counted
 from chartbook._say import near as _near
@@ -1835,14 +1835,18 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     not_built: list = []
     with warnings.catch_warnings(record=True) as unchecked:
         warnings.simplefilter("always")
-        problems = run_checks(
-            manifest,
-            project_dir,
-            within_days=within_days,
-            policy_label=policy_label,
-            not_built=not_built,
-            allow_untracked=allow_untracked,
-        )
+        try:
+            problems = run_checks(
+                manifest,
+                project_dir,
+                within_days=within_days,
+                policy_label=policy_label,
+                not_built=not_built,
+                allow_untracked=allow_untracked,
+            )
+        except OSError as e:  # a folder of its files that may not be opened, or a drive that is away: not "not built yet"
+            _say.error(_said(e))
+            raise SystemExit(1)
 
     recommended = [one.message for one in unchecked if isinstance(one.message, Recommended)]
     # The files a paper reads in that are not written yet: to a person the cause once, and to --json each note
@@ -7066,7 +7070,11 @@ def store_ls(pipeline, store_name):
         for name, the_store, reachable in stores:
             root = getattr(the_store, "root", None)
             own = getattr(the_store, "is_users_own", None)
-            if reachable and root is not None and not root.is_dir() and not (callable(own) and own()):
+            try:
+                gone = reachable and root is not None and not looking.is_dir(root)
+            except OSError:  # one that may not be opened is there, and is said above to be unread
+                gone = False
+            if gone and not (callable(own) and own()):
                 # A store is made by its first snapshot; a synced folder not mounted lists nothing either
                 if _answer:
                     _answer.store_not_there(name or "default", root)
@@ -7331,7 +7339,12 @@ def store_info(store_name):
         "system": f"set by [store] url in {get_system_settings_path()}, the organization's settings",
         "default": f"the default: neither {STORE_ENV_VAR} nor a [store] url in a settings file says otherwise",
     }[origin]
-    if folder is not None and not folder.exists():
+    try:
+        there = folder is None or looking.exists(folder)
+    except OSError as error:
+        _say.error(f"Your store, {_near(shown)}, cannot be looked at: {error.strerror or error}")
+        raise SystemExit(1)
+    if not there:
         said_by += "; nothing is there yet"
     what = {"folder": "a folder", "s3": "an S3 bucket"}.get(kind, f"a {kind}:// store")
     if _answer:
@@ -7347,10 +7360,10 @@ def store_info(store_name):
     if _answer:
         from chartbook.multi_store import NamedStore
 
-        about = _answer.stores_info(NamedStore("default", url, store_for_url(url)), url=shown, reachable=folder is None or folder.exists())
+        about = _answer.stores_info(NamedStore("default", url, store_for_url(url)), url=shown, reachable=there)
     else:
         about = {}
-    if folder is None or folder.exists():
+    if there:
         from chartbook.store import StoreError
 
         the_store = None
@@ -7385,9 +7398,9 @@ def _whose(the_store) -> str:
     from chartbook.config import get_person, same_person
     from chartbook.store import FolderStore
 
-    if isinstance(the_store, FolderStore) and not the_store.root.is_dir():
-        return ""
     try:
+        if isinstance(the_store, FolderStore) and not looking.is_dir(the_store.root):
+            return ""
         owner = the_store.owner()
     except Exception:  # noqa: BLE001 - a store that cannot be read is said as such by the command
         return ""
@@ -10272,6 +10285,10 @@ def _payload_in(file):
         payload = jsonfile.loads(Path(file).read_text(encoding="utf-8"))
     except ValueError as error:
         raise ValueError(f"{file} is not JSON: {error}") from None
+    try:
+        jsonfile.in_words(payload)
+    except RecursionError:  # not too deep for the reader, and so for all that comes after it
+        raise ValueError(f"{file} holds lists or tables nested too deep to be read") from None
     if payload is None:  # taken for no file given, it was a write of nothing that ended well
         raise ValueError(f"{file} holds null, and no values")
     return payload
@@ -11312,9 +11329,9 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
         from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore, marker_there
-        if isinstance(candidate, FolderStore) and candidate.root.exists() and not candidate.root.is_dir():
+        if isinstance(candidate, FolderStore) and looking.exists(candidate.root) and not looking.is_dir(candidate.root):
             raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
-        if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
+        if isinstance(candidate, FolderStore) and not looking.is_dir(candidate.root):
             raise ValueError(
                 f"There is no folder {candidate}. Make it first. Where it is a shared one, its drive may not be mounted, "
                 "or its sync not done."
@@ -11346,7 +11363,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             spec["read_only"] = True
         said: list = []
         path = edit_store(name, spec, catalog_path, said=said)
-        if isinstance(candidate, FolderStore) and candidate.root.is_dir():
+        if isinstance(candidate, FolderStore) and looking.is_dir(candidate.root):
             from chartbook.multi_store import forget_seen
 
             forget_seen(candidate.root)  # an empty folder that is added is a store to be made, whatever was there before

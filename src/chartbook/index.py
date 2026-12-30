@@ -42,7 +42,7 @@ from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Union
 
-from chartbook import _say, hashing, jsonfile
+from chartbook import _say, hashing, jsonfile, looking
 from chartbook.__about__ import __version__
 from chartbook.identity import ID_COMPONENT_PATTERN, strip_url_credentials
 from chartbook.manifest import (
@@ -1396,7 +1396,7 @@ def _model_metrics(base_dir: Path, name: str, entry: dict) -> Optional[dict]:
     if not declared:
         return None
     metrics_file = base_dir / declared
-    if not metrics_file.is_file():
+    if not looking.is_file(metrics_file):
         return None
     try:
         return read_metrics(metrics_file)

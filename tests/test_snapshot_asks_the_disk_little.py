@@ -295,8 +295,8 @@ def _counting(patch: pytest.MonkeyPatch, asked: Asked, root: Path) -> None:
 
     patch.setattr(os, "scandir", scandir)
     patch.setattr(os, "listdir", wrapped(os.listdir, "list"))
-    globber = getattr(glob_module, "_StringGlobber", None)  # pathlib's glob keeps the two it uses
-    if globber is not None:
+    globber = getattr(glob_module, "_StringGlobber", None)  # pathlib's glob in Python 3.13 keeps the two it uses; a later one asks os each time
+    if hasattr(globber, "lstat"):
         patch.setattr(globber, "scandir", staticmethod(scandir))
         patch.setattr(globber, "lstat", staticmethod(counted_lstat))
 

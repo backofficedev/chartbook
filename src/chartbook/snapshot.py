@@ -104,7 +104,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
-from chartbook import _say, formats, hashing, jsonfile
+from chartbook import _say, formats, hashing, jsonfile, looking
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -5160,7 +5160,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
     # A folder store keeps a snapshot complete or as an increment, which is decided once every file of it
     # is known (to_be_kept): its folder there is claimed then, in the one place or the other
     undecided = {"undecided": True} if isinstance(store, FolderStore) else {}
-    new_store = str(store) if isinstance(store, FolderStore) and not store.root.is_dir() else ""
+    new_store = str(store) if isinstance(store, FolderStore) and not looking.is_dir(store.root) else ""
     if new_store:
         _refuse_with_nothing_built(directory, pipeline, raw)
     pending = store.begin(pipeline, code.commit, made_at, base=directory, **undecided)

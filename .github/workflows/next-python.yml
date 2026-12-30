@@ -3,7 +3,7 @@ name: The next Python
 # Python 3.16 is an alpha. Each Monday its newest build is tried: where the libraries that ChartBook uses cannot be
 # installed on it yet, the run says so and passes, since nothing of ChartBook was looked at; from the day they can, the
 # whole suite runs on it, and a failure is ChartBook's. When 3.16 is released (October 2027), it goes into test.yml,
-# and the version below becomes the one after it.
+# and the two versions below move on by one.
 on:
   schedule:
     - cron: "17 6 * * 1"
@@ -11,6 +11,7 @@ on:
 
 env:
   NEXT: "3.16"
+  NOW: "3.15"
 
 jobs:
   suite:
@@ -32,6 +33,8 @@ jobs:
           echo "ready=true" >> "$GITHUB_OUTPUT"
         else
           tail -n 30 said.txt
+          # The same on a Python that is out: where that fails too, it is the network or a library, and no word on the next Python
+          uv sync --upgrade --python "$NOW"
           echo "ready=false" >> "$GITHUB_OUTPUT"
           echo "::notice title=Not tested on Python $NEXT::A library that ChartBook uses cannot be installed on it yet. $(grep -m1 '^ *hint:' said.txt | tr -d '%')"
         fi
