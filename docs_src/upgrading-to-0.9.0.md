@@ -1,7 +1,5 @@
 # Upgrading to 0.9.0
 
-ChartBook 0.9.0 is not released yet: this page grows with it.
-
 ChartBook is now two packages. **`chartbook-cli`** is the `chartbook` command, which you install once. **`chartbook`** is a small package for a project's own environment, which its scripts read data with. A project no longer takes ChartBook's versions of polars, DuckDB and the rest.
 
 Stores and `chartbook.toml` need no change. Coming from 0.7 or earlier, do {doc}`upgrading-to-0.8.0` first.
