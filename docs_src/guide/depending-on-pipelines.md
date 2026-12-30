@@ -218,6 +218,17 @@ A snapshot made before 0.9.0 did not record this, so nothing is said of it.
 - **An output with `keep = true`** is left on purpose, and is not named ({doc}`keeping-costly-outputs`). So mark a chart that you draw by hand once a month, or a model that you train once a week, of data that is pulled each day.
 - **The source of a paper** (`.tex`, `.qmd`, `.md` and the like, under `[files]` and in git) is prose, as a note is, and is not named. The PDF made from it is.
 
+(cannot-pull-here)=
+## When you cannot pull the data here
+
+Some data can only be pulled in one place, such as a computer with a Bloomberg Terminal. You can still change the code, build, and snapshot elsewhere, from the files of the last pull:
+
+1. **Let the build do without the pull.** Have the pull step of your build script run only when asked to, for example with `BLOOMBERG_TERMINAL_OPEN=1`. Without it, the step uses the files that are there, and stops with a clear message if one is missing.
+2. **Build as always:** `chartbook run`, then `chartbook snapshot`. Everything after the pull is made again from those files, so neither command needs `--as-is`.
+3. **Pull again when you are back at the terminal,** then `chartbook run`. Newer rows match the lock. If old values changed, look at what differs before you type `chartbook lock outputs --update`.
+
+If the build cannot run here at all, `chartbook lock outputs --as-is` and `chartbook snapshot --as-is` take the files on disk as they are. Use them only if the code you have committed is the code that made those files: the snapshot's label says so.
+
 ## When a project needs a later ChartBook
 
 If a coworker's ChartBook is later than yours, a project or its `chartbook.lock` may need that one. Your command then stops, and its last line is the one to type, such as `Upgrade: uv tool upgrade chartbook-cli`. The `chartbook` in each project stays as it is pinned there ({ref}`more <update-notice>`).

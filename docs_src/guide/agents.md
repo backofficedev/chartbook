@@ -82,6 +82,8 @@ If you trust the project's folder, its worktrees are trusted too, so an agent th
 
 Coding agents can run `chartbook add`, `chartbook run`, `chartbook run --check`, `chartbook ls`, and `chartbook get-docs`. **`chartbook snapshot` is yours to run or to ask for**, after you have read the git diff and the change to `chartbook.lock`: other people may read what it puts in the store.
 
+If a source can only be pulled elsewhere, such as at a Bloomberg Terminal, your agent builds from the files of the last pull and tells you how old they are and what is left to pull ({ref}`more <cannot-pull-here>`).
+
 The same goes for `chartbook lock outputs`. It accepts changed data, so look at what changed first.
 
 An agent that sees `Upgrade: ` and a command gives you that line, and does not run it unasked: it changes the ChartBook of every project on your computer, or the version that this project pins ({ref}`more <update-notice>`).
