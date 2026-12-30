@@ -208,7 +208,7 @@ jobs:
     - name: Install LaTeX
       run: |
         sudo apt-get update -q
-        sudo apt-get install -qy --no-install-recommends latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra texlive-science texlive-lang-french texlive-xetex lmodern cm-super
+        sudo apt-get install -qy --no-install-recommends latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra texlive-science texlive-lang-french texlive-xetex texlive-plain-generic lmodern cm-super
 
     - name: Install the project and its dev group
       run: uv sync --locked
