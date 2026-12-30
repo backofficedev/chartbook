@@ -53,6 +53,30 @@ def refuse_unless_listed(folder) -> None:
             raise
 
 
+def closed_below(folder) -> Optional[OSError]:
+    """The system's error for the first folder, at any depth, that cannot be listed, or whose files cannot be asked about; None where all can.
+
+    For what goes by every file of a folder, and puts the folder away after: a
+    question of Python's says "no snapshot is here" of a folder it may not open.
+    A link is not followed.
+    """
+    closed: list = []
+
+    def note(error: OSError) -> None:
+        if error.errno not in _NOTHING_THERE:
+            closed.append(error)
+
+    for here, _, names in os.walk(folder, onerror=note):
+        if names:
+            try:
+                os.lstat(os.path.join(here, names[0]))  # refused in a folder that may be listed and not entered
+            except OSError as error:
+                note(error)
+        if closed:
+            break
+    return closed[0] if closed else None
+
+
 def exists(path) -> bool:
     """Whether anything is at *path*. :raises OSError: If the place cannot be looked at."""
     return _mode(path) is not None

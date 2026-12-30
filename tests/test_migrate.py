@@ -638,3 +638,18 @@ class TestWhatTheFifthReviewFound:
         migrate.run(root)
         store = FolderStore(root)
         assert store.has(late.content_hash) and store.verify() == []
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="permission bits")
+def test_what_is_in_a_folder_that_may_not_be_opened_is_not_lost(old_store):
+    """With Python 3.14 its bytes were "lost already", and the old folders were cleared after the move."""
+    root = old_store[0]
+    before = sorted(root.rglob("*"))
+    for folder in [path for path in before if path.is_dir() and path.relative_to(root).parts[0] in ("objects", "snapshots")]:
+        os.chmod(folder, 0)
+        try:
+            with pytest.raises(StoreError, match="cannot be looked into"):
+                migrate.run(root)
+        finally:
+            os.chmod(folder, 0o755)
+        assert sorted(root.rglob("*")) == before, folder

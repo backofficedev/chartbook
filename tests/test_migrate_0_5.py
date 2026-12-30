@@ -988,3 +988,21 @@ class TestARenameWindowsRefusesForAMoment:
         assert CliRunner().invoke(main, ["store", "migrate", "--yes"]).exit_code == 0
         store_module._read_records.clear()
         assert not (root / "pipelines").exists() and FolderStore(root).verify() == []
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="permission bits")
+@pytest.mark.parametrize("mode", [0, 0o400], ids=["closed", "listed and not entered"])
+def test_a_snapshot_in_a_folder_that_may_not_be_opened_is_not_left_behind(of_0_5, mode):
+    """With Python 3.14 it was no snapshot: the store was moved without it, and what was left "may be removed"."""
+    root, _ = of_0_5
+    once = root / "pipelines" / "acme+once"
+    taken = next(path for path in once.iterdir() if path.is_dir())
+    before = _tree(root)
+    for folder in (taken, taken / "_chartbook", taken / "_data" / "parts"):
+        os.chmod(folder, mode)
+        try:
+            result = CliRunner().invoke(main, ["store", "migrate", "--yes"])
+        finally:
+            os.chmod(folder, 0o755)
+        assert result.exit_code == 1 and "cannot be looked into (Permission denied)" in result.output, f"{folder}: {result.output}"
+        assert _tree(root) == before

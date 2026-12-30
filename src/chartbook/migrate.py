@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from chartbook import _say, hashing, jsonfile
+from chartbook import _say, hashing, jsonfile, looking
 from chartbook.replacing import rename_when_let, write_whole
 from chartbook.store import (
     holds_v1,
@@ -240,6 +240,14 @@ def plan(root) -> MigrationPlan:
             return found
         # Says v2, and holds 0.2's folders: a store.json written over a 0.2 store's that had not
         # arrived, or was removed. What is in them is moved as any 0.2 store's is
+    for name in (OBJECTS_DIR, SNAPSHOTS_DIR):
+        closed = looking.closed_below(root / name)
+        if closed is not None:
+            raise MigrateError(
+                f"{closed.filename} cannot be looked into ({closed.strerror or closed}), and may hold a snapshot, which the move "
+                f"would leave behind: the store is not moved. It is moved by whoever may read all of it; or let this user open it, "
+                f"and run this again."
+            )
     journal = _Journal(root)
     records = _records(root)
     found.records = [path for path, _ in records]

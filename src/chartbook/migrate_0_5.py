@@ -109,7 +109,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from chartbook import _say, hashing, jsonfile
+from chartbook import _say, hashing, jsonfile, looking
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.replacing import replace_when_free, replace_when_let
 from chartbook.store import (
@@ -582,9 +582,18 @@ def plan(root) -> Plan:
     nothing under a ``pipelines/`` that is there again is moved in: it
     goes aside whole, and its snapshots are named.
 
-    :raises MoveError: For a record that cannot be followed.
+    :raises MoveError: For a record that cannot be followed, or a folder
+        that cannot be looked into.
     """
     root = Path(root)
+    for name in OLD_TOP:
+        closed = looking.closed_below(root / name)
+        if closed is not None:
+            raise MoveError(
+                f"{closed.filename} cannot be looked into ({closed.strerror or closed}), and may hold a snapshot, which the move "
+                f"would leave behind: the store is not moved. It is moved by whoever may read all of it; or let this user open it, "
+                f"and run this again."
+            )
     found = Plan()
     old = root / V2_LAYOUT.pipelines
     moved = is_moved(root)
