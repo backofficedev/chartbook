@@ -368,3 +368,25 @@ def test_a_read_of_a_pin_says_which_store_could_not_be_looked_in(computer, shut)
         data.load("acme/up:dataframe/returns", project_dir=computer.study)
     assert "default, team could not be reached, and may have it" in str(refused.value), refused.value
     assert "is not in your stores" not in str(refused.value)
+
+
+def test_a_pin_moved_to_a_store_whose_own_folder_is_closed_says_that_its_owner_cannot_see_it(computer, shut):
+    """The store that the pin was moved to was called unreachable halfway, and that its owner may clear the snapshot was not said."""
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line("lock inputs --update"))
+    assert not ended.crash and ended.code == 0 and "in store team" in ended.said, ended.crash + ended.said
+    assert "unreachable" not in ended.said and "Note: team is read-only for you" in ended.said, ended.said
+    assert "1 new row, through" in ended.said, ended.said  # which it tells by the snapshot pinned before
+
+
+@pytest.mark.parametrize("args", ["lock inputs --check", "path acme/up:dataframe/returns", "lineage --check"])
+def test_a_pin_in_no_snapshot_is_not_called_lost_with_no_word_of_the_folder_that_was_not_looked_in(computer, shut, args):
+    """What no snapshot holds is in the store's own folder: with that closed, the pins were said to be in no store, and nothing else."""
+    for root in (computer.team, computer.default):
+        for record in root.glob("*/acme+up/*/_chartbook/snapshot.json"):
+            remove_tree(record.parent.parent)
+    shut(computer.team / "_chartbook")
+    before = computer.pins()
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 1 and computer.pins() == before, ended.crash + ended.said
+    assert ended.said.count("Store 'team' was read in part") == 1 and "(Permission denied)" in ended.said, ended.said

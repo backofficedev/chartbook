@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from chartbook import jsonfile, looking, tomlfile
+from chartbook import hashing, jsonfile, looking, tomlfile
 from chartbook.store import (FolderStore, ObjectNotFoundError, ReadOnlyStoreError, StoreError, StoreNotAvailableError,
                             StoreUnreachableError, store_for_url)
 
@@ -596,6 +596,7 @@ class Stores:
         self.missing_catalog = None
         self.from_settings = False  #: whether no catalog lists it: the one store the settings, or CHARTBOOK_STORE, name
         self._warned = set()
+        self._looked_in = False
         if not self.entries:
             raise ValueError("At least one store is required")
 
@@ -906,7 +907,27 @@ class Stores:
         return self._collect_dedup("pinned_snapshot_files")
 
     def has(self, content_hash, pipeline=None):
-        return next(self._holding(content_hash, pipeline), None) is not None
+        if next(self._holding(content_hash, pipeline), None) is not None:
+            return True
+        self._say_what_was_not_looked_in()
+        return False
+
+    def _say_what_was_not_looked_in(self) -> None:
+        """Warn, once, of each store whose snapshots can be read and whose folder of what no snapshot holds may not be opened (:meth:`chartbook.store.FolderStore.has` says False there): what no store seems to have may be in it."""
+        if self._looked_in:
+            return
+        self._looked_in = True
+        for entry in self._available():
+            if not isinstance(entry.store, FolderStore):
+                continue
+            unowned = entry.store.unowned_path(hashing.format_hash("0" * 64))
+            try:
+                looking.is_dir(unowned)
+            except OSError as error:
+                warnings.warn(
+                    f"Store {entry.name!r} was read in part: {unowned.parent} cannot be opened ({error.strerror or error}), and what "
+                    f"no snapshot holds is kept there", stacklevel=3,
+                )
 
     def _holding(self, content_hash, pipeline=None):
         for entry in self._available():
@@ -990,7 +1011,15 @@ class Stores:
         return set(self._collect("held_hashes"))
 
     def origins(self, commit, name):
-        return self._collect("origins", commit, name)
+        found = []
+        for entry in self._available():
+            try:
+                found.extend(entry.store.origins(commit, name))
+            except PermissionError:
+                continue  # its own note of the folders may not be opened: its snapshots can be read, and it is not away
+            except (StoreUnreachableError, OSError) as error:
+                self._unreachable(entry, error)
+        return found
 
     def listing(self, content_hash, single, pipeline=None):
         for entry in self._available():

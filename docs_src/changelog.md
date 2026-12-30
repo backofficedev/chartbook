@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A folder that may not be opened gets the same answer on every Python.**
   - `chartbook store migrate --dry-run` said `Nothing to move` on Python 3.14 of a store whose `_chartbook` folder is closed. It names the folder now.
   - `chartbook run`, `add` and `lock inputs` ended with an error on Python 3.13 and earlier where the store's note of your pins could not be written because its folder is closed. They say so in a note, and go on.
-  - A store whose `_chartbook` folder is closed was passed over whole on Python 3.13 and earlier, and an older version from another store could be read in its place. Its snapshots can be read, and are.
+  - A store whose `_chartbook` folder is closed was passed over whole on Python 3.13 and earlier, and an older version from another store could be read in its place. Its snapshots can be read, and are. `chartbook lock inputs --update` did so halfway on every Python, and did not say that the store's owner cannot see your pin. Where nothing is found of a pin, a warning says which folder could not be looked in.
   - `chartbook run --check` ended with `[Errno 13] Permission denied` on Python 3.13 and earlier where the folder of a pipeline you depend on is closed. Your project reads its snapshot, and the check does too.
 - The reference has the source page of `chartbook.export_tex` again.
 

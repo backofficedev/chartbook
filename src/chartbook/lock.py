@@ -5659,6 +5659,14 @@ def _repointed(store: Optional[Store], of_it: list, addresses: set):
     return made_there
 
 
+def _noted_tops(store: Store, taken: "snapshot.Snapshot") -> list[Path]:
+    """The folders a snapshot was made from (:func:`chartbook.snapshot.origins`); none where the store's note of them may not be opened."""
+    try:
+        return snapshot.origins(store, taken)
+    except PermissionError:
+        return []
+
+
 def _made_in_one_of(taken: "snapshot.Snapshot", addresses: set, firsts: set) -> bool:
     """Whether a snapshot was made in the repository these addresses and first commits name.
 
@@ -6327,7 +6335,7 @@ def _sync_from_snapshots(
         )))
     elif (
         directory is None and is_pinned and locked_commit and not (declared or {}).get("commit")
-        and (made_from := next((top for top in snapshot.origins(store, newest) if (top / newest.subdirectory).is_dir()), None)) is not None
+        and (made_from := next((top for top in _noted_tops(store, newest) if os.path.isdir(top / newest.subdirectory)), None)) is not None
         and not _one_commit(newest.commit, locked_commit) and snapshot._is_before(made_from, newest.commit, locked_commit)
     ):
         # Named by its ID, it is given the snapshot made last, which may be of an old commit: one checked out and
