@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - What such a store has is not taken for lost. `chartbook run` stops where a `keep = true` output is not on disk and may be in the closed store, as it does for a drive that is not mounted, and `chartbook restore` says that it cannot tell, or that there may be a newer version.
   - `data.load` says which store could not be reached, and no longer that the pinned data is not in your stores, while one is away.
   - `chartbook store migrate` says of a closed store that it could not be looked at.
+- **`chartbook store export NAME --latest` no longer sends an older version as the latest** while the first store of your catalog, which may have a newer one, is on a drive that is not mounted. It stops and names the store, as for any other. `chartbook catalog disable` no longer says then that no store has the pipeline.
+- `chartbook add`, `run` and `lock inputs` say the same in every run of a store whose `_chartbook` folder is closed. It was by chance whether they called it read-only or unreachable.
 - **A folder that may not be opened gets the same answer on every Python.**
   - `chartbook store migrate --dry-run` said `Nothing to move` on Python 3.14 of a store whose `_chartbook` folder is closed. It names the folder now.
   - `chartbook run`, `add` and `lock inputs` ended with an error on Python 3.13 and earlier where the store's note of your pins could not be written because its folder is closed. They say so in a note, and go on.

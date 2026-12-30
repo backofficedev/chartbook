@@ -203,3 +203,15 @@ def test_what_only_the_store_away_has_is_not_made_again_nor_said_to_be_in_none(c
     assert not ended.crash and ended.code == 1, ended.crash + ended.said
     assert "cannot be told while the store 'team'" in ended.said and "no snapshot of this pipeline holds it" not in ended.said, ended.said
     assert not (computer.up / "_data" / "costly.csv").exists()
+
+
+@pytest.mark.parametrize("args, said", [
+    ("store export acme/up --latest --to {here}/sent", "may have others in default, which could not be read"),
+    ("catalog disable acme/lone", ""),
+])
+def test_what_the_first_store_has_is_not_passed_over_while_its_folder_is_missing(computer, args, said):
+    """The older snapshot in the other store was exported as the latest, and of a pipeline in the first store alone it was said that no store has it."""
+    remove_tree(computer.default)
+    ended = computer.run(Line(args))
+    assert not ended.crash and said in ended.said and "no store of the catalog has a pipeline" not in ended.said, ended.crash + ended.said
+    assert not (computer.here / "sent").exists()

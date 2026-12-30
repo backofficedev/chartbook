@@ -3411,7 +3411,7 @@ def _held_by_no_store(pipeline_id, catalog_toml) -> bool:
     from chartbook.store import StoreError
 
     stores = Stores.configured(catalog_toml)
-    if not stores.entries or not all(entry.reachable for entry in stores.entries):
+    if not stores.entries or any(entry.gone_from_here for entry in stores.entries):
         return False  # it may be in one that cannot be read now
     try:
         held = sorted({taken.pipeline for taken in readable_snapshots(stores)[0]})
@@ -5101,7 +5101,7 @@ class _StoredIds:
     @property
     def unreachable(self) -> list:
         """The names of the stores that cannot be read now, whose pipelines are not among :attr:`ids`."""
-        return [entry.name for entry in getattr(self._stores(), "entries", None) or [] if not entry.reachable]
+        return [entry.name for entry in getattr(self._stores(), "entries", None) or [] if entry.gone_from_here]
 
     @property
     def ids(self) -> list:
@@ -11436,7 +11436,7 @@ def _entries_holding(entries, pipeline):
         the_store = entry.store
         if getattr(the_store, "records", None) is None:
             continue
-        if not entry.reachable:
+        if entry.gone_from_here:  # the first store with its folder missing too, which is "reachable": its newest is not to be passed over
             unreadable.append((entry.name, StoreUnreachableError(f"unreachable: {the_store}")))
             continue
         try:
