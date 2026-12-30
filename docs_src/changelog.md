@@ -5,6 +5,12 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **`chartbook install agents` tells an agent what to do about data it cannot pull,** such as from a Bloomberg Terminal or behind a licensed login: build from the files of the last pull, use `--as-is` only where the build cannot run at all and ask first, never make up data or try a login again, and say what is still to be pulled. The Claude Code skill says the same, and {ref}`the guide <cannot-pull-here>` has it for people. Run `chartbook install agents` again to get it.
+
 ## [0.9.0] - 2026-12-29
 
 See {doc}`upgrading-to-0.9.0` for the whole move.
