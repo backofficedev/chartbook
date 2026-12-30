@@ -211,3 +211,22 @@ def test_gc_ends_whole_or_does_not_begin(computer, place, goes):
         computer.put_back()
     assert not ended.crash and ended.code == (0 if goes else 1), ended.crash + ended.said
     assert (after != before) is goes and not broken, broken
+
+
+def test_another_projects_closed_folder_stops_no_command_here(computer, monkeypatch):
+    """This project depends on the one beside it, whose folder lets nobody in: the check names what it could not look at, or goes on."""
+    monkeypatch.chdir(computer.study)
+    os.chmod(computer.up, 0)
+    try:
+        said = [(args, _run(*args)) for args in (["run", "--check"], ["catalog", "build"], ["ls"], ["audit"])]
+    finally:
+        os.chmod(computer.up, 0o755)
+        computer.put_back()
+    for args, result in said:
+        assert "[Errno" not in result.output, (args, result.output)
+
+
+def test_whether_a_closed_folder_is_a_repository_is_no_error(closed_store):
+    from chartbook.identity import _has_git_dir
+
+    assert _has_git_dir(str(closed_store)) in (True, False)
