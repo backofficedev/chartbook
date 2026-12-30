@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`chartbook install agents` tells an agent what to do about data it cannot pull,** such as from a Bloomberg Terminal or behind a licensed login: build from the files of the last pull, use `--as-is` only where the build cannot run at all and ask first, never make up data or try a login again, and say what is still to be pulled. The Claude Code skill says the same, and {ref}`the guide <cannot-pull-here>` has it for people. Run `chartbook install agents` again to get it.
+
 ### Fixed
 
 - **A store you may not open no longer stops the commands that read your other stores.** With one store's own folder closed to you, `ls`, `search`, `lineage`, `audit`, `catalog build` and most others ended with `Cannot read .../store.json: Permission denied`, even where nothing in that store was asked for. It is now away, as a store on a drive that is not mounted is: a warning names it, and the others are read. `chartbook store gc` still moves nothing while a store is closed. `store ls`, `store verify` and `store migrate` say why it was not read; `store migrate` said that its folder is not there.

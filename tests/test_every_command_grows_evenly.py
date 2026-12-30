@@ -196,15 +196,30 @@ def _costs(root: Path, n: int) -> list[dict]:
     return costs
 
 
+def _grown_too_much(here: dict, there: dict, last: dict) -> list[str]:
+    """The pairs of a function and its caller whose calls grew by more than :data:`MOST` from the second step to the third, with their counts."""
+    wrong = []
+    for pair, count in last.items():
+        if "<frozen importlib." in pair:
+            continue  # whether a module was compiled already is a matter of which of the three came first
+        if " from <method 'acquire' of '_thread." in pair:
+            continue  # what another thread ran while one waited for a lock: a matter of when the system let each run
+        first, second = there.get(pair, 0) - here.get(pair, 0), count - there.get(pair, 0)
+        if second > FEW and second > MOST * max(first, 1):
+            wrong.append(f"{pair}: {here.get(pair, 0)}, {there.get(pair, 0)}, {count} calls")
+    return wrong
+
+
+def test_what_a_waiting_thread_let_run_is_no_cost_and_a_loop_in_a_loop_is():
+    """Seen once on Windows with Python 3.15, in `chartbook snapshot`: 0, 0 and 407 calls "from" the wait for a lock."""
+    waited = "<method 'run' of '_contextvars.Context' objects> from <method 'acquire' of '_thread.lock' objects>"
+    loop = "check.py:10(one) from check.py:20(every)"
+    said = _grown_too_much({waited: 0, loop: 100}, {waited: 0, loop: 400}, {waited: 407, loop: 1600})
+    assert said == [f"{loop}: 100, 400, 1600 calls"]
+
+
 def test_no_function_costs_four_times_as_much_in_a_project_twice_as_large(tmp_path):
     with ThreadPoolExecutor(len(SIZES)) as pool:
         small, middle, large = pool.map(lambda n: _costs(tmp_path.resolve() / str(n), n), SIZES)
-    wrong = []
-    for args, here, there, last in zip(LINES, small, middle, large):
-        for pair, count in last.items():
-            if "<frozen importlib." in pair:
-                continue  # whether a module was compiled already is a matter of which of the three came first
-            first, second = there.get(pair, 0) - here.get(pair, 0), count - there.get(pair, 0)
-            if second > FEW and second > MOST * max(first, 1):
-                wrong.append(f"chartbook {args}: {pair}: {here.get(pair, 0)}, {there.get(pair, 0)}, {count} calls")
+    wrong = [f"chartbook {args}: {said}" for args, *counts in zip(LINES, small, middle, large) for said in _grown_too_much(*counts)]
     assert not wrong, "\n".join([f"More than twice the cost for twice the project ({', '.join(map(str, SIZES))} dataframes):", *wrong])
