@@ -54,14 +54,21 @@ Nothing is linked in 7.77.
 """
 
 
-def _made(folder: Path, engine: str, **options):
-    """The PDF of a paper that cites each of :data:`LINKED`."""
+#: What a label may be made of, each with a word before it and after: a blank at its start or end, a formula, signs, a tie
+LABELS = [
+    "0.31", "-0.31", " 0.31", "0.31 ", r"\(\beta = 0.31\)", r"$\beta = 0.31$ here", r"\$1.2 billion", r"4.31~percent", r"4.31\,pct",
+    r"\textbf{three tenths} of it", "three tenths of the whole",
+]
+
+
+def _made(folder: Path, engine: str, body: str = "", **options):
+    """The PDF of a paper with *body*, by default a citation of each of :data:`LINKED`."""
     if shutil.which(engine) is None or pypdfium2 is None:
         assert not REQUIRED, f"{engine} is not installed"
         pytest.skip(f"{engine} or pypdfium2 is not installed")
     project = _paper(folder / "paper")
     main_tex = project / "paper" / "main.tex"
-    main_tex.write_text(DOCUMENT.replace("BODY", "\n\n".join(f"It is {one} now." for one in LINKED)), encoding="utf-8", newline="\n")
+    main_tex.write_text(DOCUMENT.replace("BODY", body or "\n\n".join(f"It is {one} now." for one in LINKED)), encoding="utf-8", newline="\n")
     export_tex(project, project / "paper" / "values.tex", catalog_url="https://catalog.example", **options)
     for _ in range(2):  # the contents are of the run before
         run = subprocess.run([engine, "-interaction=nonstopmode", "-halt-on-error", "main.tex"], cwd=main_tex.parent, capture_output=True, timeout=180)
@@ -111,6 +118,25 @@ def test_a_click_on_a_linked_number_opens_it_in_the_catalog(tmp_path, engine, un
         assert _opened_by_a_click(document, page, words) == CATALOG + opened, words
         assert _has_a_line_below(page, words) is underlined, words
     assert _opened_by_a_click(document, page, "7.77") == "" and not _has_a_line_below(page, "7.77")
+
+
+@pytest.mark.parametrize("engine", ["pdflatex", "xelatex"])
+def test_the_lines_move_nothing_on_the_page(tmp_path, engine):
+    """A caption or the text below a heading stood lower with the line than without, a blank at the start of a label was
+    doubled, and a label with ``\\(...\\)`` stopped LaTeX."""
+    body = "\n\n".join(rf"\subsection{{On \cbcheck{{{label}}}{{claim/fit\#r2}}}}" + f"\nIt is \\cbcheck{{{label}}}{{claim/fit\\#r2}} now." for label in LABELS)
+    plain, lined = (
+        [
+            (text.get_text_range(index, 1), text.get_charbox(index))
+            for page in _made(tmp_path / str(underlined), engine, body, underline_links=underlined)
+            for text in [page.get_textpage()]
+            for index in range(text.count_chars())
+        ]
+        for underlined in (False, True)
+    )
+    assert len(plain) > 300 and [char for char, _box in lined] == [char for char, _box in plain]
+    moved = [(char, was, now) for (char, was), (_char, now) in zip(plain, lined) if char.strip() and max(abs(a - b) for a, b in zip(was, now)) > 0.6]
+    assert not moved, moved[:3]
 
 
 def test_lines_without_links_are_refused(tmp_path):

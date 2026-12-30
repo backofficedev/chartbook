@@ -316,13 +316,17 @@ MACROS = r"""\newif\ifcbLinks
 \newif\ifcbUnderline
 {underline_flag}
 % A line under a link, a word at a time, so that a long one still breaks; in a formula, under the whole.
+% In text it takes no room (\smash): the paper has the same lines and pages with it and without.
 % Your own look: \renewcommand\cbLinkStyle[1]{{...}} after this file.
 \protected\def\cb@underword#1{{\leavevmode\begingroup\sbox0{{#1}}%
-  \rlap{{\vrule width\wd0 height-.2ex depth\dimexpr.2ex+.4pt\relax}}\box0\endgroup}}
-\def\cb@underwords#1 #2\cb@end{{\cb@underword{{#1}}\if\relax\detokenize{{#2}}\relax\else\ \cb@underwords#2\cb@end\fi}}
+  \rlap{{\smash{{\vrule width\wd0 height-.2ex depth\dimexpr.2ex+.4pt\relax}}}}\box0\endgroup}}
+\def\cb@underwords#1 #2\cb@end{{%
+  \if\relax\detokenize{{#1}}\relax\else\cb@underword{{#1}}\fi
+  \if\relax\detokenize{{#2}}\relax\else\space\cb@underwords#2\cb@end\fi}}
 \def\cb@ifmath#1$#2\cb@end{{\if\relax\detokenize{{#2}}\relax\expandafter\@secondoftwo\else\expandafter\@firstoftwo\fi}}
+\def\cb@ifparen#1\(#2\cb@end{{\if\relax\detokenize{{#2}}\relax\expandafter\@secondoftwo\else\expandafter\@firstoftwo\fi}}
 \protected\def\cb@underline#1{{\ifmmode\underline{{#1}}\else
-  \cb@ifmath#1$\cb@end{{\cb@underword{{#1}}}}{{\cb@underwords#1 \cb@end}}\fi}}
+  \cb@ifmath#1$\cb@end{{\cb@underword{{#1}}}}{{\cb@ifparen#1\(\cb@end{{\cb@underword{{#1}}}}{{\cb@underwords#1 \cb@end}}}}\fi}}
 \newcommand\cbLinkStyle[1]{{\ifcbUnderline\cb@underline{{#1}}\else#1\fi}}
 \AtBeginDocument{{\ifdefined\pdfstringdefDisableCommands
   \pdfstringdefDisableCommands{{\let\cbLinkStyle\@firstofone}}\fi}}
