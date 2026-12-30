@@ -334,7 +334,7 @@ class TestWhatAMarkerIs:
         OWN + "```markdown\n<!-- chartbook:start -->\n## ChartBook\n<!-- chartbook:end -->\n```\n",
         OWN + "~~~\n<!-- chartbook:start -->\n~~~\n",
         OWN + "<!-- CHARTBOOK:START -->\nkept\n<!-- CHARTBOOK:END -->\n",
-        OWN + "kept <!-- chartbook:start --> kept too\n",
+        OWN + "kept\u2028<!-- chartbook:start -->\u2028kept too\n",
     ], ids=["in a sentence", "indented as code", "in a fenced example", "in a fence of tildes", "in capitals", "after a line separator"])
     def test_a_mention_of_one_is_the_projects_own_text(self, project, text):
         (project / "AGENTS.md").write_text(text, encoding="utf-8", newline="\n")

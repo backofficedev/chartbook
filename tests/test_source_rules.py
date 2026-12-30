@@ -923,3 +923,14 @@ def test_a_test_ci_skips_for_a_library_it_should_have_fails(reason, should_have)
     from tests.conftest import skipped_for_what_ci_should_have
 
     assert skipped_for_what_ci_should_have(reason) is should_have
+
+
+def test_no_line_of_the_source_is_broken_by_a_character_nobody_sees():
+    """``export_tex.py`` had U+2028 itself in a string: every line after it was numbered wrong by an editor, and Sphinx left the file's page out of the API reference."""
+    files = [*SOURCE, *Path(__file__).parent.rglob("*.py")]
+    seen = [
+        f"{path.name}:{number}: {character!r}" for path in files
+        for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1)
+        for character in "\v\f\x1c\x1d\x1e\x85\u2028\u2029" if character in line
+    ]
+    assert files and not seen, "write it as an escape (\\u2028): " + ", ".join(seen)
