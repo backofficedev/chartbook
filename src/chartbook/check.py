@@ -28,7 +28,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import _say, tomlfile
+from chartbook import _say, looking, tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import build_diagnostics
 from chartbook.errors import DECLARED_FILES
@@ -3226,7 +3226,12 @@ def check_claims(
                 if not isinstance(declared, str) or not declared.strip():
                     continue
                 fp = Path(os.path.normpath(pipeline_dir / declared))
-                if not fp.is_file():
+                try:
+                    there = looking.is_file(fp)
+                except OSError as error:  # in a folder that may not be opened: it may well exist
+                    problems.append(Problem(src_toml, table_label, path_field, f"{declared} cannot be looked at ({error.strerror or error})"))
+                    continue
+                if not there:
                     problems.append(
                         Problem(src_toml, table_label, path_field, f"file does not exist: {declared}")
                     )

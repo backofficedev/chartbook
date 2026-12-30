@@ -322,10 +322,11 @@ def _has_git_dir(directory: str) -> bool:
         current = Path(directory).resolve()
     except OSError:
         return True  # let git report any error
-    if (current / "HEAD").is_file() and (current / "objects").is_dir():
+    # By os.path, which says no of a folder that may not be opened: another project's, listed on this machine, stops no command here
+    if os.path.isfile(current / "HEAD") and os.path.isdir(current / "objects"):
         return True  # bare repository
     for parent in (current, *current.parents):
-        if (parent / ".git").exists():
+        if os.path.exists(parent / ".git"):
             return True
     return False
 

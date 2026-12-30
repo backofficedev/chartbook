@@ -5724,8 +5724,11 @@ def _held_against_its_build(project_dir, here: str, deep: bool, store_names, com
             if not any((found := hashing.find_files(abs_path)) and found.files for _, _, abs_path in declared_files(project_dir)):
                 return False, []  # not committed, or nothing built at all: the snapshot names each thing
         pipeline = snapshots.pipeline_in(project_dir)
-    except (snapshots.SnapshotError, OSError, ValueError):
+    except (snapshots.SnapshotError, FileNotFoundError, NotADirectoryError, ValueError):
         return False, []  # no pipeline there, no repository, a manifest that is no TOML: the snapshot says so
+    except OSError as error:  # an output in a folder that may not be opened: it was taken for one not built, and left out
+        _say.error(_said(error))
+        raise SystemExit(1) from None
     try:
         return built.check(project_dir, pipeline), []
     except built.NotHeld as refusal:
@@ -7252,7 +7255,7 @@ def store_info(store_name):
                 for entry in entries:
                     about = _answer.stores_info(entry) if _answer else {}
                     gone = entry.gone_from_here
-                    status = (["not there now"] if gone else []) + (["read-only"] if entry.read_only else [])
+                    status = ([_gone_said(entry)] if gone else []) + (["read-only"] if entry.read_only else [])
                     if not gone:
                         status.append(_whose(entry.store).lstrip(", "))
                     click.echo(f"{_say.bold(entry.name)}   {_near(entry.store)}" + (f"   {', '.join(filter(None, status))}" if any(status) else ""))
@@ -7391,6 +7394,13 @@ def store_info(store_name):
         in_trash = _trash_said(the_store, found=about)
         if in_trash:
             click.echo(in_trash)
+
+
+def _gone_said(entry) -> str:
+    """What a list of the stores says beside one that cannot be reached now: that it is not there, or may not be opened."""
+    from chartbook.multi_store import why_not_looked_at
+
+    return "cannot be opened now" if why_not_looked_at(entry.store) else "not there now"
 
 
 def _whose(the_store) -> str:
@@ -9006,7 +9016,7 @@ def store_own(name):
         chartbook store own course
     """
     from chartbook.config import same_person
-    from chartbook.multi_store import Stores, why_unread
+    from chartbook.multi_store import Stores, why_not_looked_at, why_unread
     from chartbook.store import FolderStore, StoreError
 
     person = _this_person()
@@ -9020,7 +9030,7 @@ def store_own(name):
         raise click.ClickException(_said(error)) from None
     if entry.read_only:
         raise click.ClickException(f"{entry.name} is read-only in your catalog.")
-    if entry.gone_from_here:
+    if entry.gone_from_here and not why_not_looked_at(entry.store):
         raise click.ClickException(f"{entry.name} cannot be reached: {_said(entry.store)} is not there.")
     try:
         why = why_unread(entry, alone=True)
@@ -10120,7 +10130,7 @@ def ls_stores(ctx):
     if _answer:
         _answer.stores(stores, resolved or _default_catalog_path())
         return
-    states = [", ".join((["read-only"] if entry.read_only else []) + (["not there now"] if entry.gone_from_here else [])) for entry in stores.entries]
+    states = [", ".join((["read-only"] if entry.read_only else []) + ([_gone_said(entry)] if entry.gone_from_here else [])) for entry in stores.entries]
     for line in _table([(entry.name, _near(entry.store), state) for entry, state in zip(stores.entries, states)], indent=0):
         click.echo(line)
 

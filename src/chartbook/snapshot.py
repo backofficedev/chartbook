@@ -2616,13 +2616,23 @@ def not_read_yet(store: Store) -> list[tuple[Path, str]]:
 
     Asked after it: they are told by what it passed over.
     """
+    from chartbook.multi_store import why_not_looked_at
     from chartbook.store import OWN_DIR, RECORD_FILE, FolderStore
 
-    stores = [one for one in (store.in_order() if hasattr(store, "in_order") else [store]) if isinstance(one, FolderStore)]
-    return [
-        (waiting.own / OWN_DIR / RECORD_FILE, f"{waiting.folder} {waiting.why}. {one.until_it_is_read(waiting)}.")
-        for one in stores for waiting in one.awaiting() if not _recorded_in(stores, waiting)
-    ]
+    several = hasattr(store, "in_order")
+    stores = [one for one in (store.in_order() if several else [store]) if isinstance(one, FolderStore)]
+    found = []
+    for one in stores:
+        try:
+            found += [
+                (waiting.own / OWN_DIR / RECORD_FILE, f"{waiting.folder} {waiting.why}. {one.until_it_is_read(waiting)}.")
+                for waiting in one.awaiting() if not _recorded_in(stores, waiting)
+            ]
+        except (StoreError, OSError):
+            if not several or not why_not_looked_at(one):
+                raise
+            # One of several that is away: said by what read the records, and the others are listed
+    return found
 
 
 def versions_of(
@@ -4555,7 +4565,7 @@ def _scores(directory: Path, entry) -> Optional[dict]:
     if not isinstance(declared, str) or not declared.strip():
         return None
     metrics_file = directory / declared
-    if not metrics_file.is_file():
+    if not looking.is_file(metrics_file):
         return None
     try:
         return read_metrics(metrics_file)

@@ -19,8 +19,8 @@ import os
 import stat
 from typing import Optional
 
-#: What the system says of a place where nothing is: no such file, a file where a folder would be, a link to itself
-_NOTHING_THERE = (errno.ENOENT, errno.ENOTDIR, errno.EBADF, errno.ELOOP)
+#: What the system says of a place where nothing is: no such file, a file where a folder would be, a link to itself, a name longer than any can be
+_NOTHING_THERE = (errno.ENOENT, errno.ENOTDIR, errno.EBADF, errno.ELOOP, errno.ENAMETOOLONG)
 #: And Windows: a drive with nothing in it, a name that no file can have, a link that cannot be followed
 _NOTHING_THERE_ON_WINDOWS = (21, 123, 1921)
 
@@ -38,6 +38,19 @@ def _mode(path) -> Optional[int]:
         raise
     except ValueError:  # a name that no path can be
         return None
+
+
+def refuse_unless_listed(folder) -> None:
+    """Stop where a folder is there and what is in it cannot be listed.
+
+    :raises OSError: What the system says of it. Not where no folder is there.
+    """
+    try:
+        with os.scandir(folder):
+            pass
+    except OSError as error:
+        if error.errno not in _NOTHING_THERE:
+            raise
 
 
 def exists(path) -> bool:

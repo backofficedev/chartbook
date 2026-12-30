@@ -267,7 +267,7 @@ def behind(catalog: Path) -> Behind:
     # machine at this moment (a drive that is away), which reads as a store with nothing in it
     away = [
         entry for entry in stores.entries
-        if entry.unavailable or (isinstance(entry.store, FolderStore) and not looking.is_dir(entry.store.root))
+        if not entry.reachable or (isinstance(entry.store, FolderStore) and not looking.is_dir(entry.store.root))
     ]
     refused = ""
     now = set()
