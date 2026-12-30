@@ -101,6 +101,8 @@ print("total", data.load("rates:yields").collect()["rate"].sum(), "rows", data.l
 
 #: The newest release, which a new project asks for (`_chartbook_version`): a coworker, or another project, still has it.
 LAST_RELEASE = json.loads((Path(__file__).resolve().parents[2] / "template" / "cookiecutter.json").read_text(encoding="utf-8"))["_chartbook_version"]
+if f'"{LAST_RELEASE}"' in (Path(__file__).resolve().parents[2] / "src" / "chartbook" / "__about__.py").read_text(encoding="utf-8"):
+    LAST_RELEASE = "0.8.0"  # the commit of a release, which PyPI does not have yet: the release before it
 
 #: All that a project gets with ChartBook. polars is in two packages since 1.35, and click has colorama on Windows.
 SMALL = {
