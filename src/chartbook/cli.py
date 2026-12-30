@@ -6956,6 +6956,8 @@ def store_ls(pipeline, store_name):
     except (ValueError, OSError, StoreError) as e:
         _say.error(_said(e))
         raise SystemExit(1)
+    from chartbook.multi_store import why_not_looked_at
+
     shown = unreachable = unread = failed = empty = 0
     advice = ""
     if _answer:
@@ -6971,8 +6973,11 @@ def store_ls(pipeline, store_name):
             _answer.add(stores=about)
         if not reachable:
             # A folder store that is not there lists nothing, which is not "no snapshots" (a Drive not mounted)
-            click.echo(f"{label}: unreachable", err=True)
+            closed = why_not_looked_at(the_store)
+            click.echo(f"{label}: unreachable" + (f" ({closed})" if closed else ""), err=True)
             unreachable += 1
+            if _answer and closed:
+                about.update(message=closed)
             continue
         try:
             every = list(records())
@@ -11429,6 +11434,8 @@ def _entries_holding(entries, pipeline):
     """
     from chartbook.store import StoreUnreachableError
 
+    from chartbook.multi_store import why_not_looked_at
+
     if not pipeline:
         return [], []
     found, unreadable = [], []
@@ -11437,7 +11444,8 @@ def _entries_holding(entries, pipeline):
         if getattr(the_store, "records", None) is None:
             continue
         if not entry.reachable:
-            unreadable.append((entry.name, StoreUnreachableError(f"unreachable: {the_store}")))
+            closed = why_not_looked_at(the_store)
+            unreadable.append((entry.name, StoreUnreachableError(f"unreachable: {the_store}" + (f" ({closed})" if closed else ""))))
             continue
         try:
             if getattr(the_store, "records_in", None) is not None and hasattr(the_store, "pipeline_path"):
@@ -11461,6 +11469,7 @@ def _say_which_stores_to_move(entries) -> bool:
     once, which that command says more of.
     """
     from chartbook import migrate, migrate_0_5
+    from chartbook.multi_store import why_not_looked_at
     from chartbook.store import FolderStore, StoreError, migrate_command
 
     to_move, passed = [], []
@@ -11469,7 +11478,11 @@ def _say_which_stores_to_move(entries) -> bool:
         if not isinstance(the_store, FolderStore):
             continue  # a store that is no folder is not moved by this command
         if not entry.reachable:
-            passed.append(f"  {entry.name}  {the_store}: its folder is not there (not made yet, or a synced folder that is not mounted)")
+            closed = why_not_looked_at(the_store)
+            passed.append(
+                f"  {entry.name}  {the_store}: it cannot be opened ({closed})" if closed else
+                f"  {entry.name}  {the_store}: its folder is not there (not made yet, or a synced folder that is not mounted)"
+            )
             continue
         try:
             wanted = migrate.plan(the_store.root).needed or migrate_0_5.to_move(the_store.root) or the_store.earlier_layout()
@@ -11571,10 +11584,11 @@ def _store_selection(command, all_stores=False):
                 # Unreachable, or the catalog's first store with its folder missing where this machine has seen a
                 # store (a drive that is not mounted): it holds nothing that can be read, and is never taken for an
                 # empty store
-                from chartbook.multi_store import away_said
+                from chartbook.multi_store import away_said, why_not_looked_at
 
                 if all_stores and not scoped:
-                    click.echo(f"Skipping store {entry.name}: unreachable" + ("" if not entry.reachable else f" ({entry.store} is not there)"), err=True)
+                    why = why_not_looked_at(entry.store) or (f"{entry.store} is not there" if entry.reachable else "")
+                    click.echo(f"Skipping store {entry.name}: unreachable" + (f" ({why})" if why else ""), err=True)
                     away.append(entry.name)
                     if _answer:
                         checked.append(_answer.verified_store(entry, skipped=away_said(entry)))

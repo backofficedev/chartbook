@@ -259,6 +259,18 @@ def test_a_check_of_every_store_names_the_closed_one_and_fails(computer, shut):
     shut(computer.team)
     ended = computer.run(Line("store verify"))
     assert not ended.crash and ended.code == 1 and "could not be reached: team" in ended.said, ended.crash + ended.said
+    assert "Skipping store team: unreachable (Permission denied)" in ended.said, ended.said
+
+
+@pytest.mark.parametrize("args, says", [
+    ("store ls", "team: unreachable (Permission denied)"), ("store ls --json", "Permission denied"),
+    ("store migrate", "it cannot be opened (Permission denied)"),
+])
+def test_a_list_of_stores_says_why_one_is_not_read(computer, shut, args, says):
+    """`store migrate` said that the folder is not there."""
+    shut(computer.team)
+    ended = computer.run(Line(args))
+    assert not ended.crash and says in ended.said and "is not there" not in ended.said, ended.crash + ended.said
 
 
 def test_nothing_goes_while_a_store_is_closed(computer, shut):
