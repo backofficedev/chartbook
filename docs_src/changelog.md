@@ -5,6 +5,17 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A store you may not open no longer stops the commands that read your other stores.** With one store's own folder closed to you, `ls`, `search`, `lineage`, `audit`, `catalog build` and most others ended with `Cannot read .../store.json: Permission denied`, even where nothing in that store was asked for. It is now away, as a store on a drive that is not mounted is: a warning names it, and the others are read. `chartbook store gc` still moves nothing while a store is closed.
+- **A folder that may not be opened gets the same answer on every Python.**
+  - `chartbook store migrate --dry-run` said `Nothing to move` on Python 3.14 of a store whose `_chartbook` folder is closed. It names the folder now.
+  - `chartbook run`, `add` and `lock inputs` ended with an error on Python 3.13 and earlier where the store's note of your pins could not be written because its folder is closed. They say so in a note, and go on.
+  - `chartbook run --check` ended with `[Errno 13] Permission denied` on Python 3.13 and earlier where the folder of a pipeline you depend on is closed. Your project reads its snapshot, and the check does too.
+- The reference has the source page of `chartbook.export_tex` again.
+
 ## [0.9.0] - 2026-12-29
 
 See {doc}`upgrading-to-0.9.0` for the whole move.

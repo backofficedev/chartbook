@@ -359,7 +359,7 @@ def to_move(root: Path) -> bool:
     """Whether ``chartbook store migrate`` has something to do in a folder store: one of 0.5, one whose move was cut short, or a moved one with what 0.5 keeps at its top, or with a move's own folder of temporaries still in it."""
     root = Path(root)
     said = marker_of(root)
-    return (root / JOURNAL).is_file() or said == SCHEMA or (said == FOLDER_SCHEMA and (bool(old_left(root)) or temporaries_left(root)))
+    return looking.is_file(root / JOURNAL) or said == SCHEMA or (said == FOLDER_SCHEMA and (bool(old_left(root)) or temporaries_left(root)))
 
 
 def journal_of(root: Path, command: str = MIGRATE_COMMAND) -> Optional[dict]:

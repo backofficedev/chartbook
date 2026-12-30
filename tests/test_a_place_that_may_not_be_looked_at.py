@@ -19,14 +19,10 @@ from click.testing import CliRunner
 
 from chartbook import config, hashing, looking
 from chartbook.cli import main
+from chartbook.store import FolderStore
 from tests.every_command import Line, new_computer
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="permission bits")
-
-
-@pytest.fixture(scope="module")
-def computer(tmp_path_factory):
-    return new_computer(tmp_path_factory.mktemp("closed"))
 
 
 @pytest.fixture
@@ -230,3 +226,80 @@ def test_whether_a_closed_folder_is_a_repository_is_no_error(closed_store):
     from chartbook.identity import _has_git_dir
 
     assert _has_git_dir(str(closed_store)) in (True, False)
+
+
+@pytest.fixture
+def shut(computer):
+    """Closes a folder of the computer, and opens each again at the end."""
+    folders = []
+
+    def close(folder):
+        folders.append(folder)
+        os.chmod(folder, 0)
+
+    yield close
+    for folder in folders:
+        os.chmod(folder, 0o755)
+    computer.put_back()
+
+
+READS = ["ls", "ls pipelines", "search returns", "lineage", "audit --impact claim/slope", "catalog build"]
+
+
+@pytest.mark.parametrize("args", [*READS, "get-docs acme/lone:dataframe/few"])
+def test_a_store_whose_own_folder_is_closed_is_away_as_one_under_a_closed_folder_is(computer, shut, args):
+    """It stopped every read of the other stores: "Cannot read team/store.json: Permission denied"."""
+    shut(computer.team)
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 0, ended.crash + ended.said
+    assert "'team' is unreachable" in ended.said and "(Permission denied)" in ended.said, ended.said
+
+
+def test_a_check_of_every_store_names_the_closed_one_and_fails(computer, shut):
+    shut(computer.team)
+    ended = computer.run(Line("store verify"))
+    assert not ended.crash and ended.code == 1 and "could not be reached: team" in ended.said, ended.crash + ended.said
+
+
+def test_nothing_goes_while_a_store_is_closed(computer, shut):
+    before = computer.snapshots()
+    shut(computer.team)
+    ended = computer.run(Line("store gc --yes --keep-days 0"))
+    os.chmod(computer.team, 0o755)
+    assert ended.code == 1 and not ended.crash and "Nothing was moved" in ended.said, ended.crash + ended.said
+    assert computer.snapshots() == before
+
+
+@pytest.mark.parametrize("args", ["lock inputs", "add acme/lone", "run"])
+def test_a_note_a_closed_folder_refuses_is_said_and_stops_nothing(computer, shut, args):
+    """It ended the command with an error on Python 3.13 and earlier."""
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 0, ended.crash + ended.said
+    assert "Note: team is read-only for you" in ended.said, ended.said
+
+
+def test_the_check_goes_by_the_pins_where_the_folder_beside_is_closed(computer, shut):
+    """The check ended with the system's error on Python 3.13 and earlier."""
+    shut(computer.up)
+    ended = computer.run(Line("run --check"))
+    assert not ended.crash and ended.code == 0 and "Errno" not in ended.said, ended.crash + ended.said
+
+
+def test_a_store_whose_state_cannot_be_looked_at_is_not_one_with_nothing_to_move(computer, shut):
+    """It said "Nothing to move" on Python 3.14."""
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line("store migrate --dry-run --store team"))
+    assert not ended.crash and ended.code == 1 and "Permission denied" in ended.said, ended.crash + ended.said
+    assert "Nothing to move" not in ended.said
+
+
+def test_an_object_that_cannot_be_looked_for_is_not_one_that_is_not_there(computer, shut):
+    """Python 3.14 said that the store has no such object."""
+    store = FolderStore(computer.team)
+    nowhere = hashing.format_hash("0" * 64)
+    assert store.has(nowhere) is False
+    shut(computer.team / "_chartbook")
+    for ask in (store.has, store.files):
+        with pytest.raises(PermissionError):
+            ask(nowhere)

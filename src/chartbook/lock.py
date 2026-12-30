@@ -3191,7 +3191,7 @@ def _may_not_write_notes(store, error: Exception) -> bool:
     if isinstance(error, ReadOnlyStoreError) or not hasattr(store, "roots_path"):
         return True
     folder = store.roots_path()
-    while not folder.is_dir() and folder != folder.parent:
+    while not os.path.isdir(folder) and folder != folder.parent:  # no error for one in a folder that may not be opened
         folder = folder.parent
     try:
         with tempfile.TemporaryFile(dir=folder):

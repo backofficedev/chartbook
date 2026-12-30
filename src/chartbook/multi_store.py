@@ -35,7 +35,7 @@ class NamedStore:
 
     @property
     def reachable(self):
-        from chartbook.store import marker_there
+        from chartbook.store import MARKER_FILE, _any_length, marker_there
 
         if self.unavailable:
             return False
@@ -44,7 +44,9 @@ class NamedStore:
             return True
         try:
             there = looking.is_dir(self.store.root)
-        except OSError:  # a folder above it may not be opened, or its share does not answer: away, as a drive that is not mounted is
+            if there:
+                looking.exists(_any_length(os.path.join(self.store.root, MARKER_FILE)))
+        except OSError:  # its folder or one above it may not be opened, or its share does not answer: away, as a drive that is not mounted is
             return False
         if there:
             return not emptied(self.store)
@@ -88,13 +90,13 @@ class NamedStore:
 
 
 def why_not_looked_at(store) -> str:
-    """What the system says where it cannot be told whether a store's folder is there (a folder above it that may not be opened, a share that does not answer); empty where it can."""
-    from chartbook.store import marker_there
+    """What the system says where it cannot be told whether a store is there (its folder or one above it that may not be opened, a share that does not answer); empty where it can."""
+    from chartbook.store import MARKER_FILE, _any_length, marker_there
 
     if not isinstance(store, FolderStore) or marker_there(store.root):
         return ""
     try:
-        looking.is_dir(store.root)
+        looking.exists(_any_length(os.path.join(store.root, MARKER_FILE)))
     except OSError as error:
         return error.strerror or str(error)
     return ""
