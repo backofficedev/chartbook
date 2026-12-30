@@ -4424,7 +4424,9 @@ class FolderStore(Store):
             _exists(_on_disk_where_kept(file, asset.record.folder.parent))
             for asset in held for file in asset.files
         ) or (
-            self.unowned_path(content_hash).is_dir()
+            # False, and no error, where that folder may not be opened: the snapshots of the store can still be read,
+            # and an error here has the whole store passed over (:meth:`chartbook.multi_store.Stores._holding`)
+            os.path.isdir(self.unowned_path(content_hash))
         )
 
     def files(
@@ -4489,14 +4491,14 @@ class FolderStore(Store):
             if missing is not None:
                 continue  # the one `incomplete` judges whole is the one read
             return handed(asset)
-        if missing is not None and not self.unowned_path(content_hash).is_dir():
+        if missing is not None and not looking.is_dir(self.unowned_path(content_hash)):
             raise StoreError(
                 f"The store at {self} {missing} of {content_hash}, though a snapshot's record names it: it is not "
                 f"fully synced yet, most likely. Wait for the sync to finish, and run this again (if it stays so, "
                 f"`chartbook store verify` says more)."
             )
         path = self.unowned_path(content_hash)
-        if not path.is_dir():
+        if not looking.is_dir(path):
             raise ObjectNotFoundError(f"The store at {self} has no object {content_hash}.")
         unowned = Path(os.path.realpath(self.root / places.unowned))
         if path.is_symlink() or not Path(os.path.realpath(path)).is_relative_to(unowned):

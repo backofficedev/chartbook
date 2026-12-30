@@ -219,7 +219,7 @@ def plan(root) -> MigrationPlan:
     found = MigrationPlan(root, layout)
     if (
         layout == FOLDER_SCHEMA
-        or (root / OWN_DIR / "move-to-v3.jsonl").is_file()
+        or looking.is_file(root / OWN_DIR / "move-to-v3.jsonl")
         or _snapshot_folder_in(root, V3_LAYOUT) is not None
         or _snapshot_folder_in(root, V3_LAYOUT, INCREMENTS_DIR) is not None
         or migrate_0_5.is_moved(root)

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from chartbook import jsonfile, looking, tomlfile
+from chartbook import hashing, jsonfile, looking, tomlfile
 from chartbook.store import (FolderStore, ObjectNotFoundError, ReadOnlyStoreError, StoreError, StoreNotAvailableError,
                             StoreUnreachableError, store_for_url)
 
@@ -35,7 +35,7 @@ class NamedStore:
 
     @property
     def reachable(self):
-        from chartbook.store import marker_there
+        from chartbook.store import MARKER_FILE, _any_length, marker_there
 
         if self.unavailable:
             return False
@@ -44,7 +44,9 @@ class NamedStore:
             return True
         try:
             there = looking.is_dir(self.store.root)
-        except OSError:  # a folder above it may not be opened, or its share does not answer: away, as a drive that is not mounted is
+            if there:
+                looking.exists(_any_length(os.path.join(self.store.root, MARKER_FILE)))
+        except OSError:  # its folder or one above it may not be opened, or its share does not answer: away, as a drive that is not mounted is
             return False
         if there:
             return not emptied(self.store)
@@ -88,13 +90,13 @@ class NamedStore:
 
 
 def why_not_looked_at(store) -> str:
-    """What the system says where it cannot be told whether a store's folder is there (a folder above it that may not be opened, a share that does not answer); empty where it can."""
-    from chartbook.store import marker_there
+    """What the system says where it cannot be told whether a store is there (its folder or one above it that may not be opened, a share that does not answer); empty where it can."""
+    from chartbook.store import MARKER_FILE, _any_length, marker_there
 
     if not isinstance(store, FolderStore) or marker_there(store.root):
         return ""
     try:
-        looking.is_dir(store.root)
+        looking.exists(_any_length(os.path.join(store.root, MARKER_FILE)))
     except OSError as error:
         return error.strerror or str(error)
     return ""
@@ -168,6 +170,17 @@ def seen_and_missing(store) -> bool:
     return isinstance(store, FolderStore) and _nothing_of_a_store_in(store.root) and _seen_here(store.root)
 
 
+def closed_and_not_known(store, first: bool = False) -> str:
+    """Why a store that may not be opened cannot be told from one that holds what is looked for: what the system says of it; empty where it can be opened, or where nothing tells that this machine ever had a store there.
+
+    :param first: Whether it is the store that is written to: the first of the
+        catalog, or the only one. A folder that is there and closed is then
+        never taken for a store yet to be made.
+    """
+    why = why_not_looked_at(store)
+    return why if why and (first or _seen_here(store.root)) else ""
+
+
 def emptied(store) -> bool:
     """Whether a store's folder is there with nothing of a store in it, where this machine has seen one: a mount point, or a folder that somebody emptied."""
     return isinstance(store, FolderStore) and os.path.isdir(store.root) and seen_and_missing(store)
@@ -191,7 +204,7 @@ def _nothing_of_a_store_in(root: Path) -> bool:
 def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot holds it", folder: Optional[Path] = None) -> str:
     """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.
 
-    With its drive not mounted, a store reads as one that holds nothing:
+    With its drive not mounted, or its folder closed to this person, a store reads as one that holds nothing:
     a costly output it has was made again, with no word. One that a
     catalog lists for others and this machine never had (a coauthor's drive) says
     nothing: it would stop every first build of such an output.
@@ -222,13 +235,11 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
             f"is not mounted, a sync not started), so the stores it lists are not known"
         )
     entries = getattr(store, "entries", None)
-    if entries is None:
-        away = [str(store)] if seen_and_missing(store) else []
-    else:
-        away = [
-            f"{entry.name!r} ({entry.store})" for entry in entries
-            if entry.unavailable or seen_and_missing(entry.store) or (not entry.reachable and pipeline in entry.pipelines)
-        ]
+    asked = [(str(store), store, True, False)] if entries is None else [
+        (f"{entry.name!r} ({entry.store})", entry.store, entry.create, entry.unavailable or (pipeline in entry.pipelines and not entry.reachable))
+        for entry in entries
+    ]
+    away = [said for said, one, first, known in asked if known or seen_and_missing(one) or closed_and_not_known(one, first)]
     if not away:
         first = next((entry.store for entry in entries if entry.create), None) if entries is not None else store
         if not named_and_not_there(first):
@@ -253,7 +264,8 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
         )
 
     named = f"store{'s' if len(away) > 1 else ''} {' and '.join(without_credentials(one) for one in away)}"
-    return f"{what} cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+    why = {why_not_looked_at(one) or "a drive that is not mounted, a sync not started" for said, one, _, _ in asked if said in away}
+    return f"{what} cannot be told while the {named} cannot be reached ({'; '.join(sorted(why))})"
 
 
 def newest_may_be_away(store, pipeline: str) -> tuple:
@@ -584,6 +596,7 @@ class Stores:
         self.missing_catalog = None
         self.from_settings = False  #: whether no catalog lists it: the one store the settings, or CHARTBOOK_STORE, name
         self._warned = set()
+        self._looked_in = False
         if not self.entries:
             raise ValueError("At least one store is required")
 
@@ -894,7 +907,27 @@ class Stores:
         return self._collect_dedup("pinned_snapshot_files")
 
     def has(self, content_hash, pipeline=None):
-        return next(self._holding(content_hash, pipeline), None) is not None
+        if next(self._holding(content_hash, pipeline), None) is not None:
+            return True
+        self._say_what_was_not_looked_in()
+        return False
+
+    def _say_what_was_not_looked_in(self) -> None:
+        """Warn, once, of each store whose snapshots can be read and whose folder of what no snapshot holds may not be opened (:meth:`chartbook.store.FolderStore.has` says False there): what no store seems to have may be in it."""
+        if self._looked_in:
+            return
+        self._looked_in = True
+        for entry in self._available():
+            if not isinstance(entry.store, FolderStore):
+                continue
+            unowned = entry.store.unowned_path(hashing.format_hash("0" * 64))
+            try:
+                looking.is_dir(unowned)
+            except OSError as error:
+                warnings.warn(
+                    f"Store {entry.name!r} was read in part: {unowned.parent} cannot be opened ({error.strerror or error}), and what "
+                    f"no snapshot holds is kept there", stacklevel=3,
+                )
 
     def _holding(self, content_hash, pipeline=None):
         for entry in self._available():
@@ -978,7 +1011,15 @@ class Stores:
         return set(self._collect("held_hashes"))
 
     def origins(self, commit, name):
-        return self._collect("origins", commit, name)
+        found = []
+        for entry in self._available():
+            try:
+                found.extend(entry.store.origins(commit, name))
+            except PermissionError:
+                continue  # its own note of the folders may not be opened: its snapshots can be read, and it is not away
+            except (StoreUnreachableError, OSError) as error:
+                self._unreachable(entry, error)
+        return found
 
     def listing(self, content_hash, single, pipeline=None):
         for entry in self._available():

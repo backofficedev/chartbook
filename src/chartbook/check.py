@@ -2078,7 +2078,7 @@ def _snapshot_folders():
             moved = bool(recorded) and recorded not in now.values()
             for top, address in now.items():
                 folder = top / taken.subdirectory if taken.subdirectory else top
-                if folder in seen or not (folder / "chartbook.toml").is_file():
+                if folder in seen or not os.path.isfile(folder / "chartbook.toml"):  # one that may not be opened is none to go by
                     continue
                 if recorded and address and not moved:
                     same = recorded == address

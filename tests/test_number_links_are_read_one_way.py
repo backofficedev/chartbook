@@ -310,6 +310,36 @@ def test_reading_the_anchors_of_a_long_page_takes_time_in_proportion_to_it(text)
     assert large < 8 * small * 3 + 0.2, (small, large)  # eight times the page
 
 
+@pytest.mark.parametrize("text", ['<p><a href="#k{0}">{0}%</a></p>\n', "[{0}%](#k{0})\n"], ids=["html", "markdown"])
+def test_the_lines_of_a_page_are_counted_once_and_not_for_each_link(monkeypatch, text):
+    """Counted from the top for each link, a page of twice as many took four times as long."""
+    read = []
+
+    class Page(str):
+        def count(self, *args):
+            read.append(args)
+            return str.count(self, *args)
+
+    class Patterns:
+        def finditer(self, pattern, page):
+            if pattern == "\n":
+                read.append(pattern)
+            return re.finditer(pattern, page)
+
+        def __getattr__(self, name):
+            return getattr(re, name)
+
+    monkeypatch.setattr(crosslinks, "re", Patterns())
+    found = crosslinks.extract_links(Page("".join(text.format(number) for number in range(200))), owner_claim="c")
+    assert [link.line for link in found] == list(range(1, 201)) and len(read) <= 3, len(read)
+
+
+def test_the_line_of_a_place_is_what_counting_the_line_ends_says():
+    for text in ("", "\n", "one", "one\ntwo\n\nfour", "\r\ntwo\r\n", "\u2028no line end\x0c\nhere\n"):
+        for at in range(len(text) + 1):
+            assert crosslinks.line_number(text, at) == text.count("\n", 0, at) + 1, (text, at)
+
+
 def test_an_html_anchor_leads_where_the_markdown_link_does_on_a_page():
     """The site's pages link it too: its address was left as ``cb:...``, which leads nowhere."""
     text = 'See <a href="cb:claim/x#k"><b>4.26%</b></a>, <a class="n" href="cb:claim/x">the claim</a>, <a href="cb:claim/hidden">that [one](cb:claim/x)</a>.'

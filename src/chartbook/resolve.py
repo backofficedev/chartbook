@@ -1271,6 +1271,18 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
 
         refuse_a_missing_catalog(store)  # one of the stores it lists may have it
         binned = locks.in_trash_said(store, pipeline, str((listed.get("location") or {}).get("commit") or ""))
+        away = getattr(store, "not_reached", lambda: [])()
+        if away and not binned:
+            several = len(away) > 1
+            raise AssetNotPinnedError(
+                asset_id,
+                "not_in_store",
+                f"{asset_id!r} is pinned at {content_hash[:19]}…, and no store that could be read has it.\n"
+                f"The store{'s' if several else ''} {', '.join(away)} could not be reached, and may have it. "
+                f"Read it again once {'they' if several else 'it'} can be (a drive to mount, a sync to start, a folder to open).\n"
+                "To see what can be done without:\n"
+                f"  chartbook lock inputs{_in_its_folder(manifest_dir)}",
+            )
         raise AssetNotPinnedError(
             asset_id,
             "not_in_store",

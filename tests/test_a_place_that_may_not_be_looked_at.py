@@ -19,14 +19,11 @@ from click.testing import CliRunner
 
 from chartbook import config, hashing, looking
 from chartbook.cli import main
+from chartbook.store import FolderStore
 from tests.every_command import Line, new_computer
+from tests.fixtures import remove_tree
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="permission bits")
-
-
-@pytest.fixture(scope="module")
-def computer(tmp_path_factory):
-    return new_computer(tmp_path_factory.mktemp("closed"))
 
 
 @pytest.fixture
@@ -230,3 +227,166 @@ def test_whether_a_closed_folder_is_a_repository_is_no_error(closed_store):
     from chartbook.identity import _has_git_dir
 
     assert _has_git_dir(str(closed_store)) in (True, False)
+
+
+@pytest.fixture
+def shut(computer):
+    """Closes a folder of the computer, and opens each again at the end."""
+    folders = []
+
+    def close(folder):
+        folders.append(folder)
+        os.chmod(folder, 0)
+
+    yield close
+    for folder in folders:
+        os.chmod(folder, 0o755)
+    computer.put_back()
+
+
+READS = ["ls", "ls pipelines", "search returns", "lineage", "audit --impact claim/slope", "catalog build"]
+
+
+@pytest.mark.parametrize("args", [*READS, "get-docs acme/lone:dataframe/few"])
+def test_a_store_whose_own_folder_is_closed_is_away_as_one_under_a_closed_folder_is(computer, shut, args):
+    """It stopped every read of the other stores: "Cannot read team/store.json: Permission denied"."""
+    shut(computer.team)
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 0, ended.crash + ended.said
+    assert "'team' is unreachable" in ended.said and "(Permission denied)" in ended.said, ended.said
+
+
+def test_a_check_of_every_store_names_the_closed_one_and_fails(computer, shut):
+    shut(computer.team)
+    ended = computer.run(Line("store verify"))
+    assert not ended.crash and ended.code == 1 and "could not be reached: team" in ended.said, ended.crash + ended.said
+    assert "Skipping store team: unreachable (Permission denied)" in ended.said, ended.said
+
+
+@pytest.mark.parametrize("args, says", [
+    ("store ls", "team: unreachable (Permission denied)"), ("store ls --json", "Permission denied"),
+    ("store migrate", "it cannot be opened (Permission denied)"),
+])
+def test_a_list_of_stores_says_why_one_is_not_read(computer, shut, args, says):
+    """`store migrate` said that the folder is not there."""
+    shut(computer.team)
+    ended = computer.run(Line(args))
+    assert not ended.crash and says in ended.said and "is not there" not in ended.said, ended.crash + ended.said
+
+
+def test_nothing_goes_while_a_store_is_closed(computer, shut):
+    before = computer.snapshots()
+    shut(computer.team)
+    ended = computer.run(Line("store gc --yes --keep-days 0"))
+    os.chmod(computer.team, 0o755)
+    assert ended.code == 1 and not ended.crash and "Nothing was moved" in ended.said, ended.crash + ended.said
+    assert computer.snapshots() == before
+
+
+@pytest.mark.parametrize("args", ["lock inputs", "add acme/lone", "run"])
+def test_a_note_a_closed_folder_refuses_is_said_and_stops_nothing(computer, shut, args):
+    """It ended the command with an error on Python 3.13 and earlier."""
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 0, ended.crash + ended.said
+    assert "Note: team is read-only for you" in ended.said, ended.said
+
+
+def test_the_check_goes_by_the_pins_where_the_folder_beside_is_closed(computer, shut):
+    """The check ended with the system's error on Python 3.13 and earlier."""
+    shut(computer.up)
+    ended = computer.run(Line("run --check"))
+    assert not ended.crash and ended.code == 0 and "Errno" not in ended.said, ended.crash + ended.said
+
+
+def test_a_store_whose_state_cannot_be_looked_at_is_not_one_with_nothing_to_move(computer, shut):
+    """It said "Nothing to move" on Python 3.14."""
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line("store migrate --dry-run --store team"))
+    assert not ended.crash and ended.code == 1 and "Permission denied" in ended.said, ended.crash + ended.said
+    assert "Nothing to move" not in ended.said
+
+
+def test_an_object_that_cannot_be_looked_for_is_not_one_that_is_not_there(computer, shut):
+    """Python 3.14 said that the store has no such object. Earlier ones passed over the whole store, whose snapshots can be read."""
+    store = FolderStore(computer.team)
+    nowhere = hashing.format_hash("0" * 64)
+    shut(computer.team / "_chartbook")
+    assert store.has(nowhere) is False
+    with pytest.raises(PermissionError):
+        store.files(nowhere)
+
+
+@pytest.mark.parametrize("args", ["ls versions", "lineage", "search returns", "data get-path --pipeline acme/up --dataframe returns"])
+def test_a_store_whose_snapshots_can_be_read_is_read(computer, shut, args):
+    """A folder of its own that is closed had the store passed over on Python 3.13 and earlier, and what it has newest with it."""
+    open_ = computer.run(Line(args))
+    computer.put_back()
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 0 and "unreachable" not in ended.said, ended.crash + ended.said
+    assert ended.said == open_.said
+
+
+@pytest.mark.parametrize("forgotten", [False, True], ids=["seen here", "with the cache cleared"])
+def test_what_the_first_store_has_is_not_said_to_be_in_none_while_it_is_closed(computer, shut, forgotten):
+    """`chartbook restore` said "no snapshot of this pipeline holds it" and ended well, and a run made it again."""
+    (computer.lone / "_data" / "big.bin").unlink(missing_ok=True)
+    if forgotten:
+        remove_tree(computer.cache / "stores-seen")
+    shut(computer.default)
+    ended = computer.run(Line("restore", where="lone"))
+    assert not ended.crash and ended.code == 1, ended.crash + ended.said
+    assert "cannot be told while the store 'default'" in ended.said and "(Permission denied)" in ended.said.splitlines()[-1], ended.said
+
+
+def test_an_older_version_put_back_is_said_to_be_perhaps_not_the_newest_while_a_store_is_closed(computer, shut):
+    """It was put back with no word of it, where a store whose folder is missing has always been named."""
+    (computer.up / "_data" / "costly.csv").unlink()
+    shut(computer.team)
+    ended = computer.run(Line("restore", where="up"))
+    assert not ended.crash and "There may be a newer version" in ended.said and "'team'" in ended.said, ended.crash + ended.said
+
+
+def test_a_move_of_the_stores_says_of_a_closed_one_that_it_was_not_looked_at(computer, shut):
+    """It said that the folder is not there, and that no store has anything to move."""
+    shut(computer.team)
+    ended = computer.run(Line("store migrate --dry-run"))
+    assert not ended.crash and "it cannot be opened (Permission denied)" in ended.said, ended.crash + ended.said
+    assert "none of those that could be looked at" in ended.said and "not there (" not in ended.said, ended.said
+
+
+def test_a_read_of_a_pin_says_which_store_could_not_be_looked_in(computer, shut):
+    """It said that the pin is not in the stores, though the one that has it was closed."""
+    from chartbook import data
+    from chartbook.errors import AssetNotPinnedError
+
+    shut(computer.team)
+    shut(computer.default)
+    computer.forget_what_was_read()
+    with pytest.warns(UserWarning, match="is unreachable"), pytest.raises(AssetNotPinnedError) as refused:
+        data.load("acme/up:dataframe/returns", project_dir=computer.study)
+    assert "default, team could not be reached, and may have it" in str(refused.value), refused.value
+    assert "is not in your stores" not in str(refused.value)
+
+
+def test_a_pin_moved_to_a_store_whose_own_folder_is_closed_says_that_its_owner_cannot_see_it(computer, shut):
+    """The store that the pin was moved to was called unreachable halfway, and that its owner may clear the snapshot was not said."""
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line("lock inputs --update"))
+    assert not ended.crash and ended.code == 0 and "in store team" in ended.said, ended.crash + ended.said
+    assert "unreachable" not in ended.said and "Note: team is read-only for you" in ended.said, ended.said
+    assert "1 new row, through" in ended.said, ended.said  # which it tells by the snapshot pinned before
+
+
+@pytest.mark.parametrize("args", ["lock inputs --check", "path acme/up:dataframe/returns", "lineage --check"])
+def test_a_pin_in_no_snapshot_is_not_called_lost_with_no_word_of_the_folder_that_was_not_looked_in(computer, shut, args):
+    """What no snapshot holds is in the store's own folder: with that closed, the pins were said to be in no store, and nothing else."""
+    for root in (computer.team, computer.default):
+        for record in root.glob("*/acme+up/*/_chartbook/snapshot.json"):
+            remove_tree(record.parent.parent)
+    shut(computer.team / "_chartbook")
+    before = computer.pins()
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 1 and computer.pins() == before, ended.crash + ended.said
+    assert ended.said.count("Store 'team' was read in part") == 1 and "(Permission denied)" in ended.said, ended.said
